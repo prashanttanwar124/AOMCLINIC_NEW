@@ -128,6 +128,46 @@ class Patient extends Authenticatable
     }
 
     /**
+     * Resolve the patient's effective formatted phone number, falling back to their parent.
+     */
+    public function effectivePhone(): ?string
+    {
+        $rawPhone = filled($this->phone)
+            ? trim((string) $this->phone)
+            : ($this->parent && filled($this->parent->phone) ? trim((string) $this->parent->phone) : null);
+
+        if ($rawPhone === null || $rawPhone === '') {
+            return null;
+        }
+
+        if (str_starts_with($rawPhone, '+')) {
+            return $rawPhone;
+        }
+
+        $callingCode = filled($this->phone)
+            ? ltrim((string) ($this->country_calling_code ?: '91'), '+')
+            : ltrim((string) ($this->parent?->country_calling_code ?: '91'), '+');
+
+        return "+{$callingCode} {$rawPhone}";
+    }
+
+    /**
+     * Resolve the patient's effective city, falling back to their parent.
+     */
+    public function effectiveCity(): ?string
+    {
+        return filled($this->city) ? $this->city : $this->parent?->city;
+    }
+
+    /**
+     * Resolve the patient's effective address, falling back to their parent.
+     */
+    public function effectiveAddress(): ?string
+    {
+        return filled($this->address) ? $this->address : $this->parent?->address;
+    }
+
+    /**
      * Scope a query to search patients by any combination of first name,
      * last name, partial phone number, email, city, address, or ID.
      *
@@ -142,7 +182,11 @@ class Patient extends Authenticatable
             return $query;
         }
 
-        $tokens = preg_split('/[\s,]+/', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $tokens = array_slice(
+            preg_split('/[\s,]+/', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            0,
+            8,
+        );
 
         return $query->where(function (Builder $outer) use ($tokens): void {
             foreach ($tokens as $token) {
@@ -153,17 +197,19 @@ class Patient extends Authenticatable
                         return;
                     }
 
-                    $q->where('name', 'like', "%{$token}%")
-                        ->orWhere('phone', 'like', "%{$token}%")
-                        ->orWhere('email', 'like', "%{$token}%")
-                        ->orWhere('city', 'like', "%{$token}%")
-                        ->orWhere('address', 'like', "%{$token}%")
-                        ->orWhereHas('parent', function (Builder $pq) use ($token): void {
-                            $pq->where('name', 'like', "%{$token}%")
-                                ->orWhere('phone', 'like', "%{$token}%")
-                                ->orWhere('email', 'like', "%{$token}%")
-                                ->orWhere('city', 'like', "%{$token}%")
-                                ->orWhere('address', 'like', "%{$token}%");
+                    $escapedToken = addcslashes($token, '%_\\');
+
+                    $q->where('name', 'like', "%{$escapedToken}%")
+                        ->orWhere('phone', 'like', "%{$escapedToken}%")
+                        ->orWhere('email', 'like', "%{$escapedToken}%")
+                        ->orWhere('city', 'like', "%{$escapedToken}%")
+                        ->orWhere('address', 'like', "%{$escapedToken}%")
+                        ->orWhereHas('parent', function (Builder $pq) use ($escapedToken): void {
+                            $pq->where('name', 'like', "%{$escapedToken}%")
+                                ->orWhere('phone', 'like', "%{$escapedToken}%")
+                                ->orWhere('email', 'like', "%{$escapedToken}%")
+                                ->orWhere('city', 'like', "%{$escapedToken}%")
+                                ->orWhere('address', 'like', "%{$escapedToken}%");
                         });
 
                     $digits = preg_replace('/\D+/', '', $token) ?? '';

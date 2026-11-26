@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
-import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
-import Card from 'primevue/card';
-import SelectButton from 'primevue/selectbutton';
+import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
     toggleHold as toggleHoldAction,
 } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import http, { pushToast } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
+import { book as bookAppointmentRoute } from '@/routes/admin/appointments';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 
 type Session = 'Morning' | 'Evening';
@@ -116,6 +115,7 @@ type AppointmentCard = {
     appointmentNumber: string | null;
     appointmentSequence: number;
     appointmentType: string;
+    isNewPatient?: boolean;
     amount: string | null;
     patientName: string;
     patientNumber: string | null;
@@ -163,18 +163,27 @@ function defaultSession(): Session {
     );
 }
 
-const activeSession = ref<Session>(defaultSession());
+const canTeleportActions = ref(false);
+onMounted(() => {
+    canTeleportActions.value = !!document.getElementById('admin-header-actions');
+});
 
-const localAppointments = ref<AppointmentCard[]>([...props.appointments]);
+const activeSession = ref<Session>(defaultSession());
+const searchQuery = ref('');
+
+const localAppointments = ref<AppointmentCard[]>(
+    props.appointments.map((appointment) => ({ ...appointment })),
+);
 
 const sessionOptions = computed(() =>
     SESSIONS.map((session) => ({
         value: session,
-        label: `${session} (${
-            localAppointments.value.filter(
-                (appointment) => appointment.session === session,
-            ).length
-        })`,
+        icon: session === 'Morning' ? 'pi pi-sun' : 'pi pi-moon',
+        count: localAppointments.value.filter(
+            (appointment) =>
+                appointment.session === session &&
+                appointment.queueStatus !== 'complete',
+        ).length,
     })),
 );
 
@@ -184,10 +193,33 @@ const sessionAppointments = computed<AppointmentCard[]>(() =>
     ),
 );
 
+function matchesSearch(appointment: AppointmentCard): boolean {
+    const q = searchQuery.value.trim().toLowerCase();
+    if (!q) {
+        return true;
+    }
+
+    return (
+        appointment.patientName.toLowerCase().includes(q) ||
+        formatToken(appointment.appointmentSequence).includes(q) ||
+        String(appointment.appointmentSequence).includes(q) ||
+        (appointment.phone ?? '').toLowerCase().includes(q) ||
+        (appointment.reasonForVisit ?? '').toLowerCase().includes(q)
+    );
+}
+
 const queueAppointments = computed<AppointmentCard[]>(() =>
     sessionAppointments.value.filter(
         (appointment) =>
-            !appointment.onHold && appointment.queueStatus !== 'complete',
+            !appointment.onHold &&
+            appointment.queueStatus !== 'complete' &&
+            matchesSearch(appointment),
+    ),
+);
+
+const waitingAppointments = computed<AppointmentCard[]>(() =>
+    queueAppointments.value.filter(
+        (appointment) => appointment.id !== currentAppointment.value?.id,
     ),
 );
 
@@ -195,7 +227,9 @@ const heldAppointments = computed<AppointmentCard[]>(() =>
     sessionAppointments.value
         .filter(
             (appointment) =>
-                appointment.onHold && appointment.queueStatus !== 'complete',
+                appointment.onHold &&
+                appointment.queueStatus !== 'complete' &&
+                matchesSearch(appointment),
         )
         .slice()
         .sort((a, b) => (a.holdOrder ?? 0) - (b.holdOrder ?? 0)),
@@ -205,23 +239,31 @@ const selectedAppointmentId = ref<number | null>(null);
 const detailDialogVisible = ref(false);
 
 const currentAppointment = computed<AppointmentCard | null>(() => {
+    const activeInSession = sessionAppointments.value.filter(
+        (appointment) =>
+            !appointment.onHold && appointment.queueStatus !== 'complete',
+    );
+
     const currentId = props.currentAppointmentIds[activeSession.value] ?? null;
 
-    if (currentId === null) {
-        return null;
+    if (currentId !== null) {
+        const matched = activeInSession.find(
+            (appointment) => appointment.id === currentId,
+        );
+        if (matched) {
+            return matched;
+        }
     }
 
-    return (
-        localAppointments.value.find(
-            (appointment) => appointment.id === currentId,
-        ) ?? null
-    );
+    return activeInSession[0] ?? null;
 });
 
 watch(
     () => props.appointments,
     (appointments) => {
-        localAppointments.value = [...appointments];
+        localAppointments.value = appointments.map((appointment) => ({
+            ...appointment,
+        }));
         if (!appointments.some((a) => a.session === activeSession.value)) {
             activeSession.value = defaultSession();
         }
@@ -266,28 +308,24 @@ const toast = useToast();
 
 const summaryCards = computed(() => [
     {
-        label: 'Today total',
+        label: 'Total',
         value: props.summary.total,
-        note: 'Booked for this clinic day',
-        accent: 'var(--p-primary-500)',
-    },
-    {
-        label: 'Running now',
-        value: props.summary.running,
-        note: 'Actively moving through queue',
-        accent: 'var(--p-green-500)',
+        dot: '#0f766e',
     },
     {
         label: 'Waiting',
         value: props.summary.pending,
-        note: 'Ready after the current case',
-        accent: 'var(--p-orange-500)',
+        dot: '#f59e0b',
     },
     {
-        label: 'On hold',
+        label: 'On Hold',
         value: props.summary.onHold,
-        note: 'Paused via the Hold button',
-        accent: 'var(--p-red-400)',
+        dot: '#ef4444',
+    },
+    {
+        label: 'Done',
+        value: props.summary.complete,
+        dot: '#22c55e',
     },
 ]);
 
@@ -344,35 +382,14 @@ function formatToken(sequence: number): string {
     return sequence.toString().padStart(2, '0');
 }
 
-function formatValue(value: string | null): string {
-    if (!value) {
-        return 'Not added yet';
-    }
-    return value;
-}
-
-function queueStatusLabel(status: AppointmentCard['queueStatus']): string {
-    return {
-        complete: 'Completed',
-        on_hold: 'On Hold',
-        pending: 'Waiting',
-        running: 'Running Now',
-    }[status];
-}
-
-function queueStatusSeverity(
-    status: AppointmentCard['queueStatus'],
-): 'success' | 'warn' | 'danger' | 'contrast' {
-    switch (status) {
-        case 'complete':
-            return 'success';
-        case 'on_hold':
-            return 'danger';
-        case 'pending':
-            return 'warn';
-        case 'running':
-            return 'contrast';
-    }
+function patientMetaLine(appointment: AppointmentCard): string {
+    return [
+        appointment.age !== null ? `${appointment.age}y` : null,
+        appointment.gender,
+        appointment.phone,
+    ]
+        .filter(Boolean)
+        .join(' · ');
 }
 
 function onDialogSaved(): void {
@@ -389,349 +406,326 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
 </script>
 
 <template>
-    <Head title="Current Appointments" />
-
     <div class="page-grid appointment-desk">
-        <section class="page-card booking-hero">
-            <div>
-                <p class="stat-label">Booking desk</p>
-                <h2 class="panel-title booking-hero__title">
-                    Current appointments for {{ appointmentDateLabel }}
-                </h2>
-                <p class="panel-subtitle booking-hero__subtitle">
-                    Double-click any appointment card—or use “View full
-                    details”—to open the complete patient case in a pop-up. Use
-                    the Hold button to pause a slower case without leaving the
-                    live queue.
-                </p>
+        <Head title="Booking Desk" />
+
+        <Teleport v-if="canTeleportActions" to="#admin-header-actions">
+            <div class="header-action-group">
+                <Button
+                    label="Book Appointment"
+                    icon="pi pi-plus"
+                    size="small"
+                    class="desk-header-btn"
+                    @click="router.visit(bookAppointmentRoute().url)"
+                />
             </div>
+        </Teleport>
 
-            <Card class="booking-current-card">
-                <template #content>
-                    <div v-if="currentAppointment" class="booking-current">
-                        <div class="booking-current__top">
-                            <div class="booking-token-pill">
-                                Token
-                                {{
-                                    formatToken(
-                                        currentAppointment.appointmentSequence,
-                                    )
-                                }}
-                            </div>
-
-                            <Tag
-                                :value="
-                                    queueStatusLabel(
-                                        currentAppointment.queueStatus,
-                                    )
-                                "
-                                :severity="
-                                    queueStatusSeverity(
-                                        currentAppointment.queueStatus,
-                                    )
-                                "
-                            />
-                        </div>
-
-                        <div class="booking-current__identity">
-                            <Avatar
-                                :label="
-                                    currentAppointment.patientName.charAt(0)
-                                "
-                                shape="circle"
-                                size="large"
-                            />
-
-                            <div>
-                                <h3>{{ currentAppointment.patientName }}</h3>
-                                <p>
-                                    {{ currentAppointment.session }} session
-                                    <span
-                                        v-if="currentAppointment.age !== null"
-                                    >
-                                        · {{ currentAppointment.age }} yrs
-                                    </span>
-                                    <span v-if="currentAppointment.gender">
-                                        · {{ currentAppointment.gender }}
-                                    </span>
-                                </p>
-                            </div>
-                        </div>
-
-                        <p class="booking-current__reason">
-                            {{ formatValue(currentAppointment.reasonForVisit) }}
-                        </p>
-
-                        <div class="booking-meta-row">
-                            <span v-if="currentAppointment.phone" title="Phone">
-                                <i class="pi pi-phone mr-1"></i>
-                                {{ currentAppointment.phone }}
-                            </span>
-                            <span v-if="currentAppointment.city" title="Location">
-                                <i class="pi pi-map-marker mr-1"></i>
-                                {{ currentAppointment.city }}
-                            </span>
-                            <span v-if="currentAppointment.patientNumber" title="Patient ID">
-                                <i class="pi pi-id-card mr-1"></i>
-                                {{ currentAppointment.patientNumber }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div
-                        v-else
-                        class="booking-empty-state booking-empty-state--soft"
-                    >
-                        <i class="pi pi-calendar-times"></i>
-                        <h3>No live appointment right now</h3>
-                        <p>
-                            Today’s queue is empty. As soon as patients are
-                            booked for this date, they’ll appear here.
-                        </p>
-                    </div>
-                </template>
-            </Card>
-        </section>
-
-        <section class="booking-summary-grid">
-            <article
-                v-for="card in summaryCards"
-                :key="card.label"
-                class="page-card booking-summary-card"
-            >
-                <span class="stat-label">{{ card.label }}</span>
-                <strong :style="{ color: card.accent }">{{
-                    card.value
-                }}</strong>
-                <p>{{ card.note }}</p>
-            </article>
-        </section>
-
-        <div class="admin-section-header booking-session-bar">
-            <div>
-                <h3 class="panel-title">Today’s live queue</h3>
-                <p class="panel-subtitle">
-                    Switch between morning and evening. Double-click a card for
-                    details; use Hold to move a card to the hold column.
-                </p>
-            </div>
-
-            <SelectButton
-                v-model="activeSession"
-                :options="sessionOptions"
-                option-label="label"
-                option-value="value"
-                :allow-empty="false"
-                aria-label="Session"
-            />
-        </div>
-
-        <section class="booking-workspace">
-            <article class="page-card booking-queue-shell">
-                <div class="admin-section-header">
-                    <div>
-                        <h3 class="panel-title">{{ activeSession }} queue</h3>
-                        <p class="panel-subtitle">
-                            Active cases moving through the {{ activeSession }}
-                            session.
-                        </p>
-                    </div>
-
-                    <Tag
-                        :value="`${queueAppointments.length} active`"
-                        severity="secondary"
-                    />
+        <!-- Top Bar: Date + Session Switcher + Compact KPI Strip -->
+        <section class="desk-bar page-card">
+            <div class="desk-bar__left">
+                <div class="desk-date-chip">
+                    <span class="desk-date-chip__icon">
+                        <i class="pi pi-calendar"></i>
+                    </span>
+                    <span class="desk-date-chip__text">{{ appointmentDateLabel }}</span>
                 </div>
 
-                <div v-if="queueAppointments.length" class="booking-queue-list">
-                    <article
-                        v-for="appointment in queueAppointments"
-                        :key="appointment.id"
-                        class="booking-queue-card"
-                        :class="{
-                            'is-current': appointment.queueStatus === 'running',
-                            'is-selected':
-                                selectedAppointment?.id === appointment.id,
-                        }"
-                        @dblclick="openDetails(appointment)"
+                <div class="desk-session-tabs" role="tablist" aria-label="Session">
+                    <button
+                        v-for="opt in sessionOptions"
+                        :key="opt.value"
+                        type="button"
+                        role="tab"
+                        :aria-selected="activeSession === opt.value"
+                        class="desk-session-tab"
+                        :class="{ 'is-active': activeSession === opt.value }"
+                        @click="activeSession = opt.value"
                     >
-                        <div class="booking-queue-card__top">
-                            <div>
-                                <div class="booking-token-line">
-                                    Token
-                                    {{
-                                        formatToken(
-                                            appointment.appointmentSequence,
-                                        )
-                                    }}
-                                    <span v-if="appointment.appointmentNumber">
-                                        · No.
-                                        {{ appointment.appointmentNumber }}
-                                    </span>
-                                </div>
-                                <h4>{{ appointment.patientName }}</h4>
-                                <p>
-                                    {{
-                                        formatValue(appointment.reasonForVisit)
-                                    }}
-                                </p>
-                            </div>
+                        <i :class="opt.icon"></i>
+                        <span>{{ opt.value }}</span>
+                        <span class="desk-session-tab__count">{{ opt.count }}</span>
+                    </button>
+                </div>
+            </div>
 
+            <div class="desk-kpis">
+                <div
+                    v-for="card in summaryCards"
+                    :key="card.label"
+                    class="desk-kpi"
+                >
+                    <span class="desk-kpi__dot" :style="{ backgroundColor: card.dot }"></span>
+                    <span class="desk-kpi__value">{{ card.value }}</span>
+                    <span class="desk-kpi__label">{{ card.label }}</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main 2-Column Workspace -->
+        <section class="desk-grid">
+            <div class="desk-primary">
+                <!-- Now Consulting Spotlight (only when there is an active running case & not filtered out) -->
+                <article
+                    v-if="currentAppointment && matchesSearch(currentAppointment)"
+                    class="page-card spotlight-card"
+                    @click="openDetails(currentAppointment)"
+                >
+                    <div class="spotlight-card__header">
+                        <div class="spotlight-status">
+                            <span class="pulse-ring">
+                                <span class="pulse-ring__dot"></span>
+                            </span>
+                            <span>Now Consulting</span>
+                        </div>
+
+                        <div class="spotlight-badges">
                             <Tag
-                                :value="
-                                    queueStatusLabel(appointment.queueStatus)
-                                "
-                                :severity="
-                                    queueStatusSeverity(appointment.queueStatus)
-                                "
+                                v-if="currentAppointment.isNewPatient"
+                                value="New Patient"
+                                severity="info"
+                                class="desk-tag"
+                            />
+                            <Tag
+                                :value="currentAppointment.appointmentType"
+                                severity="secondary"
+                                class="desk-tag"
                             />
                         </div>
+                    </div>
 
-                        <div class="booking-meta-row booking-meta-row--cards">
-                            <span>
-                                <i class="pi pi-calendar mr-1"></i>
-                                {{ appointment.session }}
-                            </span>
-                            <span>
-                                <i class="pi pi-user mr-1"></i>
-                                {{ appointment.appointmentType }}
-                            </span>
-                            <span v-if="appointment.phone" title="Phone">
-                                <i class="pi pi-phone mr-1"></i>
-                                {{ appointment.phone }}
-                            </span>
-                            <span v-if="appointment.city" title="Location">
-                                <i class="pi pi-map-marker mr-1"></i>
-                                {{ appointment.city }}
-                            </span>
+                    <div class="spotlight-card__main">
+                        <div class="spotlight-token">
+                            <span class="spotlight-token__label">TOKEN</span>
+                            <strong class="spotlight-token__num">
+                                {{ formatToken(currentAppointment.appointmentSequence) }}
+                            </strong>
                         </div>
 
-                        <div class="booking-queue-card__actions">
-                            <Button
-                                text
-                                size="small"
-                                icon="pi pi-eye"
-                                label="View full details"
-                                @click.stop="openDetails(appointment)"
-                            />
+                        <div class="spotlight-info">
+                            <h3>{{ currentAppointment.patientName }}</h3>
+                            <p
+                                v-if="patientMetaLine(currentAppointment)"
+                                class="spotlight-info__meta"
+                            >
+                                {{ patientMetaLine(currentAppointment) }}
+                            </p>
+                            <p
+                                v-if="currentAppointment.reasonForVisit"
+                                class="spotlight-info__reason"
+                            >
+                                <i class="pi pi-comment"></i>
+                                <span>{{ currentAppointment.reasonForVisit }}</span>
+                            </p>
+                        </div>
 
+                        <div class="spotlight-actions" @click.stop>
                             <Button
-                                text
+                                label="Open Case"
+                                icon="pi pi-arrow-up-right"
                                 size="small"
+                                class="desk-btn"
+                                @click="openDetails(currentAppointment)"
+                            />
+                            <Button
+                                label="Hold"
                                 icon="pi pi-pause"
-                                label="Put on Hold"
-                                @click.stop="toggleHold(appointment)"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="desk-btn"
+                                @click="toggleHold(currentAppointment)"
                             />
                         </div>
-                    </article>
-                </div>
+                    </div>
+                </article>
 
-                <div v-else class="booking-empty-state">
-                    <i class="pi pi-calendar-times"></i>
-                    <h3>No active {{ activeSession.toLowerCase() }} cases</h3>
-                    <p>
-                        Booked {{ activeSession.toLowerCase() }} appointments
-                        that are not on hold will show up here.
-                    </p>
-                </div>
-            </article>
+                <!-- Waiting Queue -->
+                <article class="page-card desk-panel">
+                    <header class="desk-panel__header">
+                        <div class="desk-panel__title-group">
+                            <h3 class="panel-title">
+                                {{ currentAppointment ? 'Up Next' : `${activeSession} Queue` }}
+                            </h3>
+                            <span class="desk-count-pill">
+                                {{ waitingAppointments.length }}
+                            </span>
+                        </div>
 
-            <article class="page-card booking-hold-shell">
-                <div class="admin-section-header">
-                    <div>
-                        <h3 class="panel-title">On hold</h3>
-                        <p class="panel-subtitle">
-                            Cases paused from the {{ activeSession }} queue.
-                        </p>
+                        <div class="desk-search">
+                            <i class="pi pi-search"></i>
+                            <InputText
+                                v-model="searchQuery"
+                                placeholder="Search name, token, phone..."
+                                size="small"
+                                class="desk-search__input"
+                            />
+                            <button
+                                v-if="searchQuery"
+                                type="button"
+                                class="desk-search__clear"
+                                aria-label="Clear search"
+                                @click="searchQuery = ''"
+                            >
+                                <i class="pi pi-times"></i>
+                            </button>
+                        </div>
+                    </header>
+
+                    <div v-if="waitingAppointments.length" class="desk-list">
+                        <article
+                            v-for="appointment in waitingAppointments"
+                            :key="appointment.id"
+                            class="queue-row"
+                            :class="{
+                                'is-selected':
+                                    selectedAppointment?.id === appointment.id,
+                            }"
+                            @click="openDetails(appointment)"
+                        >
+                            <div class="queue-row__token">
+                                {{ formatToken(appointment.appointmentSequence) }}
+                            </div>
+
+                            <div class="queue-row__body">
+                                <div class="queue-row__title-line">
+                                    <h4>{{ appointment.patientName }}</h4>
+                                    <Tag
+                                        v-if="appointment.isNewPatient"
+                                        value="New"
+                                        severity="info"
+                                        class="desk-tag"
+                                    />
+                                </div>
+
+                                <p
+                                    v-if="patientMetaLine(appointment)"
+                                    class="queue-row__meta"
+                                >
+                                    {{ patientMetaLine(appointment) }}
+                                </p>
+
+                                <p
+                                    v-if="appointment.reasonForVisit"
+                                    class="queue-row__reason"
+                                >
+                                    {{ appointment.reasonForVisit }}
+                                </p>
+                            </div>
+
+                            <div class="queue-row__actions" @click.stop>
+                                <Button
+                                    outlined
+                                    severity="secondary"
+                                    size="small"
+                                    icon="pi pi-eye"
+                                    label="Open"
+                                    class="desk-btn"
+                                    @click="openDetails(appointment)"
+                                />
+                                <Button
+                                    text
+                                    severity="secondary"
+                                    size="small"
+                                    icon="pi pi-pause"
+                                    label="Hold"
+                                    class="desk-btn"
+                                    @click="toggleHold(appointment)"
+                                />
+                            </div>
+                        </article>
                     </div>
 
-                    <Tag
-                        :value="`${heldAppointments.length} held`"
-                        severity="danger"
-                    />
-                </div>
+                    <div v-else class="desk-empty">
+                        <span class="desk-empty__icon">
+                            <i
+                                :class="
+                                    searchQuery
+                                        ? 'pi pi-search'
+                                        : currentAppointment
+                                          ? 'pi pi-check-circle'
+                                          : 'pi pi-calendar'
+                                "
+                            ></i>
+                        </span>
+                        <strong>
+                            {{
+                                searchQuery
+                                    ? 'No matching patients'
+                                    : currentAppointment
+                                      ? 'No one else waiting'
+                                      : `No ${activeSession.toLowerCase()} appointments`
+                            }}
+                        </strong>
+                        <p v-if="searchQuery">Try another name, token, or phone number.</p>
+                    </div>
+                </article>
+            </div>
 
-                <div v-if="heldAppointments.length" class="booking-queue-list">
+            <!-- On Hold Sidebar -->
+            <article class="page-card desk-panel desk-panel--hold">
+                <header class="desk-panel__header">
+                    <div class="desk-panel__title-group">
+                        <h3 class="panel-title">On Hold</h3>
+                        <span class="desk-count-pill desk-count-pill--danger">
+                            {{ heldAppointments.length }}
+                        </span>
+                    </div>
+                </header>
+
+                <div v-if="heldAppointments.length" class="desk-list">
                     <article
                         v-for="appointment in heldAppointments"
                         :key="appointment.id"
-                        class="booking-queue-card is-held"
+                        class="queue-row queue-row--hold"
                         :class="{
                             'is-selected':
                                 selectedAppointment?.id === appointment.id,
                         }"
-                        @dblclick="openDetails(appointment)"
+                        @click="openDetails(appointment)"
                     >
-                        <div class="booking-queue-card__top">
-                            <div>
-                                <div class="booking-token-line">
-                                    Token
-                                    {{
-                                        formatToken(
-                                            appointment.appointmentSequence,
-                                        )
-                                    }}
-                                    <span v-if="appointment.appointmentNumber">
-                                        · No.
-                                        {{ appointment.appointmentNumber }}
-                                    </span>
-                                </div>
+                        <div class="queue-row__token queue-row__token--hold">
+                            {{ formatToken(appointment.appointmentSequence) }}
+                        </div>
+
+                        <div class="queue-row__body">
+                            <div class="queue-row__title-line">
                                 <h4>{{ appointment.patientName }}</h4>
-                                <p>
-                                    {{
-                                        formatValue(appointment.reasonForVisit)
-                                    }}
-                                </p>
+                                <Tag
+                                    v-if="appointment.isNewPatient"
+                                    value="New"
+                                    severity="info"
+                                    class="desk-tag"
+                                />
                             </div>
 
-                            <Tag value="On Hold" severity="danger" />
+                            <p
+                                v-if="patientMetaLine(appointment)"
+                                class="queue-row__meta"
+                            >
+                                {{ patientMetaLine(appointment) }}
+                            </p>
                         </div>
 
-                        <div class="booking-meta-row booking-meta-row--cards">
-                            <span>
-                                <i class="pi pi-calendar mr-1"></i>
-                                {{ appointment.session }}
-                            </span>
-                            <span>
-                                <i class="pi pi-user mr-1"></i>
-                                {{ appointment.appointmentType }}
-                            </span>
-                            <span v-if="appointment.phone" title="Phone">
-                                <i class="pi pi-phone mr-1"></i>
-                                {{ appointment.phone }}
-                            </span>
-                        </div>
-
-                        <div class="booking-queue-card__actions">
+                        <div class="queue-row__actions" @click.stop>
                             <Button
-                                text
-                                size="small"
-                                icon="pi pi-eye"
-                                label="View full details"
-                                @click.stop="openDetails(appointment)"
-                            />
-
-                            <Button
-                                text
+                                outlined
+                                severity="danger"
                                 size="small"
                                 icon="pi pi-play"
-                                label="Release Hold"
-                                @click.stop="toggleHold(appointment)"
+                                label="Resume"
+                                class="desk-btn"
+                                @click="toggleHold(appointment)"
                             />
                         </div>
                     </article>
                 </div>
 
-                <div
-                    v-else
-                    class="booking-empty-state booking-empty-state--soft"
-                >
-                    <i class="pi pi-pause-circle"></i>
-                    <h3>Nothing on hold</h3>
-                    <p>
-                        When you put a {{ activeSession.toLowerCase() }} case on
-                        hold, it moves here.
-                    </p>
+                <div v-else class="desk-empty desk-empty--compact">
+                    <span class="desk-empty__icon desk-empty__icon--soft">
+                        <i class="pi pi-pause-circle"></i>
+                    </span>
+                    <strong>Nothing on hold</strong>
                 </div>
             </article>
         </section>
@@ -747,269 +741,697 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
 
 <style scoped>
 .appointment-desk {
-    gap: 1.5rem;
-}
-
-
-.booking-hero {
-    display: grid;
-    gap: 1.5rem;
-    grid-template-columns: minmax(0, 1.35fr) minmax(21rem, 0.95fr);
-    align-items: stretch;
-}
-
-.booking-hero__title {
-    font-size: 1.8rem;
-}
-
-.booking-hero__subtitle {
-    margin-top: 0.6rem;
-    max-width: 48rem;
-    line-height: 1.6;
-}
-
-.booking-current-card :deep(.p-card-content) {
-    padding: 0;
-}
-
-.booking-current {
-    display: grid;
     gap: 1rem;
 }
 
-.booking-current__top,
-.booking-queue-card__top {
+.desk-book-link {
+    text-decoration: none;
+}
+
+.desk-header-btn,
+.desk-btn {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+/* Top Control Bar */
+.desk-bar {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1.1rem;
 }
 
-.booking-token-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.45rem 0.8rem;
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--p-primary-500) 14%, white);
-    color: var(--p-primary-700);
-    font-size: 0.82rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.booking-current__identity {
+.desk-bar__left {
     display: flex;
     align-items: center;
     gap: 0.9rem;
+    flex-wrap: wrap;
 }
 
-.booking-current__identity :deep(.p-avatar) {
-    width: 3rem !important;
-    height: 3rem !important;
-    flex-shrink: 0 !important;
-    background: var(--p-primary-500) !important;
-    color: white !important;
-}
-
-.booking-current__identity h3,
-.booking-queue-card__top h4 {
-    margin: 0;
-    font-size: 1.2rem;
-}
-
-.booking-current__identity p,
-.booking-queue-card__top p,
-.booking-summary-card p,
-.booking-empty-state p {
-    margin: 0.3rem 0 0;
-    color: var(--text-color-secondary);
-    line-height: 1.5;
-}
-
-.booking-current__reason {
-    margin: 0;
-    padding: 0.95rem 1rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    background: var(--surface-50);
-    line-height: 1.6;
-}
-
-.booking-summary-grid {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.booking-summary-card {
-    display: grid;
+.desk-date-chip {
+    display: inline-flex;
+    align-items: center;
     gap: 0.55rem;
 }
 
-.booking-summary-card strong {
-    font-size: 2rem;
-    line-height: 1;
+.desk-date-chip__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
+    color: var(--p-primary-600);
+    font-size: 0.9rem;
 }
 
-.booking-session-bar {
-    margin-bottom: -0.25rem;
+.desk-date-chip__text {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-color);
+    white-space: nowrap;
 }
 
-.booking-workspace {
+.desk-session-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.22rem;
+    border-radius: 10px;
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
+}
+
+.desk-session-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.8rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.desk-session-tab:hover {
+    color: var(--text-color);
+}
+
+.desk-session-tab.is-active {
+    background: var(--surface-card);
+    color: var(--p-primary-700);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.desk-session-tab__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 9999px;
+    background: var(--surface-100);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.desk-session-tab.is-active .desk-session-tab__count {
+    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
+    color: var(--p-primary-700);
+}
+
+.desk-kpis {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.desk-kpi {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.38rem 0.7rem;
+    border-radius: 8px;
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
+}
+
+.desk-kpi__dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.desk-kpi__value {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.desk-kpi__label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-color-secondary);
+}
+
+/* Main Grid */
+.desk-grid {
     display: grid;
-    gap: 1.5rem;
-    grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.65fr);
+    grid-template-columns: minmax(0, 1.55fr) minmax(19rem, 0.85fr);
+    gap: 1rem;
     align-items: start;
 }
 
-.booking-queue-shell,
-.booking-hold-shell {
-    display: grid;
-    gap: 1.25rem;
-}
-
-.booking-hold-shell {
-    position: sticky;
-    top: 1.5rem;
-}
-
-.booking-queue-list {
-    display: grid;
+.desk-primary {
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
+    min-width: 0;
 }
 
-.booking-queue-card {
-    padding: 1rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    background: var(--surface-card);
+/* Now Consulting Spotlight */
+.spotlight-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.15rem 1.25rem;
+    border-left: 4px solid var(--p-primary-500);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--p-primary-500) 7%, var(--surface-card)) 0%,
+        var(--surface-card) 60%
+    );
     cursor: pointer;
     transition:
-        border-color 0.18s ease,
-        box-shadow 0.18s ease;
+        border-color 0.16s ease,
+        box-shadow 0.16s ease;
 }
 
-.booking-queue-card:hover {
-    border-color: var(--p-primary-400);
-    box-shadow: 0 12px 24px -22px rgba(15, 23, 42, 0.45);
+.spotlight-card:hover {
+    box-shadow: 0 10px 24px -18px color-mix(in srgb, var(--p-primary-500) 45%, transparent);
 }
 
-.booking-queue-card.is-current {
-    border-color: var(--p-primary-500);
-    border-left: 3px solid var(--p-primary-500);
-    background: color-mix(in srgb, var(--p-primary-50) 25%, var(--surface-card));
-}
-
-.booking-queue-card.is-held {
-    border-style: dashed;
-    border-color: color-mix(
-        in srgb,
-        var(--p-red-400) 58%,
-        var(--surface-border)
-    );
-    background: color-mix(in srgb, var(--p-red-50) 45%, var(--surface-card));
-}
-
-.booking-queue-card.is-selected {
-    outline: 2px solid color-mix(in srgb, var(--p-primary-500) 35%, transparent);
-    outline-offset: 2px;
-}
-
-.booking-token-line {
-    color: var(--text-color-secondary);
-    font-size: 0.83rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.booking-meta-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.55rem;
-}
-
-.booking-meta-row span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.4rem 0.7rem;
-    border-radius: 6px;
-    background: var(--surface-100);
-    color: var(--text-color-secondary);
-    font-size: 0.85rem;
-}
-
-.booking-meta-row span i {
-    color: var(--p-primary-500);
-}
-
-.booking-meta-row--cards {
-    margin-top: 0.9rem;
-}
-
-.booking-queue-card__actions {
+.spotlight-card__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    margin-top: 1rem;
-}
-
-.booking-empty-state {
-    display: grid;
-    place-items: center;
     gap: 0.75rem;
-    padding: 2.2rem 1.2rem;
-    text-align: center;
+    flex-wrap: wrap;
 }
 
-.booking-empty-state--soft {
-    min-height: 15rem;
+.spotlight-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #15803d;
 }
 
-.booking-empty-state i {
-    font-size: 1.5rem;
+.pulse-ring {
+    position: relative;
+    display: inline-flex;
+    width: 0.65rem;
+    height: 0.65rem;
+}
+
+.pulse-ring::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    background: rgba(34, 197, 94, 0.35);
+    animation: pulse-live 1.8s ease-out infinite;
+}
+
+.pulse-ring__dot {
+    position: relative;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: #22c55e;
+}
+
+@keyframes pulse-live {
+    0% {
+        transform: scale(0.85);
+        opacity: 0.9;
+    }
+    100% {
+        transform: scale(1.9);
+        opacity: 0;
+    }
+}
+
+.spotlight-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.spotlight-card__main {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.spotlight-token {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 3.8rem;
+    height: 3.8rem;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: var(--p-primary-500);
+    color: #ffffff;
+    box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--p-primary-500) 70%, transparent);
+}
+
+.spotlight-token__label {
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    opacity: 0.85;
+}
+
+.spotlight-token__num {
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+
+.spotlight-info {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.spotlight-info h3 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.25;
+    word-break: break-word;
+}
+
+.spotlight-info__meta {
+    margin: 0;
+    font-size: 0.85rem;
     color: var(--text-color-secondary);
 }
 
-.booking-empty-state h3 {
-    margin: 0;
+.spotlight-info__reason {
+    margin: 0.25rem 0 0;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    font-size: 0.84rem;
+    color: var(--text-color);
+    opacity: 0.9;
+    line-height: 1.4;
 }
 
-@media (max-width: 1140px) {
-    .booking-hero,
-    .booking-workspace {
+.spotlight-info__reason i {
+    margin-top: 0.15rem;
+    font-size: 0.78rem;
+    color: var(--p-primary-500);
+}
+
+.spotlight-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+/* Queue & Hold Panels */
+.desk-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.desk-panel--hold {
+    position: sticky;
+    top: 1.25rem;
+}
+
+.desk-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.desk-panel__title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.desk-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.6rem;
+    height: 1.45rem;
+    padding: 0 0.45rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
+    color: var(--p-primary-700);
+    font-size: 0.76rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.desk-count-pill--danger {
+    background: color-mix(in srgb, var(--p-red-500) 12%, transparent);
+    color: var(--p-red-600);
+}
+
+/* Quick Search */
+.desk-search {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: min(16.5rem, 100%);
+}
+
+.desk-search > i {
+    position: absolute;
+    left: 0.7rem;
+    font-size: 0.82rem;
+    color: var(--text-color-secondary);
+    pointer-events: none;
+}
+
+.desk-search__input {
+    width: 100% !important;
+    padding-left: 2.1rem !important;
+    padding-right: 1.9rem !important;
+    border-radius: 8px !important;
+    font-size: 0.84rem !important;
+}
+
+.desk-search__clear {
+    position: absolute;
+    right: 0.45rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+}
+
+.desk-search__clear:hover {
+    background: var(--surface-hover);
+    color: var(--text-color);
+}
+
+/* Queue Rows */
+.desk-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.queue-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.8rem 0.95rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+    cursor: pointer;
+    transition:
+        border-color 0.16s ease,
+        background-color 0.16s ease,
+        transform 0.14s ease,
+        box-shadow 0.16s ease;
+}
+
+.queue-row:hover {
+    border-color: color-mix(in srgb, var(--p-primary-500) 45%, var(--surface-border));
+    background: color-mix(in srgb, var(--p-primary-50) 20%, var(--surface-card));
+    box-shadow: 0 6px 16px -14px rgba(15, 23, 42, 0.3);
+}
+
+.queue-row--hold {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--p-red-400) 45%, var(--surface-border));
+    background: color-mix(in srgb, var(--p-red-50) 30%, var(--surface-card));
+}
+
+.queue-row--hold:hover {
+    border-color: var(--p-red-400);
+    background: color-mix(in srgb, var(--p-red-50) 50%, var(--surface-card));
+}
+
+.queue-row.is-selected {
+    outline: 2px solid color-mix(in srgb, var(--p-primary-500) 35%, transparent);
+    outline-offset: 1px;
+}
+
+.queue-row__token {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.65rem;
+    height: 2.65rem;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: var(--surface-100);
+    color: var(--text-color);
+    font-weight: 800;
+    font-size: 0.96rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.queue-row__token--hold {
+    background: color-mix(in srgb, var(--p-red-500) 14%, transparent);
+    color: var(--p-red-600);
+}
+
+.queue-row__body {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.queue-row__title-line {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.queue-row__title-line h4 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.desk-tag {
+    font-size: 0.7rem !important;
+    padding: 0.15rem 0.45rem !important;
+}
+
+.queue-row__meta {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--text-color-secondary);
+    line-height: 1.35;
+}
+
+.queue-row__reason {
+    margin: 0.1rem 0 0;
+    font-size: 0.81rem;
+    color: var(--text-color);
+    opacity: 0.82;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.queue-row__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+/* Empty States */
+.desk-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 2rem 1rem;
+    text-align: center;
+}
+
+.desk-empty--compact {
+    padding: 1.5rem 1rem;
+}
+
+.desk-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--surface-100);
+    color: var(--text-color-secondary);
+    font-size: 1.15rem;
+}
+
+.desk-empty__icon--soft {
+    background: color-mix(in srgb, var(--p-red-500) 8%, transparent);
+    color: var(--p-red-400);
+}
+
+.desk-empty strong {
+    font-size: 0.92rem;
+    color: var(--text-color);
+}
+
+.desk-empty p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-color-secondary);
+}
+
+@media (max-width: 1024px) {
+    .desk-grid {
         grid-template-columns: 1fr;
     }
 
-    .booking-hold-shell {
+    .desk-panel--hold {
         position: static;
     }
 }
 
-@media (max-width: 840px) {
-    .booking-summary-grid {
-        grid-template-columns: 1fr 1fr;
-    }
-}
-
 @media (max-width: 640px) {
-    .booking-summary-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .booking-current__top,
-    .booking-queue-card__top,
-    .booking-queue-card__actions {
+    .desk-bar {
         flex-direction: column;
         align-items: stretch;
+        gap: 0.7rem;
+        padding: 0.8rem;
     }
 
-    .booking-queue-card__actions {
-        gap: 0.5rem;
+    .desk-bar__left {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+    }
+
+    .desk-session-tabs {
+        width: 100%;
+    }
+
+    .desk-session-tab {
+        flex: 1;
+    }
+
+    .desk-kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.35rem;
+    }
+
+    .desk-kpi {
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.15rem;
+        padding: 0.45rem 0.25rem;
+        text-align: center;
+    }
+
+    .desk-kpi__dot {
+        display: none;
+    }
+
+    .desk-kpi__label {
+        font-size: 0.68rem;
+    }
+
+    .spotlight-card {
+        padding: 0.95rem;
+    }
+
+    .spotlight-card__main {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .spotlight-token {
+        width: 3.1rem;
+        height: 3.1rem;
+    }
+
+    .spotlight-token__num {
+        font-size: 1.15rem;
+    }
+
+    .spotlight-actions {
+        width: 100%;
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--surface-border);
+    }
+
+    .spotlight-actions .desk-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .desk-search {
+        width: 100%;
+    }
+
+    .queue-row {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0.65rem;
+        padding: 0.75rem;
+    }
+
+    .queue-row__token {
+        width: 2.35rem;
+        height: 2.35rem;
+        font-size: 0.88rem;
+    }
+
+    .queue-row__actions {
+        width: 100%;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--surface-border);
+    }
+
+    .queue-row__actions .desk-btn {
+        flex: 1;
+        justify-content: center;
     }
 }
 </style>

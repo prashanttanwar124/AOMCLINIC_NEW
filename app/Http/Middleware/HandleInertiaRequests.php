@@ -37,8 +37,15 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $staffUser = $request->user();
+        $staffUser = $request->user('web');
         $patientUser = $request->user('patient');
+        $isPatientRoute = $request->is('patient', 'patient/*');
+
+        $activeGuard = $isPatientRoute
+            ? ($patientUser !== null ? 'patient' : ($staffUser !== null ? 'web' : null))
+            : ($staffUser !== null ? 'web' : ($patientUser !== null ? 'patient' : null));
+
+        $activeUser = $activeGuard === 'patient' ? $patientUser : $staffUser;
 
         if ($request->hasSession() && $request->session()->has('toast')) {
             Inertia::flash('toast', $request->session()->get('toast'));
@@ -48,10 +55,10 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'guard' => $patientUser !== null ? 'patient' : ($staffUser !== null ? 'web' : null),
+                'guard' => $activeGuard,
                 'patient' => $patientUser,
                 'staff' => $staffUser,
-                'user' => $patientUser ?? $staffUser,
+                'user' => $activeUser,
                 'roles' => ($staffUser instanceof User) ? $staffUser->getRoleNames()->all() : [],
                 'permissions' => ($staffUser instanceof User) ? $staffUser->getAllPermissions()->pluck('name')->all() : [],
             ],

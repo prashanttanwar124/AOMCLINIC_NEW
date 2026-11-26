@@ -306,3 +306,51 @@ test('validation fails when required fields are missing on update via json reque
             'amount',
         ]);
 });
+
+test('booking desk marks first-time patients as new and returning patients as not new', function () {
+    $user = User::factory()->create();
+    $today = today()->toDateString();
+
+    $firstTimePatient = Patient::factory()->create(['name' => 'First Visit Patient']);
+    $returningPatient = Patient::factory()->create(['name' => 'Returning Patient']);
+
+    // Returning patient has a prior visit
+    Appointment::factory()->create([
+        'patient_id' => $returningPatient->id,
+        'appointment_date' => today()->subDays(5)->toDateString(),
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'complete',
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $firstTimePatient->id,
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $returningPatient->id,
+        'appointment_date' => $today,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('booking'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Booking')
+            ->has('appointments', 2)
+            ->where('appointments.0.patientName', 'First Visit Patient')
+            ->where('appointments.0.isNewPatient', true)
+            ->where('appointments.1.patientName', 'Returning Patient')
+            ->where('appointments.1.isNewPatient', false)
+        );
+});

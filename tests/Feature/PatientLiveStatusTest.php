@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\Patient;
+use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('guests can access the patient live status page', function () {
-    $bookingDate = today()->toDateString();
-
-    \App\Models\BookingSetting::query()->create([
+test('guests are redirected to patient login when accessing the live status page', function () {
+    BookingSetting::query()->create([
         'morning_opening_time' => '09:00:00',
         'morning_closing_time' => '13:00:00',
         'evening_opening_time' => '17:00:00',
@@ -15,6 +15,22 @@ test('guests can access the patient live status page', function () {
     ]);
 
     $response = $this->get(route('patient.live-status'));
+
+    $response->assertRedirect(route('patient.login'));
+});
+
+test('authenticated staff can access the live status page', function () {
+    $staff = User::factory()->create();
+    $bookingDate = today()->toDateString();
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '13:00:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '21:00:00',
+    ]);
+
+    $response = $this->actingAs($staff)->get(route('patient.live-status'));
 
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -29,7 +45,7 @@ test('authenticated patients can access the live status page and see their own t
 
     $bookingDate = today()->toDateString();
 
-    \App\Models\BookingSetting::query()->create([
+    BookingSetting::query()->create([
         'morning_opening_time' => '09:00:00',
         'morning_closing_time' => '13:00:00',
         'evening_opening_time' => '17:00:00',

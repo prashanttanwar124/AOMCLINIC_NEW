@@ -1,38 +1,43 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
+import Message from 'primevue/message';
 import Tag from 'primevue/tag';
-import { create as bookAppointment } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import {
+    create as bookAppointment,
+    destroy as destroyAppointment,
+} from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import { liveStatus } from '@/routes/patient';
 
 type AppointmentCard = {
+    id: number;
     date: string | null;
     number: string | null;
+    patientName?: string | null;
     reason: string | null;
     session: string;
+    sessionStartLabel?: string | null;
     status: string;
     type: string;
+    canCancel: boolean;
 };
 
 type PastAppointment = {
     date: string | null;
+    patientName?: string | null;
     type: string;
     diagnosis: string | null;
     treatment: string | null;
-    medicines: string | null;
+    medicines: unknown;
 };
 
 type Prescription = {
     date: string;
     treatment: string;
     days: number;
-    medicines: string | null;
-};
-
-type Staff = {
-    name: string;
-    role: string;
+    medicines: unknown;
 };
 
 type Billing = {
@@ -47,1069 +52,802 @@ const props = defineProps<{
     bookingEnabled: boolean;
     pastAppointments: PastAppointment[];
     latestPrescription: Prescription | null;
-    clinicStaff: Staff[];
     billingInfo: Billing;
 }>();
 
 defineOptions({
     layout: {
-        title: 'Your care dashboard',
+        title: 'Patient Dashboard',
     },
 });
 
-const quickActions = [
-    { label: 'Request appointment', icon: 'pi pi-calendar-plus' },
-    { label: 'Message clinic', icon: 'pi pi-send' },
-    { label: 'Upload document', icon: 'pi pi-upload' },
-    { label: 'Pay invoice', icon: 'pi pi-wallet' },
-];
+const page = usePage();
+const currentPatientName = computed(() => page.props.auth.patient?.name ?? '');
+const pageError = computed(
+    () => (page.props.errors as Record<string, string> | undefined)?.appointment ?? null,
+);
 
-const scheduledCount = computed(() => props.appointments.length);
+const nextVisit = computed(() => props.appointments[0] ?? null);
 
-// Next visit computed details
-const nextVisit = computed(() => {
-    if (props.appointments.length > 0) {
-        return props.appointments[0];
-    }
-    return null;
-});
+const cancelDialogVisible = ref(false);
+const cancellingVisit = ref<AppointmentCard | null>(null);
+const shouldRebookAfterCancel = ref(false);
+const isCancelling = ref(false);
 
-// Dynamic care timeline compiled from upcoming and completed visits
-const careTimeline = computed(() => {
-    const items: Array<{ date: string; title: string; detail: string }> = [];
+function openCancelDialog(visit: AppointmentCard, rebook = false): void {
+    cancellingVisit.value = visit;
+    shouldRebookAfterCancel.value = rebook;
+    cancelDialogVisible.value = true;
+}
 
-    // Add upcoming visits (max 2)
-    props.appointments.slice(0, 2).forEach((app) => {
-        items.push({
-            date: app.date || 'Scheduled',
-            title: `Upcoming ${app.type} visit`,
-            detail: app.reason
-                ? `Reason: ${app.reason}`
-                : `Session: ${app.session} · Token ${app.number}`,
-        });
-    });
-
-    // Add past completed visits (max 3)
-    props.pastAppointments.slice(0, 3).forEach((app) => {
-        items.push({
-            date: app.date || 'Completed',
-            title: `${app.type} Visit Completed`,
-            detail: app.diagnosis
-                ? `Diagnosis: ${app.diagnosis}`
-                : 'Your clinic consultation summary is ready.',
-        });
-    });
-
-    if (items.length === 0) {
-        items.push({
-            date: 'Portal Active',
-            title: 'Welcome to your portal',
-            detail: 'Use the booking desk to schedule your first clinic visit.',
-        });
+function confirmCancel(): void {
+    if (!cancellingVisit.value) {
+        return;
     }
 
-    return items;
-});
+    isCancelling.value = true;
 
-// Dynamic inbox notifications/messages based on patient record state
-const dynamicMessages = computed(() => {
-    const list: Array<{ title: string; detail: string }> = [];
+    router.delete(
+        destroyAppointment(cancellingVisit.value.id, {
+            query: shouldRebookAfterCancel.value ? { rebook: 1 } : undefined,
+        }).url,
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isCancelling.value = false;
+                cancelDialogVisible.value = false;
+                cancellingVisit.value = null;
+            },
+        },
+    );
+}
 
-    if (props.appointments.length > 0) {
-        list.push({
-            title: 'Appointment Confirmed',
-            detail: `Your ${props.appointments[0].type} visit on ${props.appointments[0].date} is successfully scheduled.`,
-        });
+function formatToken(token: string | null): string {
+    if (!token) {
+        return '--';
     }
 
-    if (props.latestPrescription) {
-        list.push({
-            title: 'Medication Plan Active',
-            detail: `Active treatment instructions: "${props.latestPrescription.treatment}".`,
-        });
-    }
-
-    if (props.billingInfo.hasDue) {
-        list.push({
-            title: 'Recent Invoice Available',
-            detail: `An invoice for ${props.billingInfo.amount} from your visit on ${props.billingInfo.date} is ready.`,
-        });
-    }
-
-    if (list.length === 0) {
-        list.push({
-            title: 'No new updates',
-            detail: 'All communications from your care navigator are up to date.',
-        });
-    }
-
-    return list;
-});
+    return token.padStart(2, '0');
+}
 </script>
 
 <template>
-    <div class="page-grid patient-dashboard-page">
-        <!-- Stats Grid -->
-        <section class="stats-grid">
-            <article class="stat-card primary-stat-card">
-                <p class="stat-label">Next visit</p>
-                <h2 v-if="nextVisit" class="stat-value">
-                    {{ nextVisit.session }}
+    <div class="page-grid patient-dash">
+        <Head title="Patient Dashboard" />
+
+        <!-- Top Quick Action Bar -->
+        <section class="page-card dash-hero">
+            <div class="dash-hero__copy">
+                <span class="dash-eyebrow">Patient Portal</span>
+                <h2 class="panel-title dash-hero__title">
+                    Welcome back{{ currentPatientName ? `, ${currentPatientName}` : '' }}
                 </h2>
-                <h2 v-else class="stat-value">None</h2>
-                <p class="stat-note">
-                    {{
-                        nextVisit
-                            ? `${nextVisit.type} · Token ${nextVisit.number} on ${nextVisit.date}`
-                            : 'No upcoming visits scheduled'
-                    }}
+                <p class="dash-hero__subtitle">
+                    Book your consultation token, track live queue progress, or manage upcoming visits.
                 </p>
+            </div>
+
+            <div class="dash-hero__actions">
+                <Button
+                    v-if="bookingEnabled"
+                    label="Book Appointment"
+                    icon="pi pi-calendar-plus"
+                    size="small"
+                    class="dash-btn"
+                    @click="router.visit(bookAppointment().url)"
+                />
+                <Button
+                    v-else
+                    label="Booking Closed"
+                    icon="pi pi-calendar-times"
+                    size="small"
+                    severity="secondary"
+                    disabled
+                    class="dash-btn"
+                />
+
+                <Link :href="liveStatus().url" class="dash-link-reset">
+                    <Button
+                        label="Live Queue"
+                        icon="pi pi-clock"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="dash-btn"
+                    />
+                </Link>
+            </div>
+        </section>
+
+        <!-- Compact Stats Strip -->
+        <section class="dash-stats">
+            <article class="page-card dash-stat dash-stat--accent">
+                <span class="dash-stat__label">Next Visit</span>
+                <strong class="dash-stat__value">
+                    {{ nextVisit ? `${nextVisit.session} · #${formatToken(nextVisit.number)}` : 'None' }}
+                </strong>
+                <span class="dash-stat__meta">
+                    {{ nextVisit ? nextVisit.date : 'No upcoming appointment' }}
+                </span>
             </article>
-            <article class="stat-card secondary-stat-card">
-                <p class="stat-label">Active plan</p>
-                <h2 v-if="latestPrescription" class="stat-value">
-                    {{
-                        latestPrescription.days > 0
-                            ? `${latestPrescription.days} Days`
-                            : 'Prescribed'
-                    }}
-                </h2>
-                <h2 v-else class="stat-value">None</h2>
-                <p class="stat-note">
-                    {{
-                        latestPrescription
-                            ? `${latestPrescription.treatment} (from ${latestPrescription.date})`
-                            : 'No active treatment plan/prescription'
-                    }}
-                </p>
+
+            <article class="page-card dash-stat">
+                <span class="dash-stat__label">Upcoming</span>
+                <strong class="dash-stat__value">{{ appointments.length }}</strong>
+                <span class="dash-stat__meta">Active scheduled bookings</span>
             </article>
-            <article class="stat-card secondary-stat-card">
-                <p class="stat-label">Total visits</p>
-                <h2 class="stat-value">
-                    {{
-                        String(
-                            pastAppointments.length + appointments.length,
-                        ).padStart(2, '0')
-                    }}
-                </h2>
-                <p class="stat-note">
-                    {{ appointments.length }} scheduled &
-                    {{ pastAppointments.length }} completed visits
-                </p>
+
+            <article class="page-card dash-stat">
+                <span class="dash-stat__label">Completed</span>
+                <strong class="dash-stat__value">{{ pastAppointments.length }}</strong>
+                <span class="dash-stat__meta">Past clinic consultations</span>
             </article>
         </section>
 
-        <!-- Main Layout Split -->
-        <section class="patient-dashboard-grid">
-            <!-- Left Column: Snapshot & Appointments & Timeline -->
-            <div class="patient-dashboard-main-column">
-                <!-- Live Queue Board Banner -->
-                <article class="page-card live-status-banner">
-                    <div class="banner-content">
-                        <div class="banner-icon">
-                            <i class="pi pi-clock pulse-icon"></i>
-                        </div>
-                        <div class="banner-text">
-                            <h3>Live Queue Board</h3>
-                            <p>Check the live status of today's appointments and see when your token is being called in real-time.</p>
-                        </div>
-                    </div>
-                    <Link :href="liveStatus().url">
-                        <Button label="View Live Status" icon="pi pi-external-link" size="small" class="banner-btn" />
-                    </Link>
-                </article>
+        <Message v-if="pageError" severity="error" :closable="false">
+            {{ pageError }}
+        </Message>
 
-                <!-- Care Snapshot Card -->
-                <article class="page-card snapshot-card">
-                    <div class="snapshot-header-row">
-                        <div>
-                            <p class="stat-label">Your care overview</p>
-                            <h2
-                                v-if="latestPrescription"
-                                class="panel-title"
-                                style="margin-top: 0.35rem"
-                            >
-                                Active Treatment Prescription
-                            </h2>
-                            <h2
-                                v-else
-                                class="panel-title"
-                                style="margin-top: 0.35rem"
-                            >
-                                Welcome to Clinic Connect
-                            </h2>
-                            <p
-                                class="panel-subtitle"
-                                style="margin-top: 0.55rem"
-                            >
-                                {{
-                                    latestPrescription
-                                        ? `Your active treatment instructions: "${latestPrescription.treatment}". Please follow the schedule as recommended.`
-                                        : 'Manage your consultations, treatment files, and invoices directly from your patient panel.'
-                                }}
-                            </p>
-                        </div>
+        <!-- Upcoming Appointments -->
+        <section class="page-card dash-section">
+            <header class="dash-section__header">
+                <div class="dash-section__title-group">
+                    <h3 class="panel-title">Upcoming Appointments</h3>
+                    <Tag
+                        :value="`${appointments.length}`"
+                        :severity="appointments.length > 0 ? 'info' : 'secondary'"
+                        rounded
+                    />
+                </div>
+            </header>
 
-                        <div
-                            v-if="latestPrescription"
-                            class="prescription-date-badge"
-                        >
-                            <span class="stat-label">Prescribed on</span>
-                            <strong class="badge-value">{{
-                                latestPrescription.date
-                            }}</strong>
-                        </div>
-                    </div>
-
-                    <!-- Quick Shortcuts Grid -->
-                    <div class="quick-actions-grid">
-                        <component
-                            :is="
-                                action.label === 'Request appointment' &&
-                                bookingEnabled
-                                    ? Link
-                                    : 'div'
-                            "
-                            v-for="action in quickActions"
-                            :key="action.label"
-                            :href="
-                                action.label === 'Request appointment' &&
-                                bookingEnabled
-                                    ? bookAppointment().url
-                                    : undefined
-                            "
-                            class="quick-action-card"
-                            :class="{
-                                'is-disabled':
-                                    action.label === 'Request appointment' &&
-                                    !bookingEnabled,
-                            }"
-                        >
-                            <div class="action-icon-wrapper">
-                                <i :class="action.icon"></i>
-                            </div>
-                            <div class="action-title">
-                                {{
-                                    action.label === 'Request appointment' &&
-                                    !bookingEnabled
-                                        ? 'Booking closed'
-                                        : action.label
-                                }}
-                            </div>
-                            <p
-                                class="panel-subtitle"
-                                style="margin-top: 0.45rem"
-                            >
-                                {{
-                                    action.label === 'Request appointment' &&
-                                    !bookingEnabled
-                                        ? 'Online booking is currently paused.'
-                                        : 'Shortcut prepared for the next patient workflow step.'
-                                }}
-                            </p>
-                        </component>
-                    </div>
-                </article>
-
-                <!-- Scheduled Appointments List Card -->
+            <div v-if="appointments.length > 0" class="upcoming-list">
                 <article
-                    id="appointments"
-                    class="page-card appointments-list-panel"
+                    v-for="visit in appointments"
+                    :key="visit.id"
+                    class="visit-row"
                 >
-                    <div class="appointments-list-header">
-                        <div>
-                            <h3 class="panel-title">Upcoming appointments</h3>
-                            <p class="panel-subtitle">
-                                Everything you need before your next visit.
-                            </p>
-                        </div>
-
-                        <div class="appointments-list-actions">
-                            <Tag
-                                :severity="
-                                    scheduledCount > 0 ? 'info' : 'contrast'
-                                "
-                                :value="`${scheduledCount} scheduled`"
-                                rounded
-                            />
-                            <Link
-                                v-if="bookingEnabled"
-                                :href="bookAppointment().url"
-                            >
-                                <Button
-                                    label="Book appointment"
-                                    icon="pi pi-calendar-plus"
-                                    size="small"
-                                />
-                            </Link>
-                            <Button
-                                v-else
-                                label="Booking Closed"
-                                icon="pi pi-calendar-plus"
-                                size="small"
-                                disabled
-                                severity="secondary"
-                            />
-                        </div>
-                    </div>
-
                     <div
-                        v-if="appointments.length > 0"
-                        class="visit-cards-stack"
+                        class="visit-row__token"
+                        :class="visit.session.toLowerCase()"
                     >
-                        <div
-                            v-for="visit in appointments"
-                            :key="`${visit.date}-${visit.session}-${visit.number}`"
-                            class="visit-list-card"
-                        >
-                            <div class="visit-list-card__row">
-                                <div>
-                                    <div class="visit-type-header">
-                                        <span
-                                            class="session-dot"
-                                            :class="visit.session.toLowerCase()"
-                                        ></span>
-                                        <strong class="visit-type-label">
-                                            {{ visit.type }}
-                                        </strong>
-                                    </div>
-                                    <p
-                                        class="panel-subtitle"
-                                        style="margin-top: 0.45rem"
-                                    >
-                                        {{
-                                            visit.reason ||
-                                            'Reason will be shared with clinic team.'
-                                        }}
-                                    </p>
-                                </div>
-
-                                <div class="session-info">
-                                    <div class="stat-label">
-                                        {{ visit.date }}
-                                    </div>
-                                    <div class="session-detail">
-                                        {{ visit.session }} · Token
-                                        {{ visit.number ?? '-' }}
-                                    </div>
-                                    <div
-                                        class="panel-subtitle"
-                                        style="margin-top: 0.35rem"
-                                    >
-                                        Status: {{ visit.status }}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <span class="visit-row__token-label">TOKEN</span>
+                        <strong>{{ formatToken(visit.number) }}</strong>
                     </div>
 
-                    <div v-else class="empty-bookings-card">
-                        <h4 class="panel-title" style="font-size: 1rem">
-                            No bookings yet
-                        </h4>
-                        <p class="panel-subtitle" style="margin-top: 0.45rem">
-                            Pick a date and session to reserve your next clinic
-                            visit.
+                    <div class="visit-row__body">
+                        <div class="visit-row__title-line">
+                            <h4>{{ visit.date }}</h4>
+                            <Tag
+                                :value="visit.session"
+                                :severity="visit.session === 'Morning' ? 'warn' : 'info'"
+                                class="dash-tag"
+                            />
+                            <Tag
+                                :value="visit.type"
+                                severity="secondary"
+                                class="dash-tag"
+                            />
+                        </div>
+
+                        <p class="visit-row__meta">
+                            <span
+                                v-if="
+                                    visit.patientName &&
+                                    visit.patientName !== currentPatientName
+                                "
+                            >
+                                For <strong>{{ visit.patientName }}</strong> ·
+                            </span>
+                            Status: <span class="capitalize">{{ visit.status }}</span>
+                            <span v-if="visit.sessionStartLabel">
+                                · Starts {{ visit.sessionStartLabel }}
+                            </span>
+                        </p>
+
+                        <p v-if="visit.reason" class="visit-row__reason">
+                            {{ visit.reason }}
                         </p>
                     </div>
-                </article>
 
-                <!-- Care Timeline Card -->
-                <article id="care-team" class="page-card timeline-panel">
-                    <div class="patient-care-grid">
-                        <div class="timeline-column">
-                            <h3 class="panel-title">Care timeline</h3>
-                            <p
-                                class="panel-subtitle"
-                                style="margin-top: 0.45rem"
-                            >
-                                Recent updates from your care team and portal
-                                activity.
-                            </p>
-
-                            <div class="timeline-items-stack">
-                                <div
-                                    v-for="item in careTimeline"
-                                    :key="`${item.date}-${item.title}`"
-                                    class="timeline-item-row"
-                                >
-                                    <div class="timeline-icon-wrapper">
-                                        <i class="pi pi-check"></i>
-                                    </div>
-
-                                    <div>
-                                        <div class="stat-label">
-                                            {{ item.date }}
-                                        </div>
-                                        <div class="timeline-item-title">
-                                            {{ item.title }}
-                                        </div>
-                                        <p
-                                            class="panel-subtitle"
-                                            style="margin-top: 0.35rem"
-                                        >
-                                            {{ item.detail }}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Care Circle Panel (Right Side of Timeline) -->
-                        <div class="care-circle-card">
-                            <p class="eyebrow-label">Assigned team</p>
-                            <h3 class="circle-title">Your care circle</h3>
-
-                            <div class="staff-members-stack">
-                                <div
-                                    v-for="person in clinicStaff"
-                                    :key="person.name"
-                                    class="staff-member-card"
-                                >
-                                    <div class="staff-name">
-                                        {{ person.name }}
-                                    </div>
-                                    <div class="staff-role">
-                                        {{ person.role }}
-                                    </div>
-                                </div>
-                                <div
-                                    v-if="clinicStaff.length === 0"
-                                    class="staff-empty-message"
-                                >
-                                    Our clinic navigators are here to support
-                                    you.
-                                </div>
-                            </div>
-                        </div>
+                    <div class="visit-row__actions">
+                        <template v-if="visit.canCancel">
+                            <Button
+                                v-if="bookingEnabled"
+                                label="Cancel & Rebook"
+                                icon="pi pi-refresh"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="dash-btn"
+                                @click="openCancelDialog(visit, true)"
+                            />
+                            <Button
+                                label="Cancel"
+                                icon="pi pi-trash"
+                                severity="danger"
+                                text
+                                size="small"
+                                class="dash-btn"
+                                @click="openCancelDialog(visit, false)"
+                            />
+                        </template>
+                        <span v-else class="visit-locked-note">
+                            <i class="pi pi-lock"></i>
+                            Session started
+                        </span>
                     </div>
                 </article>
             </div>
 
-            <!-- Right Column: Messages & Documents & Billing -->
-            <div class="patient-dashboard-side-column">
-                <!-- Inbox Messages -->
-                <article id="messages" class="page-card messages-panel">
-                    <div class="panel-heading-row">
-                        <h3 class="panel-title">Messages</h3>
-                        <Tag
-                            :value="`${dynamicMessages.length} updates`"
-                            severity="contrast"
-                            rounded
-                        />
-                    </div>
+            <div v-else class="dash-empty">
+                <i class="pi pi-calendar"></i>
+                <strong>No upcoming appointments</strong>
+                <p>Book a morning or evening token whenever you're ready to visit.</p>
+                <Button
+                    v-if="bookingEnabled"
+                    label="Book Appointment"
+                    icon="pi pi-calendar-plus"
+                    size="small"
+                    class="dash-btn mt-2"
+                    @click="router.visit(bookAppointment().url)"
+                />
+            </div>
+        </section>
 
-                    <div class="messages-stack">
-                        <div
-                            v-for="message in dynamicMessages"
-                            :key="message.title"
-                            class="message-list-card"
-                        >
-                            <div class="message-title">{{ message.title }}</div>
-                            <p
-                                class="panel-subtitle"
-                                style="margin-top: 0.35rem"
-                            >
-                                {{ message.detail }}
-                            </p>
-                        </div>
-                    </div>
-                </article>
+        <!-- Bottom Grid: Recent Visits + Prescription / Billing -->
+        <section class="dash-bottom-grid">
+            <article class="page-card dash-section">
+                <header class="dash-section__header">
+                    <h3 class="panel-title">Recent Visits</h3>
+                </header>
 
-                <!-- Medical Records (Documents) -->
-                <article id="documents" class="page-card documents-panel">
-                    <h3 class="panel-title">Documents</h3>
-                    <p class="panel-subtitle" style="margin-top: 0.4rem">
-                        Recent records available in your portal.
-                    </p>
-
-                    <div class="documents-stack">
-                        <div
-                            v-for="visit in pastAppointments"
-                            :key="visit.date"
-                            class="document-list-card"
-                        >
-                            <div>
-                                <div class="document-name">
-                                    {{ visit.type }} Record
-                                </div>
-                                <div
-                                    class="panel-subtitle"
-                                    style="margin-top: 0.35rem"
-                                >
-                                    Completed on {{ visit.date }}
-                                </div>
-                            </div>
-                            <Tag value="Completed" severity="success" rounded />
-                        </div>
-                        <div
-                            v-if="pastAppointments.length === 0"
-                            class="panel-subtitle"
-                            style="padding: 0.5rem 0"
-                        >
-                            No medical records available.
-                        </div>
-                    </div>
-                </article>
-
-                <!-- Billing Snap Card -->
-                <article
-                    id="billing"
-                    class="page-card system-card billing-panel"
-                >
-                    <p class="billing-eyebrow">Billing snapshot</p>
-                    <h3
-                        v-if="billingInfo.hasDue"
-                        class="panel-title billing-title"
+                <div v-if="pastAppointments.length > 0" class="past-list">
+                    <div
+                        v-for="(visit, idx) in pastAppointments"
+                        :key="`${visit.date}-${idx}`"
+                        class="past-row"
                     >
-                        Invoice total: {{ billingInfo.amount }}
-                    </h3>
-                    <h3 v-else class="panel-title billing-title">
-                        No pending balance
-                    </h3>
-                    <p class="billing-copy">
+                        <div class="past-row__top">
+                            <strong>{{ visit.date }}</strong>
+                            <Tag :value="visit.type" severity="success" class="dash-tag" />
+                        </div>
+                        <p v-if="visit.diagnosis" class="past-row__detail">
+                            <span>Diagnosis:</span> {{ visit.diagnosis }}
+                        </p>
+                        <p v-if="visit.treatment" class="past-row__detail">
+                            <span>Treatment:</span> {{ visit.treatment }}
+                        </p>
+                        <p
+                            v-if="!visit.diagnosis && !visit.treatment"
+                            class="past-row__detail past-row__detail--muted"
+                        >
+                            Consultation completed.
+                        </p>
+                    </div>
+                </div>
+
+                <div v-else class="dash-empty dash-empty--compact">
+                    <i class="pi pi-history"></i>
+                    <p>No completed visits yet.</p>
+                </div>
+            </article>
+
+            <div class="dash-side-stack">
+                <article v-if="latestPrescription" class="page-card dash-section">
+                    <header class="dash-section__header">
+                        <h3 class="panel-title">Latest Treatment</h3>
+                        <Tag
+                            v-if="latestPrescription.days > 0"
+                            :value="`${latestPrescription.days} days`"
+                            severity="info"
+                            class="dash-tag"
+                        />
+                    </header>
+
+                    <p class="prescription-text">
+                        {{ latestPrescription.treatment }}
+                    </p>
+                    <span class="prescription-date">
+                        Prescribed on {{ latestPrescription.date }}
+                    </span>
+                </article>
+
+                <article
+                    class="page-card dash-billing"
+                    :class="{ 'is-due': billingInfo.hasDue }"
+                >
+                    <span class="dash-eyebrow">Billing Status</span>
+                    <h3 class="dash-billing__title">
                         {{
                             billingInfo.hasDue
-                                ? `Payment method: ${billingInfo.paymentType} for your clinic visit on ${billingInfo.date}.`
-                                : 'All invoices are fully paid and cleared with the billing department.'
+                                ? `Pending: ₹${billingInfo.amount}`
+                                : 'No Pending Balance'
+                        }}
+                    </h3>
+                    <p class="dash-billing__note">
+                        {{
+                            billingInfo.hasDue
+                                ? `${billingInfo.paymentType} · Visit on ${billingInfo.date}`
+                                : 'All consultation & pharmacy bills are settled.'
                         }}
                     </p>
                 </article>
             </div>
         </section>
+
+        <!-- Cancel Confirmation Dialog -->
+        <Dialog
+            v-model:visible="cancelDialogVisible"
+            modal
+            :header="
+                shouldRebookAfterCancel
+                    ? 'Cancel & Book Another Appointment'
+                    : 'Cancel Appointment'
+            "
+            :style="{ width: '430px', maxWidth: '95vw' }"
+        >
+            <p class="cancel-dialog-text">
+                Are you sure you want to cancel your
+                <strong>{{ cancellingVisit?.session }}</strong> appointment
+                (<strong>Token #{{ formatToken(cancellingVisit?.number ?? null) }}</strong>)
+                on <strong>{{ cancellingVisit?.date }}</strong>?
+                <template v-if="shouldRebookAfterCancel">
+                    You will be taken directly to the booking page to choose a new slot.
+                </template>
+            </p>
+
+            <template #footer>
+                <div class="cancel-dialog-actions">
+                    <Button
+                        type="button"
+                        label="Keep Appointment"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="dash-btn"
+                        :disabled="isCancelling"
+                        @click="cancelDialogVisible = false"
+                    />
+                    <Button
+                        type="button"
+                        :label="
+                            shouldRebookAfterCancel
+                                ? 'Cancel & Rebook'
+                                : 'Yes, Cancel'
+                        "
+                        icon="pi pi-trash"
+                        severity="danger"
+                        size="small"
+                        class="dash-btn"
+                        :loading="isCancelling"
+                        @click="confirmCancel"
+                    />
+                </div>
+            </template>
+        </Dialog>
     </div>
 </template>
 
 <style scoped>
-.patient-dashboard-page {
-    gap: 1.5rem;
-}
-
-/* Stat Cards styled using Sakai CSS rules and CSS variables */
-.primary-stat-card {
-    background: linear-gradient(
-        135deg,
-        var(--primary-color) 0%,
-        color-mix(in srgb, var(--primary-color) 80%, #000) 100%
-    ) !important;
-    color: var(--primary-contrast-color) !important;
-    border-color: transparent !important;
-    box-shadow: var(--card-shadow-strong) !important;
-
-    .stat-label,
-    .stat-note {
-        color: rgba(255, 255, 255, 0.88) !important;
-    }
-
-    .stat-value {
-        color: #fff !important;
-        font-size: 2.1rem;
-        font-weight: 800;
-        margin-top: 0.35rem;
-    }
-}
-
-.secondary-stat-card {
-    background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--primary-color) 4%, var(--surface-card)) 0%,
-        var(--surface-card) 100%
-    ) !important;
-    border: 1px solid var(--surface-border) !important;
-    box-shadow: var(--card-shadow) !important;
-    transition:
-        transform 0.2s ease,
-        border-color 0.2s ease;
-
-    &:hover {
-        transform: translateY(-3px);
-        border-color: var(--primary-color) !important;
-    }
-
-    .stat-value {
-        color: var(--text-color);
-        font-size: 2.1rem;
-        font-weight: 800;
-        margin-top: 0.35rem;
-    }
-
-    .stat-label {
-        color: var(--text-secondary-color);
-    }
-
-    .stat-note {
-        color: var(--text-secondary-color);
-    }
-}
-
-/* Patient Main Dashboard Grid Layout */
-.patient-dashboard-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(19rem, 0.95fr);
-    gap: 1.5rem;
-}
-
-@media (max-width: 991px) {
-    .patient-dashboard-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.patient-dashboard-main-column {
-    display: grid;
-    gap: 1.5rem;
-    min-width: 0;
-}
-
-.patient-dashboard-side-column {
-    display: grid;
-    gap: 1.5rem;
-    min-width: 0;
-}
-
-/* Overview / Snapshot */
-.snapshot-card {
-    background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--primary-color) 3%, var(--surface-card)) 0%,
-        var(--surface-card) 100%
-    ) !important;
-    border: 1px solid var(--surface-border) !important;
-    padding: 1.6rem;
-}
-
-.snapshot-header-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    margin-bottom: 1.35rem;
-    flex-wrap: wrap;
-}
-
-.prescription-date-badge {
-    padding: 0.95rem 1rem;
-    border-radius: 22px;
-    min-width: 14rem;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 12%, var(--surface-border));
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    .stat-label {
-        font-size: 0.72rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        color: var(--text-secondary-color);
-    }
-
-    .badge-value {
-        color: var(--primary-color);
-        font-weight: 700;
-    }
-}
-
-/* Quick Actions shortcuts grid */
-.quick-actions-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+.patient-dash {
     gap: 1rem;
 }
 
-.quick-action-card {
-    padding: 1rem;
-    border: 1px solid var(--surface-border) !important;
-    background: var(--surface-card) !important;
-    box-shadow: var(--card-shadow) !important;
-    text-decoration: none !important;
-    transition: all 0.2s ease !important;
-    cursor: pointer;
-
-    &:hover {
-        transform: translateY(-2px);
-        border-color: var(--primary-color) !important;
-    }
-
-    &.is-disabled {
-        opacity: 0.5;
-        cursor: default;
-        &:hover {
-            transform: none;
-            border-color: var(--surface-border) !important;
-        }
-    }
-
-    .action-icon-wrapper {
-        width: 2.75rem;
-        height: 2.75rem;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: color-mix(
-            in srgb,
-            var(--primary-color) 10%,
-            var(--surface-card)
-        );
-        color: var(--primary-color);
-        margin-bottom: 0.85rem;
-        border-radius: var(--content-border-radius);
-    }
-
-    .action-title {
-        font-weight: 700;
-        color: var(--text-color);
-    }
+.dash-link-reset {
+    text-decoration: none;
 }
 
-/* Appointments lists */
-.appointments-list-panel {
-    padding: 1.6rem;
+.dash-btn {
+    width: auto !important;
+    white-space: nowrap;
 }
 
-.appointments-list-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
-    flex-wrap: wrap;
+.dash-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--p-primary-600);
 }
 
-.appointments-list-actions {
+/* Hero Bar */
+.dash-hero {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-}
-
-.visit-cards-stack {
-    display: grid;
-    gap: 1rem;
-}
-
-.visit-list-card {
-    padding: 1.2rem;
-    background: var(--surface-card) !important;
-    border: 1px solid var(--surface-border) !important;
-    border-radius: var(--content-border-radius);
-    transition: border-color 0.2s ease;
-
-    &:hover {
-        border-color: var(--primary-color) !important;
-    }
-}
-
-.visit-list-card__row {
-    display: flex;
     justify-content: space-between;
     gap: 1rem;
-    align-items: flex-start;
     flex-wrap: wrap;
 }
 
-.visit-type-header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-}
-
-.session-dot {
-    width: 0.8rem;
-    height: 0.8rem;
-    border-radius: 999px;
-    background: var(--primary-color);
-    display: inline-block;
-
-    &.morning {
-        background: var(--primary-500, #0fb5ba);
-    }
-    &.evening {
-        background: var(--primary-700, #0e8e92);
-    }
-}
-
-.visit-type-label {
-    font-size: 1.05rem;
-    color: var(--text-color);
-}
-
-.session-info {
-    padding: 0.8rem 0.9rem;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    ) !important;
-    border-radius: 6px;
-    min-width: 10rem;
-}
-
-.session-detail {
-    margin-top: 0.35rem;
-    font-weight: 700;
-    color: var(--primary-color);
-}
-
-.empty-bookings-card {
-    padding: 1.2rem;
-    background: var(--surface-card) !important;
-    border: 1px dashed var(--surface-border) !important;
-    border-radius: var(--content-border-radius);
-}
-
-/* Care timeline & circle details */
-.timeline-panel {
-    padding: 1.6rem;
-}
-
-.patient-care-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: 1.25rem;
-}
-
-@media (max-width: 768px) {
-    .patient-care-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.timeline-column {
-    display: grid;
-}
-
-.timeline-items-stack {
-    display: grid;
-    gap: 1rem;
-    margin-top: 1.2rem;
-}
-
-.timeline-item-row {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0.9rem;
-    align-items: start;
-}
-
-.timeline-icon-wrapper {
-    width: 2.25rem;
-    height: 2.25rem;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    border-radius: var(--content-border-radius);
-}
-
-.timeline-item-title {
-    margin-top: 0.35rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-/* Care Circle Container styling */
-.care-circle-card {
-    padding: 1.3rem;
-    background: linear-gradient(
-        160deg,
-        var(--primary-800, #0c6e72),
-        var(--primary-950, #062c2e)
-    ) !important;
-    color: rgba(255, 255, 255, 0.88) !important;
-    border-radius: var(--content-border-radius);
+.dash-hero__copy {
     display: flex;
     flex-direction: column;
-
-    .eyebrow-label {
-        margin: 0;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        font-size: 0.74rem;
-        color: rgba(255, 255, 255, 0.8) !important;
-    }
-
-    .circle-title {
-        margin: 0.6rem 0 0;
-        color: white !important;
-        font-size: 1.3rem;
-    }
+    gap: 0.25rem;
+    min-width: 0;
 }
 
-.staff-members-stack {
-    display: grid;
-    gap: 0.95rem;
-    margin-top: 1.25rem;
+.dash-hero__title {
+    font-size: 1.35rem;
 }
 
-.staff-member-card {
-    padding: 0.95rem;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 6px;
-
-    .staff-name {
-        font-weight: 700;
-        color: white;
-    }
-
-    .staff-role {
-        font-size: 0.88rem;
-        margin-top: 0.35rem;
-        opacity: 0.76;
-        color: rgba(255, 255, 255, 0.85);
-    }
-}
-
-.staff-empty-message {
+.dash-hero__subtitle {
+    margin: 0;
     font-size: 0.88rem;
-    opacity: 0.76;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--text-color-secondary);
 }
 
-/* Sidebar Panels: Messages, Documents, Billing */
-.messages-panel,
-.documents-panel {
-    padding: 1.4rem;
-}
-
-.panel-heading-row {
+.dash-hero__actions {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: 0.55rem;
+    flex-wrap: wrap;
 }
 
-.messages-stack,
-.documents-stack {
+/* Compact Stats */
+.dash-stats {
     display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.85rem;
 }
 
-.message-list-card {
-    padding: 0.95rem 1rem;
-    background: var(--surface-card) !important;
-    border: 1px solid var(--surface-border) !important;
-    border-radius: var(--content-border-radius);
-    transition: border-color 0.2s ease;
-
-    &:hover {
-        border-color: var(--primary-color) !important;
-    }
-
-    .message-title {
-        font-weight: 700;
-        color: var(--text-color);
-    }
-}
-
-.document-list-card {
+.dash-stat {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    padding: 0.95rem 1rem;
-    background: var(--surface-card) !important;
-    border: 1px solid var(--surface-border) !important;
-    border-radius: var(--content-border-radius);
-    transition: border-color 0.2s ease;
-
-    &:hover {
-        border-color: var(--primary-color) !important;
-    }
-
-    .document-name {
-        font-weight: 700;
-        color: var(--text-color);
-    }
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 1.15rem;
 }
 
-/* Billing Panel */
-.billing-panel {
-    padding: 1.4rem;
-    .billing-eyebrow {
-        margin: 0;
-        color: rgba(255, 255, 255, 0.72) !important;
-    }
-    .billing-title {
-        color: white !important;
-        margin-top: 0.35rem;
-    }
-    .billing-copy {
-        color: rgba(255, 255, 255, 0.72) !important;
-        margin: 0.5rem 0 0;
-    }
+.dash-stat--accent {
+    border-left: 4px solid var(--p-primary-500);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--p-primary-500) 7%, var(--surface-card)) 0%,
+        var(--surface-card) 70%
+    );
 }
 
-/* Live Status Banner */
-.live-status-banner {
+.dash-stat__label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-color-secondary);
+}
+
+.dash-stat__value {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.2;
+}
+
+.dash-stat__meta {
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+}
+
+/* Sections */
+.dash-section {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.dash-section__header {
+    display: flex;
     align-items: center;
-    background: linear-gradient(135deg, rgba(15, 181, 186, 0.08) 0%, rgba(15, 181, 186, 0.02) 100%) !important;
-    border: 1px solid rgba(15, 181, 186, 0.2) !important;
-    padding: 1.25rem 1.5rem;
-    border-radius: 12px;
-    gap: 1.5rem;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.dash-section__title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+/* Upcoming Visit Rows */
+.upcoming-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.visit-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+}
+
+.visit-row__token {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 3.35rem;
+    height: 3.35rem;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
+    color: var(--p-primary-700);
+}
+
+.visit-row__token.morning {
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+}
+
+.visit-row__token.evening {
+    background: rgba(59, 130, 246, 0.14);
+    color: #1d4ed8;
+}
+
+.visit-row__token-label {
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    opacity: 0.8;
+}
+
+.visit-row__token strong {
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+
+.visit-row__body {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.visit-row__title-line {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
     flex-wrap: wrap;
 }
 
-.banner-content {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-
-.banner-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    background: rgba(15, 181, 186, 0.15);
-    color: #0fb5ba;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    font-size: 1.25rem;
-    flex-shrink: 0;
-}
-
-.pulse-icon {
-    animation: rotate-pulse 2s infinite ease-in-out;
-}
-
-@keyframes rotate-pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.1); }
-}
-
-.banner-text h3 {
+.visit-row__title-line h4 {
     margin: 0;
-    font-size: 1.1rem;
+    font-size: 0.98rem;
     font-weight: 700;
     color: var(--text-color);
 }
 
-.banner-text p {
-    margin: 0.25rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary-color);
+.dash-tag {
+    font-size: 0.7rem !important;
+    padding: 0.15rem 0.45rem !important;
+}
+
+.visit-row__meta {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-color-secondary);
+}
+
+.visit-row__reason {
+    margin: 0.1rem 0 0;
+    font-size: 0.83rem;
+    color: var(--text-color);
+    opacity: 0.88;
+}
+
+.visit-row__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.visit-locked-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 8px;
+    background: var(--surface-100);
+    color: var(--text-color-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Bottom Grid */
+.dash-bottom-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.85fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.dash-side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.past-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.past-row {
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--surface-ground);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.past-row__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.past-row__detail {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--text-color);
     line-height: 1.4;
 }
 
-.banner-btn {
-    background: #0fb5ba !important;
-    border-color: #0fb5ba !important;
+.past-row__detail span {
+    font-weight: 700;
+    color: var(--text-color-secondary);
+}
+
+.past-row__detail--muted {
+    color: var(--text-color-secondary);
+}
+
+.prescription-text {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--text-color);
+}
+
+.prescription-date {
+    font-size: 0.78rem;
+    color: var(--text-color-secondary);
+}
+
+.dash-billing {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    border-left: 4px solid #22c55e;
+}
+
+.dash-billing.is-due {
+    border-left-color: #ef4444;
+    background: color-mix(in srgb, #ef4444 5%, var(--surface-card));
+}
+
+.dash-billing__title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-color);
+}
+
+.dash-billing__note {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-color-secondary);
+}
+
+/* Empty State */
+.dash-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 1.75rem 1rem;
+    text-align: center;
+    color: var(--text-color-secondary);
+}
+
+.dash-empty--compact {
+    padding: 1.25rem 1rem;
+}
+
+.dash-empty i {
+    font-size: 1.4rem;
+    opacity: 0.6;
+}
+
+.dash-empty strong {
+    color: var(--text-color);
+    font-size: 0.95rem;
+}
+
+.dash-empty p {
+    margin: 0;
+    font-size: 0.84rem;
+}
+
+/* Cancel Dialog */
+.cancel-dialog-text {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--text-color);
+}
+
+.cancel-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+@media (max-width: 960px) {
+    .dash-stats,
+    .dash-bottom-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .dash-hero {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dash-hero__actions {
+        width: 100%;
+    }
+
+    .dash-hero__actions > *,
+    .dash-hero__actions .dash-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .visit-row {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 0.8rem;
+    }
+
+    .visit-row__actions {
+        width: 100%;
+        padding-top: 0.55rem;
+        border-top: 1px solid var(--surface-border);
+    }
+
+    .visit-row__actions .dash-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .cancel-dialog-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .cancel-dialog-actions .dash-btn {
+        width: 100% !important;
+        justify-content: center;
+    }
 }
 </style>

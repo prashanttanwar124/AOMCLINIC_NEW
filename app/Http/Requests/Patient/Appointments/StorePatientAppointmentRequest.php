@@ -134,6 +134,17 @@ class StorePatientAppointmentRequest extends FormRequest
                     $validator->errors()->add('appointment_session', 'Selected slot is already full.');
                 }
 
+                $existingPatientBookings = (clone $appointmentsForSlot)
+                    ->where('patient_id', $selectedPatientId)
+                    ->count();
+
+                if (($existingPatientBookings + $neededSlots) > 2) {
+                    $validator->errors()->add(
+                        'appointment_number',
+                        'This patient already has the maximum allowed bookings for this session.',
+                    );
+                }
+
                 if ($selectedToken > $capacity || (clone $appointmentsForSlot)
                     ->where('appointment_order', $selectedToken)
                     ->exists()) {

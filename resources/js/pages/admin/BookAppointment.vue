@@ -1315,4 +1315,53 @@ const submit = (): void => {
 .booking-form-grid--single {
     grid-template-columns: 1fr !important;
 }
+
+@media (max-width: 1024px) {
+    .booking-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .booking-form-grid,
+    .session-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .token-grid {
+        grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+        gap: 0.5rem;
+    }
+
+    .booking-section {
+        padding: 0.85rem;
+    }
+
+    .booking-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+
+    .booking-actions__copy {
+        min-width: 0;
+    }
+
+    .booking-actions :deep(.p-button) {
+        width: 100%;
+    }
+
+    .patient-mode-switcher {
+        grid-template-columns: 1fr;
+    }
+
+    .quick-patient-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .quick-patient-actions :deep(.p-button) {
+        width: 100%;
+    }
+}
 </style>

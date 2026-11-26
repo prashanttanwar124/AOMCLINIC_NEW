@@ -128,7 +128,8 @@ class AppointmentController extends Controller
         }
 
         $paginated = $query->with([
-            'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+            'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+            'patient.parent:id,phone,country_calling_code,city,address',
             'patient.appointments',
         ])
             ->orderByDesc('appointment_date')
@@ -142,9 +143,7 @@ class AppointmentController extends Controller
         $paginated->getCollection()->transform(function (Appointment $appointment): array {
             $patient = $appointment->patient;
             $age = $patient?->date_of_birth?->age;
-            $phone = $patient?->phone
-                ? trim("{$patient->country_calling_code} {$patient->phone}")
-                : null;
+            $phone = $patient?->effectivePhone();
             $session = Appointment::sessionLabelForSlot($appointment->slot);
             $queueStatus = match (true) {
                 Str::lower((string) $appointment->status) === 'complete' => 'complete',
@@ -161,6 +160,7 @@ class AppointmentController extends Controller
                     $apt->appointment_date?->toDateString() ?? '',
                     $apt->id,
                 ])
+                ->take(15)
                 ->values();
 
             $history = $patientAppointments->map(fn (Appointment $apt): array => [
@@ -225,11 +225,11 @@ class AppointmentController extends Controller
                 'patientId' => $patient?->id,
                 'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
                 'age' => $age,
-                'phone' => $phone ? "+{$phone}" : null,
+                'phone' => $phone,
                 'email' => $patient?->email,
-                'city' => $patient?->city,
+                'city' => $patient?->effectiveCity(),
                 'dateOfBirth' => $patient?->date_of_birth?->toDateString(),
-                'address' => $patient?->address,
+                'address' => $patient?->effectiveAddress(),
                 'session' => $session,
                 'onHold' => $appointment->on_hold,
                 'holdOrder' => $appointment->hold_order,

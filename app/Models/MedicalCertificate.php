@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use Database\Factories\MedicalCertificateFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class MedicalCertificate extends Model
 {
-    /** @use HasFactory<\Database\Factories\MedicalCertificateFactory> */
+    /** @use HasFactory<MedicalCertificateFactory> */
     use HasFactory;
 
     /**
@@ -66,9 +66,21 @@ class MedicalCertificate extends Model
 
         static::creating(function (self $model): void {
             if (empty($model->certificate_number)) {
-                $latest = static::query()->orderByDesc('id')->first();
-                $nextNumber = $latest ? ((int) str_replace('MC-', '', $latest->certificate_number)) + 1 : 1;
-                $model->certificate_number = 'MC-' . str_pad((string) $nextNumber, 5, '0', STR_PAD_LEFT);
+                $latest = static::query()->lockForUpdate()->orderByDesc('id')->first();
+                $nextNumber = 1;
+
+                if ($latest && preg_match('/(\d+)$/', (string) $latest->certificate_number, $matches) === 1) {
+                    $nextNumber = ((int) $matches[1]) + 1;
+                } elseif ($latest) {
+                    $nextNumber = $latest->id + 1;
+                }
+
+                do {
+                    $candidate = 'MC-'.str_pad((string) $nextNumber, 5, '0', STR_PAD_LEFT);
+                    $nextNumber++;
+                } while (static::query()->where('certificate_number', $candidate)->exists());
+
+                $model->certificate_number = $candidate;
             }
         });
     }

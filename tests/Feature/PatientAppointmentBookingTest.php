@@ -1,8 +1,10 @@
 <?php
 
+use App\Events\QueueUpdated;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Patient;
+use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('authenticated patients can open the booking page', function () {
@@ -35,8 +37,8 @@ test('authenticated patients can open the booking page', function () {
 });
 
 test('patient booking stores the selected available token for the chosen slot', function () {
-    Illuminate\Support\Facades\Event::fake([
-        App\Events\QueueUpdated::class,
+    Event::fake([
+        QueueUpdated::class,
     ]);
 
     $patient = Patient::factory()->create();
@@ -77,7 +79,7 @@ test('patient booking stores the selected available token for the chosen slot', 
         ->and($appointment->appointment_type)->toBe('New')
         ->and($appointment->purpose_of_appointment)->toBe('Recurring headache and fatigue');
 
-    Illuminate\Support\Facades\Event::assertDispatched(App\Events\QueueUpdated::class, function ($event) {
+    Event::assertDispatched(QueueUpdated::class, function ($event) {
         return $event->session === 'Morning';
     });
 });
@@ -378,4 +380,107 @@ test('patient cannot book an appointment for an unrelated patient account', func
 
     $response->assertSessionHasErrors('patient_id');
     expect(Appointment::query()->count())->toBe(0);
+});
+
+test('patient can cancel an upcoming appointment before clinic session opening time and rebook', function () {
+    Event::fake([
+        QueueUpdated::class,
+    ]);
+
+    $this->travelTo(Carbon\Carbon::parse('2026-07-10 08:30:00'));
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '09:30:00',
+        'morning_closing_time' => '13:30:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '20:30:00',
+        'booking_enabled' => true,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('appointments.0.id', $appointment->id)
+            ->where('appointments.0.canCancel', true)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->delete(route('patient.appointments.destroy', ['appointment' => $appointment->id, 'rebook' => 1]))
+        ->assertRedirect(route('patient.appointments.create'));
+
+    expect(Appointment::query()->whereKey($appointment->id)->exists())->toBeFalse();
+});
+
+test('patient cannot cancel an appointment once clinic session has started', function () {
+    $this->travelTo(Carbon\Carbon::parse('2026-07-10 09:30:00'));
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '09:30:00',
+        'morning_closing_time' => '13:30:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '20:30:00',
+        'booking_enabled' => true,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('appointments.0.id', $appointment->id)
+            ->where('appointments.0.canCancel', false)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->delete(route('patient.appointments.destroy', $appointment))
+        ->assertSessionHasErrors('appointment');
+
+    expect(Appointment::query()->whereKey($appointment->id)->exists())->toBeTrue();
+});
+
+test('patient cannot cancel another unrelated patient appointment', function () {
+    $this->travelTo(Carbon\Carbon::parse('2026-07-10 08:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '09:30:00',
+        'evening_opening_time' => '17:00:00',
+    ]);
+
+    $patientA = Patient::factory()->create();
+    $patientB = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patientB->id,
+        'appointment_date' => '2026-07-10',
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patientA, 'patient')
+        ->delete(route('patient.appointments.destroy', $appointment))
+        ->assertForbidden();
+
+    expect(Appointment::query()->whereKey($appointment->id)->exists())->toBeTrue();
 });

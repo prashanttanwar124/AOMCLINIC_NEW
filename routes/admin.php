@@ -17,47 +17,50 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VitalsTrackingController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
-    Route::get('booking', [CurrentAppointmentController::class, 'index'])->name('booking');
-    Route::patch('booking/{appointment}/hold', [CurrentAppointmentController::class, 'toggleHold'])
-        ->name('booking.hold.toggle');
-    Route::patch('booking/{appointment}', [CurrentAppointmentController::class, 'update'])
-        ->name('booking.update');
 
-    Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
-    Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
-    Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
-    Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
+    Route::middleware(['permission:manage patients'])->group(function () {
+        Route::get('booking', [CurrentAppointmentController::class, 'index'])->name('booking');
+        Route::patch('booking/{appointment}/hold', [CurrentAppointmentController::class, 'toggleHold'])
+            ->name('booking.hold.toggle');
+        Route::patch('booking/{appointment}', [CurrentAppointmentController::class, 'update'])
+            ->name('booking.update');
 
-    Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');
-    Route::get('patients/{patient}/history', [PatientController::class, 'history'])->name('admin.patients.history');
-    Route::post('patients/{patient}/join', [PatientController::class, 'join'])->name('admin.patients.join');
-    Route::post('patients/{patient}/unlink', [PatientController::class, 'unlink'])->name('admin.patients.unlink');
-    Route::get('patients', [PatientController::class, 'index'])->name('admin.patients');
-    Route::post('patients', [PatientController::class, 'store'])->name('admin.patients.store');
-    Route::patch('patients/{patient}', [PatientController::class, 'update'])->name('admin.patients.update');
+        Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
+        Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
+        Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
+        Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
 
-    Route::get('medicine-tracking', [MedicineTrackingController::class, 'index'])->name('admin.medicine-tracking');
-    Route::patch('medicine-tracking/{appointment}', [MedicineTrackingController::class, 'update'])->name('admin.medicine-tracking.update');
+        Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');
+        Route::get('patients/{patient}/history', [PatientController::class, 'history'])->name('admin.patients.history');
+        Route::post('patients/{patient}/join', [PatientController::class, 'join'])->name('admin.patients.join');
+        Route::post('patients/{patient}/unlink', [PatientController::class, 'unlink'])->name('admin.patients.unlink');
+        Route::get('patients', [PatientController::class, 'index'])->name('admin.patients');
+        Route::post('patients', [PatientController::class, 'store'])->name('admin.patients.store');
+        Route::patch('patients/{patient}', [PatientController::class, 'update'])->name('admin.patients.update');
 
-    Route::get('vitals-tracking', [VitalsTrackingController::class, 'index'])->name('admin.vitals-tracking');
-    Route::patch('vitals-tracking/{appointment}', [VitalsTrackingController::class, 'update'])->name('admin.vitals-tracking.update');
+        Route::get('medicine-tracking', [MedicineTrackingController::class, 'index'])->name('admin.medicine-tracking');
+        Route::patch('medicine-tracking/{appointment}', [MedicineTrackingController::class, 'update'])->name('admin.medicine-tracking.update');
 
-    Route::get('courier-parcels', [CourierParcelController::class, 'index'])->name('admin.courier-parcels');
-    Route::post('courier-parcels', [CourierParcelController::class, 'store'])->name('admin.courier-parcels.store');
-    Route::patch('courier-parcels/{courierParcel}', [CourierParcelController::class, 'update'])->name('admin.courier-parcels.update');
-    Route::delete('courier-parcels/{courierParcel}', [CourierParcelController::class, 'destroy'])->name('admin.courier-parcels.destroy');
+        Route::get('vitals-tracking', [VitalsTrackingController::class, 'index'])->name('admin.vitals-tracking');
+        Route::patch('vitals-tracking/{appointment}', [VitalsTrackingController::class, 'update'])->name('admin.vitals-tracking.update');
 
-    Route::post('certificate-types', [CertificateTypeController::class, 'store'])->name('admin.certificate-types.store');
-    Route::patch('certificate-types/{certificateType}', [CertificateTypeController::class, 'update'])->name('admin.certificate-types.update');
-    Route::delete('certificate-types/{certificateType}', [CertificateTypeController::class, 'destroy'])->name('admin.certificate-types.destroy');
+        Route::get('courier-parcels', [CourierParcelController::class, 'index'])->name('admin.courier-parcels');
+        Route::post('courier-parcels', [CourierParcelController::class, 'store'])->name('admin.courier-parcels.store');
+        Route::patch('courier-parcels/{courierParcel}', [CourierParcelController::class, 'update'])->name('admin.courier-parcels.update');
+        Route::delete('courier-parcels/{courierParcel}', [CourierParcelController::class, 'destroy'])->name('admin.courier-parcels.destroy');
 
-    Route::get('medical-certificates', [MedicalCertificateController::class, 'index'])->name('admin.medical-certificates');
-    Route::post('medical-certificates', [MedicalCertificateController::class, 'store'])->name('admin.medical-certificates.store');
-    Route::get('medical-certificates/{medicalCertificate}/print', [MedicalCertificateController::class, 'print'])->name('admin.medical-certificates.print');
-    Route::patch('medical-certificates/{medicalCertificate}', [MedicalCertificateController::class, 'update'])->name('admin.medical-certificates.update');
-    Route::delete('medical-certificates/{medicalCertificate}', [MedicalCertificateController::class, 'destroy'])->name('admin.medical-certificates.destroy');
+        Route::post('certificate-types', [CertificateTypeController::class, 'store'])->name('admin.certificate-types.store');
+        Route::patch('certificate-types/{certificateType}', [CertificateTypeController::class, 'update'])->name('admin.certificate-types.update');
+        Route::delete('certificate-types/{certificateType}', [CertificateTypeController::class, 'destroy'])->name('admin.certificate-types.destroy');
+
+        Route::get('medical-certificates', [MedicalCertificateController::class, 'index'])->name('admin.medical-certificates');
+        Route::post('medical-certificates', [MedicalCertificateController::class, 'store'])->name('admin.medical-certificates.store');
+        Route::get('medical-certificates/{medicalCertificate}/print', [MedicalCertificateController::class, 'print'])->name('admin.medical-certificates.print');
+        Route::patch('medical-certificates/{medicalCertificate}', [MedicalCertificateController::class, 'update'])->name('admin.medical-certificates.update');
+        Route::delete('medical-certificates/{medicalCertificate}', [MedicalCertificateController::class, 'destroy'])->name('admin.medical-certificates.destroy');
+    });
 
     Route::get('medicines/search', [MedicineController::class, 'search'])->name('admin.medicines.search');
     Route::get('medicines', [MedicineController::class, 'index'])->name('admin.medicines');

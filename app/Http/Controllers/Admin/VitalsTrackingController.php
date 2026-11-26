@@ -21,7 +21,8 @@ class VitalsTrackingController extends Controller
 
         $appointments = Appointment::query()
             ->with([
-                'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient.parent:id,phone,country_calling_code,city,address',
                 'vital',
             ])
             ->whereDate('appointment_date', $today)
@@ -47,7 +48,8 @@ class VitalsTrackingController extends Controller
             $selectedAppointment = $appointments->firstWhere('id', $selectedId);
             if (! $selectedAppointment) {
                 $selectedAppointment = Appointment::with([
-                    'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                    'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                    'patient.parent:id,phone,country_calling_code,city,address',
                     'vital',
                 ])->find($selectedId);
             }
@@ -59,7 +61,7 @@ class VitalsTrackingController extends Controller
             'patientName' => $apt->patient?->name ?? 'Walk-in patient',
             'gender' => $apt->patient?->gender ? str($apt->patient->gender)->headline()->toString() : null,
             'age' => $apt->patient?->date_of_birth?->age,
-            'phone' => $apt->patient?->phone ? "+{$apt->patient->country_calling_code} {$apt->patient->phone}" : null,
+            'phone' => $apt->patient?->effectivePhone(),
             'session' => Appointment::sessionLabelForSlot($apt->slot),
             'appointmentNumber' => $apt->appointment_number,
             'appointmentSequence' => (int) $apt->appointment_order,
@@ -75,7 +77,7 @@ class VitalsTrackingController extends Controller
                 'patientName' => $selectedAppointment->patient?->name ?? 'Walk-in patient',
                 'gender' => $selectedAppointment->patient?->gender ? str($selectedAppointment->patient->gender)->headline()->toString() : null,
                 'age' => $selectedAppointment->patient?->date_of_birth?->age,
-                'phone' => $selectedAppointment->patient?->phone ? "+{$selectedAppointment->patient->country_calling_code} {$selectedAppointment->patient->phone}" : null,
+                'phone' => $selectedAppointment->patient?->effectivePhone(),
                 'session' => Appointment::sessionLabelForSlot($selectedAppointment->slot),
                 'appointmentNumber' => $selectedAppointment->appointment_number,
                 'appointmentSequence' => (int) $selectedAppointment->appointment_order,

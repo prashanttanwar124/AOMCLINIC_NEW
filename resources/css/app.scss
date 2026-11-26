@@ -2305,6 +2305,109 @@ select,
     .patient-topbar-actions {
         gap: 0.5rem !important;
     }
+
+    .admin-page-header-card {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 0.85rem;
+        padding: 1rem;
+    }
+
+    .admin-page-header-card__title {
+        font-size: 1.35rem;
+    }
+
+    .admin-page-header__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .admin-page-header__actions > * {
+        flex: 1 1 auto;
+    }
+
+    .admin-toolbar,
+    .admin-section-header {
+        flex-wrap: wrap;
+        gap: 0.65rem;
+    }
+}
+
+/* Global Admin Phone Responsiveness */
+@media (max-width: 640px) {
+    .admin-shell {
+        overflow-x: clip;
+
+        .layout-topbar {
+            padding: 0 0.75rem;
+        }
+
+        .layout-topbar-logo .logo-text {
+            font-size: 1.05rem;
+        }
+
+        .layout-main-container {
+            padding: 4.5rem 0.75rem 1.25rem 0.75rem;
+            overflow-x: clip;
+        }
+
+        .layout-main {
+            min-width: 0;
+        }
+
+        .page-card {
+            padding: 0.9rem;
+        }
+
+        .p-datatable-table-container {
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .p-datatable .p-datatable-thead > tr > th,
+        .p-datatable .p-datatable-tbody > tr > td {
+            padding: 0.6rem 0.65rem;
+            font-size: 0.84rem;
+        }
+
+        .p-paginator {
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            padding: 0.5rem;
+        }
+
+        .p-selectbutton {
+            display: flex;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+
+        .p-selectbutton .p-togglebutton {
+            flex: 1 1 auto;
+            justify-content: center;
+        }
+    }
+
+    .p-dialog {
+        width: 95vw !important;
+        max-width: 95vw !important;
+        margin: 0.5rem;
+    }
+
+    .p-dialog .p-dialog-header {
+        padding: 0.9rem 1rem;
+    }
+
+    .p-dialog .p-dialog-content {
+        padding: 0.9rem 1rem;
+    }
+
+    .p-dialog .p-dialog-footer {
+        padding: 0.75rem 1rem;
+        flex-wrap: wrap;
+    }
 }
 
 // Capitalization rules for patient names, symptoms / reasons for visit, and avatars

@@ -106,7 +106,11 @@ function formatTime(timeStr?: string | null): string {
                 </div>
 
                 <nav class="welcome-nav">
-                    <Link :href="patientLiveStatus()" class="link-button">
+                    <Link
+                        v-if="$page.props.auth.patient || $page.props.auth.staff"
+                        :href="patientLiveStatus()"
+                        class="link-button"
+                    >
                         <i class="pi pi-bolt"></i>
                         <span>Live Queue</span>
                     </Link>
@@ -172,6 +176,7 @@ function formatTime(timeStr?: string | null): string {
                     <!-- Primary Action Cards -->
                     <div class="welcome-action-cards">
                         <Link
+                            v-if="$page.props.auth.patient || $page.props.auth.staff"
                             :href="patientLiveStatus()"
                             class="welcome-action-tile welcome-action-tile--highlight"
                         >
@@ -182,7 +187,7 @@ function formatTime(timeStr?: string | null): string {
                                 <strong>Check Live Token Queue</strong>
                                 <p>
                                     See which appointment token is currently
-                                    running in the clinic without logging in.
+                                    running in the clinic in real time.
                                 </p>
                             </div>
                             <i
@@ -210,9 +215,8 @@ function formatTime(timeStr?: string | null): string {
                                     }}
                                 </strong>
                                 <p>
-                                    Book morning or evening consultation tokens,
-                                    manage family dependents, and view visit
-                                    history.
+                                    Book morning or evening consultation tokens
+                                    and view your visit history.
                                 </p>
                             </div>
                             <i

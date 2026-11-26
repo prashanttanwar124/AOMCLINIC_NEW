@@ -11,6 +11,8 @@ use App\Models\MedicineStock;
 use App\Models\Size;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,7 +27,8 @@ class MedicineTrackingController extends Controller
 
         $appointments = Appointment::query()
             ->with([
-                'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient.parent:id,phone,country_calling_code,city,address',
             ])
             ->whereDate('appointment_date', $today)
             ->where('status', 'complete')
@@ -52,7 +55,8 @@ class MedicineTrackingController extends Controller
             $selectedAppointment = $appointments->firstWhere('id', $selectedId);
             if (! $selectedAppointment) {
                 $selectedAppointment = Appointment::with([
-                    'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                    'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                    'patient.parent:id,phone,country_calling_code,city,address',
                 ])->find($selectedId);
             }
 
@@ -82,7 +86,7 @@ class MedicineTrackingController extends Controller
             'patientName' => $apt->patient?->name ?? 'Walk-in patient',
             'gender' => $apt->patient?->gender ? str($apt->patient->gender)->headline()->toString() : null,
             'age' => $apt->patient?->date_of_birth?->age,
-            'phone' => $apt->patient?->phone ? "+{$apt->patient->country_calling_code} {$apt->patient->phone}" : null,
+            'phone' => $apt->patient?->effectivePhone(),
             'session' => Appointment::sessionLabelForSlot($apt->slot),
             'appointmentNumber' => $apt->appointment_number,
             'appointmentSequence' => (int) $apt->appointment_order,
@@ -124,7 +128,7 @@ class MedicineTrackingController extends Controller
                 'patientName' => $selectedAppointment->patient?->name ?? 'Walk-in patient',
                 'gender' => $selectedAppointment->patient?->gender ? str($selectedAppointment->patient->gender)->headline()->toString() : null,
                 'age' => $selectedAppointment->patient?->date_of_birth?->age,
-                'phone' => $selectedAppointment->patient?->phone ? "+{$selectedAppointment->patient->country_calling_code} {$selectedAppointment->patient->phone}" : null,
+                'phone' => $selectedAppointment->patient?->effectivePhone(),
                 'session' => Appointment::sessionLabelForSlot($selectedAppointment->slot),
                 'appointmentNumber' => $selectedAppointment->appointment_number,
                 'appointmentSequence' => (int) $selectedAppointment->appointment_order,
@@ -166,86 +170,117 @@ class MedicineTrackingController extends Controller
             'payment_type' => ['required', 'string', 'max:50'],
         ]);
 
-        $existingMedicines = $appointment->medicines ?? [];
-        $existingQuantities = [];
-        foreach ($existingMedicines as $med) {
-            if (is_array($med) && isset($med['id'])) {
-                $existingQuantities[$med['id']] = (int) ($med['quantity'] ?? 0);
-            }
-        }
+        DB::transaction(function () use ($appointment, $validated): void {
+            $lockedAppointment = Appointment::query()
+                ->lockForUpdate()
+                ->findOrFail($appointment->id);
 
-        $storedMedicines = [];
-        $newIds = [];
-        foreach ($validated['medicines'] ?? [] as $item) {
-            $stock = MedicineStock::whereHas('medicine', function ($q) use ($item) {
-                $q->where('name', $item['name']);
-            })
-                ->whereHas('category', function ($q) use ($item) {
-                    $q->where('name', $item['category']);
-                })
-                ->whereHas('size', function ($q) use ($item) {
-                    $q->where('name', $item['size']);
-                })
-                ->first();
-
-            if ($stock) {
-                $idKey = "{$stock->medicine_id} | {$stock->category_id} | {$stock->size_id}";
-                $newIds[] = $idKey;
-
-                $quantityReduction = (int) $item['quantity'];
-                $existingReduction = $existingQuantities[$idKey] ?? 0;
-                $diff = $quantityReduction - $existingReduction;
-
-                if ($diff !== 0) {
-                    $stock->update([
-                        'quantity' => max(0, $stock->quantity - $diff),
-                    ]);
+            $existingMedicines = $lockedAppointment->medicines ?? [];
+            $existingQuantities = [];
+            foreach ($existingMedicines as $med) {
+                if (is_array($med) && isset($med['id'])) {
+                    $existingQuantities[$med['id']] = ($existingQuantities[$med['id']] ?? 0) + (int) ($med['quantity'] ?? 0);
                 }
-
-                $storedMedicines[] = [
-                    'id' => $idKey,
-                    'label' => trim(strtoupper($stock->medicine?->name ?? '').' | '.($stock->category?->name ?? '').' | '.($stock->size?->name ?? '')),
-                    'quantity' => $quantityReduction,
-                ];
-            } else {
-                $idKey = trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size']));
-                $storedMedicines[] = [
-                    'id' => $idKey,
-                    'label' => trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size'])),
-                    'quantity' => (int) $item['quantity'],
-                ];
             }
-        }
 
-        // Restore stock for any removed medicines
-        foreach ($existingMedicines as $med) {
-            if (is_array($med) && isset($med['id']) && ! in_array($med['id'], $newIds)) {
-                $idParts = explode('|', $med['id']);
-                if (count($idParts) === 3) {
-                    $medId = (int) trim($idParts[0]);
-                    $catId = (int) trim($idParts[1]);
-                    $sizeId = (int) trim($idParts[2]);
+            // Consolidate duplicate medicine entries in the incoming payload
+            $consolidatedItems = [];
+            foreach ($validated['medicines'] ?? [] as $item) {
+                $compositeKey = mb_strtolower(trim($item['name'])).'|'.mb_strtolower(trim($item['category'])).'|'.mb_strtolower(trim($item['size']));
+                if (! isset($consolidatedItems[$compositeKey])) {
+                    $consolidatedItems[$compositeKey] = [
+                        'name' => $item['name'],
+                        'category' => $item['category'],
+                        'size' => $item['size'],
+                        'quantity' => (int) $item['quantity'],
+                    ];
+                } else {
+                    $consolidatedItems[$compositeKey]['quantity'] += (int) $item['quantity'];
+                }
+            }
 
-                    $stock = MedicineStock::where('medicine_id', $medId)
-                        ->where('category_id', $catId)
-                        ->where('size_id', $sizeId)
-                        ->first();
+            $storedMedicines = [];
+            $newIds = [];
+            foreach ($consolidatedItems as $item) {
+                $stock = MedicineStock::whereHas('medicine', function ($q) use ($item) {
+                    $q->where('name', $item['name']);
+                })
+                    ->whereHas('category', function ($q) use ($item) {
+                        $q->where('name', $item['category']);
+                    })
+                    ->whereHas('size', function ($q) use ($item) {
+                        $q->where('name', $item['size']);
+                    })
+                    ->lockForUpdate()
+                    ->first();
 
-                    if ($stock) {
-                        $stock->update([
-                            'quantity' => $stock->quantity + (int) ($med['quantity'] ?? 0),
+                if ($stock) {
+                    $idKey = "{$stock->medicine_id} | {$stock->category_id} | {$stock->size_id}";
+                    $newIds[] = $idKey;
+
+                    $quantityReduction = (int) $item['quantity'];
+                    $existingReduction = $existingQuantities[$idKey] ?? 0;
+                    $diff = $quantityReduction - $existingReduction;
+
+                    if ($diff > 0 && $stock->quantity < $diff) {
+                        throw ValidationException::withMessages([
+                            'medicines' => "Insufficient stock for {$item['name']} ({$stock->quantity} available).",
                         ]);
+                    }
+
+                    if ($diff !== 0) {
+                        $stock->update([
+                            'quantity' => $stock->quantity - $diff,
+                        ]);
+                    }
+
+                    $storedMedicines[] = [
+                        'id' => $idKey,
+                        'label' => trim(strtoupper($stock->medicine?->name ?? '').' | '.($stock->category?->name ?? '').' | '.($stock->size?->name ?? '')),
+                        'quantity' => $quantityReduction,
+                    ];
+                } else {
+                    $idKey = trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size']));
+                    $storedMedicines[] = [
+                        'id' => $idKey,
+                        'label' => trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size'])),
+                        'quantity' => (int) $item['quantity'],
+                    ];
+                }
+            }
+
+            // Restore stock for any removed inventory medicines
+            foreach ($existingMedicines as $med) {
+                if (is_array($med) && isset($med['id']) && ! in_array($med['id'], $newIds, true)) {
+                    $idParts = array_map('trim', explode('|', (string) $med['id']));
+                    if (
+                        count($idParts) === 3
+                        && ctype_digit($idParts[0])
+                        && ctype_digit($idParts[1])
+                        && ctype_digit($idParts[2])
+                    ) {
+                        $stock = MedicineStock::where('medicine_id', (int) $idParts[0])
+                            ->where('category_id', (int) $idParts[1])
+                            ->where('size_id', (int) $idParts[2])
+                            ->lockForUpdate()
+                            ->first();
+
+                        if ($stock) {
+                            $stock->update([
+                                'quantity' => $stock->quantity + (int) ($med['quantity'] ?? 0),
+                            ]);
+                        }
                     }
                 }
             }
-        }
 
-        $appointment->update([
-            'medicines' => $storedMedicines,
-            'amount' => (string) $validated['amount'],
-            'payment_type' => $validated['payment_type'],
-            'medicine_status' => true,
-        ]);
+            $lockedAppointment->update([
+                'medicines' => $storedMedicines,
+                'amount' => (string) $validated['amount'],
+                'payment_type' => $validated['payment_type'],
+                'medicine_status' => true,
+            ]);
+        });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
         broadcast(new QueueUpdated($sessionLabel))->toOthers();

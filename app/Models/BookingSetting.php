@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -112,5 +113,28 @@ class BookingSetting extends Model
         }
 
         return false;
+    }
+
+    /**
+     * Resolve the session opening timestamp for a given date and slot.
+     */
+    public function sessionStartAt(CarbonInterface $date, string $slot): CarbonImmutable
+    {
+        $isEvening = in_array(Str::lower(trim($slot)), ['e', 'evening'], true);
+        $openingTime = $isEvening
+            ? ($this->evening_opening_time ?: '17:00:00')
+            : ($this->morning_opening_time ?: '09:30:00');
+
+        return CarbonImmutable::parse("{$date->toDateString()} {$openingTime}");
+    }
+
+    /**
+     * Determine whether the clinic session for the given date and slot has already started.
+     */
+    public function hasSessionStarted(CarbonInterface $date, string $slot, ?CarbonInterface $now = null): bool
+    {
+        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+
+        return $reference->greaterThanOrEqualTo($this->sessionStartAt($date, $slot));
     }
 }

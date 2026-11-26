@@ -3,10 +3,22 @@
 use App\Models\Patient;
 use App\Models\User;
 
-test('authenticated staff can link patient A as dependent under parent B', function () {
+test('authenticated staff can link patient A as dependent under parent B and inherit parent phone and address', function () {
     $user = User::factory()->create();
-    $parent = Patient::factory()->create(['name' => 'Parent Patient']);
-    $child = Patient::factory()->create(['name' => 'Child Patient']);
+    $parent = Patient::factory()->create([
+        'name' => 'Parent Patient',
+        'phone' => '9876500001',
+        'country_code' => 'IN',
+        'country_calling_code' => '91',
+        'city' => 'Mumbai',
+        'address' => '10 Marine Drive',
+    ]);
+    $child = Patient::factory()->create([
+        'name' => 'Child Patient',
+        'phone' => '9123456789',
+        'city' => 'Pune',
+        'address' => '22 FC Road',
+    ]);
 
     $this->actingAs($user)
         ->post(route('admin.patients.join', $parent), [
@@ -15,26 +27,117 @@ test('authenticated staff can link patient A as dependent under parent B', funct
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    expect($child->fresh()->parent_id)->toBe($parent->id);
-    expect($child->fresh()->parent->id)->toBe($parent->id);
+    $freshChild = $child->fresh('parent');
+
+    expect($freshChild->parent_id)->toBe($parent->id)
+        ->and($freshChild->parent->id)->toBe($parent->id)
+        ->and($freshChild->phone)->toBeNull()
+        ->and($freshChild->effectivePhone())->toBe('+91 9876500001')
+        ->and($freshChild->city)->toBe('Mumbai')
+        ->and($freshChild->address)->toBe('10 Marine Drive');
 });
 
-test('authenticated staff can unlink dependent patient from their parent', function () {
+test('authenticated staff can unlink dependent patient from their parent with their own phone number and address', function () {
     $user = User::factory()->create();
-    $parent = Patient::factory()->create(['name' => 'Parent Patient']);
+    $parent = Patient::factory()->create([
+        'name' => 'Parent Patient',
+        'phone' => '9876500001',
+        'city' => 'Mumbai',
+        'address' => '10 Marine Drive',
+    ]);
     $child = Patient::factory()->create([
         'name' => 'Child Patient',
         'parent_id' => $parent->id,
+        'phone' => null,
+        'city' => 'Mumbai',
+        'address' => '10 Marine Drive',
     ]);
 
     expect($child->parent_id)->toBe($parent->id);
 
     $this->actingAs($user)
-        ->post(route('admin.patients.unlink', $child))
+        ->post(route('admin.patients.unlink', $child), [
+            'phone' => '9876543210',
+            'country_code' => 'IN',
+            'country_calling_code' => '91',
+            'city' => 'Thane',
+            'address' => '45 Station Road',
+        ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    expect($child->fresh()->parent_id)->toBeNull();
+    $freshChild = $child->fresh();
+
+    expect($freshChild->parent_id)->toBeNull()
+        ->and($freshChild->phone)->toBe('9876543210')
+        ->and($freshChild->country_code)->toBe('IN')
+        ->and($freshChild->country_calling_code)->toBe('91')
+        ->and($freshChild->city)->toBe('Thane')
+        ->and($freshChild->address)->toBe('45 Station Road');
+});
+
+test('unlinking a dependent requires a valid own phone number and address', function () {
+    $user = User::factory()->create();
+    $parent = Patient::factory()->create(['name' => 'Parent Patient']);
+    $child = Patient::factory()->create([
+        'name' => 'Child Patient',
+        'parent_id' => $parent->id,
+        'phone' => null,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('admin.patients.unlink', $child), [])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['phone', 'address']);
+
+    expect($child->fresh()->parent_id)->toBe($parent->id);
+
+    $this->actingAs($user)
+        ->post(route('admin.patients.unlink', $child), [
+            'phone' => '123',
+            'address' => '45 Station Road',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['phone']);
+
+    expect($child->fresh()->parent_id)->toBe($parent->id);
+});
+
+test('unlinking a dependent rejects using the same phone number as the parent', function () {
+    $user = User::factory()->create();
+    $parent = Patient::factory()->create([
+        'name' => 'Parent Patient',
+        'phone' => '9876543210',
+        'country_calling_code' => '91',
+    ]);
+    $child = Patient::factory()->create([
+        'name' => 'Child Patient',
+        'parent_id' => $parent->id,
+        'phone' => null,
+    ]);
+
+    // Exact same number
+    $this->actingAs($user)
+        ->post(route('admin.patients.unlink', $child), [
+            'phone' => '9876543210',
+            'address' => '45 Station Road',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['phone']);
+
+    expect($child->fresh()->parent_id)->toBe($parent->id);
+
+    // Same number with formatting / country code
+    $this->actingAs($user)
+        ->post(route('admin.patients.unlink', $child), [
+            'phone' => '+91 98765-43210',
+            'country_calling_code' => '91',
+            'address' => '45 Station Road',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['phone']);
+
+    expect($child->fresh()->parent_id)->toBe($parent->id);
 });
 
 test('validation prevents self-linking (joining patient to themselves)', function () {
@@ -124,4 +227,3 @@ test('validation prevents adding dependents to a parent that is itself a depende
 
     expect($newDependent->fresh()->parent_id)->toBeNull();
 });
-

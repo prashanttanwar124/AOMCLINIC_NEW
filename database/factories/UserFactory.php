@@ -6,7 +6,9 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * @extends Factory<User>
@@ -17,6 +19,30 @@ class UserFactory extends Factory
      * The current password being used by the factory.
      */
     protected static ?string $password;
+
+    /**
+     * Configure the model factory.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            $accessPermission = Permission::findOrCreate('access admin panel', 'web');
+            $patientsPermission = Permission::findOrCreate('manage patients', 'web');
+            $staffRole = Role::findOrCreate('staff', 'web');
+
+            if (! $staffRole->hasPermissionTo($accessPermission)) {
+                $staffRole->givePermissionTo($accessPermission);
+            }
+
+            if (! $staffRole->hasPermissionTo($patientsPermission)) {
+                $staffRole->givePermissionTo($patientsPermission);
+            }
+
+            $user->assignRole($staffRole);
+        });
+    }
 
     /**
      * Define the model's default state.
@@ -62,7 +88,31 @@ class UserFactory extends Factory
     public function withRole(string $role): static
     {
         return $this->afterCreating(function (User $user) use ($role): void {
-            $user->assignRole(Role::findOrCreate($role, 'web'));
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            $targetRole = Role::findOrCreate($role, 'web');
+
+            if ($role === 'admin') {
+                $targetRole->givePermissionTo([
+                    Permission::findOrCreate('access admin panel', 'web'),
+                    Permission::findOrCreate('manage patients', 'web'),
+                    Permission::findOrCreate('manage staff', 'web'),
+                ]);
+            }
+
+            $user->syncRoles([$targetRole]);
+        });
+    }
+
+    /**
+     * Indicate that the model should not have any roles or permissions.
+     */
+    public function withoutRoles(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            $user->syncRoles([]);
+            $user->syncPermissions([]);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
         });
     }
 }

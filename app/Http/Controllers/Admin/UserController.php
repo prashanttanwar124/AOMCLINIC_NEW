@@ -63,9 +63,13 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::default()],
-            'roles' => ['required', 'array'],
+            'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
+
+        if (in_array('admin', $validated['roles'], true) && ! $request->user()?->hasRole('admin')) {
+            abort(403, 'Only administrators can assign the admin role.');
+        }
 
         $user = User::create([
             'name' => $validated['name'],
@@ -90,9 +94,26 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', 'string', Password::default()],
-            'roles' => ['required', 'array'],
+            'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
+
+        $actorIsAdmin = (bool) $request->user()?->hasRole('admin');
+        $targetIsAdmin = $user->hasRole('admin');
+        $assigningAdmin = in_array('admin', $validated['roles'], true);
+
+        if (($targetIsAdmin || $assigningAdmin) && ! $actorIsAdmin) {
+            abort(403, 'Only administrators can assign or modify admin accounts.');
+        }
+
+        if ($targetIsAdmin && ! $assigningAdmin && User::role('admin')->count() <= 1) {
+            return redirect()->back()
+                ->withErrors(['roles' => 'Cannot remove the admin role from the last administrator.'])
+                ->with('toast', [
+                    'type' => 'error',
+                    'message' => 'Cannot remove the admin role from the last administrator.',
+                ]);
+        }
 
         $user->update([
             'name' => $validated['name'],
@@ -116,13 +137,26 @@ class UserController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): RedirectResponse
     {
         if ($user->id === auth()->id()) {
             return redirect()->back()->with('toast', [
                 'type' => 'error',
                 'message' => 'You cannot delete your own account.',
             ]);
+        }
+
+        if ($user->hasRole('admin')) {
+            if (! $request->user()?->hasRole('admin')) {
+                abort(403, 'Only administrators can delete admin accounts.');
+            }
+
+            if (User::role('admin')->count() <= 1) {
+                return redirect()->back()->with('toast', [
+                    'type' => 'error',
+                    'message' => 'Cannot delete the last administrator account.',
+                ]);
+            }
         }
 
         $name = $user->name;

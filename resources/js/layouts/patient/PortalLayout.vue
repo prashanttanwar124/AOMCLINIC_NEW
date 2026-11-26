@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import Toast from 'primevue/toast';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { create as bookAppointment } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
-import { dashboard, dependents, liveStatus, logout } from '@/routes/patient';
+import { dashboard, liveStatus, logout } from '@/routes/patient';
 
 defineProps<{
     title?: string;
@@ -40,11 +40,6 @@ const menuItems = computed(() => [
                 label: 'Live Queue Status',
                 icon: 'pi pi-clock',
                 href: liveStatus().url,
-            },
-            {
-                label: 'Dependents',
-                icon: 'pi pi-users',
-                href: dependents().url,
             },
         ],
     },

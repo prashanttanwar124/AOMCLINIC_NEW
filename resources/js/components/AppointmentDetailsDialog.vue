@@ -784,8 +784,8 @@ function queueStatusSeverity(
         dismissable-mask
         header="Appointment Details"
         class="booking-detail-dialog"
-        :style="{ width: '68rem', height: '48rem', maxHeight: '90vh' }"
-        :breakpoints="{ '1024px': '92vw' }"
+        :style="{ width: '68rem', maxWidth: '96vw', height: '48rem', maxHeight: '92vh' }"
+        :breakpoints="{ '1024px': '94vw', '640px': '98vw' }"
     >
         <template v-if="props.appointment">
             <div class="booking-detail-identity">

@@ -934,4 +934,23 @@ function submitForm(): void {
     color: #64748b;
     background: rgba(100, 116, 139, 0.12);
 }
+
+@media (max-width: 640px) {
+    .vitals-input-grid {
+        grid-template-columns: 1fr;
+        gap: 0.85rem;
+    }
+
+    .vitals-field {
+        padding: 0.8rem;
+    }
+
+    .form-submit-actions {
+        justify-content: stretch;
+    }
+
+    .submit-btn {
+        width: 100% !important;
+    }
+}
 </style>

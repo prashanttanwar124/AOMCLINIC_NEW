@@ -76,11 +76,33 @@ class RoleController extends Controller
         ]);
 
         // Guard against renaming system roles
-        if (in_array($role->name, ['admin', 'staff']) && $role->name !== $validated['name']) {
+        if (in_array($role->name, ['admin', 'staff'], true) && $role->name !== $validated['name']) {
             return redirect()->back()->with('toast', [
                 'type' => 'error',
                 'message' => 'System roles cannot be renamed.',
             ]);
+        }
+
+        if ($role->name === 'admin') {
+            if (! $request->user()?->hasRole('admin')) {
+                abort(403, 'Only administrators can modify the admin role.');
+            }
+
+            $requiredPermissions = ['access admin panel', 'manage patients', 'manage staff'];
+            $existingCorePermissions = Permission::query()
+                ->whereIn('name', $requiredPermissions)
+                ->pluck('name')
+                ->all();
+            $submittedPermissions = $validated['permissions'] ?? $role->permissions->pluck('name')->all();
+
+            if (array_diff($existingCorePermissions, $submittedPermissions) !== []) {
+                return redirect()->back()
+                    ->withErrors(['permissions' => 'The admin system role must retain all core permissions.'])
+                    ->with('toast', [
+                        'type' => 'error',
+                        'message' => 'The admin system role must retain all core permissions.',
+                    ]);
+            }
         }
 
         $role->update([

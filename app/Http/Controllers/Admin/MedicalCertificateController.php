@@ -10,6 +10,7 @@ use App\Models\ClinicSetting;
 use App\Models\MedicalCertificate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,7 +27,7 @@ class MedicalCertificateController extends Controller
         $paymentStatus = $request->query('payment_status');
         $typeId = $request->query('type_id');
 
-        $query = MedicalCertificate::query()->with(['patient', 'certificateType']);
+        $query = MedicalCertificate::query()->with(['patient.parent', 'certificateType']);
 
         if (filled($search)) {
             $query->where(function ($q) use ($search) {
@@ -64,12 +65,12 @@ class MedicalCertificateController extends Controller
                 'id' => $cert->id,
                 'patient_id' => $cert->patient_id,
                 'patient_name' => $patient?->name ?? 'N/A',
-                'patient_phone' => $this->formatPatientPhone($patient?->phone, $patient?->country_calling_code),
+                'patient_phone' => $patient?->effectivePhone(),
                 'patient_email' => $patient?->email,
                 'patient_age' => $patient?->date_of_birth?->age,
                 'patient_gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
-                'patient_address' => $patient?->address,
-                'patient_city' => $patient?->city,
+                'patient_address' => $patient?->effectiveAddress(),
+                'patient_city' => $patient?->effectiveCity(),
                 'certificate_type_id' => $cert->certificate_type_id,
                 'certificate_type_name' => $cert->certificateType?->name ?? 'N/A',
                 'certificate_number' => $cert->certificate_number,
@@ -137,7 +138,7 @@ class MedicalCertificateController extends Controller
     {
         $validated = $request->validated();
 
-        $cert = MedicalCertificate::query()->create($validated);
+        $cert = DB::transaction(fn (): MedicalCertificate => MedicalCertificate::query()->create($validated));
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -152,7 +153,7 @@ class MedicalCertificateController extends Controller
      */
     public function print(MedicalCertificate $medicalCertificate): Response
     {
-        $medicalCertificate->load(['patient', 'certificateType']);
+        $medicalCertificate->load(['patient.parent', 'certificateType']);
         $settings = ClinicSetting::current();
         $patient = $medicalCertificate->patient;
         $durationDays = ($medicalCertificate->start_date && $medicalCertificate->end_date)
@@ -164,11 +165,11 @@ class MedicalCertificateController extends Controller
                 'id' => $medicalCertificate->id,
                 'patient_id' => $medicalCertificate->patient_id,
                 'patient_name' => $patient?->name ?? 'N/A',
-                'patient_phone' => $this->formatPatientPhone($patient?->phone, $patient?->country_calling_code),
+                'patient_phone' => $patient?->effectivePhone(),
                 'patient_age' => $patient?->date_of_birth?->age,
                 'patient_gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
-                'patient_address' => $patient?->address,
-                'patient_city' => $patient?->city,
+                'patient_address' => $patient?->effectiveAddress(),
+                'patient_city' => $patient?->effectiveCity(),
                 'certificate_type_name' => $medicalCertificate->certificateType?->name ?? 'Medical Certificate',
                 'certificate_number' => $medicalCertificate->certificate_number,
                 'issue_date' => $medicalCertificate->issue_date?->format('d M Y'),

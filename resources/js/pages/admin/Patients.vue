@@ -10,7 +10,6 @@ import Textarea from 'primevue/textarea';
 import Tag from 'primevue/tag';
 import Dialog from 'primevue/dialog';
 import AutoComplete from 'primevue/autocomplete';
-import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import InputError from '@/components/InputError.vue';
@@ -138,6 +137,7 @@ type PatientCard = {
     email: string | null;
     phone: string | null;
     rawPhone?: string | null;
+    ownPhone?: string | null;
     countryCode?: string | null;
     countryCallingCode?: string | null;
     gender: string | null;
@@ -152,6 +152,11 @@ type PatientCard = {
         name: string;
         email: string | null;
         phone: string | null;
+        ownPhone?: string | null;
+        countryCode?: string | null;
+        countryCallingCode?: string | null;
+        city?: string | null;
+        address?: string | null;
     }[];
     parent?: {
         id: number;
@@ -506,30 +511,55 @@ function submitJoin(): void {
     );
 }
 
-const confirm = useConfirm();
+const unlinkDialogVisible = ref(false);
+const unlinkingPatient = ref<{
+    id: number;
+    name: string;
+    ownPhone?: string | null;
+    countryCode?: string | null;
+    countryCallingCode?: string | null;
+    city?: string | null;
+    address?: string | null;
+} | null>(null);
 
-function unlinkAccount(patient: { id: number; name: string }): void {
-    confirm.require({
-        header: 'Unlink Patient Account',
-        message: `Are you sure you want to unlink "${patient.name}" from their parent account?`,
-        icon: 'pi pi-exclamation-triangle',
-        rejectProps: {
-            label: 'Cancel',
-            severity: 'secondary',
-            outlined: true,
-        },
-        acceptProps: {
-            label: 'Unlink Account',
-            severity: 'danger',
-        },
-        accept: () => {
-            router.post(
-                PatientController.unlink(patient.id).url,
-                {},
-                {
-                    preserveScroll: true,
-                },
-            );
+const unlinkForm = useForm({
+    phone: '',
+    country_code: 'IN',
+    country_calling_code: '91',
+    city: '',
+    address: '',
+});
+
+function unlinkAccount(patient: {
+    id: number;
+    name: string;
+    ownPhone?: string | null;
+    countryCode?: string | null;
+    countryCallingCode?: string | null;
+    city?: string | null;
+    address?: string | null;
+}): void {
+    unlinkingPatient.value = patient;
+    unlinkForm.clearErrors();
+    unlinkForm.phone = patient.ownPhone ?? '';
+    unlinkForm.country_code = patient.countryCode ?? 'IN';
+    unlinkForm.country_calling_code = patient.countryCallingCode ?? '91';
+    unlinkForm.city = patient.city ?? '';
+    unlinkForm.address = patient.address ?? '';
+    unlinkDialogVisible.value = true;
+}
+
+function submitUnlink(): void {
+    if (!unlinkingPatient.value) {
+        return;
+    }
+
+    unlinkForm.post(PatientController.unlink(unlinkingPatient.value.id).url, {
+        preserveScroll: true,
+        onSuccess: () => {
+            unlinkDialogVisible.value = false;
+            unlinkingPatient.value = null;
+            unlinkForm.reset();
         },
     });
 }
@@ -1564,7 +1594,7 @@ function submitPatientForm(): void {
             v-model:visible="joinDialogVisible"
             modal
             header="Add Dependent"
-            :style="{ width: '450px' }"
+            :style="{ width: '450px', maxWidth: '95vw' }"
             class="patient-join-dialog"
         >
             <div class="join-dialog-content">
@@ -1617,6 +1647,91 @@ function submitPatientForm(): void {
                         :loading="isSubmittingJoin"
                         :disabled="!selectedDependentPatient || typeof selectedDependentPatient !== 'object' || !selectedDependentPatient.id"
                         @click="submitJoin"
+                    />
+                </div>
+            </template>
+        </Dialog>
+
+        <Dialog
+            v-model:visible="unlinkDialogVisible"
+            modal
+            header="Unlink Dependent Account"
+            :style="{ width: '480px', maxWidth: '95vw' }"
+            class="patient-join-dialog"
+        >
+            <form id="unlink-patient-form" class="join-dialog-content" @submit.prevent="submitUnlink">
+                <p class="dialog-description">
+                    To unlink <strong>{{ unlinkingPatient?.name }}</strong> from their parent account, enter their own phone number and address below.
+                </p>
+
+                <div class="field">
+                    <label for="unlink_patient_phone" class="dialog-field-label">
+                        Own Phone Number <span class="required">*</span>
+                    </label>
+                    <InputText
+                        id="unlink_patient_phone"
+                        v-model="unlinkForm.phone"
+                        required
+                        autofocus
+                        fluid
+                        placeholder="9876543210"
+                        :invalid="!!unlinkForm.errors.phone"
+                    />
+                    <InputError :message="unlinkForm.errors.phone" class="join-error-msg" />
+                </div>
+
+                <div class="field">
+                    <label for="unlink_patient_city" class="dialog-field-label">
+                        City
+                    </label>
+                    <InputText
+                        id="unlink_patient_city"
+                        v-model="unlinkForm.city"
+                        fluid
+                        placeholder="e.g., Mumbai"
+                        :invalid="!!unlinkForm.errors.city"
+                    />
+                    <InputError :message="unlinkForm.errors.city" class="join-error-msg" />
+                </div>
+
+                <div class="field">
+                    <label for="unlink_patient_address" class="dialog-field-label">
+                        Address <span class="required">*</span>
+                    </label>
+                    <Textarea
+                        id="unlink_patient_address"
+                        v-model="unlinkForm.address"
+                        rows="2"
+                        auto-resize
+                        required
+                        fluid
+                        placeholder="Street address, apartment, or landmark..."
+                        :invalid="!!unlinkForm.errors.address"
+                    />
+                    <InputError :message="unlinkForm.errors.address" class="join-error-msg" />
+                </div>
+            </form>
+
+            <template #footer>
+                <div class="patient-join-dialog-actions">
+                    <Button
+                        type="button"
+                        label="Cancel"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        :disabled="unlinkForm.processing"
+                        @click="unlinkDialogVisible = false"
+                    />
+                    <Button
+                        type="submit"
+                        form="unlink-patient-form"
+                        label="Unlink Account"
+                        icon="pi pi-user-minus"
+                        severity="danger"
+                        size="small"
+                        :loading="unlinkForm.processing"
+                        :disabled="!unlinkForm.phone.trim() || !unlinkForm.address.trim()"
                     />
                 </div>
             </template>
@@ -2018,6 +2133,19 @@ function submitPatientForm(): void {
 @media (max-width: 600px) {
     .form-row {
         grid-template-columns: 1fr;
+    }
+
+    .header-action-group {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .header-action-group :deep(.p-button) {
+        flex: 1 1 auto;
+    }
+
+    .patient-list-toolbar .admin-search {
+        flex-wrap: wrap;
     }
 }
 

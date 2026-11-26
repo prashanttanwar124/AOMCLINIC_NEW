@@ -6,8 +6,6 @@ import InputText from 'primevue/inputtext';
 import { store } from '@/actions/App/Http/Controllers/Patient/Auth/AuthenticatedPatientSessionController';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
-import TextLink from '@/components/TextLink.vue';
-import { liveStatus } from '@/routes/patient';
 
 defineOptions({
     layout: {
@@ -70,10 +68,6 @@ defineOptions({
                 data-test="patient-login-button"
             />
         </div>
-
-        <div class="form-footer">
-            <TextLink :href="liveStatus()">View Live Queue Status</TextLink>
-        </div>
     </Form>
 </template>
 
@@ -89,10 +83,5 @@ defineOptions({
 .remember-row label {
     cursor: pointer;
     user-select: none;
-}
-
-.form-footer {
-    padding-top: 0.25rem;
-    font-size: 0.86rem;
 }
 </style>

@@ -84,7 +84,7 @@ class UpdateAppointmentRequest extends FormRequest
             'chief_complaint' => ['required', 'string', 'max:5000'],
             'present_complaint' => ['required', 'string', 'max:5000'],
             'medication_instructions' => ['required', 'string', 'max:5000'],
-            'amount' => ['required', 'string', 'max:255'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
         ];
 
         foreach (self::EDITABLE_FIELDS as $field) {

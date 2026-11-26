@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentHoldRequest;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentRequest;
 use App\Models\Appointment;
-use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,7 +30,8 @@ class CurrentAppointmentController extends Controller
 
         $appointments = Appointment::query()
             ->with([
-                'patient:id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient.parent:id,phone,country_calling_code,city,address',
                 'patient.appointments',
                 'patient.appointments.vital',
                 'vital',
@@ -166,23 +166,6 @@ class CurrentAppointmentController extends Controller
     }
 
     /**
-     * Resolve a requested date, falling back to today when it is missing or invalid.
-     */
-    private function resolveDate(?string $value, CarbonInterface $fallback): CarbonInterface
-    {
-        if (blank($value)) {
-            return $fallback;
-        }
-
-        try {
-            return Carbon::parse($value)->startOfDay();
-        } catch (\Throwable) {
-            return $fallback;
-        }
-    }
-
-    /**
-    /**
      * Resolve the running appointment per session (first eligible card).
      *
      * @param  Collection<int, Appointment>  $appointments
@@ -212,9 +195,7 @@ class CurrentAppointmentController extends Controller
     {
         $patient = $appointment->patient;
         $age = $patient?->date_of_birth?->age;
-        $phone = $patient?->phone
-            ? trim("{$patient->country_calling_code} {$patient->phone}")
-            : null;
+        $phone = $patient?->effectivePhone();
         $session = Appointment::sessionLabelForSlot($appointment->slot);
         $queueStatus = match (true) {
             Str::lower((string) $appointment->status) === 'complete' => 'complete',
@@ -224,12 +205,22 @@ class CurrentAppointmentController extends Controller
         };
 
         $patientAppointments = $patient?->appointments ?? collect();
+        $hasPriorVisit = $patient !== null && $patientAppointments->contains(
+            fn (Appointment $apt): bool => $apt->id !== $appointment->id
+                && (
+                    ($apt->appointment_date !== null && $appointment->appointment_date !== null && $apt->appointment_date->lt($appointment->appointment_date))
+                    || Str::lower((string) $apt->status) === 'complete'
+                )
+        );
+        $isNewPatient = $patient !== null && ! $hasPriorVisit;
+
         $patientAppointments = $patientAppointments
             ->sortByDesc(fn (Appointment $apt): array => [
                 $apt->id === $appointment->id ? 1 : 0,
                 $apt->appointment_date?->toDateString() ?? '',
                 $apt->id,
             ])
+            ->take(15)
             ->values();
 
         $history = $patientAppointments->map(fn (Appointment $apt): array => [
@@ -298,15 +289,16 @@ class CurrentAppointmentController extends Controller
             'appointmentNumber' => $appointment->appointment_number,
             'appointmentSequence' => (int) $appointment->appointment_order,
             'appointmentType' => $appointment->appointment_type,
+            'isNewPatient' => $isNewPatient,
             'amount' => $appointment->amount,
             'patientName' => $patient?->name ?? 'Walk-in patient',
             'patientNumber' => null,
             'patientId' => $patient?->id,
             'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
             'age' => $age,
-            'phone' => $phone ? "+{$phone}" : null,
+            'phone' => $phone,
             'email' => $patient?->email,
-            'city' => $patient?->city,
+            'city' => $patient?->effectiveCity(),
             'session' => $session,
             'onHold' => $appointment->on_hold,
             'holdOrder' => $appointment->hold_order,

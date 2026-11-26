@@ -140,12 +140,14 @@ class PatientController extends Controller
             ->take(5)
             ->values();
 
+        $patient->loadMissing('parent');
+
         return response()->json([
             'patient' => [
                 'id' => $patient->id,
                 'name' => $patient->name,
                 'email' => $patient->email,
-                'phone' => $patient->phone ? "+{$patient->country_calling_code} {$patient->phone}" : null,
+                'phone' => $patient->effectivePhone(),
             ],
             'timeline' => $timeline,
         ]);
@@ -196,6 +198,7 @@ class PatientController extends Controller
                     $appointment->appointment_date?->toDateString() ?? '',
                     $appointment->id,
                 ])
+                ->take(15)
                 ->values()
                 ->map(function (Appointment $appointment) use ($patient, $age, $phone, $effectiveAddress, $effectiveCity): array {
                     $session = Appointment::sessionLabelForSlot($appointment->slot);
@@ -323,6 +326,7 @@ class PatientController extends Controller
                 'email' => $patient->email,
                 'phone' => $phone ? "+{$phone}" : null,
                 'rawPhone' => $patient->phone ?: $patient->parent?->phone,
+                'ownPhone' => $patient->phone,
                 'countryCode' => $patient->country_code ?? $patient->parent?->country_code ?? 'IN',
                 'countryCallingCode' => $patient->country_calling_code ?? $patient->parent?->country_calling_code ?? '91',
                 'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
@@ -339,6 +343,11 @@ class PatientController extends Controller
                     'phone' => $child->phone
                         ? trim("+{$child->country_calling_code} {$child->phone}")
                         : ($phone ? "+{$phone}" : null),
+                    'ownPhone' => $child->phone,
+                    'countryCode' => $child->country_code ?? $patient->country_code ?? 'IN',
+                    'countryCallingCode' => $child->country_calling_code ?? $patient->country_calling_code ?? '91',
+                    'city' => $child->city ?: $patient->city,
+                    'address' => $child->address ?: $patient->address,
                     'gender' => $child->gender ? str($child->gender)->headline()->toString() : null,
                     'age' => $child->date_of_birth?->age,
                 ])->all(),
@@ -540,8 +549,14 @@ class PatientController extends Controller
             $current = $current->parent;
         }
 
-        $dependent->parent_id = $patient->id;
-        $dependent->save();
+        $dependent->update([
+            'parent_id' => $patient->id,
+            'phone' => null,
+            'country_code' => $patient->country_code ?? $dependent->country_code ?? 'IN',
+            'country_calling_code' => $patient->country_calling_code ?? $dependent->country_calling_code ?? '91',
+            'city' => $patient->city,
+            'address' => $patient->address,
+        ]);
 
         return back()->with('toast', [
             'type' => 'success',
@@ -550,14 +565,51 @@ class PatientController extends Controller
     }
 
     /**
-     * Unlink this patient from their parent account.
+     * Unlink this patient from their parent account and assign their own phone number and address.
      */
-    public function unlink(Patient $patient): RedirectResponse
+    public function unlink(Request $request, Patient $patient): RedirectResponse
     {
-        $parent = $patient->parent;
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
+            'country_code' => ['nullable', 'string', 'size:2'],
+            'country_calling_code' => ['nullable', 'string', 'max:6'],
+            'city' => ['nullable', 'string', 'max:255', 'not_regex:/[<>]/'],
+            'address' => ['required', 'string', 'max:1000', 'not_regex:/[<>]/'],
+        ]);
 
-        $patient->parent_id = null;
-        $patient->save();
+        $parent = $patient->parent;
+        $callingCode = ltrim((string) ($validated['country_calling_code'] ?? $patient->country_calling_code ?? $parent?->country_calling_code ?? '91'), '+') ?: '91';
+        $rawPhone = trim((string) $validated['phone']);
+
+        if ($rawPhone !== '' && str_starts_with($rawPhone, "+{$callingCode}")) {
+            $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
+        }
+
+        if ($parent && filled($parent->phone)) {
+            $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+            $submittedDigits = $normalizeDigits($rawPhone);
+            $parentDigits = $normalizeDigits($parent->phone);
+            $submittedFullDigits = $normalizeDigits($callingCode.$rawPhone);
+            $parentFullDigits = $normalizeDigits(($parent->country_calling_code ?? '91').$parent->phone);
+
+            if (
+                ($submittedDigits !== '' && $submittedDigits === $parentDigits)
+                || ($submittedFullDigits !== '' && $submittedFullDigits === $parentFullDigits)
+            ) {
+                return back()->withErrors([
+                    'phone' => "The phone number must be different from {$parent->name}'s phone number.",
+                ]);
+            }
+        }
+
+        $patient->update([
+            'parent_id' => null,
+            'phone' => $rawPhone,
+            'country_code' => strtoupper((string) ($validated['country_code'] ?? $patient->country_code ?? $parent?->country_code ?? 'IN')) ?: 'IN',
+            'country_calling_code' => $callingCode,
+            'city' => filled($validated['city'] ?? null) ? $validated['city'] : null,
+            'address' => $validated['address'],
+        ]);
 
         $parentName = $parent ? $parent->name : 'parent';
 

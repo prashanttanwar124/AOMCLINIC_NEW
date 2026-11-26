@@ -11,6 +11,7 @@ use App\Models\Patient;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -87,6 +88,20 @@ class PatientAppointmentController extends Controller
                 ->lockForUpdate()
                 ->get();
 
+            $neededSlots = $secondToken !== null ? 2 : 1;
+
+            if ($capacity < 1 || ($slotAppointments->count() + $neededSlots) > $capacity) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Selected slot is already full.',
+                ]);
+            }
+
+            if (($slotAppointments->where('patient_id', $selectedPatientId)->count() + $neededSlots) > 2) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => 'This patient already has the maximum allowed bookings for this session.',
+                ]);
+            }
+
             if ($slotAppointments->contains('appointment_order', $selectedToken)) {
                 throw ValidationException::withMessages([
                     'appointment_number' => 'Selected token is no longer available. Please choose another token.',
@@ -149,6 +164,62 @@ class PatientAppointmentController extends Controller
         }
 
         Inertia::flash('toast', $toast);
+
+        return to_route('patient.dashboard');
+    }
+
+    /**
+     * Cancel/delete an upcoming patient appointment before its clinic session starts.
+     */
+    public function destroy(Request $request, Appointment $appointment): RedirectResponse
+    {
+        $patient = $request->user('patient');
+
+        if ($patient->parent_id !== null) {
+            $allowedPatientIds = [$patient->id];
+        } else {
+            $allowedPatientIds = $patient->newQuery()
+                ->where('id', $patient->id)
+                ->orWhere('parent_id', $patient->id)
+                ->pluck('id')
+                ->all();
+        }
+
+        abort_unless(in_array($appointment->patient_id, $allowedPatientIds, true), 403);
+
+        if (Str::lower((string) $appointment->status) === 'complete') {
+            return back()->withErrors([
+                'appointment' => 'Completed appointments cannot be cancelled.',
+            ]);
+        }
+
+        $settings = BookingSetting::current();
+
+        if (
+            $appointment->appointment_date === null
+            || $settings->hasSessionStarted($appointment->appointment_date, (string) $appointment->slot)
+        ) {
+            return back()->withErrors([
+                'appointment' => 'This appointment cannot be cancelled because the clinic session has already started.',
+            ]);
+        }
+
+        $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+        $tokenNumber = $appointment->appointment_number;
+        $dateLabel = $appointment->appointment_date->format('d M Y');
+
+        $appointment->delete();
+
+        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Appointment (Token {$tokenNumber} on {$dateLabel}) cancelled successfully.",
+        ]);
+
+        if ($request->boolean('rebook')) {
+            return to_route('patient.appointments.create');
+        }
 
         return to_route('patient.dashboard');
     }

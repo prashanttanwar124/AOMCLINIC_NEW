@@ -31,7 +31,11 @@ class AuthenticatedPatientSessionController extends Controller
         $credentials = $request->safe()->only(['email', 'password']);
         $remember = (bool) $request->boolean('remember');
 
-        if (! Auth::guard('patient')->attempt($credentials, $remember)) {
+        if (! Auth::guard('patient')->attemptWhen(
+            $credentials,
+            fn ($patient): bool => filled($patient->getAuthPassword()),
+            $remember,
+        )) {
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
             ]);
@@ -49,7 +53,10 @@ class AuthenticatedPatientSessionController extends Controller
     {
         Auth::guard('patient')->logout();
 
-        $request->session()->invalidate();
+        if (! Auth::guard('web')->check()) {
+            $request->session()->invalidate();
+        }
+
         $request->session()->regenerateToken();
 
         return redirect()->route('patient.login');
