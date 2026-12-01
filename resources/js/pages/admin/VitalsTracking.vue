@@ -322,16 +322,16 @@ function submitForm(): void {
                                     </span>
                                     <span>Temperature</span>
                                 </label>
-                                <div class="p-inputgroup">
+                                <div class="vital-input-shell">
                                     <InputText
                                         id="vital-temp"
                                         v-model="form.temperature"
                                         placeholder="e.g. 98.6"
-                                        class="w-full input-field-rounded"
+                                        class="vital-input-shell__input"
                                     />
-                                    <span class="inputgroup-addon">°F</span>
+                                    <span class="vital-input-shell__unit">°F</span>
                                 </div>
-                                <span class="help-text">Normal: 97.8°F - 99°F</span>
+                                <span class="help-text">Normal: 97.8°F – 99°F</span>
                             </div>
 
                             <!-- Weight -->
@@ -342,14 +342,14 @@ function submitForm(): void {
                                     </span>
                                     <span>Weight</span>
                                 </label>
-                                <div class="p-inputgroup">
+                                <div class="vital-input-shell">
                                     <InputText
                                         id="vital-weight"
                                         v-model="form.weight"
                                         placeholder="e.g. 70"
-                                        class="w-full input-field-rounded"
+                                        class="vital-input-shell__input"
                                     />
-                                    <span class="inputgroup-addon">kg</span>
+                                    <span class="vital-input-shell__unit">kg</span>
                                 </div>
                                 <span class="help-text">Measure without heavy clothing</span>
                             </div>
@@ -362,14 +362,14 @@ function submitForm(): void {
                                     </span>
                                     <span>Blood Pressure</span>
                                 </label>
-                                <div class="p-inputgroup">
+                                <div class="vital-input-shell">
                                     <InputText
                                         id="vital-bp"
                                         v-model="form.blood_pressure"
                                         placeholder="e.g. 120/80"
-                                        class="w-full input-field-rounded"
+                                        class="vital-input-shell__input"
                                     />
-                                    <span class="inputgroup-addon">mmHg</span>
+                                    <span class="vital-input-shell__unit">mmHg</span>
                                 </div>
                                 <span class="help-text">Normal: &lt; 120/80 mmHg</span>
                             </div>
@@ -382,16 +382,16 @@ function submitForm(): void {
                                     </span>
                                     <span>Heart / Pulse Rate</span>
                                 </label>
-                                <div class="p-inputgroup">
+                                <div class="vital-input-shell">
                                     <InputText
                                         id="vital-pulse"
                                         v-model="form.pulse_rate"
                                         placeholder="e.g. 72"
-                                        class="w-full input-field-rounded"
+                                        class="vital-input-shell__input"
                                     />
-                                    <span class="inputgroup-addon">bpm</span>
+                                    <span class="vital-input-shell__unit">bpm</span>
                                 </div>
-                                <span class="help-text">Normal: 60 - 100 bpm</span>
+                                <span class="help-text">Normal: 60 – 100 bpm</span>
                             </div>
 
                             <!-- SpO2 -->
@@ -402,16 +402,16 @@ function submitForm(): void {
                                     </span>
                                     <span>Oxygen Level (SpO2)</span>
                                 </label>
-                                <div class="p-inputgroup">
+                                <div class="vital-input-shell">
                                     <InputText
                                         id="vital-spo2"
                                         v-model="form.spo2"
                                         placeholder="e.g. 98"
-                                        class="w-full input-field-rounded"
+                                        class="vital-input-shell__input"
                                     />
-                                    <span class="inputgroup-addon">%</span>
+                                    <span class="vital-input-shell__unit">%</span>
                                 </div>
-                                <span class="help-text">Normal: 95% - 100%</span>
+                                <span class="help-text">Normal: 95% – 100%</span>
                             </div>
                         </div>
 
@@ -799,62 +799,71 @@ function submitForm(): void {
 
 .vitals-input-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 1.25rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem 1.25rem;
 }
 
 .vitals-field {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.95rem 1rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    background: var(--surface-50);
+    gap: 0.45rem;
 }
 
 .vitals-field label {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--text-color);
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     cursor: pointer;
 }
 
-.p-inputgroup {
+.vital-input-shell {
     display: flex;
-    align-items: stretch;
+    align-items: center;
     width: 100%;
+    border: 1px solid var(--p-form-field-border-color, var(--surface-border));
+    border-radius: var(--p-form-field-border-radius, 6px);
+    background: var(--p-form-field-background, var(--surface-card));
+    transition: border-color 0.15s ease;
+    overflow: hidden;
 }
 
-.p-inputgroup :deep(.p-inputtext),
-.p-inputgroup .input-field-rounded {
+.vital-input-shell:hover {
+    border-color: var(--p-form-field-hover-border-color, #94a3b8);
+}
+
+.vital-input-shell:focus-within {
+    border-color: var(--p-form-field-focus-border-color, var(--primary-color));
+}
+
+.vital-input-shell :deep(.vital-input-shell__input),
+.vital-input-shell :deep(.p-inputtext) {
     flex: 1 1 auto;
     width: 100%;
-    border-radius: 6px 0 0 6px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 0.6rem 0.75rem !important;
+    font-size: 0.92rem;
 }
 
-.inputgroup-addon {
-    background: var(--surface-100);
-    border: 1px solid var(--surface-border);
-    border-left: 0;
-    border-radius: 0 6px 6px 0 !important;
-    padding: 0.5rem 0.85rem;
+.vital-input-shell__unit {
+    padding: 0 0.8rem 0 0.55rem;
     color: var(--text-color-secondary);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     white-space: nowrap;
+    user-select: none;
+    border-left: 1px solid var(--p-surface-200, #e2e8f0);
+    line-height: 1.4;
 }
 
 .help-text {
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     color: var(--text-color-secondary);
-    margin-top: 0.05rem;
 }
 
 .vitals-divider {
@@ -868,10 +877,24 @@ function submitForm(): void {
 .notes-textarea {
     width: 100%;
     resize: vertical;
-    padding: 0.75rem;
+    padding: 0.65rem 0.75rem;
     font-family: inherit;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     line-height: 1.5;
+    border: 1px solid var(--p-form-field-border-color, var(--surface-border));
+    border-radius: var(--p-form-field-border-radius, 6px) !important;
+    background: var(--p-form-field-background, var(--surface-card));
+    transition: border-color 0.15s ease;
+}
+
+.notes-textarea:hover {
+    border-color: var(--p-form-field-hover-border-color, #94a3b8);
+}
+
+.notes-textarea:focus {
+    outline: none;
+    border-color: var(--p-form-field-focus-border-color, var(--primary-color));
+    box-shadow: none !important;
 }
 
 .form-submit-actions {

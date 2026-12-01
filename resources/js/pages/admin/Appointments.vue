@@ -5,6 +5,7 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
+import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -16,7 +17,11 @@ import {
     appointments as appointmentsRoute,
     medicineTracking,
 } from '@/routes/admin';
-import { book as bookAppointmentRoute, receipt as appointmentReceiptRoute } from '@/routes/admin/appointments';
+import {
+    book as bookAppointmentRoute,
+    destroy as destroyAppointmentRoute,
+    receipt as appointmentReceiptRoute,
+} from '@/routes/admin/appointments';
 
 type Session = 'Morning' | 'Evening';
 
@@ -541,6 +546,31 @@ function viewPatientHistory(patientId: number | null | undefined): void {
 
 function printReceipt(appointmentId: number): void {
     window.open(appointmentReceiptRoute(appointmentId).url, '_blank');
+}
+
+const deleteDialogVisible = ref(false);
+const deletingAppointment = ref<AppointmentCard | null>(null);
+const isDeleting = ref(false);
+
+function openDeleteDialog(appointment: AppointmentCard): void {
+    deletingAppointment.value = appointment;
+    deleteDialogVisible.value = true;
+}
+
+function confirmDelete(): void {
+    if (!deletingAppointment.value) {
+        return;
+    }
+
+    isDeleting.value = true;
+    router.delete(destroyAppointmentRoute(deletingAppointment.value.id).url, {
+        preserveScroll: true,
+        onFinish: () => {
+            isDeleting.value = false;
+            deleteDialogVisible.value = false;
+            deletingAppointment.value = null;
+        },
+    });
 }
 
 function onDialogSaved(): void {
@@ -1308,6 +1338,16 @@ function queueStatusSeverity(
                                     class="action-icon-btn"
                                 />
                             </Link>
+                            <Button
+                                v-tooltip.top="'Delete Appointment'"
+                                icon="pi pi-trash"
+                                severity="danger"
+                                text
+                                rounded
+                                size="small"
+                                class="action-icon-btn"
+                                @click="openDeleteDialog(data)"
+                            />
                         </div>
                     </template>
                 </Column>
@@ -1395,6 +1435,46 @@ function queueStatusSeverity(
             v-model:visible="showHistorySidebar"
             :patient-id="historyPatientId"
         />
+
+        <Dialog
+            v-model:visible="deleteDialogVisible"
+            modal
+            header="Delete Appointment"
+            :style="{ width: '420px', maxWidth: '95vw' }"
+        >
+            <p class="m-0 text-sm leading-relaxed text-slate-600">
+                Are you sure you want to permanently delete
+                <strong>{{ deletingAppointment?.patientName }}</strong>'s
+                <strong>{{ deletingAppointment?.session }}</strong> appointment
+                (<strong>Token #{{ deletingAppointment?.appointmentNumber }}</strong> on
+                <strong>{{ deletingAppointment?.appointmentDate }}</strong>)?
+                This action cannot be undone.
+            </p>
+            <template #footer>
+                <div class="flex items-center justify-end gap-2">
+                    <Button
+                        type="button"
+                        label="Cancel"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="btn-auto"
+                        :disabled="isDeleting"
+                        @click="deleteDialogVisible = false"
+                    />
+                    <Button
+                        type="button"
+                        label="Delete Appointment"
+                        icon="pi pi-trash"
+                        severity="danger"
+                        size="small"
+                        class="btn-auto"
+                        :loading="isDeleting"
+                        @click="confirmDelete"
+                    />
+                </div>
+            </template>
+        </Dialog>
     </div>
 </template>
 

@@ -426,6 +426,31 @@ const runningSessionNow = computed<'Morning' | 'Evening' | null>(() => {
     return null;
 });
 
+watch(runningSessionNow, (newRunningSession, oldRunningSession) => {
+    if (newRunningSession && newRunningSession !== oldRunningSession) {
+        selectedSession.value = newRunningSession;
+        router.reload({
+            only: [
+                'currentSession',
+                'morningTimings',
+                'eveningTimings',
+                'isMorningClosed',
+                'isEveningClosed',
+                'isMorningRunning',
+                'isEveningRunning',
+                'noticeEnabled',
+                'noticeText',
+                'morningRunningToken',
+                'eveningRunningToken',
+                'morningQueue',
+                'eveningQueue',
+                'patientAppointmentToday',
+                'patientAppointmentsToday',
+            ],
+        });
+    }
+});
+
 const isSelectedSessionRunning = computed(() => {
     return selectedSession.value === 'Morning'
         ? isMorningOpenNow.value

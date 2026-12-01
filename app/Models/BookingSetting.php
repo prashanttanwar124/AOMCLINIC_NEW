@@ -129,6 +129,76 @@ class BookingSetting extends Model
     }
 
     /**
+     * Resolve the session closing timestamp for a given date and slot.
+     */
+    public function sessionEndAt(CarbonInterface $date, string $slot): ?CarbonImmutable
+    {
+        $isEvening = in_array(Str::lower(trim($slot)), ['e', 'evening'], true);
+        $closingTime = $isEvening
+            ? $this->evening_closing_time
+            : $this->morning_closing_time;
+
+        if (! $closingTime) {
+            return null;
+        }
+
+        return CarbonImmutable::parse("{$date->toDateString()} {$closingTime}");
+    }
+
+    /**
+     * Determine whether patient booking is closed for the given date and slot
+     * because the session ends within the cutoff window (default 15 minutes) or has already ended.
+     */
+    public function isBookingCutoffPassed(CarbonInterface $date, string $slot, int $cutoffMinutes = 15, ?CarbonInterface $now = null): bool
+    {
+        $sessionEndAt = $this->sessionEndAt($date, $slot);
+
+        if ($sessionEndAt === null) {
+            return false;
+        }
+
+        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+
+        return $reference->greaterThanOrEqualTo($sessionEndAt->subMinutes($cutoffMinutes));
+    }
+
+    /**
+     * Resolve which session ('Morning' or 'Evening') should be active by default for the given time.
+     */
+    public function activeSessionForTime(?CarbonInterface $now = null): string
+    {
+        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+        $currentTime = $reference->toTimeString();
+
+        $morningOpen = $this->morning_opening_time;
+        $morningClose = $this->morning_closing_time;
+        $eveningOpen = $this->evening_opening_time;
+        $eveningClose = $this->evening_closing_time;
+
+        if ($morningOpen && $morningClose && $currentTime >= $morningOpen && $currentTime <= $morningClose) {
+            return 'Morning';
+        }
+
+        if ($eveningOpen && $eveningClose && $currentTime >= $eveningOpen && $currentTime <= $eveningClose) {
+            return 'Evening';
+        }
+
+        if ($morningOpen && $currentTime < $morningOpen) {
+            return 'Morning';
+        }
+
+        if ($morningClose && $currentTime > $morningClose && (! $eveningClose || $currentTime <= $eveningClose)) {
+            return 'Evening';
+        }
+
+        if ($eveningClose && $currentTime > $eveningClose) {
+            return 'Morning';
+        }
+
+        return $reference->hour < 14 ? 'Morning' : 'Evening';
+    }
+
+    /**
      * Determine whether the clinic session for the given date and slot has already started.
      */
     public function hasSessionStarted(CarbonInterface $date, string $slot, ?CarbonInterface $now = null): bool

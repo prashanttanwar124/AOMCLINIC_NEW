@@ -498,7 +498,22 @@ class PatientController extends Controller
             $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
         }
 
-        if ($rawPhone !== '') {
+        if ($isDependent && $rawPhone !== '' && $patient->parent !== null) {
+            $parentPhone = trim((string) $patient->parent->phone);
+            $parentCalling = ltrim((string) ($patient->parent->country_calling_code ?? '91'), '+') ?: '91';
+            if ($this->sameNormalizedPhone($rawPhone, $callingCode, $parentPhone, $parentCalling)) {
+                $rawPhone = '';
+            }
+        }
+
+        $phoneChanged = ! $this->sameNormalizedPhone(
+            $rawPhone,
+            $callingCode,
+            trim((string) $patient->phone),
+            ltrim((string) ($patient->country_calling_code ?? '91'), '+') ?: '91',
+        );
+
+        if ($rawPhone !== '' && $phoneChanged) {
             $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
         }
 
@@ -634,6 +649,40 @@ class PatientController extends Controller
             'type' => 'success',
             'message' => "{$patient->name} unlinked from {$parentName}'s account successfully.",
         ]);
+    }
+
+    /**
+     * Compare two phone numbers by normalized local/full digits.
+     */
+    private function sameNormalizedPhone(string $rawA, string $callingA, string $rawB, string $callingB): bool
+    {
+        $digits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+
+        $digitsA = $digits($rawA);
+        $digitsB = $digits($rawB);
+
+        if ($digitsA === '' && $digitsB === '') {
+            return true;
+        }
+
+        if ($digitsA === '' || $digitsB === '') {
+            return false;
+        }
+
+        $codeA = $digits($callingA) ?: '91';
+        $codeB = $digits($callingB) ?: '91';
+
+        $fullA = str_starts_with(trim($rawA), '+') ? $digitsA : $codeA.$digitsA;
+        $fullB = str_starts_with(trim($rawB), '+') ? $digitsB : $codeB.$digitsB;
+
+        $localA = (str_starts_with($fullA, $codeA) && strlen($fullA) > strlen($codeA))
+            ? substr($fullA, strlen($codeA))
+            : $digitsA;
+        $localB = (str_starts_with($fullB, $codeB) && strlen($fullB) > strlen($codeB))
+            ? substr($fullB, strlen($codeB))
+            : $digitsB;
+
+        return $localA === $localB || $fullA === $fullB || $digitsA === $digitsB;
     }
 
     /**

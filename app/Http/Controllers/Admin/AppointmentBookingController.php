@@ -31,6 +31,8 @@ class AppointmentBookingController extends Controller
                 ['label' => 'New consultation', 'value' => 'new'],
                 ['label' => 'Follow up', 'value' => 'follow_up'],
             ],
+            'today' => today()->toDateString(),
+            'currentSession' => Str::lower($settings->activeSessionForTime()),
             'dateOptions' => $this->dateOptions($settings),
         ]);
     }

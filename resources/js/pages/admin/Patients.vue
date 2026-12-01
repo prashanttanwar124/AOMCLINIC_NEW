@@ -679,9 +679,10 @@ function openEditPatientDialog(patient: PatientCard): void {
     patientForm.clearErrors();
     patientForm.parent_id = patient.parent?.id ?? null;
     patientForm.name = patient.name;
-    patientForm.phone =
-        patient.rawPhone ??
-        (patient.phone ? patient.phone.replace(/^\+\d+\s*/, '') : '');
+    patientForm.phone = Boolean(patient.parent?.id)
+        ? (patient.rawPhone ?? '')
+        : (patient.rawPhone ??
+          (patient.phone ? patient.phone.replace(/^\+\d+\s*/, '') : ''));
     patientForm.country_code = patient.countryCode ?? 'IN';
     patientForm.country_calling_code = patient.countryCallingCode ?? '91';
     patientForm.email = patient.email ?? '';

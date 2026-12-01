@@ -2,6 +2,7 @@
 import { Head, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
@@ -11,7 +12,10 @@ import {
 } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import http, { pushToast } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
-import { book as bookAppointmentRoute } from '@/routes/admin/appointments';
+import {
+    book as bookAppointmentRoute,
+    destroy as destroyAppointmentRoute,
+} from '@/routes/admin/appointments';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 
 type Session = 'Morning' | 'Evening';
@@ -148,12 +152,17 @@ type Summary = {
 const props = defineProps<{
     appointmentDate: string;
     today: string;
+    currentSession?: Session;
     appointments: AppointmentCard[];
     currentAppointmentIds: Record<string, number | null>;
     summary: Summary;
 }>();
 
 function defaultSession(): Session {
+    if (props.currentSession === 'Morning' || props.currentSession === 'Evening') {
+        return props.currentSession;
+    }
+
     return (
         SESSIONS.find((session) =>
             props.appointments.some(
@@ -169,6 +178,15 @@ onMounted(() => {
 });
 
 const activeSession = ref<Session>(defaultSession());
+
+watch(
+    () => props.currentSession,
+    (newSession) => {
+        if (newSession === 'Morning' || newSession === 'Evening') {
+            activeSession.value = newSession;
+        }
+    },
+);
 const searchQuery = ref('');
 
 const localAppointments = ref<AppointmentCard[]>(
@@ -332,6 +350,31 @@ const summaryCards = computed(() => [
 const openDetails = (appointment: AppointmentCard): void => {
     selectedAppointmentId.value = appointment.id;
     detailDialogVisible.value = true;
+};
+
+const deleteDialogVisible = ref(false);
+const deletingAppointment = ref<AppointmentCard | null>(null);
+const isDeleting = ref(false);
+
+const openDeleteDialog = (appointment: AppointmentCard): void => {
+    deletingAppointment.value = appointment;
+    deleteDialogVisible.value = true;
+};
+
+const confirmDelete = (): void => {
+    if (!deletingAppointment.value) {
+        return;
+    }
+
+    isDeleting.value = true;
+    router.delete(destroyAppointmentRoute(deletingAppointment.value.id).url, {
+        preserveScroll: true,
+        onFinish: () => {
+            isDeleting.value = false;
+            deleteDialogVisible.value = false;
+            deletingAppointment.value = null;
+        },
+    });
 };
 
 const toggleHold = async (appointment: AppointmentCard): Promise<void> => {
@@ -540,6 +583,16 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
                                 class="desk-btn"
                                 @click="toggleHold(currentAppointment)"
                             />
+                            <Button
+                                icon="pi pi-trash"
+                                severity="danger"
+                                text
+                                rounded
+                                size="small"
+                                aria-label="Delete Appointment"
+                                title="Delete Appointment"
+                                @click="openDeleteDialog(currentAppointment)"
+                            />
                         </div>
                     </div>
                 </article>
@@ -636,6 +689,16 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
                                     class="desk-btn"
                                     @click="toggleHold(appointment)"
                                 />
+                                <Button
+                                    text
+                                    rounded
+                                    severity="danger"
+                                    size="small"
+                                    icon="pi pi-trash"
+                                    aria-label="Delete Appointment"
+                                    title="Delete Appointment"
+                                    @click="openDeleteDialog(appointment)"
+                                />
                             </div>
                         </article>
                     </div>
@@ -721,6 +784,16 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
                                 class="desk-btn"
                                 @click="toggleHold(appointment)"
                             />
+                            <Button
+                                text
+                                rounded
+                                severity="danger"
+                                size="small"
+                                icon="pi pi-trash"
+                                aria-label="Delete Appointment"
+                                title="Delete Appointment"
+                                @click="openDeleteDialog(appointment)"
+                            />
                         </div>
                     </article>
                 </div>
@@ -740,6 +813,45 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
             save-to-current-appointment
             @saved="onDialogSaved"
         />
+
+        <Dialog
+            v-model:visible="deleteDialogVisible"
+            modal
+            header="Delete Appointment"
+            :style="{ width: '420px', maxWidth: '95vw' }"
+        >
+            <p class="m-0 text-sm leading-relaxed text-slate-600">
+                Are you sure you want to permanently delete
+                <strong>{{ deletingAppointment?.patientName }}</strong>'s
+                <strong>{{ deletingAppointment?.session }}</strong> appointment
+                (<strong>Token #{{ deletingAppointment?.appointmentNumber }}</strong>)?
+                This action cannot be undone.
+            </p>
+            <template #footer>
+                <div class="flex items-center justify-end gap-2">
+                    <Button
+                        type="button"
+                        label="Cancel"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="desk-btn"
+                        :disabled="isDeleting"
+                        @click="deleteDialogVisible = false"
+                    />
+                    <Button
+                        type="button"
+                        label="Delete Appointment"
+                        icon="pi pi-trash"
+                        severity="danger"
+                        size="small"
+                        class="desk-btn"
+                        :loading="isDeleting"
+                        @click="confirmDelete"
+                    />
+                </div>
+            </template>
+        </Dialog>
     </div>
 </template>
 

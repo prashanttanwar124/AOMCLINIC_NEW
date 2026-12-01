@@ -630,3 +630,239 @@ test('patient cannot edit an appointment once its clinic session has started', f
 
     expect($appointment->fresh()->slot)->toBe(Appointment::SLOT_MORNING);
 });
+
+test('patient booking is blocked 15 minutes before morning session ends while evening remains open for today', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-10 13:45:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('dateOptions.0.value', '2026-07-10')
+            ->where('dateOptions.0.disabled', false)
+            ->where('dateOptions.0.sessions.0.value', 'morning')
+            ->where('dateOptions.0.sessions.0.disabled', true)
+            ->where('dateOptions.0.sessions.1.value', 'evening')
+            ->where('dateOptions.0.sessions.1.disabled', false)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_session');
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($patient)->count())->toBe(1);
+});
+
+test('patient booking is blocked for today 15 minutes before evening session ends while tomorrow remains open', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-10 20:45:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('dateOptions.0.value', '2026-07-10')
+            ->where('dateOptions.0.disabled', true)
+            ->where('dateOptions.1.value', '2026-07-11')
+            ->where('dateOptions.1.disabled', false)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_session');
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($patient)->count())->toBe(1);
+});
+
+test('patient can book the last available token in a session even when admin booked an extra token above capacity', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-10 10:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 3,
+        'evening_slot_capacity' => 3,
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    // Tokens 1 and 2 are booked, plus an admin-booked overflow token 4 — token 3 is still available
+    foreach ([1, 2, 4] as $token) {
+        Appointment::factory()->create([
+            'appointment_date' => '2026-07-10',
+            'appointment_number' => (string) $token,
+            'appointment_order' => $token,
+            'slot' => Appointment::SLOT_MORNING,
+        ]);
+    }
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'morning',
+            'appointment_number' => 3,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($patient)->first()?->appointment_order)->toBe(3);
+});
+
+test('patient can edit reason while keeping their current token even when the slot is full', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-10 08:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 2,
+        'evening_slot_capacity' => 2,
+        'morning_opening_time' => '10:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    Appointment::factory()->create([
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+    ]);
+
+    $patient = Patient::factory()->create();
+    $ownAppointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'purpose_of_appointment' => 'Initial note',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->from(route('patient.appointments.index'))
+        ->patch(route('patient.appointments.update', $ownAppointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'morning',
+            'appointment_number' => 2,
+            'reason_for_visit' => 'Updated symptom note',
+        ])
+        ->assertRedirect(route('patient.appointments.index', absolute: false));
+
+    expect($ownAppointment->fresh()->purpose_of_appointment)->toBe('Updated symptom note')
+        ->and((int) $ownAppointment->fresh()->appointment_order)->toBe(2);
+});
+
+test('patient with an active upcoming appointment cannot book another for tomorrow until completed, while parent can still book for a dependent', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-10 08:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $parent = Patient::factory()->create();
+    $dependent = Patient::factory()->create(['parent_id' => $parent->id]);
+
+    $todayAppointment = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    // Parent cannot book another appointment for tomorrow while today's is still pending
+    $this->actingAs($parent, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $parent->id,
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_number');
+
+    // Parent CAN still book for their dependent
+    $this->actingAs($parent, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $dependent->id,
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    // Once today's appointment is completed, parent CAN book for tomorrow
+    $todayAppointment->update(['status' => 'complete']);
+
+    $this->actingAs($parent, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $parent->id,
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->where('patient_id', $parent->id)->count())->toBe(2)
+        ->and(Appointment::query()->where('patient_id', $dependent->id)->count())->toBe(1);
+});

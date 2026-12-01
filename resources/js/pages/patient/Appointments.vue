@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
@@ -20,6 +21,7 @@ type UpcomingAppointment = {
     dateValue: string | null;
     number: string | null;
     sequence: number;
+    patientId?: number | null;
     patientName: string;
     reason: string | null;
     session: string;
@@ -35,10 +37,17 @@ type PastAppointment = {
     id: number;
     date: string | null;
     session: string;
+    patientId?: number | null;
     patientName: string;
     type: string;
     diagnosis: string | null;
     treatment: string | null;
+};
+
+type FamilyMember = {
+    id: number;
+    name: string;
+    isSelf: boolean;
 };
 
 type SessionOption = {
@@ -65,6 +74,7 @@ type AppointmentTypeOption = {
 const props = defineProps<{
     upcomingAppointments: UpcomingAppointment[];
     pastAppointments: PastAppointment[];
+    familyMembers?: FamilyMember[];
     appointmentTypes: AppointmentTypeOption[];
     dateOptions: DateOption[];
     bookingEnabled: boolean;
@@ -72,7 +82,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        title: 'My Appointments',
+        title: 'My Visits',
     },
 });
 
@@ -83,10 +93,73 @@ const pageError = computed(
 );
 
 const activeTab = ref<'upcoming' | 'past'>('upcoming');
+const selectedMemberId = ref<number | null>(null);
+
+const familyMemberList = computed<FamilyMember[]>(() => props.familyMembers ?? []);
+
+const selectedMember = computed<FamilyMember | null>(() => {
+    if (selectedMemberId.value === null) {
+        return null;
+    }
+    return (
+        familyMemberList.value.find((m) => m.id === selectedMemberId.value) ??
+        null
+    );
+});
+
+const filteredUpcomingAppointments = computed<UpcomingAppointment[]>(() => {
+    if (selectedMemberId.value === null) {
+        return props.upcomingAppointments;
+    }
+    return props.upcomingAppointments.filter(
+        (apt) => apt.patientId === selectedMemberId.value,
+    );
+});
+
+const filteredPastAppointments = computed<PastAppointment[]>(() => {
+    if (selectedMemberId.value === null) {
+        return props.pastAppointments;
+    }
+    return props.pastAppointments.filter(
+        (apt) => apt.patientId === selectedMemberId.value,
+    );
+});
+
+function countForMemberInActiveTab(memberId: number | null): number {
+    const list =
+        activeTab.value === 'upcoming'
+            ? props.upcomingAppointments
+            : props.pastAppointments;
+    if (memberId === null) {
+        return list.length;
+    }
+    return list.filter((apt) => apt.patientId === memberId).length;
+}
+
+function memberInitial(name: string): string {
+    return name.trim().charAt(0).toUpperCase() || '?';
+}
+
+useEchoPublic('live-queue', 'QueueUpdated', () => {
+    router.reload({
+        only: [
+            'upcomingAppointments',
+            'pastAppointments',
+            'dateOptions',
+            'bookingEnabled',
+        ],
+    });
+});
 
 // Edit / Reschedule Dialog State
 const editDialogVisible = ref(false);
 const editingVisit = ref<UpcomingAppointment | null>(null);
+
+type TokenGroupOption = {
+    label: string;
+    token: number;
+    isCurrent: boolean;
+};
 
 const editForm = useForm({
     appointment_date: '',
@@ -95,11 +168,42 @@ const editForm = useForm({
     reason_for_visit: '',
 });
 
+const editDateOptions = computed<DateOption[]>(() => {
+    return props.dateOptions.map((dateOpt) => {
+        if (
+            editingVisit.value !== null &&
+            dateOpt.value === editingVisit.value.dateValue
+        ) {
+            const hasOwnOpenSession = dateOpt.sessions.some(
+                (s) =>
+                    s.value === editingVisit.value?.sessionValue && !s.closed,
+            );
+
+            if (hasOwnOpenSession) {
+                return {
+                    ...dateOpt,
+                    disabled: false,
+                };
+            }
+        }
+
+        return dateOpt;
+    });
+});
+
 const selectedEditDate = computed<DateOption | null>(() => {
     return (
-        props.dateOptions.find(
+        editDateOptions.value.find(
             (opt) => opt.value === editForm.appointment_date,
         ) ?? null
+    );
+});
+
+const isEditingOriginalSlot = computed<boolean>(() => {
+    return (
+        editingVisit.value !== null &&
+        editForm.appointment_date === editingVisit.value.dateValue &&
+        editForm.appointment_session === editingVisit.value.sessionValue
     );
 });
 
@@ -141,8 +245,36 @@ const selectedEditSession = computed<SessionOption | null>(() => {
     );
 });
 
-const editAvailableTokens = computed<number[]>(() => {
-    return selectedEditSession.value?.availableTokens ?? [];
+const editTokenGroupOptions = computed<TokenGroupOption[]>(() => {
+    const groups = new Map<number, number[]>();
+
+    for (const token of selectedEditSession.value?.availableTokens ?? []) {
+        const groupStart = Math.floor((token - 1) / 5) * 5 + 1;
+        const availableTokens = groups.get(groupStart) ?? [];
+        availableTokens.push(token);
+        groups.set(groupStart, availableTokens);
+    }
+
+    const ownSequence = isEditingOriginalSlot.value
+        ? (editingVisit.value?.sequence ?? null)
+        : null;
+
+    return [...groups.entries()].map(([groupStart, availableTokens]) => {
+        const hasOwnToken =
+            ownSequence !== null && availableTokens.includes(ownSequence);
+        const minToken = Math.min(...availableTokens);
+        const maxToken = Math.max(...availableTokens);
+        const groupEnd = groupStart + 4;
+
+        return {
+            label:
+                minToken === maxToken
+                    ? `${minToken}`
+                    : `${groupStart}-${groupEnd}`,
+            token: hasOwnToken ? (ownSequence as number) : minToken,
+            isCurrent: hasOwnToken,
+        };
+    });
 });
 
 watch(
@@ -161,20 +293,53 @@ watch(
     },
 );
 
-watch(editAvailableTokens, (tokens) => {
-    if (!editDialogVisible.value) {
+watch(
+    [
+        () => editForm.appointment_date,
+        () => editForm.appointment_session,
+        editTokenGroupOptions,
+    ],
+    ([, , groups]) => {
+        if (!editDialogVisible.value) {
+            return;
+        }
+
+        if (isEditingOriginalSlot.value && editingVisit.value) {
+            const matchingGroup = groups.find(
+                (g) => g.token === editForm.appointment_number,
+            );
+            if (!matchingGroup) {
+                const ownGroup = groups.find((g) => g.isCurrent);
+                editForm.appointment_number =
+                    ownGroup?.token ?? groups[0]?.token ?? null;
+            }
+            return;
+        }
+
+        const stillValid = groups.some(
+            (g) => g.token === editForm.appointment_number,
+        );
+        if (!stillValid) {
+            editForm.appointment_number = groups[0]?.token ?? null;
+        }
+    },
+);
+
+function selectEditSession(sessionValue: string): void {
+    if (editForm.appointment_session === sessionValue) {
         return;
     }
-    if (!tokens.includes(editForm.appointment_number ?? -1)) {
-        editForm.appointment_number = tokens[0] ?? null;
-    }
-});
+
+    editForm.appointment_session = sessionValue;
+    // Reset token so watcher assigns the first available group token (or current token if back on original slot)
+    editForm.appointment_number = null;
+}
 
 function openEditDialog(visit: UpcomingAppointment): void {
     editingVisit.value = visit;
     editForm.clearErrors();
     editForm.appointment_date =
-        visit.dateValue ?? props.dateOptions[0]?.value ?? '';
+        visit.dateValue ?? editDateOptions.value[0]?.value ?? '';
     editForm.appointment_session = visit.sessionValue;
     editForm.appointment_number = visit.sequence;
     editForm.reason_for_visit = visit.reason ?? '';
@@ -233,7 +398,7 @@ function formatToken(token: string | number | null): string {
 
 <template>
     <div class="page-grid my-appointments-page">
-        <Head title="My Appointments" />
+        <Head title="My Visits" />
 
         <!-- Top Bar -->
         <section class="page-card appt-bar">
@@ -249,7 +414,7 @@ function formatToken(token: string | number | null): string {
                     <i class="pi pi-calendar"></i>
                     <span>Upcoming</span>
                     <span class="appt-tab__count">
-                        {{ upcomingAppointments.length }}
+                        {{ filteredUpcomingAppointments.length }}
                     </span>
                 </button>
 
@@ -264,7 +429,7 @@ function formatToken(token: string | number | null): string {
                     <i class="pi pi-history"></i>
                     <span>Past</span>
                     <span class="appt-tab__count">
-                        {{ pastAppointments.length }}
+                        {{ filteredPastAppointments.length }}
                     </span>
                 </button>
             </div>
@@ -288,15 +453,63 @@ function formatToken(token: string | number | null): string {
             />
         </section>
 
+        <!-- Family Member / Dependent Filter Bar -->
+        <section
+            v-if="familyMemberList.length > 1"
+            class="page-card family-filter-bar"
+            aria-label="Filter appointments by family member"
+        >
+            <div class="family-filter-bar__label">
+                <i class="pi pi-users"></i>
+                <span>Filter by member</span>
+            </div>
+            <div class="family-filter-chips">
+                <button
+                    type="button"
+                    class="family-chip"
+                    :class="{ 'is-active': selectedMemberId === null }"
+                    @click="selectedMemberId = null"
+                >
+                    <span class="family-chip__avatar family-chip__avatar--all">
+                        <i class="pi pi-users"></i>
+                    </span>
+                    <span class="family-chip__name">All Family</span>
+                    <span class="family-chip__count">
+                        {{ countForMemberInActiveTab(null) }}
+                    </span>
+                </button>
+
+                <button
+                    v-for="member in familyMemberList"
+                    :key="member.id"
+                    type="button"
+                    class="family-chip"
+                    :class="{ 'is-active': selectedMemberId === member.id }"
+                    @click="selectedMemberId = member.id"
+                >
+                    <span class="family-chip__avatar">
+                        {{ memberInitial(member.name) }}
+                    </span>
+                    <span class="family-chip__name">
+                        {{ member.name }}
+                        <em v-if="member.isSelf" class="family-chip__self">(Self)</em>
+                    </span>
+                    <span class="family-chip__count">
+                        {{ countForMemberInActiveTab(member.id) }}
+                    </span>
+                </button>
+            </div>
+        </section>
+
         <Message v-if="pageError" severity="error" :closable="false">
             {{ pageError }}
         </Message>
 
         <!-- Upcoming Tab -->
         <section v-if="activeTab === 'upcoming'" class="page-card appt-panel">
-            <div v-if="upcomingAppointments.length > 0" class="appt-list">
+            <div v-if="filteredUpcomingAppointments.length > 0" class="appt-list">
                 <article
-                    v-for="visit in upcomingAppointments"
+                    v-for="visit in filteredUpcomingAppointments"
                     :key="visit.id"
                     class="appt-card"
                 >
@@ -377,24 +590,48 @@ function formatToken(token: string | number | null): string {
 
             <div v-else class="appt-empty">
                 <i class="pi pi-calendar"></i>
-                <strong>No upcoming appointments</strong>
-                <p>Book a morning or evening token when you need a visit.</p>
-                <Button
-                    v-if="bookingEnabled"
-                    label="Book Appointment"
-                    icon="pi pi-calendar-plus"
-                    size="small"
-                    class="appt-btn mt-2"
-                    @click="router.visit(bookAppointment().url)"
-                />
+                <strong>
+                    {{
+                        selectedMember
+                            ? `No upcoming appointments for ${selectedMember.name}`
+                            : 'No upcoming appointments'
+                    }}
+                </strong>
+                <p>
+                    {{
+                        selectedMember
+                            ? 'Switch back to All Family or book a new appointment.'
+                            : 'Book a morning or evening token when you need a visit.'
+                    }}
+                </p>
+                <div class="appt-empty__actions">
+                    <Button
+                        v-if="selectedMember"
+                        label="Show All Family"
+                        icon="pi pi-users"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="appt-btn"
+                        @click="selectedMemberId = null"
+                    />
+                    <Button
+                        v-if="bookingEnabled"
+                        label="Book Appointment"
+                        icon="pi pi-calendar-plus"
+                        size="small"
+                        class="appt-btn"
+                        @click="router.visit(bookAppointment().url)"
+                    />
+                </div>
             </div>
         </section>
 
         <!-- Past Tab -->
         <section v-else class="page-card appt-panel">
-            <div v-if="pastAppointments.length > 0" class="past-list">
+            <div v-if="filteredPastAppointments.length > 0" class="past-list">
                 <article
-                    v-for="visit in pastAppointments"
+                    v-for="visit in filteredPastAppointments"
                     :key="visit.id"
                     class="past-card"
                 >
@@ -444,8 +681,30 @@ function formatToken(token: string | number | null): string {
 
             <div v-else class="appt-empty">
                 <i class="pi pi-history"></i>
-                <strong>No past appointments</strong>
-                <p>Your completed clinic visits will appear here.</p>
+                <strong>
+                    {{
+                        selectedMember
+                            ? `No past appointments for ${selectedMember.name}`
+                            : 'No past appointments'
+                    }}
+                </strong>
+                <p>
+                    {{
+                        selectedMember
+                            ? 'Switch back to All Family to view completed visits for everyone.'
+                            : 'Your completed clinic visits will appear here.'
+                    }}
+                </p>
+                <Button
+                    v-if="selectedMember"
+                    label="Show All Family"
+                    icon="pi pi-users"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="appt-btn mt-2"
+                    @click="selectedMemberId = null"
+                />
             </div>
         </section>
 
@@ -477,13 +736,14 @@ function formatToken(token: string | number | null): string {
                         <Select
                             id="edit_date"
                             v-model="editForm.appointment_date"
-                            :options="dateOptions"
+                            :options="editDateOptions"
                             option-label="label"
                             option-value="value"
                             option-disabled="disabled"
                             placeholder="Select date"
                             fluid
                             :invalid="!!editForm.errors.appointment_date"
+                            @update:model-value="editForm.appointment_number = null"
                         />
                         <InputError :message="editForm.errors.appointment_date" />
                     </div>
@@ -505,7 +765,7 @@ function formatToken(token: string | number | null): string {
                                     session.value,
                             }"
                             :disabled="session.disabled"
-                            @click="editForm.appointment_session = session.value"
+                            @click="selectEditSession(session.value)"
                         >
                             <span class="edit-session-btn__top">
                                 <strong>{{ session.label }}</strong>
@@ -528,24 +788,29 @@ function formatToken(token: string | number | null): string {
 
                 <div class="field">
                     <label class="field-label">
-                        Token Number <span class="required">*</span>
+                        Token Group <span class="required">*</span>
                     </label>
                     <div
-                        v-if="editAvailableTokens.length > 0"
+                        v-if="editTokenGroupOptions.length > 0"
                         class="edit-token-grid"
                     >
                         <button
-                            v-for="token in editAvailableTokens"
-                            :key="token"
+                            v-for="group in editTokenGroupOptions"
+                            :key="group.label"
                             type="button"
                             class="edit-token-pill"
                             :class="{
                                 'is-active':
-                                    editForm.appointment_number === token,
+                                    editForm.appointment_number === group.token,
                             }"
-                            @click="editForm.appointment_number = token"
+                            @click="editForm.appointment_number = group.token"
                         >
-                            #{{ formatToken(token) }}
+                            <span class="edit-token-pill__range">
+                                {{ group.label }}
+                            </span>
+                            <small class="edit-token-pill__meta">
+                                #{{ formatToken(group.token) }}{{ group.isCurrent ? ' (Current)' : '' }}
+                            </small>
                         </button>
                     </div>
                     <p v-else class="edit-empty-note">
@@ -977,30 +1242,49 @@ function formatToken(token: string | number | null): string {
 
 .edit-token-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(3.8rem, 1fr));
-    gap: 0.45rem;
-    max-height: 10rem;
+    grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr));
+    gap: 0.5rem;
+    max-height: 11rem;
     overflow-y: auto;
     padding: 0.15rem;
 }
 
 .edit-token-pill {
-    padding: 0.45rem 0.35rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.55rem 0.45rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-color);
     font-family: inherit;
-    font-size: 0.82rem;
+    font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
+}
+
+.edit-token-pill__range {
+    font-size: 0.88rem;
+    font-weight: 800;
+}
+
+.edit-token-pill__meta {
+    font-size: 0.72rem;
+    font-weight: 600;
+    opacity: 0.78;
 }
 
 .edit-token-pill.is-active {
     border-color: var(--p-primary-500);
     background: var(--p-primary-500);
     color: #ffffff;
+}
+
+.edit-token-pill.is-active .edit-token-pill__meta {
+    opacity: 0.92;
 }
 
 .edit-empty-note {
@@ -1074,5 +1358,136 @@ function formatToken(token: string | number | null): string {
         width: 100% !important;
         justify-content: center;
     }
+}
+
+.family-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.75rem 1rem !important;
+    flex-wrap: wrap;
+}
+
+.family-filter-bar__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-color-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.family-filter-chips {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    flex: 1;
+}
+
+.family-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.32rem 0.7rem 0.32rem 0.35rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.family-chip:hover {
+    border-color: color-mix(in srgb, var(--p-primary-500) 45%, var(--surface-border));
+    background: color-mix(in srgb, var(--p-primary-500) 4%, var(--surface-card));
+}
+
+.family-chip.is-active {
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    color: var(--p-primary-700);
+}
+
+.family-chip__avatar {
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--surface-100);
+    color: var(--text-color-secondary);
+    font-size: 0.74rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.family-chip.is-active .family-chip__avatar {
+    background: var(--p-primary-500);
+    color: #ffffff;
+}
+
+.family-chip__self {
+    font-style: normal;
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.7;
+    margin-left: 0.15rem;
+}
+
+.family-chip__count {
+    min-width: 1.3rem;
+    height: 1.3rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--surface-100);
+    color: var(--text-color-secondary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.family-chip.is-active .family-chip__count {
+    background: var(--p-primary-500);
+    color: #ffffff;
+}
+
+.appt-empty__actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .family-filter-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+    }
+
+    .family-filter-chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 0.2rem;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+.my-appointments-page :deep(.page-card) {
+    border-radius: 18px !important;
+    border: 1px solid #dcebe3 !important;
 }
 </style>

@@ -107,23 +107,7 @@ class PatientLiveStatusController extends Controller
         $eveningOpen = $settings->evening_opening_time;
         $eveningClose = $settings->evening_closing_time;
 
-        $currentSession = 'Morning';
-
-        if ($morningOpen && $morningClose && $currentTime >= $morningOpen && $currentTime <= $morningClose) {
-            $currentSession = 'Morning';
-        } elseif ($eveningOpen && $eveningClose && $currentTime >= $eveningOpen && $currentTime <= $eveningClose) {
-            $currentSession = 'Evening';
-        } else {
-            if ($morningOpen && $currentTime < $morningOpen) {
-                $currentSession = 'Morning';
-            } elseif ($morningClose && $eveningOpen && $currentTime > $morningClose && $currentTime < $eveningOpen) {
-                $currentSession = 'Evening';
-            } elseif ($eveningClose && $currentTime > $eveningClose) {
-                $currentSession = 'Morning';
-            } else {
-                $currentSession = $now->hour < 14 ? 'Morning' : 'Evening';
-            }
-        }
+        $currentSession = $settings->activeSessionForTime($now);
 
         $morningTimings = null;
         if ($morningOpen && $morningClose) {

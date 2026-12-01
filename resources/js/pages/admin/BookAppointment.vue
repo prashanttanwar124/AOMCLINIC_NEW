@@ -44,6 +44,8 @@ type TokenGroupOption = {
 
 const props = defineProps<{
     appointmentTypes: AppointmentTypeOption[];
+    today?: string;
+    currentSession?: 'morning' | 'evening';
     dateOptions: DateOption[];
 }>();
 
@@ -95,6 +97,16 @@ watch(
 
         if (activeSession) {
             return;
+        }
+
+        if (props.today && form.appointment_date === props.today && props.currentSession) {
+            const preferred = options.find(
+                (option) => option.value === props.currentSession && !option.disabled,
+            );
+            if (preferred) {
+                form.appointment_session = preferred.value;
+                return;
+            }
         }
 
         form.appointment_session =

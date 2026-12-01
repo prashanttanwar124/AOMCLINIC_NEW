@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentHoldRequest;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentRequest;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -56,6 +57,7 @@ class CurrentAppointmentController extends Controller
         return Inertia::render('admin/Booking', [
             'appointmentDate' => $today->toDateString(),
             'today' => $today->toDateString(),
+            'currentSession' => BookingSetting::current()->activeSessionForTime(),
             'appointments' => $appointmentPayload,
             'currentAppointmentIds' => $currentAppointmentIds,
             'summary' => $this->summary($appointmentPayload),

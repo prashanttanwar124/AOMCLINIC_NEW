@@ -30,6 +30,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
         Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
         Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
+        Route::delete('appointments/{appointment}', [AppointmentController::class, 'destroy'])->name('admin.appointments.destroy');
         Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
 
         Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');

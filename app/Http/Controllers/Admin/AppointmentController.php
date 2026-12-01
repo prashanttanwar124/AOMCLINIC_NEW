@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\ClinicSetting;
 use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -366,5 +369,33 @@ class AppointmentController extends Controller
                 'logo_url' => $logoUrl,
             ],
         ]);
+    }
+
+    /**
+     * Delete an appointment from the admin panel.
+     */
+    public function destroy(Request $request, Appointment $appointment): RedirectResponse|JsonResponse
+    {
+        $patientName = $appointment->patient?->name ?? 'Walk-in patient';
+        $tokenNumber = $appointment->appointment_number;
+        $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+
+        $appointment->vital()->delete();
+        $appointment->delete();
+
+        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+
+        $toast = [
+            'type' => 'success',
+            'message' => "Appointment (Token #{$tokenNumber} for {$patientName}) deleted.",
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['toast' => $toast]);
+        }
+
+        Inertia::flash('toast', $toast);
+
+        return back();
     }
 }

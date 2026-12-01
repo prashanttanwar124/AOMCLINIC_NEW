@@ -8,7 +8,10 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, reactive, watch } from 'vue';
-import { store } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import {
+    index as myAppointments,
+    store,
+} from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import InputError from '@/components/InputError.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
 import { dashboard } from '@/routes/patient';
@@ -39,12 +42,20 @@ type TokenGroupOption = {
     token: number;
 };
 
+type ActiveAppointmentNotice = {
+    id: number;
+    date: string | null;
+    session: string;
+    token: string | null;
+};
+
 const props = defineProps<{
     appointmentTypes: AppointmentTypeOption[];
     bookablePatients: Array<{
         id: number;
         name: string;
         has_prior_appointments?: boolean;
+        active_appointment?: ActiveAppointmentNotice | null;
     }>;
     defaultPatientId: number;
     dateOptions: DateOption[];
@@ -55,7 +66,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        title: 'Book Appointment',
+        title: 'Book Visit',
     },
 });
 
@@ -192,9 +203,15 @@ const chooseTokenGroup = (tokenGroup: TokenGroupOption): void => {
     form.appointment_number = tokenGroup.token;
 };
 
+const selectedPatientActiveAppointment = computed<ActiveAppointmentNotice | null>(() => {
+    const found = props.bookablePatients.find((p) => p.id === form.patient_id);
+    return found?.active_appointment ?? null;
+});
+
 const canSubmit = computed(
     () =>
         props.bookingEnabled &&
+        !selectedPatientActiveAppointment.value &&
         Boolean(form.appointment_date) &&
         Boolean(form.appointment_session) &&
         Boolean(form.appointment_number),
@@ -248,6 +265,32 @@ const submit = async (): Promise<void> => {
         >
             Online appointment booking is currently closed. Please contact the
             clinic directly to schedule an appointment.
+        </Message>
+
+        <Message
+            v-if="selectedPatientActiveAppointment"
+            severity="warn"
+            class="w-full"
+            :closable="false"
+        >
+            <div class="active-booking-warning">
+                <span>
+                    <strong>{{ selectedPatientName }}</strong> already has an active appointment on
+                    <strong>{{ selectedPatientActiveAppointment.date }}</strong>
+                    ({{ selectedPatientActiveAppointment.session }}, Token #{{ selectedPatientActiveAppointment.token }}).
+                    Please edit or cancel it before booking a new one.
+                </span>
+                <Button
+                    type="button"
+                    label="My Appointments"
+                    icon="pi pi-calendar"
+                    size="small"
+                    severity="secondary"
+                    outlined
+                    class="active-booking-warning__btn"
+                    @click="router.visit(myAppointments().url)"
+                />
+            </div>
         </Message>
 
         <form @submit.prevent="submit" class="booking-split-layout">
@@ -523,7 +566,7 @@ const submit = async (): Promise<void> => {
                     <div class="ticket-actions">
                         <Button
                             type="submit"
-                            label="Confirm Booking"
+                            label="Confirm Visit"
                             icon="pi pi-check-circle"
                             class="w-full"
                             :loading="form.processing"
@@ -532,7 +575,7 @@ const submit = async (): Promise<void> => {
 
                         <Button
                             type="button"
-                            label="Back to Dashboard"
+                            label="Back to Home"
                             icon="pi pi-arrow-left"
                             severity="secondary"
                             outlined
@@ -543,6 +586,37 @@ const submit = async (): Promise<void> => {
                 </section>
             </aside>
         </form>
+
+        <!-- Mobile Sticky Bottom Confirm Bar -->
+        <div class="mobile-confirm-bar" aria-label="Booking summary">
+            <div class="mobile-confirm-bar__info">
+                <span class="mobile-confirm-bar__token">
+                    {{
+                        form.appointment_number
+                            ? `#${String(form.appointment_number).padStart(2, '0')}`
+                            : '--'
+                    }}
+                </span>
+                <div class="mobile-confirm-bar__copy">
+                    <strong>
+                        {{ selectedSession?.label ?? 'Pick session' }}
+                        <template v-if="selectedDate">
+                            · {{ selectedDate.label.replace(/\s+\d{4}$/, '') }}
+                        </template>
+                    </strong>
+                    <small>{{ selectedPatientName }}</small>
+                </div>
+            </div>
+            <Button
+                type="button"
+                label="Confirm Visit"
+                icon="pi pi-check"
+                class="mobile-confirm-bar__btn"
+                :loading="form.processing"
+                :disabled="!canSubmit"
+                @click="submit"
+            />
+        </div>
     </div>
 </template>
 
@@ -992,6 +1066,105 @@ const submit = async (): Promise<void> => {
 
     .token-pills-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.active-booking-warning {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.active-booking-warning__btn {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+.mobile-confirm-bar {
+    display: none;
+}
+
+@media (max-width: 991px) {
+    .booking-page {
+        padding-bottom: 5.5rem;
+    }
+
+    .booking-summary-column {
+        display: none;
+    }
+
+    .mobile-confirm-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        position: fixed;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: calc(4.55rem + env(safe-area-inset-bottom, 0px));
+        z-index: 990;
+        padding: 0.65rem 0.75rem;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid #cce3d8;
+        box-shadow: 0 10px 30px rgba(15, 76, 68, 0.16);
+    }
+
+    .mobile-confirm-bar__info {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .mobile-confirm-bar__token {
+        width: 2.55rem;
+        height: 2.55rem;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+        color: #ffffff;
+        font-size: 0.92rem;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .mobile-confirm-bar__copy {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .mobile-confirm-bar__copy strong {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: #172521;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mobile-confirm-bar__copy small {
+        font-size: 0.74rem;
+        color: #5c706a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mobile-confirm-bar__btn {
+        width: auto !important;
+        white-space: nowrap;
+        border-radius: 12px !important;
+        padding: 0.65rem 1rem !important;
     }
 }
 </style>

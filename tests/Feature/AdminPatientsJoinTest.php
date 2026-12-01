@@ -227,3 +227,71 @@ test('validation prevents adding dependents to a parent that is itself a depende
 
     expect($newDependent->fresh()->parent_id)->toBeNull();
 });
+
+test('admin can edit a dependent without triggering duplicate phone error from parent phone', function () {
+    $user = User::factory()->create();
+    $parent = Patient::factory()->create([
+        'name' => 'Parent Holder',
+        'phone' => '9876500111',
+        'country_calling_code' => '91',
+    ]);
+    $dependent = Patient::factory()->create([
+        'name' => 'Dependent Old',
+        'parent_id' => $parent->id,
+        'phone' => null,
+        'country_calling_code' => '91',
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('admin.patients.update', $dependent), [
+            'name' => 'Dependent Updated',
+            'phone' => '9876500111',
+            'country_calling_code' => '91',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $fresh = $dependent->fresh();
+    expect($fresh->name)->toBe('Dependent Updated')
+        ->and($fresh->phone)->toBeNull();
+});
+
+test('admin can edit an existing patient with a legacy shared phone when phone is unchanged, but cannot change it to another patients phone', function () {
+    $user = User::factory()->create();
+    $legacyA = Patient::factory()->create([
+        'name' => 'Legacy A',
+        'phone' => '9876500222',
+        'country_calling_code' => '91',
+    ]);
+    $legacyB = Patient::factory()->create([
+        'name' => 'Legacy B',
+        'phone' => '9876500222',
+        'country_calling_code' => '91',
+    ]);
+    $other = Patient::factory()->create([
+        'name' => 'Other Patient',
+        'phone' => '9876500333',
+        'country_calling_code' => '91',
+    ]);
+
+    // Keeping the same legacy phone while updating name succeeds
+    $this->actingAs($user)
+        ->patch(route('admin.patients.update', $legacyA), [
+            'name' => 'Legacy A Updated',
+            'phone' => '9876500222',
+            'country_calling_code' => '91',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($legacyA->fresh()->name)->toBe('Legacy A Updated');
+
+    // Changing to another patient's phone is still rejected
+    $this->actingAs($user)
+        ->patch(route('admin.patients.update', $legacyA), [
+            'name' => 'Legacy A Updated',
+            'phone' => '9876500333',
+            'country_calling_code' => '91',
+        ])
+        ->assertSessionHasErrors('phone');
+});

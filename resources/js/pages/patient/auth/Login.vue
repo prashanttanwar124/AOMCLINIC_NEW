@@ -9,69 +9,112 @@ import PasswordInput from '@/components/PasswordInput.vue';
 
 defineOptions({
     layout: {
-        title: 'Patient Login',
-        description: 'Enter your email or phone number and password to access your patient portal',
+        title: 'Welcome back',
+        description: 'Sign in with your phone number or email to book & manage your visits',
     },
 });
 </script>
 
 <template>
-    <Head title="Patient Login" />
+    <div class="care-login">
+        <Head title="Sign In" />
 
-    <Form
-        v-bind="store.form()"
-        :reset-on-success="['password']"
-        v-slot="{ errors, processing }"
-        class="auth-form"
-    >
-        <div class="form-grid">
-            <div class="field">
-                <label for="email">Email or Phone Number</label>
-                <InputText
-                    id="email"
-                    type="text"
-                    name="email"
-                    required
-                    autofocus
-                    autocomplete="username"
-                    placeholder="patient@example.com or 9876543210"
-                    fluid
-                    :invalid="!!errors.email"
-                />
-                <InputError :message="errors.email" />
-            </div>
-
-            <div class="field">
-                <label for="password">Password</label>
-                <PasswordInput
-                    id="password"
-                    name="password"
-                    required
-                    autocomplete="current-password"
-                    placeholder="Password"
-                    :invalid="!!errors.password"
-                />
-                <InputError :message="errors.password" />
-            </div>
-
-            <div class="remember-row">
-                <Checkbox input-id="remember" name="remember" binary />
-                <label for="remember">Remember me</label>
-            </div>
-
-            <Button
-                type="submit"
-                label="Log in"
-                icon="pi pi-sign-in"
-                :loading="processing"
-                fluid
-                data-test="patient-login-button"
-            />
+        <div class="care-login__badge">
+            <i class="pi pi-heart-fill"></i>
+            <span>Wellness &amp; Care Portal</span>
         </div>
-    </Form>
+
+        <Form
+            v-bind="store.form()"
+            :reset-on-success="['password']"
+            v-slot="{ errors, processing }"
+            class="auth-form"
+        >
+            <div class="form-grid">
+                <div class="field">
+                    <label for="email">Phone Number or Email</label>
+                    <InputText
+                        id="email"
+                        type="text"
+                        name="email"
+                        required
+                        autofocus
+                        autocomplete="username"
+                        placeholder="9876543210 or you@example.com"
+                        fluid
+                        class="care-login__input"
+                        :invalid="!!errors.email"
+                    />
+                    <InputError :message="errors.email" />
+                </div>
+
+                <div class="field">
+                    <label for="password">Password</label>
+                    <PasswordInput
+                        id="password"
+                        name="password"
+                        required
+                        autocomplete="current-password"
+                        placeholder="Enter your password"
+                        :invalid="!!errors.password"
+                    />
+                    <InputError :message="errors.password" />
+                </div>
+
+                <div class="remember-row">
+                    <Checkbox input-id="remember" name="remember" binary />
+                    <label for="remember">Keep me signed in</label>
+                </div>
+
+                <Button
+                    type="submit"
+                    label="Continue"
+                    icon="pi pi-arrow-right"
+                    icon-pos="right"
+                    :loading="processing"
+                    fluid
+                    class="care-login__submit"
+                    data-test="patient-login-button"
+                />
+            </div>
+        </Form>
+    </div>
 </template>
 
 <style scoped>
+.care-login {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.care-login__badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.45rem;
+    padding: 0.32rem 0.75rem;
+    border-radius: 999px;
+    background: #eef7f3;
+    border: 1px solid #cce3d8;
+    color: #0f766e;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.care-login :deep(.p-inputtext),
+.care-login :deep(.p-password-input) {
+    min-height: 2.85rem;
+    font-size: 1rem;
+    border-radius: 10px;
+}
+
+.care-login__submit {
+    min-height: 2.95rem;
+    border-radius: 12px !important;
+    font-size: 0.96rem !important;
+}
+
 .remember-row {
     display: flex;
     align-items: center;

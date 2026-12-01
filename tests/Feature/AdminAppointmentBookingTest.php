@@ -222,3 +222,25 @@ test('admin booking auto-assigns New for first-time patients and Follow Up for r
         ->and($appointments[0]->appointment_type)->toBe('New')
         ->and($appointments[1]->appointment_type)->toBe('Follow Up');
 });
+
+test('admin can delete an appointment and broadcasts queue update', function () {
+    Event::fake([QueueUpdated::class]);
+
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+    ]);
+
+    $this->actingAs($user)
+        ->from(route('booking'))
+        ->delete(route('admin.appointments.destroy', $appointment))
+        ->assertRedirect(route('booking'));
+
+    expect(Appointment::find($appointment->id))->toBeNull();
+    Event::assertDispatched(QueueUpdated::class, fn (QueueUpdated $event) => $event->session === 'Morning');
+});

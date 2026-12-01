@@ -140,6 +140,13 @@ class UpdatePatientAppointmentRequest extends FormRequest
                     );
                 }
 
+                if ($settings->isBookingCutoffPassed($newDate, $newSession)) {
+                    $validator->errors()->add(
+                        'appointment_session',
+                        'Booking for this session has closed (closes 15 minutes before session end).',
+                    );
+                }
+
                 $capacity = $settings->capacityForSession($newSession);
                 $newSlot = Appointment::slotForSession($newSession);
                 $selectedToken = (int) $this->input('appointment_number');
@@ -148,8 +155,14 @@ class UpdatePatientAppointmentRequest extends FormRequest
                     ->whereDate('appointment_date', $newDate)
                     ->where('slot', $newSlot)
                     ->where('id', '!=', $appointment->id);
+                $bookedWithinCapacity = $capacity > 0
+                    ? (clone $otherAppointmentsInSlot)
+                        ->whereBetween('appointment_order', [1, $capacity])
+                        ->distinct('appointment_order')
+                        ->count('appointment_order')
+                    : 0;
 
-                if ($capacity < 1 || ((clone $otherAppointmentsInSlot)->count() + 1) > $capacity) {
+                if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                     $validator->errors()->add('appointment_session', 'Selected slot is already full.');
                 }
 

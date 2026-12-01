@@ -50,6 +50,7 @@ class PatientAppointmentController extends Controller
                     'dateValue' => $appointment->appointment_date?->toDateString(),
                     'number' => $appointment->appointment_number,
                     'sequence' => (int) $appointment->appointment_order,
+                    'patientId' => $appointment->patient_id,
                     'patientName' => $appointment->patient?->name ?? $patient->name,
                     'reason' => $appointment->purpose_of_appointment,
                     'session' => $sessionLabel,
@@ -76,6 +77,7 @@ class PatientAppointmentController extends Controller
                 'id' => $appointment->id,
                 'date' => $appointment->appointment_date?->format('D, d M Y'),
                 'session' => Appointment::sessionLabelForSlot($appointment->slot),
+                'patientId' => $appointment->patient_id,
                 'patientName' => $appointment->patient?->name ?? $patient->name,
                 'type' => $appointment->appointment_type,
                 'diagnosis' => $appointment->diagnosis,
@@ -83,9 +85,26 @@ class PatientAppointmentController extends Controller
             ])
             ->values();
 
+        $familyMembers = count($visiblePatientIds) > 1
+            ? Patient::query()
+                ->select(['id', 'name', 'parent_id'])
+                ->whereIn('id', $visiblePatientIds)
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$patient->id])
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Patient $member): array => [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'isSelf' => $member->id === $patient->id,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return Inertia::render('patient/Appointments', [
             'upcomingAppointments' => $upcomingAppointments,
             'pastAppointments' => $pastAppointments,
+            'familyMembers' => $familyMembers,
             'appointmentTypes' => [
                 ['label' => 'New consultation', 'value' => 'new'],
                 ['label' => 'Follow up', 'value' => 'follow_up'],
@@ -104,16 +123,36 @@ class PatientAppointmentController extends Controller
         $patient = request()->user('patient');
         $ownerId = $patient->parent_id ?? $patient->id;
 
-        $bookablePatients = Patient::where('parent_id', $ownerId)
+        $familyPatients = Patient::where('parent_id', $ownerId)
             ->orWhere('id', $ownerId)
             ->withCount('appointments')
             ->orderBy('name')
+            ->get();
+
+        $activeAppointmentsByPatient = Appointment::query()
+            ->whereIn('patient_id', $familyPatients->pluck('id'))
+            ->whereDate('appointment_date', '>=', today()->toDateString())
+            ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+            ->orderBy('appointment_date')
             ->get()
-            ->map(fn (Patient $p): array => [
+            ->groupBy('patient_id');
+
+        $bookablePatients = $familyPatients->map(function (Patient $p) use ($patient, $ownerId, $activeAppointmentsByPatient): array {
+            /** @var Appointment|null $activeApt */
+            $activeApt = $activeAppointmentsByPatient->get($p->id)?->first();
+
+            return [
                 'id' => $p->id,
                 'name' => $p->name.($p->id === $patient->id ? ' (Self)' : ($p->id === $ownerId ? ' (Account Holder)' : '')),
                 'has_prior_appointments' => $p->appointments_count > 0,
-            ]);
+                'active_appointment' => $activeApt ? [
+                    'id' => $activeApt->id,
+                    'date' => $activeApt->appointment_date?->format('D, d M Y'),
+                    'session' => Appointment::sessionLabelForSlot($activeApt->slot),
+                    'token' => $activeApt->appointment_number,
+                ] : null,
+            ];
+        });
 
         return Inertia::render('patient/Booking', [
             'appointmentTypes' => [
@@ -142,6 +181,13 @@ class PatientAppointmentController extends Controller
             $selectedToken = (int) $validated['appointment_number'];
             $settings = BookingSetting::current();
             $capacity = $settings->capacityForSession($validated['appointment_session']);
+            $appointmentDate = CarbonImmutable::parse((string) $validated['appointment_date']);
+
+            if ($settings->isBookingCutoffPassed($appointmentDate, $validated['appointment_session'])) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Booking for this session has closed (closes 15 minutes before session end).',
+                ]);
+            }
 
             if ($selectedToken > $capacity) {
                 throw ValidationException::withMessages([
@@ -156,9 +202,31 @@ class PatientAppointmentController extends Controller
                 ->lockForUpdate()
                 ->get();
 
-            if ($capacity < 1 || ($slotAppointments->count() + 1) > $capacity) {
+            $bookedWithinCapacity = $slotAppointments
+                ->pluck('appointment_order')
+                ->map(fn (mixed $order): int => (int) $order)
+                ->filter(fn (int $order): bool => $order >= 1 && $order <= $capacity)
+                ->unique()
+                ->count();
+
+            if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                 throw ValidationException::withMessages([
                     'appointment_session' => 'Selected slot is already full.',
+                ]);
+            }
+
+            $existingUpcoming = Appointment::query()
+                ->where('patient_id', $selectedPatientId)
+                ->whereDate('appointment_date', '>=', today()->toDateString())
+                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingUpcoming !== null) {
+                $existingDate = $existingUpcoming->appointment_date?->format('d M Y') ?? 'an upcoming date';
+                $existingSession = Appointment::sessionLabelForSlot($existingUpcoming->slot);
+                throw ValidationException::withMessages([
+                    'appointment_number' => "This patient already has an active appointment on {$existingDate} ({$existingSession}, Token #{$existingUpcoming->appointment_number}). Please edit or cancel it before booking a new one.",
                 ]);
             }
 
@@ -247,7 +315,14 @@ class PatientAppointmentController extends Controller
                 ->lockForUpdate()
                 ->get();
 
-            if ($capacity < 1 || ($otherAppointmentsInSlot->count() + 1) > $capacity) {
+            $bookedWithinCapacity = $otherAppointmentsInSlot
+                ->pluck('appointment_order')
+                ->map(fn (mixed $order): int => (int) $order)
+                ->filter(fn (int $order): bool => $order >= 1 && $order <= $capacity)
+                ->unique()
+                ->count();
+
+            if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                 throw ValidationException::withMessages([
                     'appointment_session' => 'Selected slot is already full.',
                 ]);
@@ -389,7 +464,9 @@ class PatientAppointmentController extends Controller
                     ->map(function (string $label, string $value) use ($bookedSlots, $date, $settings): array {
                         $key = "{$date->toDateString()}-{$value}";
                         $capacity = $settings->capacityForSession($value);
-                        $closed = ! $settings->booking_enabled || $settings->isClosedOn($date, $value);
+                        $closed = ! $settings->booking_enabled
+                            || $settings->isClosedOn($date, $value)
+                            || $settings->isBookingCutoffPassed($date, $value);
                         $bookedTokens = $bookedSlots->get($key, collect())
                             ->pluck('appointment_order')
                             ->map(fn (mixed $sequence): int => (int) $sequence)

@@ -118,14 +118,43 @@ class StorePatientAppointmentRequest extends FormRequest
                     );
                 }
 
+                if ($settings->isBookingCutoffPassed($appointmentDate, $appointmentSession)) {
+                    $validator->errors()->add(
+                        'appointment_session',
+                        'Booking for this session has closed (closes 15 minutes before session end).',
+                    );
+                }
+
                 $capacity = $settings->capacityForSession($appointmentSession);
                 $appointmentsForSlot = Appointment::query()
                     ->whereDate('appointment_date', $appointmentDate)
                     ->where('slot', Appointment::slotForSession($appointmentSession));
                 $selectedToken = (int) $this->input('appointment_number');
+                $bookedWithinCapacity = $capacity > 0
+                    ? (clone $appointmentsForSlot)
+                        ->whereBetween('appointment_order', [1, $capacity])
+                        ->distinct('appointment_order')
+                        ->count('appointment_order')
+                    : 0;
 
-                if ($capacity < 1 || ((clone $appointmentsForSlot)->count() + 1) > $capacity) {
+                if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                     $validator->errors()->add('appointment_session', 'Selected slot is already full.');
+                }
+
+                $existingUpcoming = Appointment::query()
+                    ->where('patient_id', $selectedPatientId)
+                    ->whereDate('appointment_date', '>=', today()->toDateString())
+                    ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                    ->orderBy('appointment_date')
+                    ->first();
+
+                if ($existingUpcoming !== null) {
+                    $existingDate = $existingUpcoming->appointment_date?->format('d M Y') ?? 'an upcoming date';
+                    $existingSession = Appointment::sessionLabelForSlot($existingUpcoming->slot);
+                    $validator->errors()->add(
+                        'appointment_number',
+                        "This patient already has an active appointment on {$existingDate} ({$existingSession}, Token #{$existingUpcoming->appointment_number}). Please edit or cancel it before booking a new one.",
+                    );
                 }
 
                 if ((clone $appointmentsForSlot)
