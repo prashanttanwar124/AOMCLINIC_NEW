@@ -335,12 +335,12 @@ const FORM_SECTIONS: FormSection[] = [
                 type: 'textarea',
                 wide: true,
             },
-            { key: 'follow_up_day', label: 'Follow-up Date', type: 'date' },
             {
                 key: 'days_prescription',
                 label: 'Prescription Days',
                 type: 'number',
             },
+            { key: 'follow_up_day', label: 'Follow-up Date', type: 'date' },
             {
                 key: 'amount',
                 label: 'Fee / Amount',
@@ -599,6 +599,27 @@ const followUpModel = computed<Date | null>({
         clearFieldError('follow_up_day');
     },
 });
+
+function onPrescriptionDaysChange(value: number | null): void {
+    clearFieldError('days_prescription');
+
+    if (value === null || value === undefined || value <= 0) {
+        form.follow_up_day = null;
+        clearFieldError('follow_up_day');
+        return;
+    }
+
+    const baseDateStr =
+        props.saveToCurrentAppointment
+            ? props.appointment?.appointmentDate
+            : (activeHistoryAppointment.value?.appointmentDate ??
+              props.appointment?.appointmentDate);
+    const baseDate = baseDateStr ? parseDate(baseDateStr) : new Date();
+    baseDate.setDate(baseDate.getDate() + Math.trunc(value));
+
+    form.follow_up_day = toDateString(baseDate);
+    clearFieldError('follow_up_day');
+}
 
 const medicinesChips = computed<any[]>({
     get: () => (form.medicines || []).map((m: any) => {
@@ -995,7 +1016,7 @@ function queueStatusSeverity(
                                         :max="3650"
                                         show-buttons
                                         :invalid="Boolean(fieldError(field.key))"
-                                        @update:model-value="clearFieldError(field.key)"
+                                        @update:model-value="onPrescriptionDaysChange"
                                     />
                                     <InputText
                                         v-else
@@ -1706,15 +1727,5 @@ function queueStatusSeverity(
         height: 100% !important;
         padding-right: 0.75rem !important;
     }
-}
-
-/* Rounded corners for AutoComplete & Chips multiple selections */
-:deep(.p-autocomplete),
-:deep(.p-autocomplete-multiple-container),
-:deep(.p-autocomplete-token),
-:deep(.p-chips),
-:deep(.p-chips-multiple-container),
-:deep(.p-chips-token) {
-    border-radius: 6px !important;
 }
 </style>

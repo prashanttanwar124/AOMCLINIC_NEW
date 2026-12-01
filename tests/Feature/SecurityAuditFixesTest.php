@@ -128,7 +128,7 @@ test('patient login endpoint enforces brute-force rate limiting', function () {
     ])->assertStatus(429);
 });
 
-test('patient cannot exhaust session queue by booking more than two tokens per patient per session', function () {
+test('patient cannot book more than one token per patient per session', function () {
     Event::fake([QueueUpdated::class]);
 
     BookingSetting::query()->create([
@@ -141,27 +141,25 @@ test('patient cannot exhaust session queue by booking more than two tokens per p
     $patient = Patient::factory()->create();
     $tomorrow = today()->addDay()->toDateString();
 
-    for ($token = 1; $token <= 2; $token++) {
-        $this->actingAs($patient, 'patient')->post(route('patient.appointments.store'), [
-            'patient_id' => $patient->id,
-            'appointment_date' => $tomorrow,
-            'appointment_session' => 'morning',
-            'appointment_number' => $token,
-            'appointment_type' => 'new',
-            'reason_for_visit' => 'Consultation',
-        ])->assertRedirect(route('patient.dashboard'));
-    }
+    $this->actingAs($patient, 'patient')->post(route('patient.appointments.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => $tomorrow,
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+        'appointment_type' => 'new',
+        'reason_for_visit' => 'Consultation',
+    ])->assertRedirect(route('patient.dashboard'));
 
     $this->actingAs($patient, 'patient')->post(route('patient.appointments.store'), [
         'patient_id' => $patient->id,
         'appointment_date' => $tomorrow,
         'appointment_session' => 'morning',
-        'appointment_number' => 3,
+        'appointment_number' => 2,
         'appointment_type' => 'new',
-        'reason_for_visit' => 'Spam Token',
+        'reason_for_visit' => 'Second Token',
     ])->assertSessionHasErrors('appointment_number');
 
-    expect(Appointment::query()->where('patient_id', $patient->id)->count())->toBe(2);
+    expect(Appointment::query()->where('patient_id', $patient->id)->count())->toBe(1);
 });
 
 test('dependent logged into patient dashboard cannot view parent clinical history and settled visits do not show due', function () {

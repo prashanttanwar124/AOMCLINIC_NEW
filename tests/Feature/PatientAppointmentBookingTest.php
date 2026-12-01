@@ -4,6 +4,7 @@ use App\Events\QueueUpdated;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Patient;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -274,7 +275,7 @@ test('dates falling on weekly closed days are marked as disabled in dateOptions'
 
     // Find the Sunday option
     $sundayOption = collect($dateOptions)->first(function ($option) {
-        return Carbon\Carbon::parse($option['value'])->isSunday();
+        return Carbon::parse($option['value'])->isSunday();
     });
 
     expect($sundayOption)->not->toBeNull()
@@ -387,7 +388,7 @@ test('patient can cancel an upcoming appointment before clinic session opening t
         QueueUpdated::class,
     ]);
 
-    $this->travelTo(Carbon\Carbon::parse('2026-07-10 08:30:00'));
+    $this->travelTo(Carbon::parse('2026-07-10 08:30:00'));
 
     BookingSetting::query()->create([
         'morning_opening_time' => '09:30:00',
@@ -424,7 +425,7 @@ test('patient can cancel an upcoming appointment before clinic session opening t
 });
 
 test('patient cannot cancel an appointment once clinic session has started', function () {
-    $this->travelTo(Carbon\Carbon::parse('2026-07-10 09:30:00'));
+    $this->travelTo(Carbon::parse('2026-07-10 09:30:00'));
 
     BookingSetting::query()->create([
         'morning_opening_time' => '09:30:00',
@@ -461,7 +462,7 @@ test('patient cannot cancel an appointment once clinic session has started', fun
 });
 
 test('patient cannot cancel another unrelated patient appointment', function () {
-    $this->travelTo(Carbon\Carbon::parse('2026-07-10 08:00:00'));
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00'));
 
     BookingSetting::query()->create([
         'morning_opening_time' => '09:30:00',
@@ -483,4 +484,149 @@ test('patient cannot cancel another unrelated patient appointment', function () 
         ->assertForbidden();
 
     expect(Appointment::query()->whereKey($appointment->id)->exists())->toBeTrue();
+});
+
+test('patient can view my appointments page with upcoming and past visits', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 08:30:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $parent = Patient::factory()->create(['name' => 'Parent Holder']);
+    $dependent = Patient::factory()->create(['name' => 'Child Member', 'parent_id' => $parent->id]);
+
+    $olderUpcoming = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => '2026-07-11',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'created_at' => Carbon::parse('2026-07-09 09:00:00'),
+    ]);
+
+    $upcoming = Appointment::factory()->create([
+        'patient_id' => $dependent->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'created_at' => Carbon::parse('2026-07-10 08:00:00'),
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => '2026-07-05',
+        'slot' => Appointment::SLOT_EVENING,
+        'status' => 'complete',
+        'appointment_type' => 'Follow Up',
+        'diagnosis' => 'Seasonal Allergy',
+        'treatment' => 'Homeopathic drops',
+    ]);
+
+    $this->actingAs($parent, 'patient')
+        ->get(route('patient.appointments.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Appointments')
+            ->has('upcomingAppointments', 2)
+            ->where('upcomingAppointments.0.id', $upcoming->id)
+            ->where('upcomingAppointments.0.patientName', 'Child Member')
+            ->where('upcomingAppointments.0.canModify', true)
+            ->where('upcomingAppointments.1.id', $olderUpcoming->id)
+            ->has('pastAppointments', 1)
+            ->where('pastAppointments.0.diagnosis', 'Seasonal Allergy')
+            ->where('pastAppointments.0.treatment', 'Homeopathic drops')
+            ->missing('pastAppointments.0.medicines')
+        );
+});
+
+test('patient can edit and reschedule an appointment before clinic session opening time', function () {
+    Event::fake([QueueUpdated::class]);
+
+    $this->travelTo(Carbon::parse('2026-07-10 09:15:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_type' => 'New',
+        'purpose_of_appointment' => 'Initial note',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->patch(route('patient.appointments.update', $appointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 3,
+            'appointment_type' => 'follow_up',
+            'reason_for_visit' => 'Updated evening visit',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $fresh = $appointment->fresh();
+
+    expect($fresh->slot)->toBe(Appointment::SLOT_EVENING)
+        ->and($fresh->appointment_number)->toBe('3')
+        ->and($fresh->appointment_order)->toBe(3)
+        ->and($fresh->appointment_type)->toBe('Follow Up')
+        ->and($fresh->purpose_of_appointment)->toBe('Updated evening visit');
+});
+
+test('patient cannot edit an appointment once its clinic session has started', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 10:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->patch(route('patient.appointments.update', $appointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 2,
+            'appointment_type' => 'new',
+            'reason_for_visit' => 'Late edit attempt',
+        ])
+        ->assertSessionHasErrors('appointment');
+
+    expect($appointment->fresh()->slot)->toBe(Appointment::SLOT_MORNING);
 });

@@ -137,6 +137,16 @@ class PatientLiveStatusController extends Controller
 
         $isMorningClosed = $settings->isClosedOn($today, 'Morning');
         $isEveningClosed = $settings->isClosedOn($today, 'Evening');
+        $isMorningRunning = ! $isMorningClosed
+            && $morningOpen
+            && $morningClose
+            && $currentTime >= $morningOpen
+            && $currentTime <= $morningClose;
+        $isEveningRunning = ! $isEveningClosed
+            && $eveningOpen
+            && $eveningClose
+            && $currentTime >= $eveningOpen
+            && $currentTime <= $eveningClose;
         $noticeEnabled = (bool) $settings->notice_enabled;
         $noticeText = $settings->notice_text;
 
@@ -151,6 +161,8 @@ class PatientLiveStatusController extends Controller
             'eveningTimings' => $eveningTimings,
             'isMorningClosed' => $isMorningClosed,
             'isEveningClosed' => $isEveningClosed,
+            'isMorningRunning' => $isMorningRunning,
+            'isEveningRunning' => $isEveningRunning,
             'noticeEnabled' => $noticeEnabled,
             'noticeText' => $noticeText,
             'morningRunningToken' => $morningRunningApt ? $morningRunningApt->appointment_number : null,

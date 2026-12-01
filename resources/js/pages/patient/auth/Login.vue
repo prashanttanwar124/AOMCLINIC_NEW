@@ -10,7 +10,7 @@ import PasswordInput from '@/components/PasswordInput.vue';
 defineOptions({
     layout: {
         title: 'Patient Login',
-        description: 'Enter your email and password to access your patient portal',
+        description: 'Enter your email or phone number and password to access your patient portal',
     },
 });
 </script>
@@ -26,15 +26,15 @@ defineOptions({
     >
         <div class="form-grid">
             <div class="field">
-                <label for="email">Email address</label>
+                <label for="email">Email or Phone Number</label>
                 <InputText
                     id="email"
-                    type="email"
+                    type="text"
                     name="email"
                     required
                     autofocus
-                    autocomplete="email"
-                    placeholder="patient@example.com"
+                    autocomplete="username"
+                    placeholder="patient@example.com or 9876543210"
                     fluid
                     :invalid="!!errors.email"
                 />

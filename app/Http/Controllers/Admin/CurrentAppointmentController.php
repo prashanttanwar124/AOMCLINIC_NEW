@@ -205,14 +205,7 @@ class CurrentAppointmentController extends Controller
         };
 
         $patientAppointments = $patient?->appointments ?? collect();
-        $hasPriorVisit = $patient !== null && $patientAppointments->contains(
-            fn (Appointment $apt): bool => $apt->id !== $appointment->id
-                && (
-                    ($apt->appointment_date !== null && $appointment->appointment_date !== null && $apt->appointment_date->lt($appointment->appointment_date))
-                    || Str::lower((string) $apt->status) === 'complete'
-                )
-        );
-        $isNewPatient = $patient !== null && ! $hasPriorVisit;
+        $isNewPatient = $appointment->isFirstTimeVisit();
 
         $patientAppointments = $patientAppointments
             ->sortByDesc(fn (Appointment $apt): array => [
@@ -227,7 +220,7 @@ class CurrentAppointmentController extends Controller
             'id' => $apt->id,
             'appointmentDate' => $apt->appointment_date?->toDateString(),
             'appointmentDateLabel' => $apt->appointment_date?->format('d M Y'),
-            'appointmentType' => $apt->appointment_type,
+            'appointmentType' => $apt->setRelation('patient', $patient)->displayAppointmentType(),
             'session' => Appointment::sessionLabelForSlot($apt->slot),
             'status' => $apt->status,
             'editable' => [
@@ -288,7 +281,7 @@ class CurrentAppointmentController extends Controller
             'appointmentDate' => $appointment->appointment_date?->toDateString(),
             'appointmentNumber' => $appointment->appointment_number,
             'appointmentSequence' => (int) $appointment->appointment_order,
-            'appointmentType' => $appointment->appointment_type,
+            'appointmentType' => $appointment->displayAppointmentType(),
             'isNewPatient' => $isNewPatient,
             'amount' => $appointment->amount,
             'patientName' => $patient?->name ?? 'Walk-in patient',

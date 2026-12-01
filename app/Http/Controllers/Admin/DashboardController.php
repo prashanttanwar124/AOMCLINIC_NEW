@@ -30,7 +30,10 @@ class DashboardController extends Controller
         }
 
         // 2. Today's/Reference Date's Appointments
-        $referenceAppointments = Appointment::with('patient:id,name')
+        $referenceAppointments = Appointment::with([
+            'patient:id,name',
+            'patient.appointments:id,patient_id,appointment_date,status',
+        ])
             ->whereDate('appointment_date', $referenceDate)
             ->orderBy('appointment_order')
             ->get();
@@ -171,7 +174,7 @@ class DashboardController extends Controller
                 'token' => $apt->appointment_number,
                 'patientName' => $apt->patient?->name ?? 'Walk-in patient',
                 'session' => Appointment::sessionLabelForSlot($apt->slot),
-                'type' => $apt->appointment_type ?? 'New',
+                'type' => $apt->displayAppointmentType(),
                 'status' => strtolower((string) $apt->status) === 'complete'
                     ? 'Complete'
                     : ($apt->on_hold ? 'On Hold' : 'Waiting'),

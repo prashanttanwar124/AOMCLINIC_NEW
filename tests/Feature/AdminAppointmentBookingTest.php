@@ -128,18 +128,17 @@ test('admin booking allows double appointments for the same patient on the same 
         'slot' => Appointment::SLOT_MORNING,
     ]);
 
-    // Book a second appointment (or double token) for the same patient on the same date/session
+    // Second booking for the same patient on the same date/session is rejected
     $response = $this->actingAs($user)->post(route('admin.appointments.book.store'), [
         'patient_id' => $patient->id,
         'appointment_date' => today()->toDateString(),
         'appointment_session' => 'morning',
         'appointment_number' => 2,
-        'second_appointment_number' => 3,
         'appointment_type' => 'new',
     ]);
 
-    $response->assertRedirect(route('booking'));
-    expect(Appointment::where('patient_id', $patient->id)->count())->toBe(3);
+    $response->assertSessionHasErrors('appointment_number');
+    expect(Appointment::where('patient_id', $patient->id)->count())->toBe(1);
 });
 
 test('admin booking can bypass clinic closures', function () {
@@ -198,4 +197,28 @@ test('admin booking can overbook beyond capacity', function () {
     $appointment = Appointment::where('patient_id', $patient->id)->first();
     expect($appointment)->not->toBeNull()
         ->and($appointment->appointment_order)->toBe(2);
+});
+
+test('admin booking auto-assigns New for first-time patients and Follow Up for returning patients when consultation type is omitted', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+    ])->assertRedirect(route('booking'));
+
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'appointment_session' => 'evening',
+        'appointment_number' => 1,
+    ])->assertRedirect(route('booking'));
+
+    $appointments = Appointment::where('patient_id', $patient->id)->orderBy('id')->get();
+    expect($appointments)->toHaveCount(2)
+        ->and($appointments[0]->appointment_type)->toBe('New')
+        ->and($appointments[1]->appointment_type)->toBe('Follow Up');
 });

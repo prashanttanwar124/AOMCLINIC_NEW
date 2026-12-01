@@ -275,3 +275,52 @@ test('completing an appointment from the booking desk broadcasts QueueUpdated an
     Event::assertDispatched(QueueUpdated::class, fn (QueueUpdated $event) => $event->session === 'Morning');
     expect($appointment->fresh()->medicine_status)->toBeTrue();
 });
+
+test('all appointments shows New only for a patient first visit and Follow Up for returning patients', function () {
+    $user = User::factory()->create();
+    $firstTimePatient = Patient::factory()->create(['name' => 'First Visit Patient']);
+    $returningPatient = Patient::factory()->create(['name' => 'Returning Patient']);
+
+    $firstVisit = Appointment::factory()->create([
+        'patient_id' => $firstTimePatient->id,
+        'appointment_date' => today()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'appointment_type' => 'New',
+        'status' => 'pending',
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $returningPatient->id,
+        'appointment_date' => today()->subDays(10)->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'appointment_type' => 'New',
+        'status' => 'complete',
+    ]);
+
+    $returningSecondVisit = Appointment::factory()->create([
+        'patient_id' => $returningPatient->id,
+        'appointment_date' => today()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'appointment_type' => 'New',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.appointments', ['date_preset' => 'today']))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Appointments')
+            ->has('appointments.data', 2)
+            ->where('appointments.data.0.id', $firstVisit->id)
+            ->where('appointments.data.0.appointmentType', 'New')
+            ->where('appointments.data.0.isNewPatient', true)
+            ->where('appointments.data.1.id', $returningSecondVisit->id)
+            ->where('appointments.data.1.appointmentType', 'Follow Up')
+            ->where('appointments.data.1.isNewPatient', false));
+});

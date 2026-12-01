@@ -137,3 +137,58 @@ test('patient creation rejects script tags and invalid phone characters', functi
         'address',
     ]);
 });
+
+test('admin cannot create, update, or unlink a patient with a phone number already used by another patient', function () {
+    $staff = User::factory()->create();
+
+    $existing = Patient::factory()->create([
+        'name' => 'Existing Patient',
+        'phone' => '9876543210',
+        'country_calling_code' => '91',
+    ]);
+
+    // Store with exact duplicate phone fails
+    $this->actingAs($staff)->post(route('admin.patients.store'), [
+        'name' => 'Duplicate One',
+        'phone' => '9876543210',
+    ])->assertSessionHasErrors('phone');
+
+    // Store with formatted / country-code duplicate phone fails (including JSON quick-add)
+    $this->actingAs($staff)->postJson(route('admin.patients.store'), [
+        'name' => 'Duplicate Two',
+        'phone' => '+91 98765-43210',
+        'country_calling_code' => '91',
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors('phone');
+
+    // Update another patient to existing phone fails
+    $other = Patient::factory()->create([
+        'name' => 'Other Patient',
+        'phone' => '9111122222',
+    ]);
+
+    $this->actingAs($staff)->patch(route('admin.patients.update', $other), [
+        'name' => 'Other Patient',
+        'phone' => '98765 43210',
+    ])->assertSessionHasErrors('phone');
+
+    // Updating the same patient keeping their own phone still succeeds
+    $this->actingAs($staff)->patch(route('admin.patients.update', $existing), [
+        'name' => 'Existing Patient Updated',
+        'phone' => '9876543210',
+    ])->assertSessionHasNoErrors();
+
+    // Unlinking a dependent with another existing patient's phone fails
+    $dependent = Patient::factory()->create([
+        'name' => 'Dependent Patient',
+        'parent_id' => $other->id,
+        'phone' => null,
+    ]);
+
+    $this->actingAs($staff)->post(route('admin.patients.unlink', $dependent), [
+        'phone' => '9876543210',
+        'address' => '12 Main Street',
+    ])->assertSessionHasErrors('phone');
+
+    expect($dependent->fresh()->parent_id)->toBe($other->id);
+});

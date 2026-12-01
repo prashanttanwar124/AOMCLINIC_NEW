@@ -167,7 +167,7 @@ class AppointmentController extends Controller
                 'id' => $apt->id,
                 'appointmentDate' => $apt->appointment_date?->toDateString(),
                 'appointmentDateLabel' => $apt->appointment_date?->format('d M Y'),
-                'appointmentType' => $apt->appointment_type,
+                'appointmentType' => $apt->setRelation('patient', $patient)->displayAppointmentType(),
                 'session' => Appointment::sessionLabelForSlot($apt->slot),
                 'status' => $apt->status,
                 'editable' => [
@@ -214,7 +214,8 @@ class AppointmentController extends Controller
                 'appointmentDate' => $appointment->appointment_date?->toDateString(),
                 'appointmentNumber' => $appointment->appointment_number,
                 'appointmentSequence' => (int) $appointment->appointment_order,
-                'appointmentType' => $appointment->appointment_type,
+                'appointmentType' => $appointment->displayAppointmentType(),
+                'isNewPatient' => $appointment->isFirstTimeVisit(),
                 'amount' => $appointment->amount,
                 'paymentType' => $appointment->payment_type,
                 'medicineStatus' => (bool) $appointment->medicine_status,

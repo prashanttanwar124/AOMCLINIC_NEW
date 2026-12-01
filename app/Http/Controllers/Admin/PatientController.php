@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,7 +25,11 @@ class PatientController extends Controller
         $search = $request->query('query');
 
         $patients = Patient::query()
-            ->with(['parent', 'children'])
+            ->with([
+                'parent',
+                'children' => fn ($q) => $q->withCount('appointments'),
+            ])
+            ->withCount('appointments')
             ->search($search)
             ->orderBy('name')
             ->limit(25)
@@ -59,6 +64,7 @@ class PatientController extends Controller
                     'delivery_address' => $deliveryAddress !== '' ? $deliveryAddress : $rawAddress,
                     'parent_id' => $patient->parent_id,
                     'parent_name' => $patient->parent?->name,
+                    'has_prior_appointments' => $patient->appointments_count > 0,
                     'has_dependents' => $patient->children->isNotEmpty(),
                     'children' => $patient->children->map(fn (Patient $child) => [
                         'id' => $child->id,
@@ -67,6 +73,7 @@ class PatientController extends Controller
                         'address' => collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress,
                         'parent_id' => $patient->id,
                         'parent_name' => $patient->name,
+                        'has_prior_appointments' => $child->appointments_count > 0,
                     ])->values()->all(),
                     'label' => $patient->name.' (#'.$patient->id.')'.$dependentSuffix.($compactPhone ? " - {$compactPhone}" : ($patient->email ? " - {$patient->email}" : '')),
                 ];
@@ -406,6 +413,10 @@ class PatientController extends Controller
             $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
         }
 
+        if ($rawPhone !== '') {
+            $this->ensureUniquePhone($rawPhone, $callingCode);
+        }
+
         $payload = [
             'name' => $validated['name'],
             'email' => filled($validated['email'] ?? null) ? $validated['email'] : null,
@@ -485,6 +496,10 @@ class PatientController extends Controller
 
         if ($rawPhone !== '' && str_starts_with($rawPhone, "+{$callingCode}")) {
             $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
+        }
+
+        if ($rawPhone !== '') {
+            $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
         }
 
         $payload = [
@@ -602,6 +617,8 @@ class PatientController extends Controller
             }
         }
 
+        $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
+
         $patient->update([
             'parent_id' => null,
             'phone' => $rawPhone,
@@ -617,5 +634,60 @@ class PatientController extends Controller
             'type' => 'success',
             'message' => "{$patient->name} unlinked from {$parentName}'s account successfully.",
         ]);
+    }
+
+    /**
+     * Ensure no other patient already uses the same normalized phone number.
+     */
+    private function ensureUniquePhone(string $rawPhone, string $callingCode, ?int $ignorePatientId = null): void
+    {
+        $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+
+        $submittedDigits = $normalizeDigits($rawPhone);
+        $normalizedCalling = $normalizeDigits($callingCode) ?: '91';
+
+        if ($submittedDigits === '') {
+            return;
+        }
+
+        $submittedFullDigits = str_starts_with(trim($rawPhone), '+')
+            ? $submittedDigits
+            : $normalizedCalling.$submittedDigits;
+
+        $submittedLocalDigits = (str_starts_with($submittedFullDigits, $normalizedCalling) && strlen($submittedFullDigits) > strlen($normalizedCalling))
+            ? substr($submittedFullDigits, strlen($normalizedCalling))
+            : $submittedDigits;
+
+        $duplicate = Patient::query()
+            ->select(['id', 'name', 'phone', 'country_calling_code'])
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '')
+            ->when($ignorePatientId !== null, fn ($query) => $query->where('id', '!=', $ignorePatientId))
+            ->cursor()
+            ->first(function (Patient $existing) use ($normalizeDigits, $submittedDigits, $submittedFullDigits, $submittedLocalDigits): bool {
+                $existingRaw = trim((string) $existing->phone);
+                $existingDigits = $normalizeDigits($existingRaw);
+                if ($existingDigits === '') {
+                    return false;
+                }
+
+                $existingCalling = $normalizeDigits($existing->country_calling_code ?: '91') ?: '91';
+                $existingFullDigits = str_starts_with($existingRaw, '+')
+                    ? $existingDigits
+                    : $existingCalling.$existingDigits;
+                $existingLocalDigits = (str_starts_with($existingFullDigits, $existingCalling) && strlen($existingFullDigits) > strlen($existingCalling))
+                    ? substr($existingFullDigits, strlen($existingCalling))
+                    : $existingDigits;
+
+                return $submittedLocalDigits === $existingLocalDigits
+                    || $submittedFullDigits === $existingFullDigits
+                    || $submittedDigits === $existingDigits;
+            });
+
+        if ($duplicate !== null) {
+            throw ValidationException::withMessages([
+                'phone' => "This phone number is already registered to {$duplicate->name}. If this is a family member, add them as a dependent instead.",
+            ]);
+        }
     }
 }

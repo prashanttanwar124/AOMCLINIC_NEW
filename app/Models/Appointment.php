@@ -129,6 +129,49 @@ class Appointment extends Model
     }
 
     /**
+     * Determine whether this appointment is the patient's first-ever visit.
+     *
+     * Uses the eager-loaded `patient.appointments` relation when available to avoid N+1 queries.
+     */
+    public function isFirstTimeVisit(): bool
+    {
+        $patient = $this->patient;
+
+        if ($patient === null) {
+            return false;
+        }
+
+        $appointments = $patient->relationLoaded('appointments')
+            ? $patient->appointments
+            : $patient->appointments()->get(['id', 'patient_id', 'appointment_date', 'status']);
+
+        $hasPriorVisit = $appointments->contains(
+            fn (self $apt): bool => $apt->id !== $this->id
+                && (
+                    ($apt->appointment_date !== null && $this->appointment_date !== null && $apt->appointment_date->lt($this->appointment_date))
+                    || $apt->id < $this->id
+                    || Str::lower((string) $apt->status) === 'complete'
+                )
+        );
+
+        return ! $hasPriorVisit;
+    }
+
+    /**
+     * Resolve the display appointment type so returning patients are never labeled "New".
+     */
+    public function displayAppointmentType(): string
+    {
+        $stored = trim((string) ($this->appointment_type ?? ''));
+
+        if ($stored === '' || Str::lower($stored) === 'new') {
+            return $this->isFirstTimeVisit() ? 'New' : 'Follow Up';
+        }
+
+        return $stored;
+    }
+
+    /**
      * Get patient who owns appointment.
      */
     public function patient(): BelongsTo

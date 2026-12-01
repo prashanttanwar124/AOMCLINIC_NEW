@@ -482,11 +482,15 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
                         <div class="spotlight-badges">
                             <Tag
                                 v-if="currentAppointment.isNewPatient"
-                                value="New Patient"
+                                value="New"
                                 severity="info"
                                 class="desk-tag"
                             />
                             <Tag
+                                v-else-if="
+                                    currentAppointment.appointmentType.toLowerCase() !==
+                                    'new'
+                                "
                                 :value="currentAppointment.appointmentType"
                                 severity="secondary"
                                 class="desk-tag"

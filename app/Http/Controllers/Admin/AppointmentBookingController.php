@@ -41,11 +41,8 @@ class AppointmentBookingController extends Controller
     public function store(StoreAdminAppointmentRequest $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validated();
-        $secondToken = isset($validated['second_appointment_number']) && filled($validated['second_appointment_number'])
-            ? (int) $validated['second_appointment_number']
-            : null;
 
-        $appointment = DB::transaction(function () use ($validated, $secondToken): Appointment {
+        $appointment = DB::transaction(function () use ($validated): Appointment {
             $slot = Appointment::slotForSession($validated['appointment_session']);
             $selectedToken = (int) $validated['appointment_number'];
             $patientId = (int) $validated['patient_id'];
@@ -57,21 +54,26 @@ class AppointmentBookingController extends Controller
                 ->lockForUpdate()
                 ->get();
 
+            if ($slotAppointments->contains('patient_id', $patientId)) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => 'This patient already has an appointment booked for this session.',
+                ]);
+            }
+
             if ($slotAppointments->contains('appointment_order', $selectedToken)) {
                 throw ValidationException::withMessages([
                     'appointment_number' => 'Selected token is no longer available. Please choose another token.',
                 ]);
             }
 
-            if ($secondToken !== null && $slotAppointments->contains('appointment_order', $secondToken)) {
-                throw ValidationException::withMessages([
-                    'second_appointment_number' => 'Selected second token is no longer available. Please choose another token.',
-                ]);
-            }
+            $hasPriorAppointment = Appointment::query()
+                ->where('patient_id', $patientId)
+                ->exists();
+            $appointmentType = ! empty($validated['appointment_type'])
+                ? Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString()
+                : ($hasPriorAppointment ? 'Follow Up' : 'New');
 
-            $appointmentType = Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString();
-
-            $first = Appointment::query()->create([
+            return Appointment::query()->create([
                 'patient_id' => $patientId,
                 'appointment_date' => $validated['appointment_date'],
                 'appointment_number' => (string) $selectedToken,
@@ -81,34 +83,15 @@ class AppointmentBookingController extends Controller
                 'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
                 'status' => 'pending',
             ]);
-
-            if ($secondToken !== null) {
-                Appointment::query()->create([
-                    'patient_id' => $patientId,
-                    'appointment_date' => $validated['appointment_date'],
-                    'appointment_number' => (string) $secondToken,
-                    'appointment_order' => $secondToken,
-                    'slot' => $slot,
-                    'appointment_type' => $appointmentType,
-                    'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
-                    'status' => 'pending',
-                ]);
-            }
-
-            return $first;
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
 
         broadcast(new QueueUpdated($sessionLabel))->toOthers();
 
-        $tokenSummary = $secondToken !== null
-            ? "tokens {$appointment->appointment_number} & {$secondToken}"
-            : "token {$appointment->appointment_number}";
-
         $toast = [
             'type' => 'success',
-            'message' => "Appointment booked for {$appointment->appointment_date->format('d M Y')} ({$sessionLabel}) with {$tokenSummary}.",
+            'message' => "Appointment booked for {$appointment->appointment_date->format('d M Y')} ({$sessionLabel}) with token {$appointment->appointment_number}.",
         ];
 
         if ($request->expectsJson()) {

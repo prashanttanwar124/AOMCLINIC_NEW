@@ -20,10 +20,13 @@ Route::prefix('patient')->name('patient.')->group(function () {
 
     Route::middleware('auth.patient:patient')->group(function () {
         Route::get('dashboard', PatientDashboardController::class)->name('dashboard');
+        Route::get('appointments', [PatientAppointmentController::class, 'index'])->name('appointments.index');
         Route::get('appointments/create', [PatientAppointmentController::class, 'create'])->name('appointments.create');
         Route::post('appointments', [PatientAppointmentController::class, 'store'])
             ->middleware('throttle:20,1')
             ->name('appointments.store');
+        Route::patch('appointments/{appointment}', [PatientAppointmentController::class, 'update'])
+            ->name('appointments.update');
         Route::delete('appointments/{appointment}', [PatientAppointmentController::class, 'destroy'])
             ->name('appointments.destroy');
 

@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
-import Card from 'primevue/card';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
@@ -62,7 +60,6 @@ defineOptions({
 const toast = useToast();
 const selectedPatient = ref<any>(null);
 const patientSuggestions = ref<any[]>([]);
-const isDoubleBooking = ref(false);
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
     router.reload({
@@ -75,8 +72,6 @@ const form = useForm({
     appointment_date: props.dateOptions.find((option) => !option.disabled)?.value ?? props.dateOptions[0]?.value ?? '',
     appointment_session: '',
     appointment_number: null as number | null,
-    second_appointment_number: null as number | null,
-    appointment_type: props.appointmentTypes[0]?.value ?? 'new',
     reason_for_visit: '',
 });
 
@@ -116,14 +111,6 @@ const selectedSession = computed(() => {
     );
 });
 
-const selectedAppointmentType = computed(() => {
-    return (
-        props.appointmentTypes.find(
-            (option) => option.value === form.appointment_type,
-        ) ?? null
-    );
-});
-
 const availableTokens = computed<number[]>(() => {
     return selectedSession.value?.availableTokens ?? [];
 });
@@ -133,33 +120,14 @@ const selectedTokenLabel = computed(() => {
         return 'Not selected';
     }
 
-    if (isDoubleBooking.value && form.second_appointment_number) {
-        return `Tokens ${form.appointment_number} & ${form.second_appointment_number}`;
-    }
-
     return `Token ${form.appointment_number}`;
 });
 
 watch(
-    [availableTokens, isDoubleBooking],
-    ([tokens, doubleMode]) => {
+    availableTokens,
+    (tokens) => {
         if (!tokens.includes(form.appointment_number ?? -1)) {
             form.appointment_number = tokens[0] ?? null;
-        }
-
-        if (!doubleMode) {
-            form.second_appointment_number = null;
-
-            return;
-        }
-
-        if (
-            !form.second_appointment_number ||
-            form.second_appointment_number === form.appointment_number ||
-            !tokens.includes(form.second_appointment_number)
-        ) {
-            form.second_appointment_number =
-                tokens.find((t) => t !== form.appointment_number) ?? null;
         }
     },
     { immediate: true },
@@ -230,25 +198,13 @@ const searchParentPatients = async (event: { query: string }) => {
 const setNewPatientDependentMode = (asDependent: boolean): void => {
     isNewPatientDependent.value = asDependent;
     createPatientErrors.value = {};
+    selectedParentForDependent.value = null;
+    newPatientForm.parent_id = null;
+
     if (asDependent) {
-        if (
-            selectedPatient.value &&
-            typeof selectedPatient.value === 'object' &&
-            selectedPatient.value.id &&
-            !selectedPatient.value.parent_id
-        ) {
-            selectedParentForDependent.value = selectedPatient.value;
-            newPatientForm.parent_id = selectedPatient.value.id;
-        } else {
-            selectedParentForDependent.value = null;
-            newPatientForm.parent_id = null;
-        }
         newPatientForm.phone = '';
         newPatientForm.city = '';
         newPatientForm.address = '';
-    } else {
-        selectedParentForDependent.value = null;
-        newPatientForm.parent_id = null;
     }
 };
 
@@ -310,6 +266,14 @@ const submitNewPatient = async (): Promise<void> => {
     }
 };
 
+const chooseDate = (dateOption: DateOption): void => {
+    if (dateOption.disabled) {
+        return;
+    }
+
+    form.appointment_date = dateOption.value;
+};
+
 const chooseSession = (session: SessionOption): void => {
     if (session.disabled) {
         return;
@@ -319,39 +283,26 @@ const chooseSession = (session: SessionOption): void => {
 };
 
 const chooseToken = (token: number): void => {
-    if (!isDoubleBooking.value) {
-        form.appointment_number = token;
-
-        return;
-    }
-
-    if (form.appointment_number === token) {
-        if (form.second_appointment_number) {
-            form.appointment_number = form.second_appointment_number;
-            form.second_appointment_number = null;
-        }
-
-        return;
-    }
-
-    if (form.second_appointment_number === token) {
-        form.second_appointment_number = null;
-
-        return;
-    }
-
-    if (!form.appointment_number) {
-        form.appointment_number = token;
-    } else {
-        form.second_appointment_number = token;
-    }
+    form.appointment_number = token;
 };
 
-const submit = (): void => {
-    if (!isDoubleBooking.value) {
-        form.second_appointment_number = null;
+const formatToken = (token: number | null): string => {
+    if (!token) {
+        return '--';
     }
 
+    return String(token).padStart(2, '0');
+};
+
+const canSubmit = computed(
+    () =>
+        Boolean(form.patient_id) &&
+        Boolean(form.appointment_date) &&
+        Boolean(form.appointment_session) &&
+        Boolean(form.appointment_number),
+);
+
+const submit = (): void => {
     form.post(AppointmentBookingController.store().url, {
         preserveScroll: true,
     });
@@ -359,348 +310,340 @@ const submit = (): void => {
 </script>
 
 <template>
-    <Head title="Book Appointment" />
-
     <div class="booking-page">
-        <section class="booking-hero">
-            <div class="booking-hero__content">
-                <p class="booking-kicker">Staff Portal booking</p>
-                <h2 class="booking-hero__title">
-                    Schedule and assign patient queue spots directly
-                </h2>
-                <p class="booking-hero__subtitle">
-                    Select a patient, pick the booking day, select the morning or evening session, and claim a token.
-                </p>
-            </div>
+        <Head title="Book Appointment" />
 
-            <div class="booking-hero__aside">
-                <div class="booking-highlight">
-                    <span class="booking-highlight__label">Assigned spot</span>
-                    <strong class="booking-highlight__value">{{ selectedTokenLabel }}</strong>
-                </div>
+        <form @submit.prevent="submit" class="booking-split-layout">
+            <!-- Left Column: Guided 4-Step Admin Booking Form -->
+            <section class="page-card booking-form-card">
+                <!-- Step 1: Select Patient -->
+                <div class="booking-step">
+                    <div class="step-header-row">
+                        <div class="step-heading">
+                            <span class="step-badge">1</span>
+                            <div>
+                                <h3 class="step-title">Select Patient</h3>
+                                <p class="step-sub">
+                                    Search existing patients or dependents by name, phone, email, or ID
+                                </p>
+                            </div>
+                        </div>
 
-                <div class="booking-highlight">
-                    <span class="booking-highlight__label">Available spots</span>
-                    <strong class="booking-highlight__value">
-                        {{ selectedSession ? `${selectedSession.remaining} open` : 'Select session' }}
-                    </strong>
-                </div>
-            </div>
-        </section>
+                        <Button
+                            type="button"
+                            label="New Patient"
+                            icon="pi pi-user-plus"
+                            size="small"
+                            severity="secondary"
+                            outlined
+                            class="admin-book-btn"
+                            @click="openCreatePatientModal"
+                        />
+                    </div>
 
-        <div class="booking-layout">
-            <Card>
-                <template #title>
-                    <div class="booking-card-header">
-                        <div>
-                            <span class="booking-card-header__eyebrow">Booking details</span>
-                            <div class="booking-card-header__title">Schedule patient visit</div>
+                    <div class="field">
+                        <AutoComplete
+                            v-model="selectedPatient"
+                            :suggestions="patientSuggestions"
+                            option-label="label"
+                            placeholder="Search by name, phone, email, or #ID..."
+                            fluid
+                            @complete="searchPatients"
+                        />
+                        <InputError :message="form.errors.patient_id" />
+                    </div>
+
+                    <!-- Selected Patient Info Card -->
+                    <div
+                        v-if="selectedPatient && typeof selectedPatient === 'object' && selectedPatient.id"
+                        class="patient-details-card"
+                    >
+                        <div class="patient-details-header">
+                            <div class="patient-details-header__left">
+                                <i class="pi pi-verified"></i>
+                                <strong>{{ selectedPatient.name }}</strong>
+                                <span class="patient-id-pill">#{{ selectedPatient.id }}</span>
+                                <Tag
+                                    v-if="selectedPatient.parent_name"
+                                    :value="`Dependent of ${selectedPatient.parent_name}`"
+                                    severity="info"
+                                    class="book-tag"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                class="clear-patient-btn"
+                                title="Clear selection"
+                                @click="selectedPatient = null"
+                            >
+                                <i class="pi pi-times"></i>
+                            </button>
+                        </div>
+
+                        <div class="patient-details-meta">
+                            <span v-if="selectedPatient.phone">
+                                <i class="pi pi-phone"></i>
+                                {{ selectedPatient.phone }}
+                            </span>
+                            <span v-if="selectedPatient.email">
+                                <i class="pi pi-envelope"></i>
+                                {{ selectedPatient.email }}
+                            </span>
+                        </div>
+
+                        <div v-if="selectedPatient.children?.length" class="patient-dependents-switcher">
+                            <span class="patient-dependents-switcher__label">
+                                Switch to a dependent:
+                            </span>
+                            <div class="patient-dependents-switcher__chips">
+                                <button
+                                    v-for="child in selectedPatient.children"
+                                    :key="child.id"
+                                    type="button"
+                                    class="dependent-switch-chip"
+                                    @click="selectDependentForBooking(child)"
+                                >
+                                    <i class="pi pi-user"></i>
+                                    {{ child.name }} (#{{ child.id }})
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </template>
+                </div>
 
-                <template #content>
-                    <form @submit.prevent="submit" class="booking-form">
-                        <!-- Patient Search field -->
-                        <div class="booking-section">
-                            <div class="booking-section__header">
-                                <div>
-                                    <p class="booking-section__title">Select Patient</p>
-                                    <p class="booking-section__hint">
-                                        Type to search existing patients or dependents by name, phone, email, or ID.
-                                    </p>
-                                </div>
-                                <Button
-                                    type="button"
-                                    label="New Patient"
-                                    icon="pi pi-user-plus"
-                                    size="small"
-                                    severity="secondary"
-                                    outlined
-                                    @click="openCreatePatientModal"
-                                />
-                            </div>
+                <!-- Step 2: Date & Session -->
+                <div class="booking-step">
+                    <div class="step-heading">
+                        <span class="step-badge">2</span>
+                        <div>
+                            <h3 class="step-title">Date &amp; Session</h3>
+                            <p class="step-sub">
+                                Choose booking day and morning or evening slot
+                            </p>
+                        </div>
+                    </div>
 
-                            <div class="field">
-                                <AutoComplete
-                                    v-model="selectedPatient"
-                                    :suggestions="patientSuggestions"
-                                    option-label="label"
-                                    placeholder="Start typing patient or dependent details..."
-                                    fluid
-                                    @complete="searchPatients"
-                                />
-                                <InputError :message="form.errors.patient_id" />
-                            </div>
+                    <div class="date-cards-grid">
+                        <button
+                            v-for="(option, index) in dateOptions"
+                            :key="option.value"
+                            type="button"
+                            class="date-card-btn"
+                            :class="{
+                                'date-card-btn--active': option.value === form.appointment_date,
+                                'date-card-btn--disabled': option.disabled,
+                            }"
+                            :disabled="option.disabled"
+                            @click="chooseDate(option)"
+                        >
+                            <span class="date-card-btn__weekday">
+                                {{
+                                    index === 0
+                                        ? 'Today'
+                                        : index === 1
+                                          ? 'Tomorrow'
+                                          : option.label.split(',')[0]
+                                }}
+                            </span>
+                            <strong class="date-card-btn__day">
+                                {{
+                                    option.label
+                                        .replace(/^[^,]+,\s*/, '')
+                                        .replace(/\s+\d{4}$/, '')
+                                }}
+                            </strong>
+                            <span
+                                class="date-card-btn__status"
+                                :class="{ 'is-closed': option.disabled }"
+                            >
+                                {{ option.disabled ? 'Closed' : 'Open' }}
+                            </span>
+                        </button>
+                    </div>
+                    <InputError :message="form.errors.appointment_date" />
 
-                            <!-- Patient Info Panel -->
-                            <div v-if="selectedPatient && typeof selectedPatient === 'object' && selectedPatient.id" class="patient-details-card">
-                                <div class="patient-details-header">
-                                    <i class="pi pi-verified"></i>
-                                    <span>Selected Patient Details</span>
-                                    <Tag
-                                        v-if="selectedPatient.parent_name"
-                                        :value="`Dependent of ${selectedPatient.parent_name}`"
-                                        severity="info"
-                                    />
-                                </div>
-                                <div class="patient-details-body">
-                                    <div><strong>Name:</strong> {{ selectedPatient.name }}</div>
-                                    <div><strong>Patient ID:</strong> #{{ selectedPatient.id }}</div>
-                                    <div><strong>Phone:</strong> {{ selectedPatient.phone || 'N/A' }}</div>
-                                    <div><strong>Email:</strong> {{ selectedPatient.email || 'N/A' }}</div>
-                                </div>
-
-                                <div v-if="selectedPatient.children?.length" class="patient-dependents-switcher">
-                                    <span class="patient-dependents-switcher__label">
-                                        Or book for a dependent of {{ selectedPatient.name }}:
+                    <div class="session-grid">
+                        <button
+                            v-for="option in sessionOptions"
+                            :key="option.value"
+                            type="button"
+                            class="session-card"
+                            :class="{
+                                'session-card--selected': option.value === form.appointment_session,
+                                'session-card--disabled': option.disabled,
+                            }"
+                            :disabled="option.disabled"
+                            @click="chooseSession(option)"
+                        >
+                            <div class="session-card__top">
+                                <div class="session-card__title">
+                                    <span class="session-icon-box" :class="option.value">
+                                        <i :class="option.value === 'morning' ? 'pi pi-sun' : 'pi pi-moon'"></i>
                                     </span>
-                                    <div class="patient-dependents-switcher__chips">
-                                        <button
-                                            v-for="child in selectedPatient.children"
-                                            :key="child.id"
-                                            type="button"
-                                            class="dependent-switch-chip"
-                                            @click="selectDependentForBooking(child)"
-                                        >
-                                            <i class="pi pi-user"></i>
-                                            {{ child.name }} (#{{ child.id }})
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="booking-form-grid">
-                            <div class="field">
-                                <label for="appointment_type">Appointment type</label>
-                                <Select
-                                    id="appointment_type"
-                                    v-model="form.appointment_type"
-                                    :options="appointmentTypes"
-                                    option-label="label"
-                                    option-value="value"
-                                    placeholder="Select appointment type"
-                                    fluid
-                                />
-                                <InputError :message="form.errors.appointment_type" />
-                            </div>
-
-                            <div class="field">
-                                <label for="appointment_date">Booking date</label>
-                                <Select
-                                    id="appointment_date"
-                                    v-model="form.appointment_date"
-                                    :options="dateOptions"
-                                    option-label="label"
-                                    option-value="value"
-                                    option-disabled="disabled"
-                                    placeholder="Select a date"
-                                    fluid
-                                />
-                                <InputError :message="form.errors.appointment_date" />
-                            </div>
-                        </div>
-
-                        <div class="booking-section">
-                            <div class="booking-section__header">
-                                <div>
-                                    <p class="booking-section__title">Choose a session</p>
-                                    <p class="booking-section__hint">
-                                        Enforce capacities according to the active schedules.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="session-grid">
-                                <button
-                                    v-for="option in sessionOptions"
-                                    :key="option.value"
-                                    type="button"
-                                    class="session-card"
-                                    :class="{
-                                        'session-card--selected': option.value === form.appointment_session,
-                                        'session-card--disabled': option.disabled,
-                                    }"
-                                    :disabled="option.disabled"
-                                    @click="chooseSession(option)"
-                                >
-                                    <div class="session-card__top">
+                                    <div>
                                         <strong>{{ option.label }}</strong>
-                                        <Tag
-                                            :severity="option.disabled ? 'danger' : 'success'"
-                                            :value="option.disabled ? 'Unavailable' : `${option.remaining} left`"
-                                        />
-                                    </div>
-
-                                    <p class="session-card__copy">
-                                        {{
-                                            option.disabled
-                                                ? 'This session is closed or fully booked.'
-                                                : `Free tokens start at ${option.availableTokens[0] ?? '-'}`
-                                        }}
-                                    </p>
-                                </button>
-                            </div>
-
-                            <InputError :message="form.errors.appointment_session" />
-                        </div>
-
-                        <div class="booking-section">
-                            <div class="booking-section__header">
-                                <div>
-                                    <p class="booking-section__title">Pick your token</p>
-                                    <p class="booking-section__hint">
-                                        {{
-                                            isDoubleBooking
-                                                ? 'Double Appointment enabled — click two open tokens to book 2 slots at once.'
-                                                : 'Select the exact token number for this appointment.'
-                                        }}
-                                    </p>
-                                </div>
-
-                                <div class="token-header-controls">
-                                    <button
-                                        type="button"
-                                        class="double-booking-toggle"
-                                        :class="{ 'is-active': isDoubleBooking }"
-                                        :disabled="availableTokens.length < 2"
-                                        @click="isDoubleBooking = !isDoubleBooking"
-                                    >
-                                        <i class="pi pi-clone"></i>
-                                        <span>Double Appointment (2 Tokens)</span>
-                                    </button>
-                                    <div v-if="availableTokens.length > 0" class="booking-section__meta">
-                                        {{ availableTokens.length }} tokens available
+                                        <p class="session-card__copy">
+                                            {{
+                                                option.disabled
+                                                    ? 'Closed or full'
+                                                    : `Next open: #${formatToken(option.availableTokens[0] ?? null)}`
+                                            }}
+                                        </p>
                                     </div>
                                 </div>
-                            </div>
-
-                            <div v-if="availableTokens.length > 0" class="token-grid">
-                                <button
-                                    v-for="token in availableTokens"
-                                    :key="token"
-                                    type="button"
-                                    class="token-pill"
-                                    :class="{
-                                        'token-pill--selected':
-                                            token === form.appointment_number ||
-                                            (isDoubleBooking && token === form.second_appointment_number),
-                                    }"
-                                    @click="chooseToken(token)"
-                                >
-                                    Token {{ token }}
-                                </button>
-                            </div>
-
-                            <div v-else class="token-empty">
-                                Select an available session first to see free tokens.
-                            </div>
-
-                            <InputError :message="form.errors.appointment_number" />
-                            <InputError :message="form.errors.second_appointment_number" />
-                        </div>
-
-                        <div class="booking-section">
-                            <div class="booking-section__header">
-                                <div>
-                                    <p class="booking-section__title">Reason for visit</p>
-                                    <p class="booking-section__hint">
-                                        Add a brief clinical note explaining the main complaints.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="field">
-                                <label for="reason_for_visit">Clinical notes / main concern</label>
-                                <Textarea
-                                    id="reason_for_visit"
-                                    v-model="form.reason_for_visit"
-                                    rows="4"
-                                    placeholder="Enter details of symptoms or consultation reasons"
-                                    auto-resize
-                                    fluid
+                                <Tag
+                                    :severity="option.disabled ? 'danger' : 'success'"
+                                    :value="option.disabled ? 'Closed' : `${option.remaining} left`"
+                                    rounded
                                 />
-                                <InputError :message="form.errors.reason_for_visit" />
+                            </div>
+                        </button>
+                    </div>
+                    <InputError :message="form.errors.appointment_session" />
+                </div>
+
+                <!-- Step 3: Pick Token -->
+                <div class="booking-step">
+                    <div class="step-header-row">
+                        <div class="step-heading">
+                            <span class="step-badge">3</span>
+                            <div>
+                                <h3 class="step-title">Pick Token Number</h3>
+                                <p class="step-sub">
+                                    Select an exact available token for this queue slot
+                                </p>
                             </div>
                         </div>
 
-                        <div class="booking-actions">
-                            <div class="booking-actions__copy">
-                                Confirming will directly insert this appointment into the active queue.
-                            </div>
+                        <Tag
+                            v-if="availableTokens.length > 0"
+                            :value="`${availableTokens.length} open`"
+                            severity="info"
+                            rounded
+                        />
+                    </div>
 
-                            <Button
-                                type="submit"
-                                label="Schedule appointment"
-                                icon="pi pi-check-circle"
-                                :loading="form.processing"
-                                :disabled="!form.patient_id || !form.appointment_date || !form.appointment_session || !form.appointment_number"
-                            />
-                        </div>
-                    </form>
-                </template>
-            </Card>
+                    <div v-if="availableTokens.length > 0" class="token-grid">
+                        <button
+                            v-for="token in availableTokens"
+                            :key="token"
+                            type="button"
+                            class="token-pill"
+                            :class="{
+                                'token-pill--selected': token === form.appointment_number,
+                            }"
+                            @click="chooseToken(token)"
+                        >
+                            #{{ formatToken(token) }}
+                        </button>
+                    </div>
 
-            <Card>
-                <template #title>
-                    <div class="booking-card-header">
+                    <div v-else class="token-empty">
+                        <i class="pi pi-info-circle"></i>
+                        <span>Select an available session above to view open tokens.</span>
+                    </div>
+
+                    <InputError :message="form.errors.appointment_number" />
+                </div>
+
+                <!-- Step 4: Clinical Note -->
+                <div class="booking-step booking-step--last">
+                    <div class="step-heading">
+                        <span class="step-badge">4</span>
                         <div>
-                            <span class="booking-card-header__eyebrow">Booking summary</span>
-                            <div class="booking-card-header__title">Administrative overview</div>
+                            <h3 class="step-title">Reason for Visit</h3>
+                            <p class="step-sub">Optional brief note or chief complaint</p>
                         </div>
                     </div>
-                </template>
 
-                <template #content>
-                    <div class="summary-panel">
-                        <div class="summary-card summary-card--accent">
-                            <p class="summary-card__label">Selected patient</p>
-                            <div class="summary-card__value">
-                                {{ selectedPatient?.name || 'No patient selected' }}
-                            </div>
-                            <p v-if="selectedPatient?.id" class="summary-card__hint">
-                                Patient reference ID: #{{ selectedPatient.id }}
-                            </p>
+                    <Textarea
+                        id="reason_for_visit"
+                        v-model="form.reason_for_visit"
+                        rows="2"
+                        placeholder="Enter symptoms or reason for visit (optional)..."
+                        auto-resize
+                        fluid
+                    />
+                    <InputError :message="form.errors.reason_for_visit" />
+                </div>
+            </section>
+
+            <!-- Right Column: Sticky Boarding-Pass Summary Ticket -->
+            <aside class="booking-summary-column">
+                <section class="page-card summary-ticket-card">
+                    <div class="ticket-hero">
+                        <div class="ticket-hero__top">
+                            <span class="ticket-hero__eyebrow">Queue Assignment</span>
+                            <span v-if="selectedSession" class="ticket-hero__pill">
+                                {{ selectedSession.label }}
+                            </span>
                         </div>
-
-                        <div class="summary-card">
-                            <p class="summary-card__label">Scheduled date</p>
-                            <div class="summary-card__value">
-                                {{ selectedDate?.label || 'Pick date' }}
-                            </div>
+                        <div class="ticket-hero__token">
+                            {{ form.appointment_number ? `Token #${formatToken(form.appointment_number)}` : 'Pick Token' }}
                         </div>
-
-                        <div class="summary-card">
-                            <p class="summary-card__label">Queue slot</p>
-                            <div class="summary-card__value">
-                                {{ selectedSession?.label || 'Pick session' }}
-                            </div>
-                            <p class="summary-card__hint">
-                                {{ selectedSession ? `${selectedSession.remaining} slots currently available` : 'Availability updates from clinic settings' }}
-                            </p>
-                        </div>
-
-                        <div class="summary-card">
-                            <p class="summary-card__label">Visit classification</p>
-                            <div class="summary-card__value">
-                                {{ selectedAppointmentType?.label || 'Choose type' }}
-                            </div>
-                        </div>
-
-                        <div class="summary-card summary-card--token">
-                            <p class="summary-card__label">Token number</p>
-                            <div class="summary-card__value">
-                                {{ selectedTokenLabel }}
-                            </div>
-                            <p class="summary-card__hint">
-                                {{ form.appointment_number ? `Directly assigned spot in queue.` : 'Choose a session to allocate tokens.' }}
-                            </p>
+                        <div class="ticket-hero__sub">
+                            {{ selectedDate?.label || 'Choose a booking date' }}
                         </div>
                     </div>
-                </template>
-            </Card>
-        </div>
+
+                    <div class="ticket-perforation" aria-hidden="true"></div>
+
+                    <div class="ticket-details-list">
+                        <div class="ticket-detail-row">
+                            <span class="ticket-detail-row__label">
+                                <i class="pi pi-user"></i> Patient
+                            </span>
+                            <strong class="ticket-detail-row__value">
+                                {{ selectedPatient?.name || 'Not selected' }}
+                            </strong>
+                        </div>
+
+                        <div class="ticket-detail-row">
+                            <span class="ticket-detail-row__label">
+                                <i class="pi pi-calendar"></i> Date
+                            </span>
+                            <strong class="ticket-detail-row__value">
+                                {{ selectedDate?.label || 'Not selected' }}
+                            </strong>
+                        </div>
+
+                        <div class="ticket-detail-row">
+                            <span class="ticket-detail-row__label">
+                                <i class="pi pi-clock"></i> Session
+                            </span>
+                            <strong class="ticket-detail-row__value">
+                                {{
+                                    selectedSession
+                                        ? `${selectedSession.label} (${selectedSession.remaining} open)`
+                                        : 'Not selected'
+                                }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <div class="ticket-actions">
+                        <Button
+                            type="submit"
+                            label="Schedule Appointment"
+                            icon="pi pi-check-circle"
+                            class="w-full"
+                            :loading="form.processing"
+                            :disabled="!canSubmit"
+                        />
+
+                        <Button
+                            type="button"
+                            label="Back to Booking Desk"
+                            icon="pi pi-arrow-left"
+                            severity="secondary"
+                            outlined
+                            class="w-full"
+                            @click="router.visit(booking().url)"
+                        />
+                    </div>
+                </section>
+            </aside>
+        </form>
 
         <!-- Quick Create Patient Dialog -->
         <Dialog
@@ -846,341 +789,187 @@ const submit = (): void => {
 
 <style scoped>
 .booking-page {
-    display: grid;
-    gap: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
 }
 
-.booking-hero {
+.admin-book-btn {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+.booking-split-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(18rem, 0.75fr);
+    grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 0.85fr);
     gap: 1.25rem;
-    padding: 1.6rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-card);
-    border: 1px solid rgba(15, 181, 186, 0.12);
-    box-shadow: var(--card-shadow);
+    align-items: start;
 }
 
-.booking-kicker {
-    margin: 0;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #0c6e72;
+.booking-form-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
 }
 
-.booking-hero__title {
-    margin: 0.45rem 0 0;
-    font-size: clamp(1.7rem, 2.5vw, 2.35rem);
-    line-height: 1.1;
-    color: #10242e;
-}
-
-.booking-hero__subtitle {
-    margin: 0.8rem 0 0;
-    max-width: 42rem;
-    color: #54707a;
-    line-height: 1.65;
-}
-
-.booking-hero__aside {
-    display: grid;
+.booking-step {
+    display: flex;
+    flex-direction: column;
     gap: 0.9rem;
-    align-content: start;
+    padding: 1.25rem 1.35rem;
+    border-bottom: 1px solid var(--surface-border);
 }
 
-.booking-highlight {
-    padding: 1rem 1.05rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-ground);
-    border: 1px solid rgba(15, 181, 186, 0.1);
+.booking-step--last {
+    border-bottom: none;
 }
 
-.booking-highlight__label {
-    display: block;
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #60757d;
-}
-
-.booking-highlight__value {
-    display: block;
-    margin-top: 0.4rem;
-    font-size: 1.15rem;
-    color: #10242e;
-}
-
-.booking-highlight__meta {
-    display: block;
-    margin-top: 0.35rem;
-    color: #60757d;
-    font-size: 0.86rem;
-}
-
-.booking-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 0.9fr);
-    gap: 1.5rem;
-}
-
-.booking-card-header {
+.step-header-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
 }
 
-.booking-card-header__eyebrow {
-    display: block;
-    font-size: 0.74rem;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: #6b838a;
-}
-
-.booking-card-header__title {
-    margin-top: 0.35rem;
-    font-size: 1.12rem;
-    font-weight: 700;
-    color: #10242e;
-}
-
-.booking-form {
-    display: grid;
-    gap: 1.25rem;
-}
-
-.booking-form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-}
-
-.booking-section {
-    padding: 1.1rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-ground);
-    border: 1px solid rgba(15, 181, 186, 0.1);
-}
-
-.booking-section__header {
+.step-heading {
     display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    align-items: flex-start;
-    margin-bottom: 0.9rem;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
 }
 
-.booking-section__title {
+.step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
+    color: var(--p-primary-700);
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.step-title {
     margin: 0;
-    font-weight: 700;
-    color: #10242e;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-color);
 }
 
-.booking-section__hint,
-.booking-section__meta,
-.booking-actions__copy,
-.summary-card__hint,
-.summary-note {
-    margin: 0.35rem 0 0;
-    color: #5e757d;
-    line-height: 1.55;
-    font-size: 0.88rem;
+.step-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
 }
 
-.booking-section__meta {
-    margin-top: 0;
-    font-size: 0.86rem;
-}
-
-.session-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 0.9rem;
-}
-
-.session-card {
-    padding: 1rem;
-    border-radius: var(--content-border-radius);
-    border: 1px solid rgba(15, 181, 186, 0.12);
-    background: var(--surface-card);
-    text-align: left;
-    transition:
-        transform 0.18s ease,
-        box-shadow 0.18s ease,
-        border-color 0.18s ease;
-    cursor: pointer;
-}
-
-.session-card:hover:not(:disabled) {
-    border-color: rgba(15, 181, 186, 0.4);
-    box-shadow: 0 4px 12px rgba(15, 181, 186, 0.06);
-    transform: translateY(-1px);
-}
-
-.session-card--selected {
-    border-color: #0fb5ba !important;
-    background: rgba(15, 181, 186, 0.05) !important;
-}
-
-.session-card--disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-}
-
-.session-card__top {
+.field {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    flex-direction: column;
+    gap: 0.45rem;
 }
 
-.session-card__top strong {
-    color: #10242e;
-    font-size: 1.05rem;
-}
-
-.session-card__copy {
-    margin: 0.6rem 0 0;
-    font-size: 0.86rem;
-    color: #54707a;
-    line-height: 1.4;
-}
-
-.token-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-    gap: 0.65rem;
-}
-
-.token-pill {
-    padding: 0.65rem 0.85rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-card);
-    border: 1px solid rgba(15, 181, 186, 0.12);
-    color: #10242e;
+.field-label {
+    font-size: 0.82rem;
     font-weight: 700;
-    font-size: 0.9rem;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.15s ease;
+    color: var(--text-color);
 }
 
-.token-pill:hover:not(:disabled) {
-    border-color: rgba(15, 181, 186, 0.4);
-    background: rgba(15, 181, 186, 0.02);
+.book-tag {
+    font-size: 0.7rem !important;
+    padding: 0.15rem 0.45rem !important;
 }
 
-.token-pill--selected {
-    border-color: #0fb5ba !important;
-    background: #0fb5ba !important;
-    color: white !important;
-}
-
-.token-empty {
-    padding: 1.5rem;
-    text-align: center;
-    color: #718d96;
-    background: rgba(15, 181, 186, 0.02);
-    border: 1px dashed rgba(15, 181, 186, 0.15);
-    border-radius: var(--content-border-radius);
-    font-size: 0.9rem;
-}
-
-.booking-actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.5rem;
-    padding-top: 0.75rem;
-    flex-wrap: wrap;
-}
-
-.booking-actions__copy {
-    flex: 1;
-    min-width: 16rem;
-    font-size: 0.86rem;
-}
-
-.summary-panel {
-    display: grid;
-    gap: 0.95rem;
-}
-
-.summary-card {
-    padding: 0.9rem 1rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-ground);
-    border: 1px solid rgba(15, 181, 186, 0.08);
-}
-
-.summary-card--accent {
-    background: rgba(15, 181, 186, 0.04);
-    border-color: rgba(15, 181, 186, 0.15);
-}
-
-.summary-card--token {
-    background: rgba(12, 110, 114, 0.05);
-    border-color: rgba(12, 110, 114, 0.15);
-}
-
-.summary-card__label {
-    margin: 0;
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #60757d;
-}
-
-.summary-card__value {
-    margin-top: 0.35rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: #10242e;
-}
-
+/* Selected Patient Card */
 .patient-details-card {
-    padding: 1rem;
-    border-radius: var(--content-border-radius);
-    background: rgba(12, 110, 114, 0.05);
-    border: 1px solid rgba(12, 110, 114, 0.15);
-    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--p-primary-500) 6%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 24%, var(--surface-border));
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
 }
 
 .patient-details-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
-    font-weight: 700;
-    color: #0c6e72;
-    margin-bottom: 0.5rem;
-    font-size: 0.95rem;
 }
 
-.patient-details-body {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    gap: 0.5rem;
-    font-size: 0.88rem;
-    color: #10242e;
+.patient-details-header__left {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    font-size: 0.94rem;
+    color: var(--text-color);
+}
+
+.patient-details-header__left i {
+    color: var(--p-primary-600);
+}
+
+.patient-id-pill {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-color-secondary);
+}
+
+.clear-patient-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.clear-patient-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-color);
+}
+
+.patient-details-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    font-size: 0.82rem;
+    color: var(--text-color-secondary);
+}
+
+.patient-details-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.patient-details-meta i {
+    font-size: 0.78rem;
+    color: var(--p-primary-500);
 }
 
 .patient-dependents-switcher {
-    margin-top: 0.85rem;
-    padding-top: 0.75rem;
-    border-top: 1px dashed rgba(12, 110, 114, 0.2);
-    display: grid;
-    gap: 0.45rem;
+    padding-top: 0.6rem;
+    border-top: 1px dashed color-mix(in srgb, var(--p-primary-500) 25%, var(--surface-border));
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
 }
 
 .patient-dependents-switcher__label {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
-    color: #0c6e72;
+    color: var(--p-primary-700);
 }
 
 .patient-dependents-switcher__chips {
@@ -1192,54 +981,360 @@ const submit = (): void => {
 .dependent-switch-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 9999px;
+    font-family: inherit;
     font-size: 0.78rem;
     font-weight: 700;
-    background: #ffffff;
-    color: #0c6e72;
-    border: 1px solid rgba(12, 110, 114, 0.3);
+    background: var(--surface-card);
+    color: var(--p-primary-700);
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 35%, var(--surface-border));
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .dependent-switch-chip:hover {
-    background: #0c6e72;
+    background: var(--p-primary-500);
+    border-color: var(--p-primary-500);
     color: #ffffff;
 }
 
-.token-header-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+/* Date Cards */
+.date-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr));
+    gap: 0.6rem;
 }
 
-.double-booking-toggle {
+.date-card-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.75rem 0.6rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.date-card-btn:hover:not(:disabled) {
+    border-color: var(--p-primary-400);
+    transform: translateY(-1px);
+}
+
+.date-card-btn--active {
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    box-shadow: 0 4px 12px -8px color-mix(in srgb, var(--p-primary-500) 55%, transparent);
+}
+
+.date-card-btn--disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.date-card-btn__weekday {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-color-secondary);
+}
+
+.date-card-btn--active .date-card-btn__weekday {
+    color: var(--p-primary-600);
+}
+
+.date-card-btn__day {
+    font-size: 0.98rem;
+    font-weight: 800;
+}
+
+.date-card-btn__status {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #16a34a;
+}
+
+.date-card-btn__status.is-closed {
+    color: #ef4444;
+}
+
+/* Session Cards */
+.session-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.session-card {
+    padding: 0.85rem 0.95rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.session-card:hover:not(:disabled) {
+    border-color: var(--p-primary-400);
+    transform: translateY(-1px);
+}
+
+.session-card--selected {
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 8%, var(--surface-card));
+}
+
+.session-card--disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.session-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.session-card__title {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+.session-icon-box {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    border: 1px solid rgba(15, 181, 186, 0.35);
-    background: #ffffff;
-    color: #0c6e72;
+    justify-content: center;
+    width: 2.3rem;
+    height: 2.3rem;
+    border-radius: 9px;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.session-icon-box.morning {
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+}
+
+.session-icon-box.evening {
+    background: rgba(59, 130, 246, 0.14);
+    color: #2563eb;
+}
+
+.session-card__title strong {
+    display: block;
+    font-size: 0.94rem;
+    color: var(--text-color);
+}
+
+.session-card__copy {
+    margin: 0.15rem 0 0;
     font-size: 0.78rem;
+    color: var(--text-color-secondary);
+}
+
+/* Visit Type Toggle */
+.type-toggle-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.type-option-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.86rem;
     font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.type-option-btn:hover {
+    border-color: var(--p-primary-400);
+}
+
+.type-option-btn--active {
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    color: var(--p-primary-700);
+}
+
+/* Token Grid */
+.token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr));
+    gap: 0.5rem;
+    max-height: 14rem;
+    overflow-y: auto;
+    padding: 0.15rem;
+}
+
+.token-pill {
+    padding: 0.55rem 0.4rem;
+    border-radius: 8px;
+    background: var(--surface-card);
+    border: 1.5px solid var(--surface-border);
+    color: var(--text-color);
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
-.double-booking-toggle.is-active {
-    background: #0c6e72;
-    border-color: #0c6e72;
-    color: #ffffff;
+.token-pill:hover {
+    border-color: var(--p-primary-400);
 }
 
-.double-booking-toggle:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+.token-pill--selected {
+    border-color: var(--p-primary-500);
+    background: var(--p-primary-500);
+    color: #ffffff;
+    box-shadow: 0 4px 10px -6px color-mix(in srgb, var(--p-primary-500) 70%, transparent);
+}
+
+.token-empty {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    border: 1px dashed var(--surface-border);
+    background: var(--surface-ground);
+    color: var(--text-color-secondary);
+    font-size: 0.85rem;
+}
+
+/* Sticky Ticket Summary */
+.booking-summary-column {
+    position: sticky;
+    top: 5.5rem;
+}
+
+.summary-ticket-card {
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.ticket-hero {
+    padding: 1.25rem 1.3rem;
+    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.ticket-hero__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.ticket-hero__eyebrow {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.88;
+}
+
+.ticket-hero__pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.18rem 0.55rem;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.ticket-hero__token {
+    font-size: 1.95rem;
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.ticket-hero__sub {
+    font-size: 0.84rem;
+    opacity: 0.9;
+}
+
+.ticket-perforation {
+    border-top: 2px dashed var(--surface-border);
+}
+
+.ticket-details-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 1.15rem 1.3rem;
+}
+
+.ticket-detail-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.ticket-detail-row__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-color-secondary);
+}
+
+.ticket-detail-row__label i {
+    font-size: 0.82rem;
+    color: var(--p-primary-500);
+}
+
+.ticket-detail-row__value {
+    color: var(--text-color);
+    text-align: right;
+}
+
+.ticket-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0 1.3rem 1.25rem;
+}
+
+/* Quick Create Patient Dialog */
+.booking-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.booking-form-grid--single {
+    grid-template-columns: 1fr !important;
 }
 
 .quick-patient-form {
@@ -1287,9 +1382,9 @@ const submit = (): void => {
 }
 
 .patient-mode-switcher__btn.is-active {
-    background: #0c6e72;
+    background: var(--p-primary-500);
     color: #ffffff;
-    box-shadow: 0 1px 3px rgba(12, 110, 114, 0.25);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
 }
 
 .dependent-parent-box {
@@ -1297,8 +1392,8 @@ const submit = (): void => {
     gap: 0.5rem;
     padding: 0.85rem 1rem;
     border-radius: 0.65rem;
-    border: 1px solid rgba(12, 110, 114, 0.28);
-    background: rgba(12, 110, 114, 0.04);
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 28%, var(--surface-border));
+    background: color-mix(in srgb, var(--p-primary-500) 4%, var(--surface-card));
 }
 
 .dependent-parent-box__hint {
@@ -1308,47 +1403,37 @@ const submit = (): void => {
     gap: 0.4rem;
     font-size: 0.76rem;
     font-weight: 600;
-    color: #0c6e72;
+    color: var(--p-primary-700);
     line-height: 1.4;
 }
 
-.booking-form-grid--single {
-    grid-template-columns: 1fr !important;
-}
-
 @media (max-width: 1024px) {
-    .booking-layout {
+    .booking-split-layout {
         grid-template-columns: 1fr;
+    }
+
+    .booking-summary-column {
+        position: static;
     }
 }
 
 @media (max-width: 640px) {
+    .booking-step {
+        padding: 1rem;
+    }
+
     .booking-form-grid,
     .session-grid {
         grid-template-columns: 1fr;
     }
 
+    .date-cards-grid {
+        grid-template-columns: repeat(auto-fill, minmax(5.8rem, 1fr));
+    }
+
     .token-grid {
-        grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-        gap: 0.5rem;
-    }
-
-    .booking-section {
-        padding: 0.85rem;
-    }
-
-    .booking-actions {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.75rem;
-    }
-
-    .booking-actions__copy {
-        min-width: 0;
-    }
-
-    .booking-actions :deep(.p-button) {
-        width: 100%;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.45rem;
     }
 
     .patient-mode-switcher {

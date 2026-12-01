@@ -1885,12 +1885,154 @@ select,
 }
 
 .p-datepicker-dropdown {
-    border: 1px solid var(--surface-border);
-    border-left: 0;
-    background: var(--surface-card);
-    color: var(--text-secondary-color);
-    border-start-end-radius: var(--content-border-radius);
-    border-end-end-radius: var(--content-border-radius);
+    border: 1px solid var(--p-form-field-border-color, var(--surface-border));
+    border-left: 1px solid var(--p-surface-200, #e2e8f0);
+    background: var(--p-form-field-background, var(--surface-card));
+    color: var(--p-form-field-icon-color, #64748b);
+    border-start-end-radius: var(--p-form-field-border-radius, 6px);
+    border-end-end-radius: var(--p-form-field-border-radius, 6px);
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.p-datepicker:not(.p-disabled):hover .p-datepicker-input,
+.p-datepicker:not(.p-disabled):hover .p-datepicker-dropdown {
+    border-color: var(--p-form-field-hover-border-color, #94a3b8);
+}
+
+.p-datepicker:focus-within .p-datepicker-input,
+.p-datepicker:focus-within .p-datepicker-dropdown {
+    border-color: var(--p-form-field-focus-border-color, var(--primary-color));
+}
+
+.p-datepicker-dropdown:not(:disabled):hover {
+    background: var(--p-surface-50, #f8fafc);
+    color: var(--p-text-color, #0f172a);
+}
+
+/* Unified styling for PrimeVue AutoComplete (single & multiple), Dropdown triggers & InputNumber matching standard form fields */
+.p-autocomplete {
+    width: 100%;
+    border-radius: var(--p-form-field-border-radius, 6px);
+}
+
+.p-autocomplete .p-autocomplete-input,
+.p-autocomplete .p-autocomplete-input-multiple {
+    width: 100%;
+    border: 1px solid var(--p-form-field-border-color, var(--surface-border));
+    background: var(--p-form-field-background, var(--surface-card));
+    border-radius: var(--p-form-field-border-radius, 6px);
+    transition: border-color 0.15s ease;
+}
+
+.p-autocomplete:has(.p-autocomplete-dropdown) .p-autocomplete-input,
+.p-autocomplete:has(.p-autocomplete-dropdown) .p-autocomplete-input-multiple {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    border-right: 0;
+}
+
+.p-autocomplete .p-autocomplete-dropdown {
+    width: 2.6rem;
+    flex-shrink: 0;
+    background: var(--p-form-field-background, var(--surface-card)) !important;
+    border: 1px solid var(--p-form-field-border-color, var(--surface-border)) !important;
+    border-left: 1px solid var(--p-surface-200, #e2e8f0) !important;
+    color: var(--p-form-field-icon-color, #64748b) !important;
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    border-start-end-radius: var(--p-form-field-border-radius, 6px) !important;
+    border-end-end-radius: var(--p-form-field-border-radius, 6px) !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.p-autocomplete:not(.p-disabled):hover .p-autocomplete-input,
+.p-autocomplete:not(.p-disabled):hover .p-autocomplete-input-multiple,
+.p-autocomplete:not(.p-disabled):hover .p-autocomplete-dropdown {
+    border-color: var(--p-form-field-hover-border-color, #94a3b8) !important;
+}
+
+.p-autocomplete:not(.p-disabled):hover .p-autocomplete-dropdown {
+    border-left-color: var(--p-surface-200, #e2e8f0) !important;
+}
+
+.p-autocomplete .p-autocomplete-dropdown:not(:disabled):hover {
+    background: var(--p-surface-50, #f8fafc) !important;
+    color: var(--p-text-color, #0f172a) !important;
+}
+
+.p-autocomplete:focus-within .p-autocomplete-input,
+.p-autocomplete:focus-within .p-autocomplete-input-multiple,
+.p-autocomplete:focus-within .p-autocomplete-dropdown {
+    border-color: var(--p-form-field-focus-border-color, var(--primary-color)) !important;
+}
+
+.p-autocomplete:focus-within .p-autocomplete-dropdown {
+    border-left-color: var(--p-surface-200, #e2e8f0) !important;
+}
+
+.p-autocomplete .p-autocomplete-input-multiple:focus-within,
+.p-autocomplete .p-autocomplete-input:enabled:focus {
+    box-shadow: none;
+}
+
+.p-autocomplete .p-autocomplete-chip {
+    background: var(--p-surface-100, #f1f5f9);
+    color: var(--p-text-color, #0f172a);
+    border: 1px solid var(--p-surface-200, #e2e8f0);
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+}
+
+.p-autocomplete .p-autocomplete-chip .p-chip-remove-icon {
+    color: var(--p-text-muted-color, #64748b);
+    transition: color 0.15s ease;
+}
+
+.p-autocomplete .p-autocomplete-chip .p-chip-remove-icon:hover {
+    color: #dc2626;
+}
+
+.p-inputnumber-stacked .p-inputnumber-input {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.p-inputnumber-button {
+    background: var(--p-form-field-background, var(--surface-card)) !important;
+    border-color: var(--p-form-field-border-color, var(--surface-border)) !important;
+    color: var(--p-form-field-icon-color, #64748b) !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.p-inputnumber:not(.p-disabled):hover .p-inputnumber-input,
+.p-inputnumber:not(.p-disabled):hover .p-inputnumber-button {
+    border-color: var(--p-form-field-hover-border-color, #94a3b8) !important;
+}
+
+.p-inputnumber:focus-within .p-inputnumber-input,
+.p-inputnumber:focus-within .p-inputnumber-button {
+    border-color: var(--p-form-field-focus-border-color, var(--primary-color)) !important;
+}
+
+.p-inputnumber-button:not(:disabled):hover {
+    background: var(--p-surface-50, #f8fafc) !important;
+    color: var(--p-text-color, #0f172a) !important;
+}
+
+.p-inputnumber-stacked .p-inputnumber-increment-button {
+    border-start-end-radius: var(--p-form-field-border-radius, 6px) !important;
+}
+
+.p-inputnumber-stacked .p-inputnumber-decrement-button {
+    border-end-end-radius: var(--p-form-field-border-radius, 6px) !important;
+}
+
+.p-select-dropdown,
+.p-multiselect-dropdown {
+    color: var(--p-form-field-icon-color, #64748b);
+    transition: color 0.15s ease;
 }
 
 .p-divider-content {

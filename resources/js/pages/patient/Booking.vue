@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
@@ -41,7 +41,11 @@ type TokenGroupOption = {
 
 const props = defineProps<{
     appointmentTypes: AppointmentTypeOption[];
-    bookablePatients: Array<{ id: number; name: string }>;
+    bookablePatients: Array<{
+        id: number;
+        name: string;
+        has_prior_appointments?: boolean;
+    }>;
     defaultPatientId: number;
     dateOptions: DateOption[];
     bookingEnabled: boolean;
@@ -51,7 +55,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        title: 'Book appointment',
+        title: 'Book Appointment',
     },
 });
 
@@ -71,9 +75,6 @@ const form = reactive({
         '',
     appointment_session: '',
     appointment_number: null as number | null,
-    second_appointment_number: null as number | null,
-    is_double_booking: false,
-    appointment_type: props.appointmentTypes[0]?.value ?? 'new',
     reason_for_visit: '',
     errors: {} as Record<string, string>,
     processing: false,
@@ -120,14 +121,6 @@ const selectedSession = computed(() => {
     );
 });
 
-const selectedAppointmentType = computed(() => {
-    return (
-        props.appointmentTypes.find(
-            (option) => option.value === form.appointment_type,
-        ) ?? null
-    );
-});
-
 const tokenGroupOptions = computed<TokenGroupOption[]>(() => {
     const groups = new Map<number, number[]>();
 
@@ -156,11 +149,7 @@ const selectedTokenLabel = computed(() => {
         return 'Not selected';
     }
 
-    if (form.is_double_booking && form.second_appointment_number) {
-        return `Tokens #${form.appointment_number} & #${form.second_appointment_number}`;
-    }
-
-    return `Token #${form.appointment_number}`;
+    return `Token #${String(form.appointment_number).padStart(2, '0')}`;
 });
 
 const selectedTokenGroupLabel = computed(() => {
@@ -174,28 +163,12 @@ const selectedTokenGroupLabel = computed(() => {
 });
 
 watch(
-    [
-        tokenGroupOptions,
-        () => form.appointment_number,
-        () => form.is_double_booking,
-    ],
+    [tokenGroupOptions, () => form.appointment_number],
     ([options]) => {
         const available = selectedSession.value?.availableTokens ?? [];
         if (!available.includes(form.appointment_number ?? -1)) {
             form.appointment_number = options[0]?.token ?? null;
         }
-
-        if (!form.is_double_booking || !form.appointment_number) {
-            form.second_appointment_number = null;
-
-            return;
-        }
-
-        const nextToken =
-            available.find((t) => t > (form.appointment_number ?? 0)) ??
-            available.find((t) => t !== form.appointment_number) ??
-            null;
-        form.second_appointment_number = nextToken;
     },
     { immediate: true },
 );
@@ -241,10 +214,6 @@ const submit = async (): Promise<void> => {
             appointment_date: form.appointment_date,
             appointment_session: form.appointment_session,
             appointment_number: form.appointment_number,
-            second_appointment_number: form.is_double_booking
-                ? form.second_appointment_number
-                : null,
-            appointment_type: form.appointment_type,
             reason_for_visit: form.reason_for_visit,
         });
 
@@ -259,19 +228,16 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-    <Head title="Book Appointment" />
-
     <div class="booking-page">
+        <Head title="Book Appointment" />
+
         <Message
-            v-if="noticeEnabled"
+            v-if="noticeEnabled && noticeText"
             severity="info"
             class="w-full"
             :closable="false"
         >
-            {{
-                noticeText ||
-                'Special Notice: The clinic is currently experiencing high call volume. You can still book your slot online, but please expect slight delays.'
-            }}
+            {{ noticeText }}
         </Message>
 
         <Message
@@ -285,66 +251,50 @@ const submit = async (): Promise<void> => {
         </Message>
 
         <form @submit.prevent="submit" class="booking-split-layout">
-            <!-- Left Column: Main Booking Form Card -->
+            <!-- Left Column: Guided Booking Steps -->
             <section class="page-card booking-form-card">
-                <!-- Patient & Visit Type Row -->
-                <div class="form-two-col">
-                    <div class="field-group">
-                        <label for="patient_id" class="field-title">
-                            Book Appointment For
-                        </label>
-                        <Select
-                            id="patient_id"
-                            v-model="form.patient_id"
-                            :options="bookablePatients"
-                            option-label="name"
-                            option-value="id"
-                            :disabled="!bookingEnabled"
-                            placeholder="Select patient"
-                            fluid
-                        />
-                        <InputError :message="form.errors.patient_id" />
+                <!-- Step 1: Consultation Details -->
+                <div v-if="bookablePatients.length > 1" class="booking-step">
+                    <div class="step-heading">
+                        <span class="step-badge">1</span>
+                        <div>
+                            <h3 class="step-title">Select Patient</h3>
+                            <p class="step-sub">
+                                Choose which family member this appointment is for
+                            </p>
+                        </div>
                     </div>
 
-                    <div class="field-group">
-                        <label class="field-title">Consultation Type</label>
-                        <div class="type-toggle-row">
-                            <button
-                                v-for="typeOption in appointmentTypes"
-                                :key="typeOption.value"
-                                type="button"
-                                class="type-option-btn"
-                                :class="{
-                                    'type-option-btn--active':
-                                        form.appointment_type ===
-                                        typeOption.value,
-                                }"
+                    <div class="form-two-col form-two-col--single">
+                        <div class="field-group">
+                            <label for="patient_id" class="field-title">
+                                Book For
+                            </label>
+                            <Select
+                                id="patient_id"
+                                v-model="form.patient_id"
+                                :options="bookablePatients"
+                                option-label="name"
+                                option-value="id"
                                 :disabled="!bookingEnabled"
-                                @click="
-                                    form.appointment_type = typeOption.value
-                                "
-                            >
-                                <i
-                                    :class="
-                                        typeOption.value === 'new'
-                                            ? 'pi pi-user-plus'
-                                            : 'pi pi-refresh'
-                                    "
-                                />
-                                <span>{{ typeOption.label }}</span>
-                            </button>
+                                placeholder="Select patient"
+                                fluid
+                            />
+                            <InputError :message="form.errors.patient_id" />
                         </div>
-                        <InputError :message="form.errors.appointment_type" />
                     </div>
                 </div>
 
-                <!-- Date Picker Cards -->
-                <div class="field-group">
-                    <div class="field-title-row">
-                        <label class="field-title">Select Visit Date</label>
-                        <span class="field-hint">
-                            Tap an open day to view session availability
-                        </span>
+                <!-- Step 2: Date & Session -->
+                <div class="booking-step">
+                    <div class="step-heading">
+                        <span class="step-badge">{{ bookablePatients.length > 1 ? 2 : 1 }}</span>
+                        <div>
+                            <h3 class="step-title">Date &amp; Session</h3>
+                            <p class="step-sub">
+                                Pick an open clinic day and morning or evening slot
+                            </p>
+                        </div>
                     </div>
 
                     <div class="date-cards-grid">
@@ -381,22 +331,11 @@ const submit = async (): Promise<void> => {
                                 class="date-card-btn__status"
                                 :class="{ 'is-closed': option.disabled }"
                             >
-                                {{ option.disabled ? 'Closed' : 'Open' }}
+                                {{ option.disabled ? 'Closed' : 'Available' }}
                             </span>
                         </button>
                     </div>
                     <InputError :message="form.errors.appointment_date" />
-                </div>
-
-                <!-- Session Selection -->
-                <div class="field-group">
-                    <div class="field-title-row">
-                        <label class="field-title">Choose Session</label>
-                        <span class="field-hint">
-                            Live clinic capacity for
-                            {{ selectedDate?.label ?? 'selected date' }}
-                        </span>
-                    </div>
 
                     <div class="session-cards-grid">
                         <button
@@ -414,7 +353,10 @@ const submit = async (): Promise<void> => {
                         >
                             <div class="session-card-btn__header">
                                 <div class="session-card-btn__title">
-                                    <span class="session-icon-box">
+                                    <span
+                                        class="session-icon-box"
+                                        :class="option.value"
+                                    >
                                         <i
                                             :class="
                                                 option.value === 'morning'
@@ -428,8 +370,8 @@ const submit = async (): Promise<void> => {
                                         <p class="session-card-btn__sub">
                                             {{
                                                 option.disabled
-                                                    ? 'Unavailable right now'
-                                                    : `Starts at Token #${option.availableTokens[0] ?? '-'}`
+                                                    ? 'Unavailable'
+                                                    : `Next open: #${option.availableTokens[0] ?? '-'}`
                                             }}
                                         </p>
                                     </div>
@@ -452,31 +394,16 @@ const submit = async (): Promise<void> => {
                     <InputError :message="form.errors.appointment_session" />
                 </div>
 
-                <!-- Token Group Selection -->
-                <div class="field-group">
-                    <div class="field-title-row">
+                <!-- Step 3: Token Group -->
+                <div class="booking-step">
+                    <div class="step-heading">
+                        <span class="step-badge">{{ bookablePatients.length > 1 ? 3 : 2 }}</span>
                         <div>
-                            <label class="field-title">Pick Token Group</label>
-                            <div class="field-hint">
-                                We assign the first free token from your chosen
-                                group of 5
-                            </div>
+                            <h3 class="step-title">Select Token Group</h3>
+                            <p class="step-sub">
+                                First available token in your chosen group of 5 will be reserved
+                            </p>
                         </div>
-                        <button
-                            type="button"
-                            class="double-booking-pill"
-                            :class="{ 'is-active': form.is_double_booking }"
-                            :disabled="
-                                !bookingEnabled ||
-                                (selectedSession?.availableTokens.length ?? 0) < 2
-                            "
-                            @click="
-                                form.is_double_booking = !form.is_double_booking
-                            "
-                        >
-                            <i class="pi pi-clone" />
-                            <span>Double Appointment (2 Tokens)</span>
-                        </button>
                     </div>
 
                     <div
@@ -505,20 +432,22 @@ const submit = async (): Promise<void> => {
                     </div>
 
                     <div v-else class="token-empty-notice">
-                        Select an available session above to view open token
-                        groups.
+                        <i class="pi pi-info-circle"></i>
+                        <span>Select an available session above to see open token groups.</span>
                     </div>
                     <InputError :message="form.errors.appointment_number" />
                 </div>
 
-                <!-- Optional Note -->
-                <div class="field-group">
-                    <div class="field-title-row">
-                        <label for="reason_for_visit" class="field-title">
-                            Reason for Visit
-                        </label>
-                        <span class="field-hint">Optional note for clinic</span>
+                <!-- Step 4: Optional Note -->
+                <div class="booking-step booking-step--last">
+                    <div class="step-heading">
+                        <span class="step-badge">{{ bookablePatients.length > 1 ? 4 : 3 }}</span>
+                        <div>
+                            <h3 class="step-title">Reason for Visit</h3>
+                            <p class="step-sub">Optional brief note for the doctor</p>
+                        </div>
                     </div>
+
                     <Textarea
                         id="reason_for_visit"
                         v-model="form.reason_for_visit"
@@ -532,14 +461,13 @@ const submit = async (): Promise<void> => {
                 </div>
             </section>
 
-            <!-- Right Column: Live Ticket Summary & Confirm Action -->
+            <!-- Right Column: Boarding-Pass Ticket Summary -->
             <aside class="booking-summary-column">
                 <section class="page-card summary-ticket-card">
-                    <!-- Gradient Token Hero matching Dashboard primary-stat-card -->
                     <div class="ticket-hero">
                         <div class="ticket-hero__top">
                             <span class="ticket-hero__eyebrow">
-                                Assigned Queue Spot
+                                Appointment Ticket
                             </span>
                             <span class="ticket-hero__group">
                                 Group {{ selectedTokenGroupLabel }}
@@ -557,6 +485,8 @@ const submit = async (): Promise<void> => {
                         </div>
                     </div>
 
+                    <div class="ticket-perforation" aria-hidden="true"></div>
+
                     <div class="ticket-details-list">
                         <div class="ticket-detail-row">
                             <span class="ticket-detail-row__label">
@@ -564,18 +494,6 @@ const submit = async (): Promise<void> => {
                             </span>
                             <strong class="ticket-detail-row__value">
                                 {{ selectedPatientName }}
-                            </strong>
-                        </div>
-
-                        <div class="ticket-detail-row">
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-briefcase" /> Visit Type
-                            </span>
-                            <strong class="ticket-detail-row__value">
-                                {{
-                                    selectedAppointmentType?.label ??
-                                    'New consultation'
-                                }}
                             </strong>
                         </div>
 
@@ -607,21 +525,20 @@ const submit = async (): Promise<void> => {
                             type="submit"
                             label="Confirm Booking"
                             icon="pi pi-check-circle"
-                            class="w-full confirm-booking-btn"
+                            class="w-full"
                             :loading="form.processing"
                             :disabled="!canSubmit"
                         />
 
-                        <Link :href="dashboard().url" class="w-full">
-                            <Button
-                                type="button"
-                                label="Back to Dashboard"
-                                icon="pi pi-arrow-left"
-                                severity="secondary"
-                                outlined
-                                class="w-full"
-                            />
-                        </Link>
+                        <Button
+                            type="button"
+                            label="Back to Dashboard"
+                            icon="pi pi-arrow-left"
+                            severity="secondary"
+                            outlined
+                            class="w-full"
+                            @click="router.visit(dashboard().url)"
+                        />
                     </div>
                 </section>
             </aside>
@@ -631,21 +548,69 @@ const submit = async (): Promise<void> => {
 
 <style scoped>
 .booking-page {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
 }
 
 .booking-split-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(20rem, 0.95fr);
+    grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 0.85fr);
     gap: 1.25rem;
     align-items: start;
 }
 
 .booking-form-card {
-    display: grid;
-    gap: 1.25rem;
-    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.booking-step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.25rem 1.35rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.booking-step--last {
+    border-bottom: none;
+}
+
+.step-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
+    color: var(--p-primary-700);
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.step-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-color);
+}
+
+.step-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
 }
 
 .form-two-col {
@@ -654,35 +619,26 @@ const submit = async (): Promise<void> => {
     gap: 1rem;
 }
 
-.field-group {
-    display: grid;
-    gap: 0.55rem;
+.form-two-col--single {
+    grid-template-columns: 1fr;
 }
 
-.field-title-row {
+.field-group {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 0.45rem;
 }
 
 .field-title {
-    font-size: 0.95rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: var(--text-color);
 }
 
-.field-hint {
-    font-size: 0.82rem;
-    color: var(--text-secondary-color);
-}
-
-/* Consultation Type Toggle */
 .type-toggle-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.55rem;
 }
 
 .type-option-btn {
@@ -690,33 +646,31 @@ const submit = async (): Promise<void> => {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.55rem 0.85rem;
-    border-radius: var(--content-border-radius);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
     color: var(--text-color);
-    font-size: 0.92rem;
-    font-weight: 600;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all 0.16s ease;
 }
 
 .type-option-btn:hover:not(:disabled) {
-    border-color: var(--primary-color);
+    border-color: var(--p-primary-400);
 }
 
 .type-option-btn--active {
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-    font-weight: 700;
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    color: var(--p-primary-700);
 }
 
-/* Date Cards Grid */
 .date-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6.8rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr));
     gap: 0.6rem;
 }
 
@@ -724,88 +678,85 @@ const submit = async (): Promise<void> => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0.15rem;
-    padding: 0.7rem 0.5rem;
-    border-radius: var(--content-border-radius);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    gap: 0.2rem;
+    padding: 0.75rem 0.6rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all 0.16s ease;
 }
 
 .date-card-btn:hover:not(:disabled) {
-    border-color: var(--primary-color);
+    border-color: var(--p-primary-400);
     transform: translateY(-1px);
 }
 
+.date-card-btn--active {
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    box-shadow: 0 4px 12px -8px color-mix(in srgb, var(--p-primary-500) 55%, transparent);
+}
+
+.date-card-btn--disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .date-card-btn__weekday {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary-color);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-color-secondary);
+}
+
+.date-card-btn--active .date-card-btn__weekday {
+    color: var(--p-primary-600);
 }
 
 .date-card-btn__day {
-    font-size: 1rem;
+    font-size: 0.98rem;
     font-weight: 800;
-    color: var(--text-color);
 }
 
 .date-card-btn__status {
     font-size: 0.7rem;
     font-weight: 700;
-    color: #10b981;
-    margin-top: 0.1rem;
+    color: #16a34a;
 }
 
 .date-card-btn__status.is-closed {
     color: #ef4444;
 }
 
-.date-card-btn--active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: #ffffff;
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--primary-color) 28%, transparent);
-}
-
-.date-card-btn--active .date-card-btn__weekday,
-.date-card-btn--active .date-card-btn__day,
-.date-card-btn--active .date-card-btn__status {
-    color: #ffffff;
-}
-
-.date-card-btn--disabled {
-    opacity: 0.48;
-    cursor: not-allowed;
-}
-
-/* Session Cards Grid */
 .session-cards-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.85rem;
+    gap: 0.7rem;
 }
 
 .session-card-btn {
-    padding: 0.95rem 1.05rem;
-    border-radius: var(--content-border-radius);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    padding: 0.85rem 0.95rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
     text-align: left;
+    font-family: inherit;
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all 0.16s ease;
 }
 
 .session-card-btn:hover:not(:disabled) {
-    border-color: var(--primary-color);
+    border-color: var(--p-primary-400);
     transform: translateY(-1px);
 }
 
 .session-card-btn--active {
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
-    border-color: var(--primary-color);
-    box-shadow: inset 0 0 0 1px var(--primary-color);
+    border-color: var(--p-primary-500);
+    background: color-mix(in srgb, var(--p-primary-500) 8%, var(--surface-card));
 }
 
 .session-card-btn--disabled {
@@ -817,114 +768,124 @@ const submit = async (): Promise<void> => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.6rem;
 }
 
 .session-card-btn__title {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.7rem;
 }
 
 .session-icon-box {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.65rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
-    color: var(--primary-color);
-    font-size: 1.1rem;
+    width: 2.3rem;
+    height: 2.3rem;
+    border-radius: 9px;
+    font-size: 1rem;
     flex-shrink: 0;
+}
+
+.session-icon-box.morning {
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+}
+
+.session-icon-box.evening {
+    background: rgba(59, 130, 246, 0.14);
+    color: #2563eb;
 }
 
 .session-card-btn__title strong {
     display: block;
-    font-size: 1rem;
+    font-size: 0.94rem;
     color: var(--text-color);
 }
 
 .session-card-btn__sub {
     margin: 0.15rem 0 0;
-    font-size: 0.8rem;
-    color: var(--text-secondary-color);
+    font-size: 0.78rem;
+    color: var(--text-color-secondary);
 }
 
-/* Token Group Pills */
 .token-pills-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+    gap: 0.55rem;
 }
 
 .token-group-pill {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    gap: 0.15rem;
     padding: 0.65rem 0.5rem;
-    border-radius: var(--content-border-radius);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    border-radius: 10px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
     color: var(--text-color);
+    font-family: inherit;
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all 0.15s ease;
 }
 
 .token-group-pill:hover {
-    border-color: var(--primary-color);
-    transform: translateY(-1px);
-}
-
-.token-group-pill__range {
-    font-size: 0.98rem;
-    font-weight: 800;
-}
-
-.token-group-pill__meta {
-    font-size: 0.74rem;
-    color: var(--text-secondary-color);
-    margin-top: 0.1rem;
+    border-color: var(--p-primary-400);
 }
 
 .token-group-pill--active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
+    border-color: var(--p-primary-500);
+    background: var(--p-primary-500);
     color: #ffffff;
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--primary-color) 28%, transparent);
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-primary-500) 65%, transparent);
 }
 
-.token-group-pill--active .token-group-pill__meta {
-    color: rgba(255, 255, 255, 0.88);
+.token-group-pill__range {
+    font-size: 0.92rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.token-group-pill__meta {
+    font-size: 0.72rem;
+    font-weight: 600;
+    opacity: 0.8;
 }
 
 .token-empty-notice {
-    padding: 0.85rem 1rem;
-    border-radius: var(--content-border-radius);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    border: 1px dashed var(--surface-border);
     background: var(--surface-ground);
-    color: var(--text-secondary-color);
-    font-size: 0.9rem;
+    color: var(--text-color-secondary);
+    font-size: 0.85rem;
 }
 
-/* Right Column: Summary Ticket Card */
+/* Ticket Summary Column */
 .booking-summary-column {
     position: sticky;
-    top: 1.25rem;
+    top: 5.5rem;
 }
 
 .summary-ticket-card {
-    display: grid;
-    gap: 1.15rem;
-    padding: 1.35rem;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
 }
 
 .ticket-hero {
-    padding: 1.2rem;
-    border-radius: var(--content-border-radius);
-    background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%);
+    padding: 1.25rem 1.3rem;
+    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
     color: #ffffff;
-    box-shadow: var(--card-shadow-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
 }
 
 .ticket-hero__top {
@@ -935,37 +896,42 @@ const submit = async (): Promise<void> => {
 }
 
 .ticket-hero__eyebrow {
-    font-size: 0.74rem;
+    font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.86);
+    opacity: 0.88;
 }
 
 .ticket-hero__group {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.2);
+    padding: 0.18rem 0.55rem;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.18);
 }
 
 .ticket-hero__token {
-    font-size: 2rem;
+    font-size: 1.95rem;
     font-weight: 800;
-    margin-top: 0.35rem;
     line-height: 1.15;
+    font-variant-numeric: tabular-nums;
 }
 
 .ticket-hero__sub {
-    font-size: 0.88rem;
-    margin-top: 0.35rem;
-    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.84rem;
+    opacity: 0.9;
+}
+
+.ticket-perforation {
+    border-top: 2px dashed var(--surface-border);
 }
 
 .ticket-details-list {
-    display: grid;
-    gap: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 1.15rem 1.3rem;
 }
 
 .ticket-detail-row {
@@ -973,21 +939,19 @@ const submit = async (): Promise<void> => {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.7rem 0.85rem;
-    border-radius: var(--content-border-radius);
-    background: var(--surface-ground);
-    font-size: 0.9rem;
+    font-size: 0.85rem;
 }
 
 .ticket-detail-row__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    color: var(--text-secondary-color);
+    gap: 0.45rem;
+    color: var(--text-color-secondary);
 }
 
 .ticket-detail-row__label i {
-    color: var(--primary-color);
+    font-size: 0.82rem;
+    color: var(--p-primary-500);
 }
 
 .ticket-detail-row__value {
@@ -996,48 +960,13 @@ const submit = async (): Promise<void> => {
 }
 
 .ticket-actions {
-    display: grid;
-    gap: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0 1.3rem 1.25rem;
 }
 
-.confirm-booking-btn {
-    min-height: 3rem;
-    font-size: 1rem;
-    font-weight: 700;
-}
-
-.double-booking-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.38rem 0.78rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color);
-    font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.double-booking-pill:hover:not(:disabled) {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-}
-
-.double-booking-pill.is-active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: #ffffff;
-}
-
-.double-booking-pill:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-@media (max-width: 991px) {
+@media (max-width: 1024px) {
     .booking-split-layout {
         grid-template-columns: 1fr;
     }
@@ -1048,9 +977,21 @@ const submit = async (): Promise<void> => {
 }
 
 @media (max-width: 640px) {
+    .booking-step {
+        padding: 1rem;
+    }
+
     .form-two-col,
     .session-cards-grid {
         grid-template-columns: 1fr;
+    }
+
+    .date-cards-grid {
+        grid-template-columns: repeat(auto-fill, minmax(5.8rem, 1fr));
+    }
+
+    .token-pills-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 </style>

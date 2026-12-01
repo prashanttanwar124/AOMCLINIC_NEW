@@ -58,6 +58,50 @@ test('authenticated patients can visit the patient dashboard', function () {
             ->component('patient/Dashboard'));
 });
 
+test('patients can authenticate using their phone number with or without country code', function () {
+    $patient = Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876543210',
+        'country_calling_code' => '91',
+        'password' => 'password',
+    ]);
+
+    // Login with local 10-digit phone number
+    $response = $this->post(route('patient.login.store'), [
+        'email' => '9876543210',
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $response->assertRedirect(route('patient.dashboard', absolute: false));
+
+    $this->post(route('patient.logout'));
+
+    // Login with formatted +91 phone number
+    $response2 = $this->post(route('patient.login.store'), [
+        'email' => '+91 98765-43210',
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $response2->assertRedirect(route('patient.dashboard', absolute: false));
+});
+
+test('patients cannot authenticate with phone number and wrong password', function () {
+    Patient::factory()->create([
+        'phone' => '9876543210',
+        'country_calling_code' => '91',
+        'password' => 'password',
+    ]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '9876543210',
+        'password' => 'wrong-password',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest('patient');
+});
+
 test('patients can log out', function () {
     $patient = Patient::factory()->create();
 

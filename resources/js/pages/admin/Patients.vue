@@ -609,43 +609,16 @@ const searchParentPatients = async (event: { query: string }) => {
 function setDependentMode(asDependent: boolean): void {
     isAddingAsDependent.value = asDependent;
     patientForm.clearErrors();
+    creatingDependentForParent.value = null;
+    selectedParentForDependent.value = null;
+    patientForm.parent_id = null;
 
     if (asDependent) {
-        if (creatingDependentForParent.value) {
-            const p = creatingDependentForParent.value;
-            selectedParentForDependent.value = {
-                id: p.id,
-                name: p.name,
-                phone: p.phone,
-                city: p.city,
-                address: p.address,
-                label: `${p.name} (#${p.id})${p.phone ? ` - ${p.phone}` : ''}`,
-            };
-            patientForm.parent_id = p.id;
-        } else if (selectedPatient.value && !selectedPatient.value.parent) {
-            const p = selectedPatient.value;
-            selectedParentForDependent.value = {
-                id: p.id,
-                name: p.name,
-                phone: p.phone,
-                city: p.city,
-                address: p.address,
-                label: `${p.name} (#${p.id})${p.phone ? ` - ${p.phone}` : ''}`,
-            };
-            patientForm.parent_id = p.id;
-        } else {
-            selectedParentForDependent.value = null;
-            patientForm.parent_id = null;
-        }
         patientForm.phone = '';
         patientForm.email = '';
         patientForm.password = '';
         patientForm.city = '';
         patientForm.address = '';
-    } else {
-        creatingDependentForParent.value = null;
-        selectedParentForDependent.value = null;
-        patientForm.parent_id = null;
     }
 }
 

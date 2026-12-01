@@ -29,6 +29,8 @@ const props = defineProps<{
     eveningTimings: string | null;
     isMorningClosed: boolean;
     isEveningClosed: boolean;
+    isMorningRunning?: boolean;
+    isEveningRunning?: boolean;
     noticeEnabled: boolean;
     noticeText: string | null;
     morningRunningToken: string | null;
@@ -48,6 +50,15 @@ watch(
         selectedSession.value = newSession;
     },
 );
+
+watch(selectedSession, (session) => {
+    const matchIndex = allPatientAppointments.value.findIndex(
+        (apt) => apt.session === session,
+    );
+    if (matchIndex !== -1) {
+        selectedPatientAptIndex.value = matchIndex;
+    }
+});
 
 const allPatientAppointments = computed<PatientApt[]>(() => {
     if (props.patientAppointmentsToday && props.patientAppointmentsToday.length > 0) {
@@ -99,6 +110,17 @@ const activeTimings = computed(() => {
 
 const isActiveSessionClosed = computed(() => {
     return selectedSession.value === 'Morning' ? props.isMorningClosed : props.isEveningClosed;
+});
+
+const visiblePatientAppointment = computed<PatientApt | null>(() => {
+    if (
+        activePatientAppointment.value &&
+        activePatientAppointment.value.session === selectedSession.value
+    ) {
+        return activePatientAppointment.value;
+    }
+
+    return null;
 });
 
 const timeToMinutes = (timeStr: string): number => {
@@ -291,65 +313,131 @@ onUnmounted(() => {
     }
 });
 
-const averageTimePerPatient = computed(() => {
-    if (!activeTimings.value) {
+const formatMinutesAsTime = (totalMinutes: number): string => {
+    const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+    const hours24 = Math.floor(normalized / 60);
+    const mins = normalized % 60;
+    const period = hours24 >= 12 ? 'PM' : 'AM';
+    const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+
+    return `${hours12}:${mins.toString().padStart(2, '0')} ${period}`;
+};
+
+const getSessionWindow = (session: 'Morning' | 'Evening') => {
+    if (session === 'Morning') {
+        return {
+            start: morningStartMinutes.value,
+            end: morningEndMinutes.value,
+            timings: props.morningTimings,
+            queue: props.morningQueue,
+        };
+    }
+
+    return {
+        start: eveningStartMinutes.value,
+        end: eveningEndMinutes.value,
+        timings: props.eveningTimings,
+        queue: props.eveningQueue,
+    };
+};
+
+const getAverageTimeForSession = (session: 'Morning' | 'Evening'): number => {
+    const { start, end, timings, queue } = getSessionWindow(session);
+
+    if (!timings) {
         return 8; // fallback default
     }
-    
-    try {
-        const [startStr, endStr] = activeTimings.value.split('-');
-        if (!startStr || !endStr) return 8;
-        
-        const startMinutes = timeToMinutes(startStr);
-        const endMinutes = timeToMinutes(endStr);
-        
-        // Get current time in Asia/Kolkata
-        const nowString = new Date().toLocaleTimeString('en-US', {
-            timeZone: 'Asia/Kolkata',
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-        const [nowHours, nowMins] = nowString.split(':').map(Number);
-        const currentMinutes = nowHours * 60 + nowMins;
-        
-        let remainingMinutes = 0;
-        if (currentMinutes < startMinutes) {
-            remainingMinutes = endMinutes - startMinutes;
-        } else if (currentMinutes <= endMinutes) {
-            remainingMinutes = endMinutes - currentMinutes;
-        } else {
-            remainingMinutes = 15; // clinic is running late
-        }
-        
-        const pendingCount = activeQueue.value.filter(q => q.status === 'pending').length;
-        if (pendingCount === 0) {
-            return 0;
-        }
-        
-        let rawAvg = remainingMinutes / pendingCount;
-        
-        if (currentMinutes > endMinutes) {
-            return 5; // safe fallback for running late
-        }
-        
-        return Math.max(4, Math.min(12, Math.round(rawAvg)));
-    } catch (e) {
-        console.error('Error calculating average queue time:', e);
-        return 8;
+
+    const currentMinutes = nowMinutes.value;
+    const isOtherSessionActive =
+        (session === 'Morning' && currentMinutes >= eveningStartMinutes.value) ||
+        (session === 'Evening' && currentMinutes < eveningStartMinutes.value);
+
+    let remainingMinutes = 0;
+    if (currentMinutes < start || isOtherSessionActive) {
+        remainingMinutes = Math.max(end - start, 30);
+    } else if (currentMinutes <= end) {
+        remainingMinutes = end - currentMinutes;
+    } else {
+        remainingMinutes = 15; // clinic is running late
     }
+
+    const pendingCount = queue.filter((q) => q.status === 'pending').length;
+    if (pendingCount === 0) {
+        return 0;
+    }
+
+    if (!isOtherSessionActive && currentMinutes > end) {
+        return 5; // safe fallback for running late
+    }
+
+    return Math.max(4, Math.min(12, Math.round(remainingMinutes / pendingCount)));
+};
+
+const averageTimePerPatient = computed(() => {
+    return getAverageTimeForSession(selectedSession.value);
 });
 
-const getExpectedTime = (waitMinutes: number): string => {
-    const now = new Date();
-    const expectedDate = new Date(now.getTime() + (waitMinutes || 0) * 60 * 1000);
-    return expectedDate.toLocaleTimeString('en-US', {
-        timeZone: 'Asia/Kolkata',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    });
+const getExpectedTime = (
+    waitMinutes: number,
+    session: 'Morning' | 'Evening' = selectedSession.value,
+): string => {
+    const { start, end } = getSessionWindow(session);
+    const currentMinutes = nowMinutes.value;
+    const isMorningWhileEveningRunning =
+        session === 'Morning' && currentMinutes >= eveningStartMinutes.value;
+
+    let baseMinutes: number;
+    if (currentMinutes < start || isMorningWhileEveningRunning) {
+        baseMinutes = start;
+    } else if (currentMinutes <= end) {
+        baseMinutes = currentMinutes;
+    } else {
+        baseMinutes = currentMinutes;
+    }
+
+    return formatMinutesAsTime(baseMinutes + (waitMinutes || 0));
 };
+
+const isMorningOpenNow = computed(() => {
+    return (
+        !props.isMorningClosed &&
+        nowMinutes.value >= morningStartMinutes.value &&
+        nowMinutes.value <= morningEndMinutes.value
+    );
+});
+
+const isEveningOpenNow = computed(() => {
+    return (
+        !props.isEveningClosed &&
+        nowMinutes.value >= eveningStartMinutes.value &&
+        nowMinutes.value <= eveningEndMinutes.value
+    );
+});
+
+const runningSessionNow = computed<'Morning' | 'Evening' | null>(() => {
+    if (isMorningOpenNow.value) {
+        return 'Morning';
+    }
+    if (isEveningOpenNow.value) {
+        return 'Evening';
+    }
+
+    return null;
+});
+
+const isSelectedSessionRunning = computed(() => {
+    return selectedSession.value === 'Morning'
+        ? isMorningOpenNow.value
+        : isEveningOpenNow.value;
+});
+
+const showTimingOnly = computed(() => !isSelectedSessionRunning.value);
+
+const isSelectedSessionUpcoming = computed(() => {
+    const { start } = getSessionWindow(selectedSession.value);
+    return nowMinutes.value < start;
+});
 
 function formatToken(token: string | number): string {
     const num = Number(token);
@@ -387,8 +475,8 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
             </div>
         </div>
 
-        <!-- Session Closed or Outside Regular Hours Banner -->
-        <div v-if="isActiveSessionClosed" class="special-notice-banner animate-slide-down">
+        <!-- Session Closed Banner (only if somehow not already showing timing card) -->
+        <div v-if="isActiveSessionClosed && !showTimingOnly" class="special-notice-banner animate-slide-down">
             <i class="pi pi-ban notice-icon"></i>
             <div class="notice-content">
                 <span class="notice-badge">Closed Today</span>
@@ -397,26 +485,9 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                 </p>
             </div>
         </div>
-        <div v-else-if="viewState !== 'active' && activeQueue.length === 0" class="other-session-banner animate-slide-down">
-            <i class="pi pi-clock reminder-icon"></i>
-            <div class="reminder-content">
-                <span class="reminder-badge">Clinic Schedule</span>
-                <p class="reminder-message">
-                    <template v-if="viewState === 'before_start'">
-                        Morning Session starts at <strong>{{ morningStartFormatted }}</strong> ({{ morningTimings || 'Scheduled' }}).
-                    </template>
-                    <template v-else-if="viewState === 'session_gap'">
-                        Morning Session has concluded. Evening Session starts at <strong>{{ eveningStartFormatted }}</strong> ({{ eveningTimings || 'Scheduled' }}).
-                    </template>
-                    <template v-else>
-                        Regular clinic consultation hours for today have concluded. Morning: {{ morningTimings || 'N/A' }} · Evening: {{ eveningTimings || 'N/A' }}.
-                    </template>
-                </p>
-            </div>
-        </div>
 
         <!-- Other Session Appointment Reminder Banner -->
-        <div v-if="activePatientAppointment && activePatientAppointment.session !== selectedSession" class="other-session-banner animate-slide-down">
+        <div v-if="!showTimingOnly && activePatientAppointment && activePatientAppointment.session !== selectedSession" class="other-session-banner animate-slide-down">
             <i class="pi pi-calendar-times reminder-icon"></i>
             <div class="reminder-content">
                 <span class="reminder-badge">Session Notice</span>
@@ -428,7 +499,7 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                         class="switch-session-inline-btn"
                         @click="selectedSession = activePatientAppointment.session"
                     >
-                        Switch to {{ activePatientAppointment.session }} Queue →
+                        View {{ activePatientAppointment.session }} Timings →
                     </button>
                 </p>
             </div>
@@ -451,7 +522,7 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                                 @click="selectedSession = 'Morning'"
                             >
                                 <i class="pi pi-sun"></i>
-                                Morning ({{ props.morningQueue.length }})
+                                Morning
                             </button>
                             <button
                                 type="button"
@@ -460,7 +531,7 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                                 @click="selectedSession = 'Evening'"
                             >
                                 <i class="pi pi-moon"></i>
-                                Evening ({{ props.eveningQueue.length }})
+                                Evening
                             </button>
                         </div>
                     </div>
@@ -473,7 +544,7 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                 </div>
             </div>
             
-            <div class="quick-stats-grid">
+            <div v-if="!showTimingOnly" class="quick-stats-grid">
                 <div class="quick-stat-item">
                     <div class="stat-icon-wrapper waiting">
                         <i class="pi pi-users"></i>
@@ -504,11 +575,55 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
             </div>
         </header>
 
-        <!-- Main Dashboard Columns Grid (Always Visible) -->
-        <div class="live-dashboard-grid" :class="{ 'has-appointment': activePatientAppointment }">
+        <!-- Timing-Only Card (When Session Has Not Started, Is Closed, or Is Not Currently Running) -->
+        <section v-if="showTimingOnly" class="inactive-session-timing-card animate-fade-in">
+            <div class="inactive-session-timing-card__icon" :class="selectedSession.toLowerCase()">
+                <i :class="selectedSession === 'Morning' ? 'pi pi-sun' : 'pi pi-moon'"></i>
+            </div>
+            <h2>{{ selectedSession }} Session Timings</h2>
+            <div v-if="isActiveSessionClosed" class="inactive-session-timing-card__pill is-closed">
+                <i class="pi pi-ban"></i>
+                <span>Closed Today</span>
+            </div>
+            <div v-else class="inactive-session-timing-card__pill">
+                <i class="pi pi-clock"></i>
+                <span>{{ activeTimings || (selectedSession === 'Morning' ? morningStartFormatted : eveningStartFormatted) }}</span>
+            </div>
+            <p class="inactive-session-timing-card__copy">
+                <template v-if="isActiveSessionClosed">
+                    The {{ selectedSession }} Session is closed today due to a scheduled clinic holiday or closure.
+                </template>
+                <template v-else-if="isSelectedSessionUpcoming">
+                    <template v-if="runningSessionNow">
+                        {{ runningSessionNow }} Session is currently running.
+                    </template>
+                    {{ selectedSession }} Session has not started yet. Live queue will appear once it begins at
+                    <strong>{{ selectedSession === 'Morning' ? morningStartFormatted : eveningStartFormatted }}</strong>.
+                </template>
+                <template v-else>
+                    <template v-if="runningSessionNow">
+                        {{ runningSessionNow }} Session is currently running.
+                    </template>
+                    {{ selectedSession }} Session hours for today
+                    <strong v-if="activeTimings">({{ activeTimings }})</strong> have concluded.
+                </template>
+            </p>
+            <button
+                v-if="runningSessionNow && runningSessionNow !== selectedSession"
+                type="button"
+                class="inactive-session-timing-card__btn"
+                @click="selectedSession = runningSessionNow"
+            >
+                <i class="pi pi-arrow-left"></i>
+                <span>Back to {{ runningSessionNow }} Live Queue</span>
+            </button>
+        </section>
+
+        <!-- Main Dashboard Columns Grid (Only When Selected Session Is Running) -->
+        <div v-else class="live-dashboard-grid" :class="{ 'has-appointment': visiblePatientAppointment }">
             
-            <!-- Column 1: Patient's Personal Status Card (Only if they have an appointment) -->
-            <section v-if="activePatientAppointment" class="personal-status-card animate-fade-in-left">
+            <!-- Column 1: Patient's Personal Status Card (Only if they have an appointment in this active session) -->
+            <section v-if="visiblePatientAppointment" class="personal-status-card animate-fade-in-left">
                 <div class="personal-status-header">
                     <div class="personal-status-indicator">
                         <span class="pulse-indicator"></span>
@@ -600,7 +715,7 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                         </div>
                         <div class="status-tip-alert">
                             <i class="pi pi-info-circle"></i>
-                            <p>Please remain in the lobby area. We'll announce Token {{ formatToken(activePatientAppointment.token) }} at approximately {{ getExpectedTime(activePatientAppointment.queuePosition * averageTimePerPatient) }}.</p>
+                            <p>Please remain in the lobby area. We'll announce Token {{ formatToken(activePatientAppointment.token) }} at approximately {{ getExpectedTime(activePatientAppointment.queuePosition * getAverageTimeForSession(activePatientAppointment.session), activePatientAppointment.session) }}.</p>
                         </div>
                     </div>
                 </div>
@@ -665,7 +780,8 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
                                     </span>
                                     <div class="token-badge-info">
                                         <span class="token-badge">Token {{ formatToken(item.token) }}</span>
-                                        <span class="token-wait-time" v-if="index > 0">Expected: {{ getExpectedTime(index * averageTimePerPatient) }}</span>
+                                        <span class="token-wait-time" v-if="index > 0">Expected: {{ getExpectedTime(index * averageTimePerPatient, selectedSession) }}</span>
+                                        <span class="token-wait-time next-in-line" v-else-if="isSelectedSessionUpcoming">Starts ~{{ getExpectedTime(0, selectedSession) }}</span>
                                         <span class="token-wait-time next-in-line" v-else>Next in line</span>
                                     </div>
                                 </div>
@@ -1943,5 +2059,91 @@ function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 
     background: #0c6e72;
     border-color: #0c6e72;
     color: #ffffff;
+}
+
+.inactive-session-timing-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 3rem 1.75rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.05);
+}
+
+.inactive-session-timing-card__icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    font-size: 1.75rem;
+}
+
+.inactive-session-timing-card__icon.morning {
+    background: #fef3c7;
+    color: #d97706;
+}
+
+.inactive-session-timing-card__icon.evening {
+    background: #ede9fe;
+    color: #6d28d9;
+}
+
+.inactive-session-timing-card h2 {
+    margin: 0;
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.inactive-session-timing-card__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 1.35rem;
+    border-radius: 999px;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #0f766e;
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.inactive-session-timing-card__pill.is-closed {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
+.inactive-session-timing-card__copy {
+    margin: 0;
+    max-width: 34rem;
+    color: #475569;
+    font-size: 0.95rem;
+    line-height: 1.55;
+}
+
+.inactive-session-timing-card__btn {
+    margin-top: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.25rem;
+    border-radius: 12px;
+    border: 1px solid #0c6e72;
+    background: #0c6e72;
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.inactive-session-timing-card__btn:hover {
+    background: #095457;
 }
 </style>

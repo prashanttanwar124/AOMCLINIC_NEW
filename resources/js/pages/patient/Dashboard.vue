@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
@@ -8,6 +8,7 @@ import Tag from 'primevue/tag';
 import {
     create as bookAppointment,
     destroy as destroyAppointment,
+    index as myAppointments,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import { liveStatus } from '@/routes/patient';
 
@@ -115,7 +116,7 @@ function formatToken(token: string | null): string {
     <div class="page-grid patient-dash">
         <Head title="Patient Dashboard" />
 
-        <!-- Top Quick Action Bar -->
+        <!-- Rich Welcome Hero -->
         <section class="page-card dash-hero">
             <div class="dash-hero__copy">
                 <span class="dash-eyebrow">Patient Portal</span>
@@ -123,64 +124,97 @@ function formatToken(token: string | null): string {
                     Welcome back{{ currentPatientName ? `, ${currentPatientName}` : '' }}
                 </h2>
                 <p class="dash-hero__subtitle">
-                    Book your consultation token, track live queue progress, or manage upcoming visits.
+                    Book a consultation token, track the live clinic queue, or edit upcoming visits before session start.
                 </p>
-            </div>
 
-            <div class="dash-hero__actions">
-                <Button
-                    v-if="bookingEnabled"
-                    label="Book Appointment"
-                    icon="pi pi-calendar-plus"
-                    size="small"
-                    class="dash-btn"
-                    @click="router.visit(bookAppointment().url)"
-                />
-                <Button
-                    v-else
-                    label="Booking Closed"
-                    icon="pi pi-calendar-times"
-                    size="small"
-                    severity="secondary"
-                    disabled
-                    class="dash-btn"
-                />
-
-                <Link :href="liveStatus().url" class="dash-link-reset">
+                <div class="dash-hero__actions">
                     <Button
-                        label="Live Queue"
-                        icon="pi pi-clock"
+                        v-if="bookingEnabled"
+                        label="Book Appointment"
+                        icon="pi pi-calendar-plus"
+                        size="small"
+                        class="dash-btn"
+                        @click="router.visit(bookAppointment().url)"
+                    />
+                    <Button
+                        v-else
+                        label="Booking Closed"
+                        icon="pi pi-calendar-times"
+                        size="small"
+                        severity="secondary"
+                        disabled
+                        class="dash-btn"
+                    />
+
+                    <Button
+                        label="My Appointments"
+                        icon="pi pi-list"
                         severity="secondary"
                         outlined
                         size="small"
                         class="dash-btn"
+                        @click="router.visit(myAppointments().url)"
                     />
-                </Link>
+
+                    <Button
+                        label="Live Queue"
+                        icon="pi pi-clock"
+                        severity="secondary"
+                        text
+                        size="small"
+                        class="dash-btn"
+                        @click="router.visit(liveStatus().url)"
+                    />
+                </div>
+            </div>
+
+            <div v-if="nextVisit" class="hero-ticket">
+                <div class="hero-ticket__top">
+                    <span class="hero-ticket__label">NEXT VISIT</span>
+                    <span class="hero-ticket__session">{{ nextVisit.session }}</span>
+                </div>
+                <div class="hero-ticket__token">
+                    Token #{{ formatToken(nextVisit.number) }}
+                </div>
+                <div class="hero-ticket__date">{{ nextVisit.date }}</div>
             </div>
         </section>
 
         <!-- Compact Stats Strip -->
         <section class="dash-stats">
-            <article class="page-card dash-stat dash-stat--accent">
-                <span class="dash-stat__label">Next Visit</span>
-                <strong class="dash-stat__value">
-                    {{ nextVisit ? `${nextVisit.session} · #${formatToken(nextVisit.number)}` : 'None' }}
-                </strong>
-                <span class="dash-stat__meta">
-                    {{ nextVisit ? nextVisit.date : 'No upcoming appointment' }}
+            <article class="page-card dash-stat">
+                <span class="dash-stat__icon dash-stat__icon--teal">
+                    <i class="pi pi-calendar-clock"></i>
                 </span>
+                <div>
+                    <span class="dash-stat__label">Upcoming</span>
+                    <strong class="dash-stat__value">{{ appointments.length }}</strong>
+                </div>
             </article>
 
             <article class="page-card dash-stat">
-                <span class="dash-stat__label">Upcoming</span>
-                <strong class="dash-stat__value">{{ appointments.length }}</strong>
-                <span class="dash-stat__meta">Active scheduled bookings</span>
+                <span class="dash-stat__icon dash-stat__icon--green">
+                    <i class="pi pi-check-circle"></i>
+                </span>
+                <div>
+                    <span class="dash-stat__label">Completed Visits</span>
+                    <strong class="dash-stat__value">{{ pastAppointments.length }}</strong>
+                </div>
             </article>
 
             <article class="page-card dash-stat">
-                <span class="dash-stat__label">Completed</span>
-                <strong class="dash-stat__value">{{ pastAppointments.length }}</strong>
-                <span class="dash-stat__meta">Past clinic consultations</span>
+                <span
+                    class="dash-stat__icon"
+                    :class="billingInfo.hasDue ? 'dash-stat__icon--red' : 'dash-stat__icon--blue'"
+                >
+                    <i class="pi pi-wallet"></i>
+                </span>
+                <div>
+                    <span class="dash-stat__label">Billing</span>
+                    <strong class="dash-stat__value">
+                        {{ billingInfo.hasDue ? `₹${billingInfo.amount}` : 'Cleared' }}
+                    </strong>
+                </div>
             </article>
         </section>
 
@@ -199,6 +233,16 @@ function formatToken(token: string | null): string {
                         rounded
                     />
                 </div>
+
+                <Button
+                    label="Manage All"
+                    icon="pi pi-arrow-right"
+                    icon-pos="right"
+                    text
+                    size="small"
+                    class="dash-btn"
+                    @click="router.visit(myAppointments().url)"
+                />
             </header>
 
             <div v-if="appointments.length > 0" class="upcoming-list">
@@ -456,19 +500,25 @@ function formatToken(token: string | null): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 1.25rem;
     flex-wrap: wrap;
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--p-primary-500) 7%, var(--surface-card)) 0%,
+        var(--surface-card) 65%
+    );
 }
 
 .dash-hero__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.35rem;
     min-width: 0;
+    flex: 1;
 }
 
 .dash-hero__title {
-    font-size: 1.35rem;
+    font-size: 1.4rem;
 }
 
 .dash-hero__subtitle {
@@ -480,8 +530,50 @@ function formatToken(token: string | null): string {
 .dash-hero__actions {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     flex-wrap: wrap;
+    margin-top: 0.5rem;
+}
+
+.hero-ticket {
+    min-width: 13.5rem;
+    padding: 0.95rem 1.15rem;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    box-shadow: 0 8px 20px -12px rgba(15, 118, 110, 0.55);
+}
+
+.hero-ticket__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    opacity: 0.88;
+}
+
+.hero-ticket__session {
+    padding: 0.12rem 0.45rem;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.hero-ticket__token {
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.hero-ticket__date {
+    font-size: 0.8rem;
+    opacity: 0.92;
 }
 
 /* Compact Stats */
@@ -493,22 +585,45 @@ function formatToken(token: string | null): string {
 
 .dash-stat {
     display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 1rem 1.15rem;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.95rem 1.1rem;
 }
 
-.dash-stat--accent {
-    border-left: 4px solid var(--p-primary-500);
-    background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--p-primary-500) 7%, var(--surface-card)) 0%,
-        var(--surface-card) 70%
-    );
+.dash-stat__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 10px;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+.dash-stat__icon--teal {
+    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
+    color: var(--p-primary-600);
+}
+
+.dash-stat__icon--green {
+    background: rgba(34, 197, 94, 0.14);
+    color: #16a34a;
+}
+
+.dash-stat__icon--blue {
+    background: rgba(59, 130, 246, 0.14);
+    color: #2563eb;
+}
+
+.dash-stat__icon--red {
+    background: rgba(239, 68, 68, 0.14);
+    color: #dc2626;
 }
 
 .dash-stat__label {
-    font-size: 0.75rem;
+    display: block;
+    font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -516,15 +631,13 @@ function formatToken(token: string | null): string {
 }
 
 .dash-stat__value {
-    font-size: 1.35rem;
+    display: block;
+    margin-top: 0.1rem;
+    font-size: 1.3rem;
     font-weight: 800;
     color: var(--text-color);
     line-height: 1.2;
-}
-
-.dash-stat__meta {
-    font-size: 0.8rem;
-    color: var(--text-color-secondary);
+    font-variant-numeric: tabular-nums;
 }
 
 /* Sections */

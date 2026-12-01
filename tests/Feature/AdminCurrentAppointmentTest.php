@@ -342,15 +342,28 @@ test('booking desk marks first-time patients as new and returning patients as no
         'status' => 'pending',
     ]);
 
+    // First-time patient also books an evening appointment later the same day:
+    // their first booking (morning) is new, their second booking (evening) is not new.
+    Appointment::factory()->create([
+        'patient_id' => $firstTimePatient->id,
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_EVENING,
+        'status' => 'pending',
+    ]);
+
     $this->actingAs($user)
         ->get(route('booking'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/Booking')
-            ->has('appointments', 2)
+            ->has('appointments', 3)
             ->where('appointments.0.patientName', 'First Visit Patient')
             ->where('appointments.0.isNewPatient', true)
             ->where('appointments.1.patientName', 'Returning Patient')
             ->where('appointments.1.isNewPatient', false)
+            ->where('appointments.2.patientName', 'First Visit Patient')
+            ->where('appointments.2.isNewPatient', false)
         );
 });

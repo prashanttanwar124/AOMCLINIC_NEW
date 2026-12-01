@@ -3,7 +3,10 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import Toast from 'primevue/toast';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
-import { create as bookAppointment } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import {
+    create as bookAppointment,
+    index as myAppointments,
+} from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import { dashboard, liveStatus, logout } from '@/routes/patient';
 
 defineProps<{
@@ -32,8 +35,13 @@ const menuItems = computed(() => [
         items: [
             { label: 'Dashboard', icon: 'pi pi-home', href: dashboard().url },
             {
-                label: 'Appointments',
-                icon: 'pi pi-calendar',
+                label: 'My Appointments',
+                icon: 'pi pi-list',
+                href: myAppointments().url,
+            },
+            {
+                label: 'Book Appointment',
+                icon: 'pi pi-calendar-plus',
                 href: bookAppointment().url,
             },
             {
@@ -57,7 +65,21 @@ const isActiveRoute = (href: string): boolean => {
         return false;
     }
 
-    return currentPath.value.startsWith(href);
+    const currentPathname = currentPath.value.split('?')[0].replace(/\/+$/, '');
+    const targetPathname = href.split('?')[0].replace(/\/+$/, '');
+
+    if (currentPathname === targetPathname) {
+        return true;
+    }
+
+    if (
+        targetPathname === '/patient/appointments' &&
+        currentPathname.startsWith('/patient/appointments/create')
+    ) {
+        return false;
+    }
+
+    return currentPathname.startsWith(`${targetPathname}/`);
 };
 
 const toggleMenu = (): void => {
