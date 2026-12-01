@@ -15,7 +15,24 @@ defineProps<{
 
 const page = usePage();
 const patient = computed(() => page.props.auth.patient!);
-const appName = computed(() => page.props.name ?? 'AOM Care');
+const clinic = computed(
+    () =>
+        (page.props.clinic as
+            | {
+                  name?: string;
+                  doctorName?: string | null;
+                  logoUrl?: string | null;
+                  phone?: string | null;
+              }
+            | undefined) ?? {},
+);
+const clinicName = computed(
+    () => clinic.value.name || (page.props.name as string) || 'AOM Care',
+);
+const clinicSubtext = computed(
+    () => clinic.value.doctorName || 'Wellness & Care',
+);
+const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
 const currentPath = computed(() => page.url);
 const mobileMenuActive = ref(false);
 const staticMenuInactive = ref(false);
@@ -126,12 +143,18 @@ const closeMobileMenu = (): void => {
                 </button>
 
                 <Link :href="dashboard()" class="layout-topbar-logo care-brand">
-                    <span class="care-brand__mark" aria-hidden="true">
+                    <img
+                        v-if="clinicLogoUrl"
+                        :src="clinicLogoUrl"
+                        :alt="clinicName"
+                        class="care-brand__logo"
+                    />
+                    <span v-else class="care-brand__mark" aria-hidden="true">
                         <i class="pi pi-heart-fill"></i>
                     </span>
                     <span class="care-brand__text">
-                        <strong>{{ appName }}</strong>
-                        <small>Wellness &amp; Care</small>
+                        <strong>{{ clinicName }}</strong>
+                        <small>{{ clinicSubtext }}</small>
                     </span>
                 </Link>
             </div>
@@ -267,6 +290,16 @@ const closeMobileMenu = (): void => {
     align-items: center;
     gap: 0.65rem;
     text-decoration: none;
+}
+
+.care-brand__logo {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    object-fit: cover;
+    border: 1px solid var(--care-border);
+    background: #ffffff;
+    flex-shrink: 0;
 }
 
 .care-brand__mark {
@@ -457,7 +490,7 @@ const closeMobileMenu = (): void => {
     }
 
     .care-main-container {
-        padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     .care-bottom-nav {
@@ -468,12 +501,12 @@ const closeMobileMenu = (): void => {
         right: 0;
         bottom: 0;
         z-index: 1000;
-        background: rgba(255, 255, 255, 0.96);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        background: rgba(255, 255, 255, 0.97);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
         border-top: 1px solid var(--care-border);
-        padding: 0.4rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
-        box-shadow: 0 -6px 24px rgba(15, 45, 38, 0.07);
+        padding: 0.5rem 0.5rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -8px 28px rgba(15, 45, 38, 0.08);
     }
 
     .care-bottom-nav__item {
@@ -481,27 +514,31 @@ const closeMobileMenu = (): void => {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.2rem;
-        padding: 0.35rem 0.25rem;
-        border-radius: 14px;
+        gap: 0.25rem;
+        padding: 0.25rem 0.2rem;
+        border-radius: 16px;
         text-decoration: none;
         color: var(--care-muted);
-        transition: all 0.15s ease;
+        transition: all 0.16s ease;
         -webkit-tap-highlight-color: transparent;
     }
 
     .care-bottom-nav__icon {
-        width: 2.4rem;
-        height: 1.85rem;
+        width: 3.25rem;
+        height: 2.15rem;
         border-radius: 999px;
         display: grid;
         place-items: center;
-        font-size: 1.12rem;
-        transition: all 0.15s ease;
+        font-size: 1.38rem;
+        transition: all 0.16s ease;
+    }
+
+    .care-bottom-nav__icon i {
+        font-size: 1.35rem;
     }
 
     .care-bottom-nav__label {
-        font-size: 0.7rem;
+        font-size: 0.74rem;
         font-weight: 700;
         letter-spacing: -0.01em;
     }

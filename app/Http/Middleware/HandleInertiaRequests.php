@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ClinicSetting;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -51,9 +52,23 @@ class HandleInertiaRequests extends Middleware
             Inertia::flash('toast', $request->session()->get('toast'));
         }
 
+        try {
+            $clinicSetting = ClinicSetting::current();
+        } catch (\Throwable) {
+            $clinicSetting = new ClinicSetting;
+        }
+
+        $clinicName = trim((string) ($clinicSetting->clinic_name ?? '')) ?: config('app.name');
+
         return [
             ...parent::share($request),
-            'name' => config('app.name'),
+            'name' => $clinicName,
+            'clinic' => [
+                'name' => $clinicName,
+                'doctorName' => $clinicSetting->doctor_name,
+                'logoUrl' => $clinicSetting->logoUrl(),
+                'phone' => $clinicSetting->phone,
+            ],
             'auth' => [
                 'guard' => $activeGuard,
                 'patient' => $patientUser,
