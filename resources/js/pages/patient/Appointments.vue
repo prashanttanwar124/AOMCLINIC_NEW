@@ -400,6 +400,14 @@ function formatToken(token: string | number | null): string {
     <div class="page-grid my-appointments-page">
         <Head title="My Visits" />
 
+        <header class="care-page-header">
+            <span class="care-page-header__eyebrow">Visit History &amp; Schedule</span>
+            <h1 class="care-page-header__title">My Visits</h1>
+            <p class="care-page-header__sub">
+                View upcoming bookings, reschedule before session start, or check past visit notes.
+            </p>
+        </header>
+
         <!-- Top Bar -->
         <section class="page-card appt-bar">
             <div class="appt-tabs" role="tablist" aria-label="Appointments">
@@ -1487,7 +1495,46 @@ function formatToken(token: string | number | null): string {
 }
 
 .my-appointments-page :deep(.page-card) {
-    border-radius: 18px !important;
-    border: 1px solid #dcebe3 !important;
+    border-radius: 20px !important;
+    border: 1px solid #e2ece7 !important;
+    box-shadow: 0 4px 18px rgba(15, 45, 38, 0.04) !important;
+}
+
+.care-page-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.15rem 0.1rem 0;
+}
+
+.care-page-header__eyebrow {
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0f766e;
+}
+
+.care-page-header__title {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: #172521;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+}
+
+.care-page-header__sub {
+    margin: 0.1rem 0 0;
+    font-size: 0.9rem;
+    color: #5c706a;
+}
+
+@media (min-width: 901px) {
+    .past-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+    }
 }
 </style>

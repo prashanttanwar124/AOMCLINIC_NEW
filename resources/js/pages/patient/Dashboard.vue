@@ -151,153 +151,165 @@ function formatToken(token: string | null): string {
             {{ pageError }}
         </Message>
 
-        <!-- Primary Spotlight: Next Visit Pass OR Book CTA -->
-        <section v-if="nextVisit" class="visit-pass">
-            <div class="visit-pass__top">
-                <span class="visit-pass__eyebrow">
-                    <i class="pi pi-calendar-check"></i>
-                    Upcoming Visit
-                </span>
-                <span class="visit-pass__session">
-                    <i
-                        :class="
-                            nextVisit.session === 'Morning'
-                                ? 'pi pi-sun'
-                                : 'pi pi-moon'
-                        "
-                    ></i>
-                    {{ nextVisit.session }}
-                </span>
-            </div>
-
-            <div class="visit-pass__main">
-                <div class="visit-pass__token-box">
-                    <span class="visit-pass__token-label">TOKEN</span>
-                    <strong class="visit-pass__token-num">
-                        {{ formatToken(nextVisit.number) }}
-                    </strong>
+        <!-- Primary Spotlight + Quick Actions (2-col on laptop, stacked on phone) -->
+        <div class="care-hero-grid">
+            <section v-if="nextVisit" class="visit-pass">
+                <div class="visit-pass__top">
+                    <span class="visit-pass__eyebrow">
+                        <i class="pi pi-calendar-check"></i>
+                        Upcoming Visit
+                    </span>
+                    <span class="visit-pass__session">
+                        <i
+                            :class="
+                                nextVisit.session === 'Morning'
+                                    ? 'pi pi-sun'
+                                    : 'pi pi-moon'
+                            "
+                        ></i>
+                        {{ nextVisit.session }}
+                    </span>
                 </div>
 
-                <div class="visit-pass__details">
-                    <strong class="visit-pass__date">{{ nextVisit.date }}</strong>
-                    <span
-                        v-if="
-                            nextVisit.patientName &&
-                            nextVisit.patientName !== currentPatientName
-                        "
-                        class="visit-pass__for"
+                <div class="visit-pass__main">
+                    <div class="visit-pass__token-box">
+                        <span class="visit-pass__token-label">TOKEN</span>
+                        <strong class="visit-pass__token-num">
+                            {{ formatToken(nextVisit.number) }}
+                        </strong>
+                    </div>
+
+                    <div class="visit-pass__details">
+                        <strong class="visit-pass__date">{{ nextVisit.date }}</strong>
+                        <span
+                            v-if="
+                                nextVisit.patientName &&
+                                nextVisit.patientName !== currentPatientName
+                            "
+                            class="visit-pass__for"
+                        >
+                            For {{ nextVisit.patientName }}
+                        </span>
+                        <span v-if="nextVisit.reason" class="visit-pass__reason">
+                            {{ nextVisit.reason }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="visit-pass__actions">
+                    <button
+                        type="button"
+                        class="visit-pass__btn visit-pass__btn--primary"
+                        @click="router.visit(liveStatus().url)"
                     >
-                        For {{ nextVisit.patientName }}
-                    </span>
-                    <span v-if="nextVisit.reason" class="visit-pass__reason">
-                        {{ nextVisit.reason }}
-                    </span>
+                        <i class="pi pi-bolt"></i>
+                        <span>Live Queue</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="visit-pass__btn visit-pass__btn--ghost"
+                        @click="router.visit(myAppointments().url)"
+                    >
+                        <i class="pi pi-sliders-h"></i>
+                        <span>Manage Visit</span>
+                    </button>
                 </div>
-            </div>
+            </section>
 
-            <div class="visit-pass__actions">
+            <section v-else class="book-cta-card">
+                <div class="book-cta-card__icon">
+                    <i class="pi pi-calendar-plus"></i>
+                </div>
+                <div class="book-cta-card__copy">
+                    <h2>Ready for your next visit?</h2>
+                    <p>
+                        Reserve a morning or evening token in seconds — no waiting
+                        in line at the desk.
+                    </p>
+                </div>
+                <Button
+                    v-if="bookingEnabled"
+                    label="Book a Visit"
+                    icon="pi pi-arrow-right"
+                    icon-pos="right"
+                    class="book-cta-card__btn"
+                    @click="router.visit(bookAppointment().url)"
+                />
+                <Button
+                    v-else
+                    label="Booking Closed"
+                    icon="pi pi-calendar-times"
+                    severity="secondary"
+                    disabled
+                    class="book-cta-card__btn"
+                />
+            </section>
+
+            <!-- 3-Tile Mobile-First Quick Actions -->
+            <section class="quick-tiles" aria-label="Quick actions">
                 <button
                     type="button"
-                    class="visit-pass__btn visit-pass__btn--primary"
-                    @click="router.visit(liveStatus().url)"
+                    class="quick-tile"
+                    :disabled="!bookingEnabled"
+                    @click="router.visit(bookAppointment().url)"
                 >
-                    <i class="pi pi-bolt"></i>
-                    <span>Live Queue</span>
+                    <span class="quick-tile__icon quick-tile__icon--teal">
+                        <i class="pi pi-plus-circle"></i>
+                    </span>
+                    <strong class="quick-tile__label">Book Visit</strong>
+                    <small class="quick-tile__hint">
+                        {{ bookingEnabled ? 'Pick a slot' : 'Closed' }}
+                    </small>
                 </button>
+
                 <button
                     type="button"
-                    class="visit-pass__btn visit-pass__btn--ghost"
+                    class="quick-tile"
                     @click="router.visit(myAppointments().url)"
                 >
-                    <i class="pi pi-sliders-h"></i>
-                    <span>Manage Visit</span>
-                </button>
-            </div>
-        </section>
-
-        <section v-else class="book-cta-card">
-            <div class="book-cta-card__icon">
-                <i class="pi pi-calendar-plus"></i>
-            </div>
-            <div class="book-cta-card__copy">
-                <h2>Ready for your next visit?</h2>
-                <p>
-                    Reserve a morning or evening token in seconds — no waiting
-                    in line at the desk.
-                </p>
-            </div>
-            <Button
-                v-if="bookingEnabled"
-                label="Book a Visit"
-                icon="pi pi-arrow-right"
-                icon-pos="right"
-                class="book-cta-card__btn"
-                @click="router.visit(bookAppointment().url)"
-            />
-            <Button
-                v-else
-                label="Booking Closed"
-                icon="pi pi-calendar-times"
-                severity="secondary"
-                disabled
-                class="book-cta-card__btn"
-            />
-        </section>
-
-        <!-- 3-Tile Mobile-First Quick Actions -->
-        <section class="quick-tiles" aria-label="Quick actions">
-            <button
-                type="button"
-                class="quick-tile"
-                :disabled="!bookingEnabled"
-                @click="router.visit(bookAppointment().url)"
-            >
-                <span class="quick-tile__icon quick-tile__icon--teal">
-                    <i class="pi pi-plus-circle"></i>
-                </span>
-                <strong class="quick-tile__label">Book Visit</strong>
-                <small class="quick-tile__hint">
-                    {{ bookingEnabled ? 'Pick a slot' : 'Closed' }}
-                </small>
-            </button>
-
-            <button
-                type="button"
-                class="quick-tile"
-                @click="router.visit(myAppointments().url)"
-            >
-                <span class="quick-tile__icon quick-tile__icon--amber">
-                    <i class="pi pi-calendar"></i>
-                    <span
-                        v-if="appointments.length > 0"
-                        class="quick-tile__badge"
-                    >
-                        {{ appointments.length }}
+                    <span class="quick-tile__icon quick-tile__icon--amber">
+                        <i class="pi pi-calendar"></i>
+                        <span
+                            v-if="appointments.length > 0"
+                            class="quick-tile__badge"
+                        >
+                            {{ appointments.length }}
+                        </span>
                     </span>
-                </span>
-                <strong class="quick-tile__label">My Visits</strong>
-                <small class="quick-tile__hint">
-                    {{
-                        appointments.length > 0
-                            ? `${appointments.length} upcoming`
-                            : `${pastAppointments.length} past`
-                    }}
-                </small>
-            </button>
+                    <strong class="quick-tile__label">My Visits</strong>
+                    <small class="quick-tile__hint">
+                        {{
+                            appointments.length > 0
+                                ? `${appointments.length} upcoming`
+                                : `${pastAppointments.length} past`
+                        }}
+                    </small>
+                </button>
 
-            <button
-                type="button"
-                class="quick-tile"
-                @click="router.visit(liveStatus().url)"
-            >
-                <span class="quick-tile__icon quick-tile__icon--blue">
-                    <i class="pi pi-bolt"></i>
-                    <span class="quick-tile__live-dot"></span>
-                </span>
-                <strong class="quick-tile__label">Live Queue</strong>
-                <small class="quick-tile__hint">Check wait</small>
-            </button>
-        </section>
+                <button
+                    type="button"
+                    class="quick-tile"
+                    @click="router.visit(liveStatus().url)"
+                >
+                    <span class="quick-tile__icon quick-tile__icon--blue">
+                        <i class="pi pi-bolt"></i>
+                        <span class="quick-tile__live-dot"></span>
+                    </span>
+                    <strong class="quick-tile__label">Live Queue</strong>
+                    <small class="quick-tile__hint">Check wait</small>
+                </button>
+            </section>
+        </div>
+
+        <!-- Visits Content Grid (2-col on laptop when both exist) -->
+        <div
+            v-if="appointments.length > 0 || pastAppointments.length > 0"
+            class="care-content-grid"
+            :class="{
+                'care-content-grid--single':
+                    appointments.length === 0 || pastAppointments.length === 0,
+            }"
+        >
 
         <!-- Upcoming Visits Management List -->
         <section v-if="appointments.length > 0" class="care-section">
@@ -438,6 +450,7 @@ function formatToken(token: string | null): string {
                 </article>
             </div>
         </section>
+        </div>
 
         <!-- Cancel Confirmation Dialog -->
         <Dialog
@@ -485,7 +498,32 @@ function formatToken(token: string | null): string {
 .care-home {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 1.35rem;
+}
+
+.care-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 1.15rem;
+    align-items: stretch;
+}
+
+.care-content-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.care-content-grid--single {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+    .care-hero-grid,
+    .care-content-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* Greeting Header */

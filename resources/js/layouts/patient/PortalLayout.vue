@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import Toast from 'primevue/toast';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import {
@@ -34,8 +34,6 @@ const clinicSubtext = computed(
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
 const currentPath = computed(() => page.url);
-const mobileMenuActive = ref(false);
-const staticMenuInactive = ref(false);
 
 const firstName = computed(() => {
     const full = patient.value?.name?.trim() ?? '';
@@ -82,14 +80,6 @@ const navItems = computed(() => [
     },
 ]);
 
-const containerClass = computed(() => ({
-    'layout-static': true,
-    'layout-static-inactive': staticMenuInactive.value,
-    'layout-mobile-active': mobileMenuActive.value,
-    'patient-layout': true,
-    'care-portal': true,
-}));
-
 const isActiveRoute = (href: string): boolean => {
     if (href.startsWith('#')) {
         return false;
@@ -111,38 +101,16 @@ const isActiveRoute = (href: string): boolean => {
 
     return currentPathname.startsWith(`${targetPathname}/`);
 };
-
-const toggleMenu = (): void => {
-    if (window.innerWidth > 991) {
-        staticMenuInactive.value = !staticMenuInactive.value;
-        return;
-    }
-
-    mobileMenuActive.value = !mobileMenuActive.value;
-};
-
-const closeMobileMenu = (): void => {
-    mobileMenuActive.value = false;
-};
 </script>
 
 <template>
-    <div class="layout-wrapper" :class="containerClass">
+    <div class="care-shell">
         <Head :title="title" />
 
-        <!-- Top Bar -->
-        <header class="layout-topbar care-topbar">
-            <div class="layout-topbar-logo-container">
-                <button
-                    type="button"
-                    class="layout-menu-button layout-topbar-action care-desktop-toggle"
-                    aria-label="Toggle navigation"
-                    @click="toggleMenu"
-                >
-                    <i class="pi pi-bars"></i>
-                </button>
-
-                <Link :href="dashboard()" class="layout-topbar-logo care-brand">
+        <!-- Clean Unified Top Bar (Laptop: Brand + Center Nav + User | Phone: Brand + User) -->
+        <header class="care-topbar">
+            <div class="care-topbar__inner">
+                <Link :href="dashboard()" class="care-brand">
                     <img
                         v-if="clinicLogoUrl"
                         :src="clinicLogoUrl"
@@ -157,9 +125,25 @@ const closeMobileMenu = (): void => {
                         <small>{{ clinicSubtext }}</small>
                     </span>
                 </Link>
-            </div>
 
-            <div class="layout-topbar-actions">
+                <!-- Desktop Top Navigation Pills -->
+                <nav class="care-desktop-nav" aria-label="Main navigation">
+                    <Link
+                        v-for="item in navItems"
+                        :key="item.href"
+                        :href="item.href"
+                        class="care-desktop-nav__link"
+                        :class="{
+                            'is-active': isActiveRoute(item.href),
+                            'is-accent': item.accent,
+                        }"
+                    >
+                        <i :class="item.icon"></i>
+                        <span>{{ item.label }}</span>
+                    </Link>
+                </nav>
+
+                <!-- User & Sign Out -->
                 <div class="care-topbar-user">
                     <div class="care-user-pill">
                         <span class="care-user-pill__avatar">{{
@@ -184,54 +168,12 @@ const closeMobileMenu = (): void => {
             </div>
         </header>
 
-        <!-- Desktop Sidebar -->
-        <aside class="layout-sidebar patient-sidebar care-sidebar">
-            <div class="care-sidebar__welcome">
-                <span class="care-sidebar__avatar">{{ patientInitials }}</span>
-                <div class="care-sidebar__copy">
-                    <small>Welcome back</small>
-                    <strong>{{ patient.name }}</strong>
-                </div>
-            </div>
-
-            <ul class="layout-menu">
-                <li class="layout-root-menuitem">
-                    <div
-                        class="layout-menuitem-root-text patient-menu-group-label"
-                    >
-                        Your Care
-                    </div>
-                    <ul class="patient-menu-list">
-                        <li v-for="item in navItems" :key="item.href">
-                            <Link
-                                :href="item.href"
-                                class="patient-menu-link care-nav-link"
-                                :class="{
-                                    'active-route patient-menu-link--active care-nav-link--active':
-                                        isActiveRoute(item.href),
-                                }"
-                                @click="closeMobileMenu"
-                            >
-                                <i
-                                    class="layout-menuitem-icon patient-menu-link__icon"
-                                    :class="item.icon"
-                                ></i>
-                                <span class="patient-menu-link__label">{{
-                                    item.label
-                                }}</span>
-                            </Link>
-                        </li>
-                    </ul>
-                </li>
-            </ul>
-        </aside>
-
-        <!-- Main Content -->
-        <div class="layout-main-container care-main-container">
-            <div class="layout-main app-shell-page care-main-shell">
+        <!-- Centered Main Content -->
+        <main class="care-main">
+            <div class="care-main__container">
                 <slot />
             </div>
-        </div>
+        </main>
 
         <!-- Mobile Bottom App Navigation Bar -->
         <nav class="care-bottom-nav" aria-label="Primary navigation">
@@ -254,35 +196,47 @@ const closeMobileMenu = (): void => {
             </Link>
         </nav>
 
-        <div class="layout-mask" @click="closeMobileMenu"></div>
-
         <Toast position="top-center" />
         <FlashToastBridge />
     </div>
 </template>
 
 <style scoped>
-.care-portal {
+.care-shell {
     --care-sage-50: #f2f8f5;
     --care-sage-100: #e2f1ea;
     --care-sage-200: #c3e2d5;
     --care-sage-600: #0f766e;
     --care-sage-700: #115e59;
-    --care-cream: #fafaf7;
-    --care-card: #ffffff;
-    --care-border: #e5ece8;
+    --care-border: #e2ece7;
     --care-ink: #172521;
     --care-muted: #5c706a;
-    background: linear-gradient(180deg, #fafaf7 0%, #f1f7f4 100%);
     min-height: 100vh;
+    background: linear-gradient(180deg, #fafaf7 0%, #f1f7f4 100%);
+    display: flex;
+    flex-direction: column;
 }
 
+/* Top Bar */
 .care-topbar {
-    background: rgba(255, 255, 255, 0.92) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--care-border) !important;
-    box-shadow: 0 2px 12px rgba(15, 45, 38, 0.04) !important;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--care-border);
+    box-shadow: 0 2px 14px rgba(15, 45, 38, 0.04);
+}
+
+.care-topbar__inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0.7rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
 }
 
 .care-brand {
@@ -290,12 +244,13 @@ const closeMobileMenu = (): void => {
     align-items: center;
     gap: 0.65rem;
     text-decoration: none;
+    min-width: 0;
 }
 
 .care-brand__logo {
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 10px;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 11px;
     object-fit: cover;
     border: 1px solid var(--care-border);
     background: #ffffff;
@@ -303,14 +258,14 @@ const closeMobileMenu = (): void => {
 }
 
 .care-brand__mark {
-    width: 2.15rem;
-    height: 2.15rem;
+    width: 2.25rem;
+    height: 2.25rem;
     border-radius: 12px;
     background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
     color: #ffffff;
     display: grid;
     place-items: center;
-    font-size: 0.95rem;
+    font-size: 0.98rem;
     box-shadow: 0 4px 10px rgba(15, 118, 110, 0.22);
     flex-shrink: 0;
 }
@@ -319,6 +274,7 @@ const closeMobileMenu = (): void => {
     display: flex;
     flex-direction: column;
     line-height: 1.15;
+    min-width: 0;
 }
 
 .care-brand__text strong {
@@ -326,33 +282,82 @@ const closeMobileMenu = (): void => {
     font-weight: 800;
     color: var(--care-ink);
     letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .care-brand__text small {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--care-sage-600);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
+/* Desktop Center Nav */
+.care-desktop-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem;
+    border-radius: 999px;
+    background: var(--care-sage-50);
+    border: 1px solid var(--care-border);
+}
+
+.care-desktop-nav__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.95rem;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--care-muted);
+    transition: all 0.16s ease;
+    white-space: nowrap;
+}
+
+.care-desktop-nav__link:hover {
+    color: var(--care-ink);
+    background: rgba(255, 255, 255, 0.75);
+}
+
+.care-desktop-nav__link.is-active {
+    background: #ffffff;
+    color: var(--care-sage-700);
+    box-shadow: 0 2px 8px rgba(15, 45, 38, 0.08);
+}
+
+.care-desktop-nav__link.is-accent.is-active {
+    background: var(--care-sage-600);
+    color: #ffffff;
+}
+
+/* Top Bar User */
 .care-topbar-user {
     display: flex;
     align-items: center;
     gap: 0.55rem;
+    flex-shrink: 0;
 }
 
 .care-user-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.25rem 0.65rem 0.25rem 0.25rem;
+    padding: 0.25rem 0.7rem 0.25rem 0.25rem;
     border-radius: 999px;
     background: var(--care-sage-50);
     border: 1px solid var(--care-sage-200);
 }
 
 .care-user-pill__avatar {
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 1.8rem;
+    height: 1.8rem;
     border-radius: 999px;
     background: var(--care-sage-600);
     color: #ffffff;
@@ -372,11 +377,12 @@ const closeMobileMenu = (): void => {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.42rem 0.7rem;
+    padding: 0.45rem 0.75rem;
     border-radius: 999px;
     border: 1px solid var(--care-border);
     background: #ffffff;
     color: var(--care-muted);
+    font-family: inherit;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
@@ -389,93 +395,31 @@ const closeMobileMenu = (): void => {
     color: #dc2626;
 }
 
-.care-sidebar {
-    background: #ffffff !important;
-    border-right: 1px solid var(--care-border) !important;
+/* Main Content */
+.care-main {
+    flex: 1;
+    width: 100%;
+    padding: 1.75rem 1.25rem 3rem;
 }
 
-.care-sidebar__welcome {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.85rem;
-    margin-bottom: 0.75rem;
-    border-radius: 14px;
-    background: var(--care-sage-50);
-    border: 1px solid var(--care-sage-100);
-}
-
-.care-sidebar__avatar {
-    width: 2.35rem;
-    height: 2.35rem;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-    color: #ffffff;
-    font-size: 0.85rem;
-    font-weight: 800;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.care-sidebar__copy {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.care-sidebar__copy small {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--care-muted);
-}
-
-.care-sidebar__copy strong {
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--care-ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.care-nav-link {
-    border-radius: 12px !important;
-    padding: 0.7rem 0.85rem !important;
-    font-weight: 600 !important;
-    color: var(--care-muted) !important;
-    transition: all 0.15s ease !important;
-}
-
-.care-nav-link:hover {
-    background: var(--care-sage-50) !important;
-    color: var(--care-ink) !important;
-}
-
-.care-nav-link--active {
-    background: var(--care-sage-100) !important;
-    color: var(--care-sage-700) !important;
-    font-weight: 700 !important;
-}
-
-.care-main-container {
-    background: transparent !important;
-}
-
-.care-main-shell {
-    max-width: 1080px;
+.care-main__container {
+    max-width: 1040px;
     margin: 0 auto;
     width: 100%;
 }
 
-/* Mobile Bottom Navigation Bar */
+/* Mobile Bottom Nav */
 .care-bottom-nav {
     display: none;
 }
 
-@media (max-width: 991px) {
-    .care-desktop-toggle {
-        display: none !important;
+@media (max-width: 900px) {
+    .care-topbar__inner {
+        padding: 0.65rem 1rem;
+    }
+
+    .care-desktop-nav {
+        display: none;
     }
 
     .care-logout-btn__label {
@@ -484,13 +428,13 @@ const closeMobileMenu = (): void => {
 
     .care-logout-btn {
         padding: 0.45rem;
-        width: 2.2rem;
-        height: 2.2rem;
+        width: 2.25rem;
+        height: 2.25rem;
         justify-content: center;
     }
 
-    .care-main-container {
-        padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
+    .care-main {
+        padding: 1rem 0.9rem calc(6.25rem + env(safe-area-inset-bottom, 0px));
     }
 
     .care-bottom-nav {
@@ -529,12 +473,11 @@ const closeMobileMenu = (): void => {
         border-radius: 999px;
         display: grid;
         place-items: center;
-        font-size: 1.38rem;
         transition: all 0.16s ease;
     }
 
     .care-bottom-nav__icon i {
-        font-size: 1.35rem;
+        font-size: 1.38rem;
     }
 
     .care-bottom-nav__label {
