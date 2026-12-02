@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
+import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
@@ -102,11 +103,14 @@ const form = reactive({
 
 const hasMultiplePatients = computed(() => props.bookablePatients.length > 1);
 
-const selectedPatientName = computed(() => {
-    const found = props.bookablePatients.find((p) => p.id === form.patient_id);
+const selectedPatient = computed(
+    () =>
+        props.bookablePatients.find((p) => p.id === form.patient_id) ?? null,
+);
 
-    return found ? found.name : 'Selected Patient';
-});
+const selectedPatientName = computed(
+    () => selectedPatient.value?.name ?? 'Selected Patient',
+);
 
 const selectedDate = computed(() => {
     return (
@@ -487,39 +491,74 @@ const submit = async (): Promise<void> => {
                         </div>
                     </div>
 
-                    <div class="member-cards-grid">
-                        <button
-                            v-for="patient in bookablePatients"
-                            :key="patient.id"
-                            type="button"
-                            class="member-card-btn"
-                            :class="{
-                                'is-active': form.patient_id === patient.id,
-                                'has-active-visit': Boolean(
-                                    patient.active_appointment,
-                                ),
-                            }"
-                            :disabled="!bookingEnabled"
-                            @click="form.patient_id = patient.id"
-                        >
-                            <span class="member-card-btn__avatar">
-                                {{ getInitials(patient.name) }}
-                            </span>
-                            <span class="member-card-btn__info">
-                                <strong>{{ patient.name }}</strong>
-                                <small v-if="patient.active_appointment">
-                                    Booked · #{{
-                                        patient.active_appointment.token
+                    <Select
+                        v-model="form.patient_id"
+                        :options="bookablePatients"
+                        option-label="name"
+                        option-value="id"
+                        placeholder="Select patient"
+                        :disabled="!bookingEnabled"
+                        :invalid="Boolean(form.errors.patient_id)"
+                        fluid
+                        class="patient-select"
+                        aria-label="Select patient"
+                    >
+                        <template #value>
+                            <div
+                                v-if="selectedPatient"
+                                class="patient-select-item"
+                            >
+                                <span class="patient-select-item__avatar">
+                                    {{ getInitials(selectedPatient.name) }}
+                                </span>
+                                <span class="patient-select-item__name">
+                                    {{ selectedPatient.name }}
+                                </span>
+                                <span
+                                    class="patient-select-item__status"
+                                    :class="
+                                        selectedPatient.active_appointment
+                                            ? 'is-booked'
+                                            : 'is-open'
+                                    "
+                                >
+                                    {{
+                                        selectedPatient.active_appointment
+                                            ? `Booked · #${selectedPatient.active_appointment.token}`
+                                            : 'Available'
                                     }}
-                                </small>
-                                <small v-else>Available</small>
+                                </span>
+                            </div>
+                            <span v-else class="patient-select-placeholder">
+                                Select patient
                             </span>
-                            <i
-                                v-if="form.patient_id === patient.id"
-                                class="pi pi-check-circle member-card-btn__check"
-                            ></i>
-                        </button>
-                    </div>
+                        </template>
+
+                        <template #option="{ option }">
+                            <div class="patient-select-item">
+                                <span class="patient-select-item__avatar">
+                                    {{ getInitials(option.name) }}
+                                </span>
+                                <span class="patient-select-item__name">
+                                    {{ option.name }}
+                                </span>
+                                <span
+                                    class="patient-select-item__status"
+                                    :class="
+                                        option.active_appointment
+                                            ? 'is-booked'
+                                            : 'is-open'
+                                    "
+                                >
+                                    {{
+                                        option.active_appointment
+                                            ? `Booked · #${option.active_appointment.token}`
+                                            : 'Available'
+                                    }}
+                                </span>
+                            </div>
+                        </template>
+                    </Select>
                     <InputError :message="form.errors.patient_id" />
                 </div>
 
@@ -1189,92 +1228,85 @@ const submit = async (): Promise<void> => {
     color: #435751;
 }
 
-/* Family Member Cards */
-.member-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
-    gap: 0.6rem;
+/* Family Member Select */
+.patient-select {
+    min-height: 3.25rem;
+    border-radius: 14px !important;
+    border: 1.5px solid #d4e6de !important;
+    background: #ffffff !important;
+    align-items: center;
 }
 
-.member-card-btn {
+.patient-select:hover {
+    border-color: #7cc9ba !important;
+}
+
+.patient-select:focus-within {
+    border-color: #0f766e !important;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14) !important;
+}
+
+.patient-select :deep(.p-select-label) {
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.patient-select-item {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    padding: 0.7rem 0.8rem;
-    border-radius: 14px;
-    border: 1.5px solid #e2ece7;
-    background: #ffffff;
-    text-align: left;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    -webkit-tap-highlight-color: transparent;
+    width: 100%;
+    min-width: 0;
 }
 
-.member-card-btn:hover:not(:disabled) {
-    border-color: #7cc9ba;
-}
-
-.member-card-btn:active:not(:disabled) {
-    transform: scale(0.985);
-}
-
-.member-card-btn.is-active {
-    border-color: #0f766e;
-    background: #f0fdfa;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
-}
-
-.member-card-btn__avatar {
-    width: 2.3rem;
-    height: 2.3rem;
+.patient-select-item__avatar {
+    width: 2.15rem;
+    height: 2.15rem;
     border-radius: 10px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 800;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
-.member-card-btn.is-active .member-card-btn__avatar {
-    background: #0f766e;
-    color: #ffffff;
-}
-
-.member-card-btn__info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.12rem;
-    min-width: 0;
-    flex: 1;
-}
-
-.member-card-btn__info strong {
-    font-size: 0.98rem;
+.patient-select-item__name {
+    font-size: 1.02rem;
     font-weight: 800;
     color: #13221e;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
 }
 
-.member-card-btn__info small {
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: #435751;
-}
-
-.member-card-btn.has-active-visit .member-card-btn__info small {
-    color: #b45309;
-    font-weight: 600;
-}
-
-.member-card-btn__check {
-    color: #0f766e;
-    font-size: 1rem;
+.patient-select-item__status {
+    font-size: 0.8rem;
+    font-weight: 800;
+    padding: 0.18rem 0.58rem;
+    border-radius: 999px;
+    white-space: nowrap;
     flex-shrink: 0;
+}
+
+.patient-select-item__status.is-open {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.patient-select-item__status.is-booked {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.patient-select-placeholder {
+    font-size: 1rem;
+    color: #435751;
 }
 
 /* Date Cards */
@@ -1857,34 +1889,6 @@ const submit = async (): Promise<void> => {
     .step-selected-chip {
         font-size: 0.82rem;
         padding: 0.2rem 0.6rem;
-    }
-
-    /* Compact horizontal family member pills */
-    .member-cards-grid {
-        display: flex;
-        overflow-x: auto;
-        gap: 0.5rem;
-        padding: 0.25rem 0.15rem;
-        margin: -0.25rem 0;
-        max-width: 100%;
-        min-width: 0;
-        scrollbar-width: none;
-    }
-
-    .member-cards-grid::-webkit-scrollbar {
-        display: none;
-    }
-
-    .member-card-btn {
-        flex: 0 0 auto;
-        padding: 0.55rem 0.78rem;
-        border-radius: 13px;
-    }
-
-    .member-card-btn__avatar {
-        width: 1.95rem;
-        height: 1.95rem;
-        font-size: 0.8rem;
     }
 
     /* Compact single-row date strip */
