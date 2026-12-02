@@ -995,26 +995,26 @@ const submit = async (): Promise<void> => {
 
 .care-page-header__eyebrow {
     display: block;
-    font-size: 0.72rem;
+    font-size: 0.86rem;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
     color: #0f766e;
 }
 
 .care-page-header__title {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.75rem;
     font-weight: 800;
-    color: #172521;
+    color: #13221e;
     letter-spacing: -0.025em;
     line-height: 1.2;
 }
 
 .care-page-header__sub {
-    margin: 0.1rem 0 0;
-    font-size: 0.88rem;
-    color: #5c706a;
+    margin: 0.15rem 0 0;
+    font-size: 1.02rem;
+    color: #435751;
 }
 
 .mobile-status-pill {
@@ -1044,19 +1044,19 @@ const submit = async (): Promise<void> => {
 .progress-step {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
-    font-size: 0.78rem;
+    gap: 0.45rem;
+    font-size: 0.9rem;
     font-weight: 700;
-    color: #5c706a;
+    color: #435751;
 }
 
 .progress-step__dot {
-    width: 1.45rem;
-    height: 1.45rem;
+    width: 1.65rem;
+    height: 1.65rem;
     border-radius: 999px;
     background: #eef5f2;
-    color: #5c706a;
-    font-size: 0.7rem;
+    color: #435751;
+    font-size: 0.82rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -1142,30 +1142,30 @@ const submit = async (): Promise<void> => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.8rem;
-    height: 1.8rem;
+    width: 2rem;
+    height: 2rem;
     flex-shrink: 0;
     border-radius: 9999px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.8rem;
+    font-size: 0.92rem;
     font-weight: 800;
 }
 
 .step-title {
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 1.12rem;
     font-weight: 800;
-    color: #172521;
+    color: #13221e;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
 }
 
 .step-selected-chip {
-    font-size: 0.72rem;
+    font-size: 0.86rem;
     font-weight: 800;
-    padding: 0.2rem 0.6rem;
+    padding: 0.25rem 0.7rem;
     border-radius: 999px;
     background: #f0fdfa;
     border: 1px solid #b5e6d8;
@@ -1175,18 +1175,18 @@ const submit = async (): Promise<void> => {
 }
 
 .optional-tag {
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     font-weight: 700;
-    padding: 0.12rem 0.5rem;
+    padding: 0.16rem 0.58rem;
     border-radius: 999px;
     background: #f1f5f9;
-    color: #64748b;
+    color: #475569;
 }
 
 .step-sub {
-    margin: 0.12rem 0 0;
-    font-size: 0.79rem;
-    color: #5c706a;
+    margin: 0.15rem 0 0;
+    font-size: 0.92rem;
+    color: #435751;
 }
 
 /* Family Member Cards */
@@ -1226,12 +1226,12 @@ const submit = async (): Promise<void> => {
 }
 
 .member-card-btn__avatar {
-    width: 2.1rem;
-    height: 2.1rem;
+    width: 2.3rem;
+    height: 2.3rem;
     border-radius: 10px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.76rem;
+    font-size: 0.88rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -1246,23 +1246,24 @@ const submit = async (): Promise<void> => {
 .member-card-btn__info {
     display: flex;
     flex-direction: column;
-    gap: 0.08rem;
+    gap: 0.12rem;
     min-width: 0;
     flex: 1;
 }
 
 .member-card-btn__info strong {
-    font-size: 0.86rem;
-    font-weight: 700;
-    color: #172521;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #13221e;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .member-card-btn__info small {
-    font-size: 0.72rem;
-    color: #5c706a;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #435751;
 }
 
 .member-card-btn.has-active-visit .member-card-btn__info small {
@@ -1330,11 +1331,11 @@ const submit = async (): Promise<void> => {
 }
 
 .date-card-btn__weekday {
-    font-size: 0.68rem;
+    font-size: 0.8rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #5c706a;
+    letter-spacing: 0.04em;
+    color: #435751;
 }
 
 .date-card-btn--active .date-card-btn__weekday {
@@ -1342,14 +1343,14 @@ const submit = async (): Promise<void> => {
 }
 
 .date-card-btn__day {
-    font-size: 0.94rem;
+    font-size: 1.06rem;
     font-weight: 800;
 }
 
 .date-card-btn__status {
-    font-size: 0.66rem;
-    font-weight: 700;
-    padding: 0.08rem 0.42rem;
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 0.12rem 0.5rem;
     border-radius: 999px;
     background: #dcfce7;
     color: #15803d;
@@ -1466,14 +1467,16 @@ const submit = async (): Promise<void> => {
 
 .session-card-btn__title strong {
     display: block;
-    font-size: 0.92rem;
-    color: #172521;
+    font-size: 1.04rem;
+    font-weight: 800;
+    color: #13221e;
 }
 
 .session-card-btn__sub {
-    margin: 0.12rem 0 0;
-    font-size: 0.76rem;
-    color: #5c706a;
+    margin: 0.14rem 0 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #435751;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1482,20 +1485,20 @@ const submit = async (): Promise<void> => {
 /* Token Groups with 5-slot availability dots */
 .token-pills-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr));
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fill, minmax(6.8rem, 1fr));
+    gap: 0.6rem;
 }
 
 .token-group-pill {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.18rem;
-    padding: 0.65rem 0.5rem;
+    gap: 0.22rem;
+    padding: 0.72rem 0.55rem;
     border-radius: 13px;
-    border: 1.5px solid #e2ece7;
+    border: 1.5px solid #dce8e2;
     background: #ffffff;
-    color: #172521;
+    color: #13221e;
     font-family: inherit;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -1518,28 +1521,28 @@ const submit = async (): Promise<void> => {
 }
 
 .token-group-pill__range {
-    font-size: 0.94rem;
+    font-size: 1.08rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
 }
 
 .token-group-pill__meta {
-    font-size: 0.7rem;
+    font-size: 0.84rem;
     font-weight: 700;
-    opacity: 0.85;
+    opacity: 0.92;
 }
 
 .token-group-dots {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    margin-top: 0.12rem;
+    gap: 4px;
+    margin-top: 0.14rem;
 }
 
 .token-group-dot {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 999px;
     background: #dce7e2;
 }
@@ -1559,13 +1562,14 @@ const submit = async (): Promise<void> => {
 .token-empty-notice {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.85rem 1rem;
+    gap: 0.55rem;
+    padding: 0.95rem 1.05rem;
     border-radius: 12px;
     border: 1px dashed #cbd5e1;
     background: #f8fbfa;
-    color: #5c706a;
-    font-size: 0.84rem;
+    color: #435751;
+    font-size: 0.96rem;
+    font-weight: 600;
 }
 
 /* Note Section */
@@ -1582,17 +1586,17 @@ const submit = async (): Promise<void> => {
 .quick-reason-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 0.5rem;
 }
 
 .quick-reason-chip {
-    padding: 0.32rem 0.72rem;
+    padding: 0.45rem 0.9rem;
     border-radius: 999px;
-    border: 1px solid #d4e6de;
+    border: 1.5px solid #d4e6de;
     background: #f2f8f5;
-    color: #172521;
-    font-size: 0.76rem;
-    font-weight: 600;
+    color: #13221e;
+    font-size: 0.92rem;
+    font-weight: 700;
     cursor: pointer;
     font-family: inherit;
     transition: all 0.15s ease;
@@ -1642,24 +1646,24 @@ const submit = async (): Promise<void> => {
 .ticket-hero__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
-    font-size: 0.7rem;
+    gap: 0.4rem;
+    font-size: 0.84rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    opacity: 0.9;
+    letter-spacing: 0.06em;
+    opacity: 0.95;
 }
 
 .ticket-hero__group {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 0.2rem 0.6rem;
+    font-size: 0.84rem;
+    font-weight: 800;
+    padding: 0.25rem 0.7rem;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.22);
 }
 
 .ticket-hero__token {
-    font-size: 2.15rem;
+    font-size: 2.35rem;
     font-weight: 900;
     line-height: 1.1;
     letter-spacing: -0.03em;
@@ -1667,9 +1671,9 @@ const submit = async (): Promise<void> => {
 }
 
 .ticket-hero__sub {
-    font-size: 0.84rem;
-    font-weight: 600;
-    opacity: 0.92;
+    font-size: 0.96rem;
+    font-weight: 700;
+    opacity: 0.96;
 }
 
 .ticket-perforation {
@@ -1707,24 +1711,25 @@ const submit = async (): Promise<void> => {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    font-size: 0.85rem;
+    font-size: 0.96rem;
 }
 
 .ticket-detail-row__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    color: #5c706a;
+    gap: 0.48rem;
+    color: #435751;
+    font-weight: 600;
     flex-shrink: 0;
 }
 
 .ticket-detail-row__label i {
-    font-size: 0.82rem;
+    font-size: 0.94rem;
     color: #0f766e;
 }
 
 .ticket-detail-row__value {
-    color: #172521;
+    color: #13221e;
     text-align: right;
 }
 
@@ -1743,20 +1748,21 @@ const submit = async (): Promise<void> => {
 }
 
 .confirm-visit-btn {
-    padding-top: 0.78rem !important;
-    padding-bottom: 0.78rem !important;
-    font-weight: 700 !important;
+    padding-top: 0.88rem !important;
+    padding-bottom: 0.88rem !important;
+    font-size: 1.04rem !important;
+    font-weight: 800 !important;
 }
 
 .ticket-reassurance {
     margin: 0.25rem 0 0;
-    font-size: 0.74rem;
+    font-size: 0.86rem;
     font-weight: 600;
-    color: #5c706a;
+    color: #435751;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: 0.38rem;
 }
 
 .ticket-reassurance i {
@@ -1786,8 +1792,8 @@ const submit = async (): Promise<void> => {
 /* Mobile Zero-Scroll Compact Layout (matches PortalLayout's 900px bottom-nav breakpoint) */
 @media (max-width: 900px) {
     .booking-page {
-        gap: 0.65rem;
-        padding-bottom: 5.5rem;
+        gap: 0.7rem;
+        padding-bottom: 6.2rem;
     }
 
     .care-page-header__eyebrow,
@@ -1801,18 +1807,18 @@ const submit = async (): Promise<void> => {
     }
 
     .care-page-header__title {
-        font-size: 1.22rem;
+        font-size: 1.45rem;
     }
 
     .mobile-status-pill {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.28rem 0.68rem;
+        gap: 0.38rem;
+        padding: 0.34rem 0.78rem;
         border-radius: 999px;
         background: #f1f5f9;
-        color: #475569;
-        font-size: 0.74rem;
+        color: #334155;
+        font-size: 0.86rem;
         font-weight: 800;
         flex-shrink: 0;
         font-variant-numeric: tabular-nums;
@@ -1830,34 +1836,34 @@ const submit = async (): Promise<void> => {
     }
 
     .booking-step {
-        padding: 0.75rem 0.85rem;
-        gap: 0.55rem;
+        padding: 0.85rem 0.9rem;
+        gap: 0.62rem;
     }
 
     .step-heading {
-        gap: 0.5rem;
+        gap: 0.55rem;
     }
 
     .step-badge {
-        width: 1.45rem;
-        height: 1.45rem;
-        font-size: 0.7rem;
+        width: 1.7rem;
+        height: 1.7rem;
+        font-size: 0.84rem;
     }
 
     .step-title {
-        font-size: 0.88rem;
+        font-size: 1.04rem;
     }
 
     .step-selected-chip {
-        font-size: 0.68rem;
-        padding: 0.14rem 0.5rem;
+        font-size: 0.82rem;
+        padding: 0.2rem 0.6rem;
     }
 
     /* Compact horizontal family member pills */
     .member-cards-grid {
         display: flex;
         overflow-x: auto;
-        gap: 0.45rem;
+        gap: 0.5rem;
         padding: 0.25rem 0.15rem;
         margin: -0.25rem 0;
         max-width: 100%;
@@ -1871,21 +1877,21 @@ const submit = async (): Promise<void> => {
 
     .member-card-btn {
         flex: 0 0 auto;
-        padding: 0.45rem 0.68rem;
-        border-radius: 12px;
+        padding: 0.55rem 0.78rem;
+        border-radius: 13px;
     }
 
     .member-card-btn__avatar {
-        width: 1.7rem;
-        height: 1.7rem;
-        font-size: 0.68rem;
+        width: 1.95rem;
+        height: 1.95rem;
+        font-size: 0.8rem;
     }
 
     /* Compact single-row date strip */
     .date-cards-grid {
         display: flex;
         overflow-x: auto;
-        gap: 0.45rem;
+        gap: 0.5rem;
         padding: 0.25rem 0.15rem;
         margin: -0.25rem 0;
         max-width: 100%;
@@ -1898,87 +1904,87 @@ const submit = async (): Promise<void> => {
     }
 
     .date-card-btn {
-        flex: 1 0 5.3rem;
-        padding: 0.48rem 0.4rem;
-        gap: 0.1rem;
-        border-radius: 11px;
+        flex: 1 0 5.85rem;
+        padding: 0.58rem 0.45rem;
+        gap: 0.16rem;
+        border-radius: 12px;
     }
 
     .date-card-btn__check {
-        top: 0.25rem;
-        right: 0.25rem;
-        font-size: 0.65rem;
+        top: 0.3rem;
+        right: 0.3rem;
+        font-size: 0.76rem;
     }
 
     .date-card-btn__weekday {
-        font-size: 0.62rem;
+        font-size: 0.78rem;
     }
 
     .date-card-btn__day {
-        font-size: 0.84rem;
+        font-size: 1rem;
     }
 
     /* Side-by-side Morning & Evening cards on phone */
     .session-cards-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.48rem;
+        gap: 0.52rem;
         width: 100%;
     }
 
     .session-card-btn {
-        padding: 0.56rem 0.62rem;
-        border-radius: 11px;
+        padding: 0.68rem 0.7rem;
+        border-radius: 12px;
         min-width: 0;
         overflow: hidden;
     }
 
     .session-card-btn__title {
-        gap: 0.48rem;
+        gap: 0.52rem;
     }
 
     .session-icon-box {
-        width: 1.85rem;
-        height: 1.85rem;
-        font-size: 0.82rem;
-        border-radius: 9px;
+        width: 2.05rem;
+        height: 2.05rem;
+        font-size: 0.94rem;
+        border-radius: 10px;
     }
 
     .session-card-btn__title strong {
-        font-size: 0.82rem;
+        font-size: 0.96rem;
     }
 
     .session-card-btn__sub {
-        font-size: 0.69rem;
-    }
-
-    /* Compact 4-column token groups with 5-slot dots */
-    .token-pills-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.42rem;
-    }
-
-    .token-group-pill {
-        padding: 0.48rem 0.28rem;
-        border-radius: 11px;
-        gap: 0.08rem;
-    }
-
-    .token-group-pill__range {
         font-size: 0.82rem;
     }
 
+    /* Senior-friendly 3-column token groups with 5-slot dots */
+    .token-pills-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.48rem;
+    }
+
+    .token-group-pill {
+        padding: 0.6rem 0.35rem;
+        border-radius: 12px;
+        gap: 0.14rem;
+    }
+
+    .token-group-pill__range {
+        font-size: 1rem;
+    }
+
     .token-group-pill__meta {
-        font-size: 0.66rem;
+        font-size: 0.8rem;
     }
 
     .token-group-dot {
-        width: 4px;
-        height: 4px;
+        width: 5px;
+        height: 5px;
     }
 
     /* Collapsible Note Toggle on Phone */
     .booking-step--note {
-        padding: 0.6rem 0.85rem;
+        padding: 0.72rem 0.9rem;
     }
 
     .mobile-note-toggle {
@@ -1989,10 +1995,10 @@ const submit = async (): Promise<void> => {
         width: 100%;
         border: none;
         background: transparent;
-        padding: 0.12rem 0;
-        color: #5c706a;
+        padding: 0.18rem 0;
+        color: #435751;
         font-family: inherit;
-        font-size: 0.79rem;
+        font-size: 0.94rem;
         font-weight: 700;
         cursor: pointer;
         text-align: left;
@@ -2005,7 +2011,7 @@ const submit = async (): Promise<void> => {
     .mobile-note-toggle__left {
         display: inline-flex;
         align-items: center;
-        gap: 0.42rem;
+        gap: 0.48rem;
         min-width: 0;
     }
 
@@ -2019,7 +2025,7 @@ const submit = async (): Promise<void> => {
         display: inline-flex;
         align-items: center;
         gap: 0.25rem;
-        font-size: 0.74rem;
+        font-size: 0.88rem;
         font-weight: 800;
         color: #0f766e;
         flex-shrink: 0;
@@ -2027,7 +2033,7 @@ const submit = async (): Promise<void> => {
 
     .note-body {
         display: none;
-        padding-top: 0.3rem;
+        padding-top: 0.35rem;
     }
 
     .note-body.is-open {
@@ -2041,16 +2047,16 @@ const submit = async (): Promise<void> => {
         justify-content: space-between;
         gap: 0.7rem;
         position: fixed;
-        left: 0.9rem;
-        right: 0.9rem;
-        max-width: calc(100vw - 1.8rem);
+        left: 0.85rem;
+        right: 0.85rem;
+        max-width: calc(100vw - 1.7rem);
         box-sizing: border-box;
         bottom: calc(
-            var(--care-bottom-nav-height, 4.75rem) + 1rem +
+            var(--care-bottom-nav-height, 5.15rem) + 0.95rem +
                 env(safe-area-inset-bottom, 0px)
         );
         z-index: 1005;
-        padding: 0.58rem 0.65rem;
+        padding: 0.65rem 0.72rem;
         border-radius: 17px;
         background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
         color: #ffffff;
@@ -2069,18 +2075,18 @@ const submit = async (): Promise<void> => {
     .mobile-confirm-bar__info {
         display: flex;
         align-items: center;
-        gap: 0.6rem;
+        gap: 0.62rem;
         min-width: 0;
         flex: 1;
     }
 
     .mobile-confirm-bar__token {
-        min-width: 2.65rem;
-        height: 2.55rem;
-        padding: 0 0.35rem;
+        min-width: 3rem;
+        height: 2.85rem;
+        padding: 0 0.4rem;
         border-radius: 11px;
-        background: rgba(255, 255, 255, 0.18);
-        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.2);
+        border: 1px solid rgba(255, 255, 255, 0.3);
         color: #ffffff;
         display: flex;
         flex-direction: column;
@@ -2092,14 +2098,14 @@ const submit = async (): Promise<void> => {
     }
 
     .mobile-confirm-bar__token-lbl {
-        font-size: 0.52rem;
+        font-size: 0.68rem;
         font-weight: 800;
-        letter-spacing: 0.08em;
-        opacity: 0.85;
+        letter-spacing: 0.06em;
+        opacity: 0.92;
     }
 
     .mobile-confirm-bar__token strong {
-        font-size: 0.92rem;
+        font-size: 1.08rem;
         font-weight: 900;
     }
 
@@ -2110,7 +2116,7 @@ const submit = async (): Promise<void> => {
     }
 
     .mobile-confirm-bar__copy strong {
-        font-size: 0.84rem;
+        font-size: 0.96rem;
         font-weight: 800;
         color: #ffffff;
         white-space: nowrap;
@@ -2119,9 +2125,9 @@ const submit = async (): Promise<void> => {
     }
 
     .mobile-confirm-bar__copy small {
-        font-size: 0.71rem;
+        font-size: 0.84rem;
         font-weight: 600;
-        color: rgba(255, 255, 255, 0.85);
+        color: rgba(255, 255, 255, 0.92);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -2131,14 +2137,15 @@ const submit = async (): Promise<void> => {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.4rem;
-        padding: 0.65rem 1.05rem;
+        gap: 0.42rem;
+        min-height: 2.85rem;
+        padding: 0.68rem 1.15rem;
         border-radius: 12px;
         border: none;
         background: #ffffff;
         color: #0f766e;
         font-family: inherit;
-        font-size: 0.84rem;
+        font-size: 0.98rem;
         font-weight: 800;
         cursor: pointer;
         white-space: nowrap;
@@ -2156,12 +2163,6 @@ const submit = async (): Promise<void> => {
         opacity: 0.6;
         cursor: not-allowed;
         color: #475569;
-    }
-}
-
-@media (max-width: 380px) {
-    .token-pills-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 </style>

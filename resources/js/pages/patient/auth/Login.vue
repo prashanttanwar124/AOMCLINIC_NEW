@@ -93,34 +93,42 @@ defineOptions({
     align-items: center;
     align-self: flex-start;
     gap: 0.45rem;
-    padding: 0.32rem 0.75rem;
+    padding: 0.4rem 0.85rem;
     border-radius: 999px;
     background: #eef7f3;
     border: 1px solid #cce3d8;
     color: #0f766e;
-    font-size: 0.76rem;
+    font-size: 0.9rem;
     font-weight: 700;
+}
+
+.care-login :deep(.field label) {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #13221e;
 }
 
 .care-login :deep(.p-inputtext),
 .care-login :deep(.p-password-input) {
-    min-height: 2.85rem;
-    font-size: 1rem;
-    border-radius: 10px;
+    min-height: 3.25rem;
+    font-size: 1.08rem;
+    border-radius: 12px;
 }
 
 .care-login__submit {
-    min-height: 2.95rem;
+    min-height: 3.3rem;
     border-radius: 12px !important;
-    font-size: 0.96rem !important;
+    font-size: 1.08rem !important;
+    font-weight: 700 !important;
 }
 
 .remember-row {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    font-size: 0.88rem;
-    color: var(--text-secondary-color);
+    gap: 0.7rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #334155;
 }
 
 .remember-row label {

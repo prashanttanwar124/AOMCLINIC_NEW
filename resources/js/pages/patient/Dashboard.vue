@@ -535,37 +535,37 @@ function formatToken(token: string | null): string {
 }
 
 .care-greeting__clinic {
-    font-size: 0.74rem;
+    font-size: 0.86rem;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
     color: #0f766e;
 }
 
 .care-greeting__title {
     margin: 0;
-    font-size: 1.65rem;
+    font-size: 1.85rem;
     font-weight: 800;
-    color: #172521;
+    color: #13221e;
     letter-spacing: -0.025em;
     line-height: 1.2;
 }
 
 .care-greeting__sub {
-    margin: 0.15rem 0 0;
-    font-size: 0.92rem;
-    color: #5c706a;
+    margin: 0.2rem 0 0;
+    font-size: 1.05rem;
+    color: #435751;
 }
 
 /* Next Visit Boarding Pass */
 .visit-pass {
     border-radius: 22px;
-    padding: 1.35rem;
+    padding: 1.45rem;
     background: linear-gradient(135deg, #0f766e 0%, #0d9488 60%, #14b8a6 100%);
     color: #ffffff;
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1.2rem;
     box-shadow: 0 14px 32px -12px rgba(15, 118, 110, 0.5);
 }
 
@@ -579,53 +579,53 @@ function formatToken(token: string | null): string {
 .visit-pass__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.74rem;
+    gap: 0.45rem;
+    font-size: 0.88rem;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.92;
+    opacity: 0.96;
 }
 
 .visit-pass__session {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.28rem 0.7rem;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.2);
-    font-size: 0.78rem;
-    font-weight: 700;
+    background: rgba(255, 255, 255, 0.22);
+    font-size: 0.92rem;
+    font-weight: 800;
 }
 
 .visit-pass__main {
     display: flex;
     align-items: center;
-    gap: 1.1rem;
+    gap: 1.15rem;
 }
 
 .visit-pass__token-box {
-    min-width: 4.5rem;
-    padding: 0.65rem 0.85rem;
+    min-width: 5.1rem;
+    padding: 0.72rem 0.95rem;
     border-radius: 16px;
-    background: rgba(255, 255, 255, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.32);
     display: flex;
     flex-direction: column;
     align-items: center;
-    line-height: 1.05;
+    line-height: 1.08;
     flex-shrink: 0;
 }
 
 .visit-pass__token-label {
-    font-size: 0.62rem;
+    font-size: 0.76rem;
     font-weight: 800;
-    letter-spacing: 0.1em;
-    opacity: 0.85;
+    letter-spacing: 0.08em;
+    opacity: 0.94;
 }
 
 .visit-pass__token-num {
-    font-size: 1.95rem;
+    font-size: 2.25rem;
     font-weight: 900;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -634,25 +634,25 @@ function formatToken(token: string | null): string {
 .visit-pass__details {
     display: flex;
     flex-direction: column;
-    gap: 0.22rem;
+    gap: 0.28rem;
     min-width: 0;
 }
 
 .visit-pass__date {
-    font-size: 1.15rem;
+    font-size: 1.28rem;
     font-weight: 800;
     letter-spacing: -0.015em;
 }
 
 .visit-pass__for {
-    font-size: 0.84rem;
-    font-weight: 600;
-    opacity: 0.9;
+    font-size: 0.98rem;
+    font-weight: 700;
+    opacity: 0.96;
 }
 
 .visit-pass__reason {
-    font-size: 0.82rem;
-    opacity: 0.85;
+    font-size: 0.95rem;
+    opacity: 0.92;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -661,19 +661,20 @@ function formatToken(token: string | null): string {
 .visit-pass__actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.65rem;
+    gap: 0.7rem;
 }
 
 .visit-pass__btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    padding: 0.72rem 0.9rem;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.78rem 1rem;
     border-radius: 14px;
     font-family: inherit;
-    font-size: 0.86rem;
-    font-weight: 700;
+    font-size: 0.98rem;
+    font-weight: 800;
     cursor: pointer;
     border: none;
     transition: transform 0.14s ease, background 0.15s ease;
@@ -721,25 +722,26 @@ function formatToken(token: string | null): string {
 }
 
 .book-cta-card__copy h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.25rem;
+    margin: 0 0 0.3rem;
+    font-size: 1.42rem;
     font-weight: 800;
-    color: #172521;
+    color: #13221e;
 }
 
 .book-cta-card__copy p {
     margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: #5c706a;
+    font-size: 1.02rem;
+    line-height: 1.55;
+    color: #435751;
 }
 
 .book-cta-card__btn {
     border-radius: 14px !important;
-    min-height: 2.9rem;
-    font-size: 0.95rem !important;
+    min-height: 3.2rem;
+    font-size: 1.06rem !important;
+    font-weight: 700 !important;
     width: 100%;
-    max-width: 16rem;
+    max-width: 17rem;
 }
 
 /* 3-Tile Quick Actions */
@@ -754,11 +756,11 @@ function formatToken(token: string | null): string {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.45rem;
-    padding: 1rem 0.5rem;
+    gap: 0.5rem;
+    padding: 1.1rem 0.55rem;
     border-radius: 18px;
     background: #ffffff;
-    border: 1px solid #e2ece7;
+    border: 1px solid #dce8e2;
     cursor: pointer;
     font-family: inherit;
     transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -778,12 +780,12 @@ function formatToken(token: string | null): string {
 
 .quick-tile__icon {
     position: relative;
-    width: 2.85rem;
-    height: 2.85rem;
+    width: 3.1rem;
+    height: 3.1rem;
     border-radius: 14px;
     display: grid;
     place-items: center;
-    font-size: 1.25rem;
+    font-size: 1.4rem;
 }
 
 .quick-tile__icon--teal {
@@ -805,13 +807,13 @@ function formatToken(token: string | null): string {
     position: absolute;
     top: -0.25rem;
     right: -0.25rem;
-    min-width: 1.25rem;
-    height: 1.25rem;
-    padding: 0 0.3rem;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.35rem;
     border-radius: 999px;
     background: #0f766e;
     color: #ffffff;
-    font-size: 0.68rem;
+    font-size: 0.78rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -822,30 +824,30 @@ function formatToken(token: string | null): string {
     position: absolute;
     top: 0.25rem;
     right: 0.25rem;
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 0.55rem;
+    height: 0.55rem;
     border-radius: 50%;
     background: #22c55e;
     box-shadow: 0 0 0 2px #ffffff;
 }
 
 .quick-tile__label {
-    font-size: 0.85rem;
-    font-weight: 700;
-    color: #172521;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #13221e;
 }
 
 .quick-tile__hint {
-    font-size: 0.72rem;
+    font-size: 0.84rem;
     font-weight: 600;
-    color: #5c706a;
+    color: #435751;
 }
 
 /* Sections */
 .care-section {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.85rem;
 }
 
 .care-section__header {
@@ -858,24 +860,24 @@ function formatToken(token: string | null): string {
 .care-section__title-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
 }
 
 .care-section__header h3 {
     margin: 0;
-    font-size: 1.02rem;
+    font-size: 1.18rem;
     font-weight: 800;
-    color: #172521;
+    color: #13221e;
 }
 
 .care-count-pill {
-    min-width: 1.45rem;
-    height: 1.45rem;
-    padding: 0 0.4rem;
+    min-width: 1.65rem;
+    height: 1.65rem;
+    padding: 0 0.45rem;
     border-radius: 999px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.74rem;
+    font-size: 0.85rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -885,15 +887,15 @@ function formatToken(token: string | null): string {
 .care-text-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.15rem;
+    gap: 0.2rem;
     border: none;
     background: transparent;
     color: #0f766e;
     font-family: inherit;
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 0.96rem;
+    font-weight: 800;
     cursor: pointer;
-    padding: 0.2rem 0;
+    padding: 0.3rem 0.1rem;
 }
 
 /* Visit Rows */
@@ -901,35 +903,35 @@ function formatToken(token: string | null): string {
 .past-list {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.8rem;
 }
 
 .visit-row,
 .past-row {
     background: #ffffff;
-    border: 1px solid #e2ece7;
+    border: 1px solid #dce8e2;
     border-radius: 18px;
-    padding: 1rem;
+    padding: 1.15rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.85rem;
     box-shadow: 0 2px 10px rgba(15, 45, 38, 0.03);
 }
 
 .visit-row__top {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 0.95rem;
 }
 
 .visit-row__token {
-    width: 3rem;
-    height: 3rem;
+    width: 3.45rem;
+    height: 3.45rem;
     border-radius: 14px;
     display: grid;
     place-items: center;
-    font-size: 0.95rem;
-    font-weight: 800;
+    font-size: 1.12rem;
+    font-weight: 900;
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
 }
@@ -947,7 +949,7 @@ function formatToken(token: string | null): string {
 .visit-row__info {
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.25rem;
     min-width: 0;
     flex: 1;
 }
@@ -955,32 +957,32 @@ function formatToken(token: string | null): string {
 .visit-row__title-line {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
     flex-wrap: wrap;
 }
 
 .visit-row__title-line strong {
-    font-size: 0.94rem;
-    font-weight: 700;
-    color: #172521;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #13221e;
 }
 
 .care-tag {
-    font-size: 0.7rem !important;
-    padding: 0.12rem 0.5rem !important;
+    font-size: 0.82rem !important;
+    padding: 0.2rem 0.6rem !important;
 }
 
 .visit-row__sub {
     margin: 0;
-    font-size: 0.8rem;
-    font-weight: 600;
+    font-size: 0.94rem;
+    font-weight: 700;
     color: #0f766e;
 }
 
 .visit-row__reason {
     margin: 0;
-    font-size: 0.82rem;
-    color: #5c706a;
+    font-size: 0.94rem;
+    color: #435751;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -989,89 +991,94 @@ function formatToken(token: string | null): string {
 .visit-row__actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding-top: 0.65rem;
-    border-top: 1px dashed #e2ece7;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed #dce8e2;
 }
 
 .visit-row__locked {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #64748b;
-    padding-top: 0.5rem;
-    border-top: 1px dashed #e2ece7;
+    gap: 0.45rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #475569;
+    padding-top: 0.55rem;
+    border-top: 1px dashed #dce8e2;
 }
 
 .care-btn {
     width: auto !important;
     white-space: nowrap;
-    border-radius: 10px !important;
+    border-radius: 12px !important;
+    min-height: 2.75rem !important;
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    padding-left: 0.95rem !important;
+    padding-right: 0.95rem !important;
 }
 
 /* Past Visits */
 .past-row {
-    gap: 0.35rem;
+    gap: 0.45rem;
 }
 
 .past-row__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.55rem;
 }
 
 .past-row__top strong {
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: #172521;
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: #13221e;
 }
 
 .past-row__for {
-    font-size: 0.76rem;
+    font-size: 0.88rem;
     font-weight: 700;
     color: #0f766e;
     background: #eef7f3;
-    padding: 0.15rem 0.55rem;
+    padding: 0.22rem 0.65rem;
     border-radius: 999px;
 }
 
 .past-row__line {
     margin: 0;
-    font-size: 0.84rem;
-    color: #334155;
-    line-height: 1.45;
+    font-size: 0.98rem;
+    color: #1e293b;
+    line-height: 1.5;
 }
 
 .past-row__line span {
-    font-weight: 700;
-    color: #172521;
+    font-weight: 800;
+    color: #13221e;
 }
 
 .past-row__line--muted {
-    color: #64748b;
+    color: #475569;
 }
 
 .cancel-dialog-text {
     margin: 0;
-    font-size: 0.92rem;
-    line-height: 1.55;
-    color: #334155;
+    font-size: 1.04rem;
+    line-height: 1.6;
+    color: #1e293b;
 }
 
 .cancel-dialog-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.55rem;
     width: 100%;
 }
 
 @media (max-width: 640px) {
     .care-greeting__title {
-        font-size: 1.5rem;
+        font-size: 1.68rem;
     }
 
     .book-cta-card__btn {

@@ -208,14 +208,15 @@ const isActiveRoute = (href: string): boolean => {
     --care-sage-200: #c3e2d5;
     --care-sage-600: #0f766e;
     --care-sage-700: #115e59;
-    --care-border: #e2ece7;
-    --care-ink: #172521;
-    --care-muted: #5c706a;
+    --care-border: #dce8e2;
+    --care-ink: #13221e;
+    --care-muted: #435751;
     min-height: 100vh;
     background: linear-gradient(180deg, #fafaf7 0%, #f1f7f4 100%);
     display: flex;
     flex-direction: column;
     overflow-x: clip;
+    font-size: 16px;
 }
 
 /* Top Bar */
@@ -279,7 +280,7 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-brand__text strong {
-    font-size: 1rem;
+    font-size: 1.12rem;
     font-weight: 800;
     color: var(--care-ink);
     letter-spacing: -0.02em;
@@ -289,7 +290,7 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-brand__text small {
-    font-size: 0.72rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--care-sage-600);
     white-space: nowrap;
@@ -301,8 +302,8 @@ const isActiveRoute = (href: string): boolean => {
 .care-desktop-nav {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.28rem;
+    gap: 0.35rem;
+    padding: 0.32rem;
     border-radius: 999px;
     background: var(--care-sage-50);
     border: 1px solid var(--care-border);
@@ -311,11 +312,11 @@ const isActiveRoute = (href: string): boolean => {
 .care-desktop-nav__link {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.48rem 0.95rem;
+    gap: 0.5rem;
+    padding: 0.58rem 1.05rem;
     border-radius: 999px;
     text-decoration: none;
-    font-size: 0.85rem;
+    font-size: 0.96rem;
     font-weight: 700;
     color: var(--care-muted);
     transition: all 0.16s ease;
@@ -357,19 +358,19 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-user-pill__avatar {
-    width: 1.8rem;
-    height: 1.8rem;
+    width: 2rem;
+    height: 2rem;
     border-radius: 999px;
     background: var(--care-sage-600);
     color: #ffffff;
-    font-size: 0.72rem;
+    font-size: 0.82rem;
     font-weight: 800;
     display: grid;
     place-items: center;
 }
 
 .care-user-pill__name {
-    font-size: 0.82rem;
+    font-size: 0.94rem;
     font-weight: 700;
     color: var(--care-ink);
 }
@@ -377,15 +378,15 @@ const isActiveRoute = (href: string): boolean => {
 .care-logout-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.45rem 0.75rem;
+    gap: 0.4rem;
+    padding: 0.55rem 0.9rem;
     border-radius: 999px;
     border: 1px solid var(--care-border);
     background: #ffffff;
     color: var(--care-muted);
     font-family: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
+    font-size: 0.9rem;
+    font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -431,18 +432,19 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     .care-logout-btn {
-        padding: 0.45rem;
-        width: 2.25rem;
-        height: 2.25rem;
+        padding: 0.55rem;
+        width: 2.65rem;
+        height: 2.65rem;
         justify-content: center;
+        font-size: 1.05rem;
     }
 
     .care-shell {
-        --care-bottom-nav-height: 4.75rem;
+        --care-bottom-nav-height: 5.15rem;
     }
 
     .care-main {
-        padding: 0.9rem 0.9rem calc(var(--care-bottom-nav-height) + 1.5rem + env(safe-area-inset-bottom, 0px));
+        padding: 1rem 0.95rem calc(var(--care-bottom-nav-height) + 1.5rem + env(safe-area-inset-bottom, 0px));
     }
 
     .care-bottom-nav {
@@ -454,12 +456,12 @@ const isActiveRoute = (href: string): boolean => {
         bottom: 0;
         min-height: calc(var(--care-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
         z-index: 1000;
-        background: rgba(255, 255, 255, 0.97);
+        background: rgba(255, 255, 255, 0.98);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         border-top: 1px solid var(--care-border);
-        padding: 0.45rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
-        box-shadow: 0 -6px 22px rgba(15, 45, 38, 0.07);
+        padding: 0.5rem 0.45rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -6px 22px rgba(15, 45, 38, 0.08);
     }
 
     .care-bottom-nav__item {
@@ -467,8 +469,8 @@ const isActiveRoute = (href: string): boolean => {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.25rem;
-        padding: 0.25rem 0.2rem;
+        gap: 0.28rem;
+        padding: 0.25rem 0.15rem;
         border-radius: 16px;
         text-decoration: none;
         color: var(--care-muted);
@@ -477,8 +479,8 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     .care-bottom-nav__icon {
-        width: 3.25rem;
-        height: 2.15rem;
+        width: 3.45rem;
+        height: 2.3rem;
         border-radius: 999px;
         display: grid;
         place-items: center;
@@ -486,12 +488,12 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     .care-bottom-nav__icon i {
-        font-size: 1.38rem;
+        font-size: 1.48rem;
     }
 
     .care-bottom-nav__label {
-        font-size: 0.74rem;
-        font-weight: 700;
+        font-size: 0.86rem;
+        font-weight: 800;
         letter-spacing: -0.01em;
     }
 

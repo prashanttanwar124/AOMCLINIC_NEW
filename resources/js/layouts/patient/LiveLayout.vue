@@ -236,7 +236,7 @@ onUnmounted(() => {
 }
 
 .live-brand__name-row strong {
-    font-size: 1.02rem;
+    font-size: 1.15rem;
     font-weight: 800;
     color: var(--live-ink);
     letter-spacing: -0.02em;
@@ -246,11 +246,11 @@ onUnmounted(() => {
 }
 
 .live-brand__badge {
-    font-size: 0.64rem;
+    font-size: 0.78rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 0.16rem 0.45rem;
+    letter-spacing: 0.05em;
+    padding: 0.2rem 0.55rem;
     border-radius: 999px;
     background: var(--live-teal-100);
     color: var(--live-teal-700);
@@ -258,7 +258,7 @@ onUnmounted(() => {
 }
 
 .live-brand__text small {
-    font-size: 0.74rem;
+    font-size: 0.86rem;
     font-weight: 600;
     color: var(--live-teal-600);
     white-space: nowrap;
@@ -276,12 +276,12 @@ onUnmounted(() => {
 .live-sync-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
-    padding: 0.36rem 0.75rem;
+    gap: 0.45rem;
+    padding: 0.42rem 0.85rem;
     border-radius: 999px;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.22);
-    font-size: 0.72rem;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    font-size: 0.82rem;
     font-weight: 800;
     color: #047857;
     text-transform: uppercase;
@@ -315,32 +315,32 @@ onUnmounted(() => {
 .live-clock-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.36rem 0.8rem;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
     border-radius: 999px;
     background: var(--live-teal-50);
     border: 1px solid var(--live-border);
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 0.95rem;
+    font-weight: 800;
     color: var(--live-ink);
     font-variant-numeric: tabular-nums;
 }
 
 .live-clock-pill i {
-    font-size: 0.78rem;
+    font-size: 0.92rem;
     color: var(--live-teal-600);
 }
 
 .live-back-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.42rem 0.85rem;
+    gap: 0.45rem;
+    padding: 0.52rem 1rem;
     border-radius: 999px;
     background: #ffffff;
     border: 1px solid var(--live-border);
     color: var(--live-ink);
-    font-size: 0.8rem;
+    font-size: 0.92rem;
     font-weight: 700;
     text-decoration: none;
     transition: all 0.16s ease;
