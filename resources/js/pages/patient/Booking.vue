@@ -209,11 +209,18 @@ const selectedTokenGroupLabel = computed(() => {
 });
 
 watch(
-    [tokenGroupOptions, () => form.appointment_number],
-    ([options]) => {
-        const available = selectedSession.value?.availableTokens ?? [];
+    [() => form.appointment_date, () => form.appointment_session],
+    () => {
+        form.appointment_number = tokenGroupOptions.value[0]?.token ?? null;
+    },
+);
 
-        if (!available.includes(form.appointment_number ?? -1)) {
+watch(
+    tokenGroupOptions,
+    (options) => {
+        const validGroupTokens = options.map((option) => option.token);
+
+        if (!validGroupTokens.includes(form.appointment_number ?? -1)) {
             form.appointment_number = options[0]?.token ?? null;
         }
     },
@@ -967,6 +974,9 @@ const submit = async (): Promise<void> => {
     display: flex;
     flex-direction: column;
     gap: 1.05rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .care-page-header {
@@ -1096,6 +1106,10 @@ const submit = async (): Promise<void> => {
     gap: 0;
     padding: 0;
     overflow: visible !important;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .booking-step {
@@ -1104,6 +1118,9 @@ const submit = async (): Promise<void> => {
     gap: 0.85rem;
     padding: 1.2rem 1.3rem;
     border-bottom: 1px solid #e7f0ec;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .booking-step--last {
@@ -1807,7 +1824,9 @@ const submit = async (): Promise<void> => {
     }
 
     .booking-split-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        max-width: 100%;
     }
 
     .booking-step {
@@ -1839,8 +1858,10 @@ const submit = async (): Promise<void> => {
         display: flex;
         overflow-x: auto;
         gap: 0.45rem;
-        padding: 0.3rem;
-        margin: -0.3rem;
+        padding: 0.25rem 0.15rem;
+        margin: -0.25rem 0;
+        max-width: 100%;
+        min-width: 0;
         scrollbar-width: none;
     }
 
@@ -1865,8 +1886,10 @@ const submit = async (): Promise<void> => {
         display: flex;
         overflow-x: auto;
         gap: 0.45rem;
-        padding: 0.3rem;
-        margin: -0.3rem;
+        padding: 0.25rem 0.15rem;
+        margin: -0.25rem 0;
+        max-width: 100%;
+        min-width: 0;
         scrollbar-width: none;
     }
 
@@ -1899,11 +1922,14 @@ const submit = async (): Promise<void> => {
     .session-cards-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.48rem;
+        width: 100%;
     }
 
     .session-card-btn {
         padding: 0.56rem 0.62rem;
         border-radius: 11px;
+        min-width: 0;
+        overflow: hidden;
     }
 
     .session-card-btn__title {
@@ -2017,6 +2043,8 @@ const submit = async (): Promise<void> => {
         position: fixed;
         left: 0.9rem;
         right: 0.9rem;
+        max-width: calc(100vw - 1.8rem);
+        box-sizing: border-box;
         bottom: calc(
             var(--care-bottom-nav-height, 4.75rem) + 1rem +
                 env(safe-area-inset-bottom, 0px)

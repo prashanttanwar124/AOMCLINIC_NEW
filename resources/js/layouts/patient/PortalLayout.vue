@@ -215,6 +215,7 @@ const isActiveRoute = (href: string): boolean => {
     background: linear-gradient(180deg, #fafaf7 0%, #f1f7f4 100%);
     display: flex;
     flex-direction: column;
+    overflow-x: clip;
 }
 
 /* Top Bar */
@@ -399,6 +400,8 @@ const isActiveRoute = (href: string): boolean => {
 .care-main {
     flex: 1;
     width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 1.75rem 1.25rem 3rem;
 }
 
@@ -406,6 +409,7 @@ const isActiveRoute = (href: string): boolean => {
     max-width: 1040px;
     margin: 0 auto;
     width: 100%;
+    min-width: 0;
 }
 
 /* Mobile Bottom Nav */

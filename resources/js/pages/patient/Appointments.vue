@@ -915,6 +915,9 @@ function formatToken(token: string | number | null): string {
 <style scoped>
 .my-appointments-page {
     gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
 }
 
 .appt-btn {
@@ -1374,6 +1377,9 @@ function formatToken(token: string | number | null): string {
     gap: 0.85rem;
     padding: 0.75rem 1rem !important;
     flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .family-filter-bar__label {
@@ -1394,6 +1400,7 @@ function formatToken(token: string | number | null): string {
     gap: 0.5rem;
     flex-wrap: wrap;
     flex: 1;
+    min-width: 0;
 }
 
 .family-chip {
@@ -1411,6 +1418,7 @@ function formatToken(token: string | number | null): string {
     cursor: pointer;
     transition: all 0.15s ease;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .family-chip:hover {
@@ -1482,14 +1490,19 @@ function formatToken(token: string | number | null): string {
 @media (max-width: 640px) {
     .family-filter-bar {
         flex-direction: column;
+        flex-wrap: nowrap;
         align-items: stretch;
         gap: 0.55rem;
     }
 
     .family-filter-chips {
+        flex: 0 0 auto;
+        width: 100%;
+        min-width: 0;
         flex-wrap: nowrap;
         overflow-x: auto;
-        padding-bottom: 0.2rem;
+        overflow-y: hidden;
+        padding-bottom: 0.25rem;
         -webkit-overflow-scrolling: touch;
     }
 }
