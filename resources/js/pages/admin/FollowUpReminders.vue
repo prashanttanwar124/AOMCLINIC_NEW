@@ -1338,7 +1338,7 @@ function confirmAndSend(): void {
     gap: 0.85rem;
     padding: 0.85rem 1.25rem;
     border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-50) 65%, var(--surface-card));
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
     flex-wrap: wrap;
 }
 
@@ -1366,37 +1366,45 @@ function confirmAndSend(): void {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.34rem 0.72rem;
+    padding: 0.36rem 0.78rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
-    color: var(--text-secondary-color);
-    font-size: 0.76rem;
+    color: var(--text-color, #1e293b);
+    font-size: 0.78rem;
     font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s ease;
     font-family: inherit;
 }
 
 .segment-pill:hover {
-    color: var(--text-color);
+    color: var(--primary-color);
     border-color: color-mix(
         in srgb,
-        var(--primary-color) 40%,
+        var(--primary-color) 45%,
         var(--surface-border)
     );
 }
 
-.segment-pill.is-selected {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: var(--primary-contrast-color);
+.segment-pill.is-selected,
+.segment-pill.is-selected:hover {
+    background: var(--primary-color, #0fb5ba);
+    border-color: var(--primary-color, #0fb5ba);
+    color: #ffffff !important;
 }
 
-.segment-pill--warn.is-selected {
+.segment-pill.is-selected span {
+    color: inherit;
+}
+
+.segment-pill--warn.is-selected,
+.segment-pill--warn.is-selected:hover {
     background: #e11d48;
     border-color: #e11d48;
-    color: #fff;
+    color: #ffffff !important;
 }
 
 /* Integrated Filter Bar (exact Appointments.vue date range picker style) */
@@ -1792,7 +1800,7 @@ function confirmAndSend(): void {
 }
 
 .date-cell__pill--upcoming {
-    background: color-mix(in srgb, var(--surface-200) 75%, var(--surface-card));
+    background: color-mix(in srgb, var(--p-surface-200, #e2e8f0) 75%, var(--surface-card));
     color: var(--text-secondary-color);
 }
 

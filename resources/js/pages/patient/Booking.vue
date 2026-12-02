@@ -1095,7 +1095,7 @@ const submit = async (): Promise<void> => {
     flex-direction: column;
     gap: 0;
     padding: 0;
-    overflow: hidden;
+    overflow: visible !important;
 }
 
 .booking-step {
@@ -1581,12 +1581,13 @@ const submit = async (): Promise<void> => {
     transition: all 0.15s ease;
 }
 
-.quick-reason-chip:hover:not(:disabled) {
+.quick-reason-chip:hover:not(:disabled):not(.is-active) {
     border-color: #0f766e;
     color: #0f766e;
 }
 
-.quick-reason-chip.is-active {
+.quick-reason-chip.is-active,
+.quick-reason-chip.is-active:hover:not(:disabled) {
     background: #0f766e;
     border-color: #0f766e;
     color: #ffffff;
@@ -1838,7 +1839,8 @@ const submit = async (): Promise<void> => {
         display: flex;
         overflow-x: auto;
         gap: 0.45rem;
-        padding-bottom: 0.1rem;
+        padding: 0.3rem;
+        margin: -0.3rem;
         scrollbar-width: none;
     }
 
@@ -1863,7 +1865,8 @@ const submit = async (): Promise<void> => {
         display: flex;
         overflow-x: auto;
         gap: 0.45rem;
-        padding-bottom: 0.1rem;
+        padding: 0.3rem;
+        margin: -0.3rem;
         scrollbar-width: none;
     }
 
@@ -2015,20 +2018,24 @@ const submit = async (): Promise<void> => {
         left: 0.9rem;
         right: 0.9rem;
         bottom: calc(
-            var(--care-bottom-nav-height, 4.75rem) + 0.95rem +
+            var(--care-bottom-nav-height, 4.75rem) + 1rem +
                 env(safe-area-inset-bottom, 0px)
         );
-        z-index: 990;
+        z-index: 1005;
         padding: 0.58rem 0.65rem;
         border-radius: 17px;
         background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
         color: #ffffff;
-        box-shadow: 0 14px 30px -8px rgba(15, 118, 110, 0.55);
+        box-shadow:
+            0 6px 16px -4px rgba(15, 118, 110, 0.34),
+            0 2px 6px rgba(15, 45, 38, 0.1);
     }
 
     .mobile-confirm-bar.is-disabled {
         background: #475569;
-        box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.35);
+        box-shadow:
+            0 6px 16px -4px rgba(15, 23, 42, 0.25),
+            0 2px 6px rgba(15, 23, 42, 0.08);
     }
 
     .mobile-confirm-bar__info {
