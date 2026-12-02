@@ -499,6 +499,7 @@ const submit = async (): Promise<void> => {
                         placeholder="Select patient"
                         :disabled="!bookingEnabled"
                         :invalid="Boolean(form.errors.patient_id)"
+                        append-to="self"
                         fluid
                         class="patient-select"
                         aria-label="Select patient"
@@ -1230,7 +1231,12 @@ const submit = async (): Promise<void> => {
 
 /* Family Member Select */
 .patient-select {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 3.25rem;
+    box-sizing: border-box;
     border-radius: 14px !important;
     border: 1.5px solid #d4e6de !important;
     background: #ffffff !important;
@@ -1250,7 +1256,36 @@ const submit = async (): Promise<void> => {
     padding: 0.55rem 0.75rem;
     display: flex;
     align-items: center;
+    flex: 1;
     min-width: 0;
+    overflow: hidden;
+}
+
+.patient-select :deep(.p-select-overlay) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    border-radius: 14px;
+    z-index: 1020 !important;
+    overflow: hidden;
+}
+
+.patient-select :deep(.p-select-list) {
+    padding: 0.35rem;
+    max-width: 100%;
+}
+
+.patient-select :deep(.p-select-option) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.6rem 0.65rem;
+    border-radius: 10px;
+    overflow: hidden;
 }
 
 .patient-select-item {

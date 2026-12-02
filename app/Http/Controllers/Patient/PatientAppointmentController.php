@@ -34,6 +34,7 @@ class PatientAppointmentController extends Controller
         $upcomingAppointments = Appointment::query()
             ->with('patient:id,name')
             ->whereIn('patient_id', $visiblePatientIds)
+            ->whereDate('appointment_date', '>=', today()->toDateString())
             ->whereNotIn('status', ['complete', 'Complete'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')

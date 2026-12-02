@@ -37,6 +37,7 @@ class PatientDashboardController extends Controller
         $upcomingAppointments = Appointment::query()
             ->with('patient')
             ->whereIn('patient_id', $visiblePatientIds)
+            ->whereDate('appointment_date', '>=', today()->toDateString())
             ->whereNotIn('status', ['complete', 'Complete'])
             ->orderBy('appointment_date')
             ->orderBy('appointment_order')

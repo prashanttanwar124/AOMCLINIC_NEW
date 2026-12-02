@@ -866,3 +866,56 @@ test('patient with an active upcoming appointment cannot book another for tomorr
     expect(Appointment::query()->where('patient_id', $parent->id)->count())->toBe(2)
         ->and(Appointment::query()->where('patient_id', $dependent->id)->count())->toBe(1);
 });
+
+test('past-date pending appointments are excluded from patient upcoming visits and dashboard', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 09:00:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $patient = Patient::factory()->create(['name' => 'Ramesh Joshi']);
+
+    // Stale pending appointment from yesterday should NOT show under Upcoming
+    Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-09',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    // Today's pending appointment SHOULD show under Upcoming
+    $todayPending = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Appointments')
+            ->has('upcomingAppointments', 1)
+            ->where('upcomingAppointments.0.id', $todayPending->id)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Dashboard')
+            ->has('appointments', 1)
+            ->where('appointments.0.id', $todayPending->id)
+        );
+});
