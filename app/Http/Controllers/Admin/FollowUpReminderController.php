@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\SendFollowUpRemindersRequest;
+use App\Models\Appointment;
+use App\Services\FollowUpReminderService;
+use App\Services\SmsGatewayService;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class FollowUpReminderController extends Controller
+{
+    /**
+     * Display the follow-up reminders management page.
+     */
+    public function index(
+        Request $request,
+        FollowUpReminderService $reminderService,
+        SmsGatewayService $smsGateway,
+    ): Response {
+        $defaultDate = today()->addDay();
+        $fromDate = $this->parseDate($request->query('from_date'), $defaultDate);
+        $toDate = $this->parseDate($request->query('to_date'), $fromDate);
+
+        if ($toDate->lt($fromDate)) {
+            $toDate = $fromDate->copy();
+        }
+
+        $appointments = $reminderService->getAppointmentsInRange($fromDate, $toDate);
+
+        $rows = $appointments->map(function (Appointment $appointment) use ($reminderService, $smsGateway): array {
+            $mobile = $reminderService->resolvePatientMobile($appointment->patient);
+            $patientName = $appointment->patient?->name ?? 'Unknown patient';
+
+            return [
+                'id' => $appointment->id,
+                'patient_id' => $appointment->patient_id,
+                'patient_name' => $patientName,
+                'phone' => $appointment->patient?->effectivePhone(),
+                'sms_mobile' => $mobile,
+                'appointment_date' => $appointment->appointment_date?->format('d M Y'),
+                'follow_up_day' => $appointment->follow_up_day?->toDateString(),
+                'follow_up_day_formatted' => $appointment->follow_up_day?->format('d M Y'),
+                'follow_up_message_sent' => (bool) $appointment->follow_up_message_sent,
+                'sms_preview' => $appointment->follow_up_day !== null
+                    ? $smsGateway->buildFollowUpMessage($patientName, $appointment->follow_up_day)
+                    : null,
+            ];
+        })->values();
+
+        $pendingRows = $rows->where('follow_up_message_sent', false);
+        $sendableRows = $pendingRows->filter(fn (array $row): bool => $row['sms_mobile'] !== null);
+        $uniqueSendableRecipients = $sendableRows
+            ->map(fn (array $row): string => "{$row['patient_id']}|{$row['follow_up_day']}")
+            ->unique()
+            ->count();
+
+        return Inertia::render('admin/FollowUpReminders', [
+            'filters' => [
+                'from_date' => $fromDate->toDateString(),
+                'to_date' => $toDate->toDateString(),
+            ],
+            'appointments' => $rows->all(),
+            'summary' => [
+                'total' => $rows->count(),
+                'pending' => $sendableRows->count(),
+                'pending_recipients' => $uniqueSendableRecipients,
+                'sent' => $rows->where('follow_up_message_sent', true)->count(),
+                'missing_phone' => $pendingRows->filter(fn (array $row): bool => $row['sms_mobile'] === null)->count(),
+            ],
+            'smsGatewayConfigured' => $smsGateway->isConfigured(),
+            'scheduleTime' => '10:00 AM',
+            'smsBalance' => Inertia::defer(fn (): array => $smsGateway->fetchBalance()),
+        ]);
+    }
+
+    /**
+     * Send follow-up SMS reminders for unsent appointments within the requested date range.
+     */
+    public function send(
+        SendFollowUpRemindersRequest $request,
+        FollowUpReminderService $reminderService,
+    ): RedirectResponse {
+        $validated = $request->validated();
+        $fromDate = CarbonImmutable::parse($validated['from_date']);
+        $toDate = CarbonImmutable::parse($validated['to_date']);
+
+        $result = $reminderService->sendForDateRange($fromDate, $toDate);
+
+        $redirect = redirect()->route('admin.follow-up-reminders', [
+            'from_date' => $fromDate->toDateString(),
+            'to_date' => $toDate->toDateString(),
+        ]);
+
+        if (! $result['configured']) {
+            return $redirect->with('toast', [
+                'type' => 'error',
+                'message' => 'SMS Gateway credentials are not configured.',
+            ]);
+        }
+
+        if ($result['total_recipients'] === 0) {
+            return $redirect->with('toast', [
+                'type' => 'info',
+                'message' => 'No pending follow-up reminders found in the selected date range.',
+            ]);
+        }
+
+        if ($result['sent'] === 0 && $result['failed'] > 0) {
+            return $redirect->with('toast', [
+                'type' => 'error',
+                'message' => $result['errors'][0] ?? "Failed to send {$result['failed']} follow-up reminder(s).",
+            ]);
+        }
+
+        if ($result['sent'] === 0 && $result['skipped_missing_phone'] > 0) {
+            return $redirect->with('toast', [
+                'type' => 'warn',
+                'message' => "Skipped {$result['skipped_missing_phone']} patient(s) without a valid mobile number.",
+            ]);
+        }
+
+        $parts = ["Sent {$result['sent']} follow-up reminder SMS."];
+        if ($result['skipped_missing_phone'] > 0) {
+            $parts[] = "{$result['skipped_missing_phone']} skipped (missing phone).";
+        }
+        if ($result['failed'] > 0) {
+            $parts[] = "{$result['failed']} failed.";
+        }
+
+        return $redirect->with('toast', [
+            'type' => $result['failed'] > 0 ? 'warn' : 'success',
+            'message' => implode(' ', $parts),
+        ]);
+    }
+
+    /**
+     * Safely parse a query string date or fall back to the provided default.
+     */
+    private function parseDate(mixed $value, CarbonInterface $fallback): CarbonImmutable
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return CarbonImmutable::instance($fallback)->startOfDay();
+        }
+
+        try {
+            return CarbonImmutable::createFromFormat('Y-m-d', trim($value))->startOfDay();
+        } catch (Throwable) {
+            return CarbonImmutable::instance($fallback)->startOfDay();
+        }
+    }
+}

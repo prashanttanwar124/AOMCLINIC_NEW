@@ -433,8 +433,12 @@ const isActiveRoute = (href: string): boolean => {
         justify-content: center;
     }
 
+    .care-shell {
+        --care-bottom-nav-height: 4.75rem;
+    }
+
     .care-main {
-        padding: 1rem 0.9rem calc(6.25rem + env(safe-area-inset-bottom, 0px));
+        padding: 0.9rem 0.9rem calc(var(--care-bottom-nav-height) + 1.5rem + env(safe-area-inset-bottom, 0px));
     }
 
     .care-bottom-nav {
@@ -444,13 +448,14 @@ const isActiveRoute = (href: string): boolean => {
         left: 0;
         right: 0;
         bottom: 0;
+        min-height: calc(var(--care-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
         z-index: 1000;
         background: rgba(255, 255, 255, 0.97);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         border-top: 1px solid var(--care-border);
-        padding: 0.5rem 0.5rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-        box-shadow: 0 -8px 28px rgba(15, 45, 38, 0.08);
+        padding: 0.45rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+        box-shadow: 0 -6px 22px rgba(15, 45, 38, 0.07);
     }
 
     .care-bottom-nav__item {

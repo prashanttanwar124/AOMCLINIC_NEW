@@ -1,14 +1,15 @@
 <?php
 
-use App\Models\ClinicSetting;
 use App\Models\Appointment;
+use App\Models\ClinicSetting;
 use App\Models\Patient;
 use App\Models\User;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -125,7 +126,7 @@ test('clinic settings validation prevents invalid emails or images', function ()
 
 test('authenticated staff can view appointment receipt', function () {
     $user = User::factory()->create();
-    
+
     $patient = Patient::factory()->create(['name' => 'Test Patient']);
     $appointment = Appointment::factory()->create([
         'patient_id' => $patient->id,
@@ -175,3 +176,45 @@ test('authorized users can upload an SVG logo', function () {
     Storage::disk('public')->assertExists($settings->logo_path);
 });
 
+test('clinic settings page loads deferred sms balance from sms gateway', function () {
+    config([
+        'inertia.ssr.enabled' => false,
+        'services.sms_gateway.enabled' => true,
+        'services.sms_gateway.base_url' => 'https://unify.smsgateway.center/SMSApi',
+        'services.sms_gateway.user_id' => 'aomclinic',
+        'services.sms_gateway.password' => 'secret',
+        'services.sms_gateway.sender_id' => 'AOMCLI',
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'unify.smsgateway.center/SMSApi/account/readstatus*' => Http::response([
+            'response' => [
+                'status' => 'success',
+                'account' => [
+                    'smsBalance' => '1850',
+                    'expiryDate' => '2027-06-30',
+                ],
+            ],
+        ]),
+    ]);
+
+    $user = User::factory()->create();
+    $user->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+    $user->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
+
+    $this->actingAs($user)
+        ->get(route('admin.clinic-settings'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/ClinicSettings')
+            ->missing('smsBalance')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('smsBalance.configured', true)
+                ->where('smsBalance.available', true)
+                ->where('smsBalance.balance', '1850')
+                ->where('smsBalance.expiry_date', '2027-06-30')
+                ->where('smsBalance.sender_id', 'AOMCLI')
+            )
+        );
+});

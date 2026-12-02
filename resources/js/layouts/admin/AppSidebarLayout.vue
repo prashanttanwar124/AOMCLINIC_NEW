@@ -14,6 +14,7 @@ import {
     vitalsTracking,
     courierParcels,
     medicalCertificates,
+    followUpReminders,
     users,
     roles as rolesRoute,
     bookingSettings,
@@ -104,6 +105,11 @@ const menuItems = computed(() => [
                 label: 'Medical Certificates',
                 icon: 'pi pi-file',
                 href: medicalCertificates().url,
+            },
+            {
+                label: 'Follow-up Reminders',
+                icon: 'pi pi-bell',
+                href: followUpReminders().url,
             },
         ],
     },
@@ -227,6 +233,8 @@ const pageSubtitle = computed(() => {
             return 'Manage courier parcel shipments, statuses, and payment records.';
         case 'Medical Certificates':
             return 'Manage medical certificate types, default charges, and issue new patient certificates.';
+        case 'Follow-up Reminders':
+            return 'Check SMS credits and send follow-up appointment reminders to patients.';
         case 'Profile':
             return 'Update your personal profile information.';
         case 'Security':

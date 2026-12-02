@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Divider from 'primevue/divider';
 import InputText from 'primevue/inputtext';
+import Skeleton from 'primevue/skeleton';
+import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { clinicSettings as clinicSettingsRoute } from '@/routes/admin';
+import {
+    clinicSettings as clinicSettingsRoute,
+    followUpReminders as followUpRemindersRoute,
+} from '@/routes/admin';
+
+type SmsBalance = {
+    configured: boolean;
+    available: boolean;
+    balance: string | null;
+    expiry_date: string | null;
+    sender_id: string;
+    error: string | null;
+    checked_at: string;
+};
 
 type Props = {
     settings: {
@@ -21,6 +36,7 @@ type Props = {
         email: string | null;
         logo_url: string | null;
     };
+    smsBalance?: SmsBalance;
 };
 
 const props = defineProps<Props>();
@@ -28,6 +44,33 @@ const props = defineProps<Props>();
 const mounted = ref(false);
 const logoPreview = ref<string | null>(props.settings.logo_url);
 const logoFileInput = ref<HTMLInputElement | null>(null);
+const refreshingBalance = ref(false);
+
+const smsStatusTag = computed(() => {
+    if (!props.smsBalance) {
+        return { label: 'Checking', severity: 'secondary' as const };
+    }
+
+    if (!props.smsBalance.configured) {
+        return { label: 'Not Configured', severity: 'warn' as const };
+    }
+
+    if (!props.smsBalance.available) {
+        return { label: 'Unavailable', severity: 'danger' as const };
+    }
+
+    return { label: 'Active', severity: 'success' as const };
+});
+
+function refreshSmsBalance(): void {
+    refreshingBalance.value = true;
+    router.reload({
+        only: ['smsBalance'],
+        onFinish: () => {
+            refreshingBalance.value = false;
+        },
+    });
+}
 
 onMounted(() => {
     mounted.value = true;
@@ -58,6 +101,7 @@ const form = useForm({
 
 function handleFileChange(event: Event): void {
     const target = event.target as HTMLInputElement;
+
     if (target.files && target.files.length > 0) {
         const file = target.files[0];
         form.logo = file;
@@ -225,7 +269,7 @@ function submitSettings(): void {
                 </article>
             </div>
 
-            <!-- Right Column: Logo Card -->
+            <!-- Right Column: Logo & SMS Balance Cards -->
             <div class="logo-column">
                 <article class="page-card form-section-card logo-card">
                     <h3 class="card-title">Clinic Logo</h3>
@@ -264,6 +308,59 @@ function submitSettings(): void {
                             class="mt-3 w-full"
                             @click="triggerFileInput"
                         />
+                    </div>
+                </article>
+
+                <article class="page-card form-section-card sms-balance-card">
+                    <div class="sms-card-header">
+                        <div>
+                            <h3 class="card-title">SMS Balance</h3>
+                            <p class="card-subtitle">Follow-up reminder SMS credits.</p>
+                        </div>
+                        <Tag :value="smsStatusTag.label" :severity="smsStatusTag.severity" />
+                    </div>
+                    <Divider class="my-3" />
+
+                    <div v-if="!smsBalance" class="sms-balance-skeleton">
+                        <Skeleton width="6.5rem" height="2rem" />
+                        <Skeleton width="11rem" height="0.9rem" class="mt-2" />
+                    </div>
+
+                    <div v-else class="sms-balance-content">
+                        <div class="sms-balance-value">
+                            {{ smsBalance.available && smsBalance.balance !== null ? smsBalance.balance : '—' }}
+                        </div>
+
+                        <p v-if="smsBalance.available" class="sms-balance-meta">
+                            Available SMS credits · Sender ID: <strong>{{ smsBalance.sender_id }}</strong>
+                        </p>
+                        <p v-else class="sms-balance-error">
+                            {{ smsBalance.error ?? 'Unable to fetch SMS balance.' }}
+                        </p>
+
+                        <p v-if="smsBalance.expiry_date" class="sms-balance-meta">
+                            Expiry: <strong>{{ smsBalance.expiry_date }}</strong>
+                        </p>
+                    </div>
+
+                    <div class="sms-card-actions">
+                        <Button
+                            label="Refresh"
+                            icon="pi pi-refresh"
+                            outlined
+                            size="small"
+                            :loading="refreshingBalance"
+                            class="flex-1"
+                            @click="refreshSmsBalance"
+                        />
+                        <Link :href="followUpRemindersRoute().url" class="sms-reminders-link">
+                            <Button
+                                label="Reminders"
+                                icon="pi pi-bell"
+                                size="small"
+                                class="w-full"
+                            />
+                        </Link>
                     </div>
                 </article>
             </div>
@@ -336,9 +433,58 @@ function submitSettings(): void {
     color: var(--text-color);
 }
 
+.logo-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
 .logo-card {
-    position: sticky;
-    top: 1.5rem;
+    position: static;
+}
+
+.sms-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.sms-balance-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.sms-balance-value {
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text-color);
+}
+
+.sms-balance-meta {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-secondary-color);
+}
+
+.sms-balance-error {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--p-red-500, #ef4444);
+}
+
+.sms-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-top: 1rem;
+}
+
+.sms-reminders-link {
+    flex: 1;
+    text-decoration: none;
 }
 
 .logo-upload-container {

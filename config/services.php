@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    'sms_gateway' => [
+        'enabled' => (bool) env('SMS_GATEWAY_ENABLED', true),
+        'base_url' => env('SMS_GATEWAY_BASE_URL', 'https://unify.smsgateway.center/SMSApi'),
+        'user_id' => env('SMS_GATEWAY_USER_ID'),
+        'password' => env('SMS_GATEWAY_PASSWORD'),
+        'sender_id' => env('SMS_GATEWAY_SENDER_ID', 'AOMCLI'),
+        'dlt_entity_id' => env('SMS_GATEWAY_DLT_ENTITY_ID', '1201159306998467057'),
+        'followup_template_id' => env('SMS_GATEWAY_FOLLOWUP_TEMPLATE_ID', '1207161815896327624'),
+        'timeout' => (int) env('SMS_GATEWAY_TIMEOUT', 15),
+    ],
+
 ];

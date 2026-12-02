@@ -32,5 +32,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="SMS_GATEWAY_ENABLED" value="false"/>
+        <env name="SMS_GATEWAY_USER_ID" value=""/>
+        <env name="SMS_GATEWAY_PASSWORD" value=""/>
     </php>
 </phpunit>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ClinicSetting;
+use App\Services\SmsGatewayService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -18,7 +19,7 @@ class ClinicSettingController extends Controller
     /**
      * Display the clinic settings page.
      */
-    public function index(): Response
+    public function index(SmsGatewayService $smsGateway): Response
     {
         $settings = ClinicSetting::current();
 
@@ -35,6 +36,7 @@ class ClinicSettingController extends Controller
                 'email' => $settings->email,
                 'logo_url' => $settings->logoUrl(),
             ],
+            'smsBalance' => Inertia::defer(fn (): array => $smsGateway->fetchBalance()),
         ]);
     }
 

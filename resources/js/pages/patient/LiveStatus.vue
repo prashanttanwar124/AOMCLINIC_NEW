@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, watch, onMounted, onUnmounted, ref } from 'vue';
-import { useEchoPublic } from '@laravel/echo-vue';
 import { router } from '@inertiajs/vue3';
+import { useEchoPublic } from '@laravel/echo-vue';
+import Button from 'primevue/button';
 import Tag from 'primevue/tag';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 type QueueItem = {
     token: string;
@@ -20,6 +21,8 @@ type PatientApt = {
     queuePosition: number;
     onHold: boolean;
 };
+
+type QueueTab = 'pending' | 'on_hold' | 'complete';
 
 const props = defineProps<{
     today: string;
@@ -41,8 +44,48 @@ const props = defineProps<{
     patientAppointmentsToday?: PatientApt[];
 }>();
 
+const reloadProps = [
+    'currentSession',
+    'morningTimings',
+    'eveningTimings',
+    'isMorningClosed',
+    'isEveningClosed',
+    'isMorningRunning',
+    'isEveningRunning',
+    'noticeEnabled',
+    'noticeText',
+    'morningRunningToken',
+    'eveningRunningToken',
+    'morningQueue',
+    'eveningQueue',
+    'patientAppointmentToday',
+    'patientAppointmentsToday',
+];
+
 const selectedSession = ref<'Morning' | 'Evening'>(props.currentSession);
 const selectedPatientAptIndex = ref(0);
+const activeQueueTab = ref<QueueTab>('pending');
+const isRefreshing = ref(false);
+const lastSyncedAt = ref<Date>(new Date());
+
+const allPatientAppointments = computed<PatientApt[]>(() => {
+    if (
+        props.patientAppointmentsToday &&
+        props.patientAppointmentsToday.length > 0
+    ) {
+        return props.patientAppointmentsToday;
+    }
+
+    return props.patientAppointmentToday ? [props.patientAppointmentToday] : [];
+});
+
+const activePatientAppointment = computed<PatientApt | null>(() => {
+    return (
+        allPatientAppointments.value[selectedPatientAptIndex.value] ??
+        allPatientAppointments.value[0] ??
+        null
+    );
+});
 
 watch(
     () => props.currentSession,
@@ -55,62 +98,53 @@ watch(selectedSession, (session) => {
     const matchIndex = allPatientAppointments.value.findIndex(
         (apt) => apt.session === session,
     );
+
     if (matchIndex !== -1) {
         selectedPatientAptIndex.value = matchIndex;
     }
+
+    activeQueueTab.value = 'pending';
 });
 
-const allPatientAppointments = computed<PatientApt[]>(() => {
-    if (props.patientAppointmentsToday && props.patientAppointmentsToday.length > 0) {
-        return props.patientAppointmentsToday;
-    }
-    return props.patientAppointmentToday ? [props.patientAppointmentToday] : [];
-});
-
-const activePatientAppointment = computed<PatientApt | null>(() => {
-    return (
-        allPatientAppointments.value[selectedPatientAptIndex.value] ??
-        allPatientAppointments.value[0] ??
-        null
-    );
-});
+function reloadLiveQueue(): void {
+    isRefreshing.value = true;
+    router.reload({
+        only: reloadProps,
+        onFinish: () => {
+            isRefreshing.value = false;
+            lastSyncedAt.value = new Date();
+        },
+    });
+}
 
 // Listen to real-time updates via Laravel Reverb
 useEchoPublic('live-queue', 'QueueUpdated', () => {
-    router.reload({
-        only: [
-            'currentSession',
-            'morningTimings',
-            'eveningTimings',
-            'isMorningClosed',
-            'isEveningClosed',
-            'noticeEnabled',
-            'noticeText',
-            'morningRunningToken',
-            'eveningRunningToken',
-            'morningQueue',
-            'eveningQueue',
-            'patientAppointmentToday',
-            'patientAppointmentsToday',
-        ],
-    });
+    reloadLiveQueue();
 });
 
-const activeQueue = computed(() => {
-    return selectedSession.value === 'Morning' ? props.morningQueue : props.eveningQueue;
-});
+const activeQueue = computed(() =>
+    selectedSession.value === 'Morning'
+        ? props.morningQueue
+        : props.eveningQueue,
+);
 
-const runningToken = computed(() => {
-    return selectedSession.value === 'Morning' ? props.morningRunningToken : props.eveningRunningToken;
-});
+const runningToken = computed(() =>
+    selectedSession.value === 'Morning'
+        ? props.morningRunningToken
+        : props.eveningRunningToken,
+);
 
-const activeTimings = computed(() => {
-    return selectedSession.value === 'Morning' ? props.morningTimings : props.eveningTimings;
-});
+const activeTimings = computed(() =>
+    selectedSession.value === 'Morning'
+        ? props.morningTimings
+        : props.eveningTimings,
+);
 
-const isActiveSessionClosed = computed(() => {
-    return selectedSession.value === 'Morning' ? props.isMorningClosed : props.isEveningClosed;
-});
+const isActiveSessionClosed = computed(() =>
+    selectedSession.value === 'Morning'
+        ? props.isMorningClosed
+        : props.isEveningClosed,
+);
 
 const visiblePatientAppointment = computed<PatientApt | null>(() => {
     if (
@@ -123,91 +157,107 @@ const visiblePatientAppointment = computed<PatientApt | null>(() => {
     return null;
 });
 
+const pendingQueue = computed(() =>
+    activeQueue.value.filter((q) => q.status === 'pending'),
+);
+const heldQueue = computed(() =>
+    activeQueue.value.filter((q) => q.status === 'on_hold'),
+);
+const completedQueue = computed(() =>
+    activeQueue.value.filter((q) => q.status === 'complete'),
+);
+
+const sessionProgressPercent = computed(() => {
+    const total = activeQueue.value.length;
+
+    if (total === 0) {
+        return 0;
+    }
+
+    return Math.round((completedQueue.value.length / total) * 100);
+});
+
 const timeToMinutes = (timeStr: string): number => {
     const [time, modifier] = timeStr.trim().split(' ');
-    let [hours, minutes] = time.split(':').map(Number);
+    const [rawHours, minutes] = time.split(':').map(Number);
+    let hours = rawHours;
+
     if (hours === 12) {
         hours = 0;
     }
+
     if (modifier?.toUpperCase() === 'PM') {
         hours += 12;
     }
+
     return hours * 60 + (minutes || 0);
 };
 
 const getMsUntilTransition = (): number | null => {
-    const timings = props.currentSession === 'Morning' ? props.morningTimings : props.eveningTimings;
-    if (!timings) return null;
-    
+    const timings =
+        props.currentSession === 'Morning'
+            ? props.morningTimings
+            : props.eveningTimings;
+
+    if (!timings) {
+        return null;
+    }
+
     try {
         const parts = timings.split('-');
         const endStr = parts[1]?.trim();
-        if (!endStr) return null;
-        
+
+        if (!endStr) {
+            return null;
+        }
+
         const endMinutes = timeToMinutes(endStr);
-        
-        // Get current time in Asia/Kolkata
+
         const nowString = new Date().toLocaleTimeString('en-US', {
             timeZone: 'Asia/Kolkata',
             hour12: false,
             hour: '2-digit',
             minute: '2-digit',
-            second: '2-digit'
+            second: '2-digit',
         });
         const [nowHours, nowMins, nowSecs] = nowString.split(':').map(Number);
         const currentMinutes = nowHours * 60 + nowMins + nowSecs / 60;
-        
-        let diffMinutes = endMinutes - currentMinutes;
+
+        const diffMinutes = endMinutes - currentMinutes;
+
         if (diffMinutes <= 0) {
-            // Already past the end time
             return null;
         }
-        
+
         return Math.round(diffMinutes * 60 * 1000);
-    } catch (e) {
-        console.error('Error calculating transition delay:', e);
+    } catch {
         return null;
     }
 };
 
 let transitionTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-const scheduleSessionTransition = () => {
+const scheduleSessionTransition = (): void => {
     if (transitionTimeoutId) {
         clearTimeout(transitionTimeoutId);
         transitionTimeoutId = null;
     }
-    
+
     const delay = getMsUntilTransition();
+
     if (delay !== null && delay > 0) {
         transitionTimeoutId = setTimeout(() => {
-            router.reload({
-                only: [
-                    'currentSession',
-                    'morningTimings',
-                    'eveningTimings',
-                    'isMorningClosed',
-                    'isEveningClosed',
-                    'noticeEnabled',
-                    'noticeText',
-                    'morningRunningToken',
-                    'eveningRunningToken',
-                    'morningQueue',
-                    'eveningQueue',
-                    'patientAppointmentToday'
-                ]
-            });
+            reloadLiveQueue();
         }, delay);
     }
 };
 
-// Schedule on mount, and reschedule whenever session or timings change
 watch(
     () => [props.currentSession, props.morningTimings, props.eveningTimings],
     () => {
         scheduleSessionTransition();
     },
-    { immediate: true }
+    { immediate: true },
 );
 
 const getKolkataMinutes = (): number => {
@@ -215,102 +265,111 @@ const getKolkataMinutes = (): number => {
         timeZone: 'Asia/Kolkata',
         hour12: false,
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
     });
     const [nowHours, nowMins] = nowString.split(':').map(Number);
+
     return nowHours * 60 + nowMins;
 };
 
 const nowMinutes = ref<number>(getKolkataMinutes());
+const nowTick = ref<number>(Date.now());
 
-const updateNowMinutes = () => {
+const updateNowMinutes = (): void => {
     nowMinutes.value = getKolkataMinutes();
+    nowTick.value = Date.now();
 };
 
-let timeIntervalId: ReturnType<typeof setTimeout> | null = null;
+let timeIntervalId: ReturnType<typeof setInterval> | null = null;
+
 onMounted(() => {
     updateNowMinutes();
     timeIntervalId = setInterval(updateNowMinutes, 10000);
-});
-
-const morningStartMinutes = computed(() => {
-    if (!props.morningTimings) return 9 * 60; // default 9:00 AM
-    const parts = props.morningTimings.split('-');
-    const startStr = parts[0]?.trim();
-    return startStr ? timeToMinutes(startStr) : 9 * 60;
-});
-
-const morningStartFormatted = computed(() => {
-    if (!props.morningTimings) return '9:00 AM';
-    return props.morningTimings.split('-')[0]?.trim() || '9:00 AM';
-});
-
-const morningEndMinutes = computed(() => {
-    if (!props.morningTimings) return 12 * 60; // 12:00 PM
-    const parts = props.morningTimings.split('-');
-    const endStr = parts[1]?.trim();
-    return endStr ? timeToMinutes(endStr) : 12 * 60;
-});
-
-const eveningStartMinutes = computed(() => {
-    if (!props.eveningTimings) return 16 * 60; // 4:00 PM
-    const parts = props.eveningTimings.split('-');
-    const startStr = parts[0]?.trim();
-    return startStr ? timeToMinutes(startStr) : 16 * 60;
-});
-
-const eveningEndMinutes = computed(() => {
-    if (!props.eveningTimings) return 20 * 60; // 8:00 PM
-    const parts = props.eveningTimings.split('-');
-    const endStr = parts[1]?.trim();
-    return endStr ? timeToMinutes(endStr) : 20 * 60;
-});
-
-const eveningStartFormatted = computed(() => {
-    if (!props.eveningTimings) return '4:00 PM';
-    return props.eveningTimings.split('-')[0]?.trim() || '4:00 PM';
-});
-
-const viewState = computed(() => {
-    // 1. Check if the current session is closed today in settings
-    if (props.currentSession === 'Morning' && props.isMorningClosed) {
-        return 'closed_session';
-    }
-    if (props.currentSession === 'Evening' && props.isEveningClosed) {
-        return 'closed_session';
-    }
-
-    const current = nowMinutes.value;
-    
-    // 2. Before morning session starts
-    const mStart = morningStartMinutes.value;
-    if (mStart !== null && current < mStart) {
-        return 'before_start';
-    }
-    
-    // 3. Gap between sessions
-    const mEnd = morningEndMinutes.value;
-    const eStart = eveningStartMinutes.value;
-    if (mEnd !== null && eStart !== null && current > mEnd && current < eStart) {
-        return 'session_gap';
-    }
-    
-    // 4. Evening session concluded
-    const eEnd = eveningEndMinutes.value;
-    if (eEnd !== null && current > eEnd) {
-        return 'concluded';
-    }
-    
-    return 'active';
 });
 
 onUnmounted(() => {
     if (transitionTimeoutId) {
         clearTimeout(transitionTimeoutId);
     }
+
     if (timeIntervalId) {
         clearInterval(timeIntervalId);
     }
+});
+
+const lastSyncedLabel = computed(() => {
+    const diffSeconds = Math.max(
+        0,
+        Math.floor((nowTick.value - lastSyncedAt.value.getTime()) / 1000),
+    );
+
+    if (diffSeconds < 15) {
+        return 'Updated just now';
+    }
+
+    if (diffSeconds < 60) {
+        return `Updated ${diffSeconds}s ago`;
+    }
+
+    const mins = Math.floor(diffSeconds / 60);
+
+    return `Updated ${mins}m ago`;
+});
+
+const morningStartMinutes = computed(() => {
+    if (!props.morningTimings) {
+        return 9 * 60;
+    }
+
+    const startStr = props.morningTimings.split('-')[0]?.trim();
+
+    return startStr ? timeToMinutes(startStr) : 9 * 60;
+});
+
+const morningStartFormatted = computed(() => {
+    if (!props.morningTimings) {
+        return '9:00 AM';
+    }
+
+    return props.morningTimings.split('-')[0]?.trim() || '9:00 AM';
+});
+
+const morningEndMinutes = computed(() => {
+    if (!props.morningTimings) {
+        return 12 * 60;
+    }
+
+    const endStr = props.morningTimings.split('-')[1]?.trim();
+
+    return endStr ? timeToMinutes(endStr) : 12 * 60;
+});
+
+const eveningStartMinutes = computed(() => {
+    if (!props.eveningTimings) {
+        return 16 * 60;
+    }
+
+    const startStr = props.eveningTimings.split('-')[0]?.trim();
+
+    return startStr ? timeToMinutes(startStr) : 16 * 60;
+});
+
+const eveningEndMinutes = computed(() => {
+    if (!props.eveningTimings) {
+        return 20 * 60;
+    }
+
+    const endStr = props.eveningTimings.split('-')[1]?.trim();
+
+    return endStr ? timeToMinutes(endStr) : 20 * 60;
+});
+
+const eveningStartFormatted = computed(() => {
+    if (!props.eveningTimings) {
+        return '4:00 PM';
+    }
+
+    return props.eveningTimings.split('-')[0]?.trim() || '4:00 PM';
 });
 
 const formatMinutesAsTime = (totalMinutes: number): string => {
@@ -345,7 +404,7 @@ const getAverageTimeForSession = (session: 'Morning' | 'Evening'): number => {
     const { start, end, timings, queue } = getSessionWindow(session);
 
     if (!timings) {
-        return 8; // fallback default
+        return 8;
     }
 
     const currentMinutes = nowMinutes.value;
@@ -354,29 +413,34 @@ const getAverageTimeForSession = (session: 'Morning' | 'Evening'): number => {
         (session === 'Evening' && currentMinutes < eveningStartMinutes.value);
 
     let remainingMinutes = 0;
+
     if (currentMinutes < start || isOtherSessionActive) {
         remainingMinutes = Math.max(end - start, 30);
     } else if (currentMinutes <= end) {
         remainingMinutes = end - currentMinutes;
     } else {
-        remainingMinutes = 15; // clinic is running late
+        remainingMinutes = 15;
     }
 
     const pendingCount = queue.filter((q) => q.status === 'pending').length;
+
     if (pendingCount === 0) {
         return 0;
     }
 
     if (!isOtherSessionActive && currentMinutes > end) {
-        return 5; // safe fallback for running late
+        return 5;
     }
 
-    return Math.max(4, Math.min(12, Math.round(remainingMinutes / pendingCount)));
+    return Math.max(
+        4,
+        Math.min(12, Math.round(remainingMinutes / pendingCount)),
+    );
 };
 
-const averageTimePerPatient = computed(() => {
-    return getAverageTimeForSession(selectedSession.value);
-});
+const averageTimePerPatient = computed(() =>
+    getAverageTimeForSession(selectedSession.value),
+);
 
 const getExpectedTime = (
     waitMinutes: number,
@@ -388,6 +452,7 @@ const getExpectedTime = (
         session === 'Morning' && currentMinutes >= eveningStartMinutes.value;
 
     let baseMinutes: number;
+
     if (currentMinutes < start || isMorningWhileEveningRunning) {
         baseMinutes = start;
     } else if (currentMinutes <= end) {
@@ -399,26 +464,25 @@ const getExpectedTime = (
     return formatMinutesAsTime(baseMinutes + (waitMinutes || 0));
 };
 
-const isMorningOpenNow = computed(() => {
-    return (
+const isMorningOpenNow = computed(
+    () =>
         !props.isMorningClosed &&
         nowMinutes.value >= morningStartMinutes.value &&
-        nowMinutes.value <= morningEndMinutes.value
-    );
-});
+        nowMinutes.value <= morningEndMinutes.value,
+);
 
-const isEveningOpenNow = computed(() => {
-    return (
+const isEveningOpenNow = computed(
+    () =>
         !props.isEveningClosed &&
         nowMinutes.value >= eveningStartMinutes.value &&
-        nowMinutes.value <= eveningEndMinutes.value
-    );
-});
+        nowMinutes.value <= eveningEndMinutes.value,
+);
 
 const runningSessionNow = computed<'Morning' | 'Evening' | null>(() => {
     if (isMorningOpenNow.value) {
         return 'Morning';
     }
+
     if (isEveningOpenNow.value) {
         return 'Evening';
     }
@@ -429,1746 +493,2051 @@ const runningSessionNow = computed<'Morning' | 'Evening' | null>(() => {
 watch(runningSessionNow, (newRunningSession, oldRunningSession) => {
     if (newRunningSession && newRunningSession !== oldRunningSession) {
         selectedSession.value = newRunningSession;
-        router.reload({
-            only: [
-                'currentSession',
-                'morningTimings',
-                'eveningTimings',
-                'isMorningClosed',
-                'isEveningClosed',
-                'isMorningRunning',
-                'isEveningRunning',
-                'noticeEnabled',
-                'noticeText',
-                'morningRunningToken',
-                'eveningRunningToken',
-                'morningQueue',
-                'eveningQueue',
-                'patientAppointmentToday',
-                'patientAppointmentsToday',
-            ],
-        });
+        reloadLiveQueue();
     }
 });
 
-const isSelectedSessionRunning = computed(() => {
-    return selectedSession.value === 'Morning'
+const isSelectedSessionRunning = computed(() =>
+    selectedSession.value === 'Morning'
         ? isMorningOpenNow.value
-        : isEveningOpenNow.value;
-});
+        : isEveningOpenNow.value,
+);
 
 const showTimingOnly = computed(() => !isSelectedSessionRunning.value);
 
 const isSelectedSessionUpcoming = computed(() => {
     const { start } = getSessionWindow(selectedSession.value);
+
     return nowMinutes.value < start;
 });
 
-function formatToken(token: string | number): string {
-    const num = Number(token);
-    return isNaN(num) ? String(token) : num.toString().padStart(2, '0');
+function getSessionBadge(session: 'Morning' | 'Evening'): {
+    label: string;
+    tone: 'live' | 'upcoming' | 'closed' | 'ended';
+} {
+    const isClosed =
+        session === 'Morning' ? props.isMorningClosed : props.isEveningClosed;
+
+    if (isClosed) {
+        return { label: 'Closed', tone: 'closed' };
+    }
+
+    const isOpen =
+        session === 'Morning' ? isMorningOpenNow.value : isEveningOpenNow.value;
+
+    if (isOpen) {
+        return { label: 'Live Now', tone: 'live' };
+    }
+
+    const { start } = getSessionWindow(session);
+
+    if (nowMinutes.value < start) {
+        return { label: 'Upcoming', tone: 'upcoming' };
+    }
+
+    return { label: 'Ended', tone: 'ended' };
 }
 
-function getStatusLabel(status: QueueItem['status'] | PatientApt['status']): string {
+const morningBadge = computed(() => getSessionBadge('Morning'));
+const eveningBadge = computed(() => getSessionBadge('Evening'));
+
+function formatToken(token: string | number): string {
+    const num = Number(token);
+
+    return Number.isNaN(num) ? String(token) : num.toString().padStart(2, '0');
+}
+
+function getStatusLabel(
+    status: QueueItem['status'] | PatientApt['status'],
+): string {
     return {
         complete: 'Completed',
         on_hold: 'On Hold',
         pending: 'Waiting',
-        running: 'Serving Now'
+        running: 'Serving Now',
     }[status];
 }
 
-function getStatusSeverity(status: QueueItem['status'] | PatientApt['status']): 'success' | 'warn' | 'danger' | 'contrast' {
+function getStatusSeverity(
+    status: QueueItem['status'] | PatientApt['status'],
+): 'success' | 'warn' | 'danger' | 'contrast' {
     switch (status) {
-        case 'complete': return 'success';
-        case 'on_hold': return 'danger';
-        case 'pending': return 'warn';
-        case 'running': return 'contrast';
+        case 'complete':
+            return 'success';
+        case 'on_hold':
+            return 'danger';
+        case 'pending':
+            return 'warn';
+        case 'running':
+            return 'contrast';
     }
+}
+
+function selectPatientAppointment(index: number, apt: PatientApt): void {
+    selectedPatientAptIndex.value = index;
+    selectedSession.value = apt.session;
 }
 </script>
 
 <template>
-    <div class="live-status-container">
-        
-        <!-- Special Notice Alert Banner -->
-        <div v-if="noticeEnabled && noticeText" class="special-notice-banner animate-slide-down">
-            <i class="pi pi-info-circle notice-icon"></i>
-            <div class="notice-content">
-                <span class="notice-badge">Notice</span>
-                <p class="notice-message">{{ noticeText }}</p>
+    <div class="live-board">
+        <!-- Special Clinic Notice Banner -->
+        <div v-if="noticeEnabled && noticeText" class="alert-strip alert-strip--info">
+            <div class="alert-strip__icon">
+                <i class="pi pi-megaphone"></i>
             </div>
-        </div>
-
-        <!-- Session Closed Banner (only if somehow not already showing timing card) -->
-        <div v-if="isActiveSessionClosed && !showTimingOnly" class="special-notice-banner animate-slide-down">
-            <i class="pi pi-ban notice-icon"></i>
-            <div class="notice-content">
-                <span class="notice-badge">Closed Today</span>
-                <p class="notice-message">
-                    The <strong>{{ selectedSession }} Session</strong> is closed today due to a scheduled clinic holiday or closure.
-                </p>
+            <div class="alert-strip__body">
+                <span class="alert-strip__label">Clinic Notice</span>
+                <p class="alert-strip__text">{{ noticeText }}</p>
             </div>
         </div>
 
         <!-- Other Session Appointment Reminder Banner -->
-        <div v-if="!showTimingOnly && activePatientAppointment && activePatientAppointment.session !== selectedSession" class="other-session-banner animate-slide-down">
-            <i class="pi pi-calendar-times reminder-icon"></i>
-            <div class="reminder-content">
-                <span class="reminder-badge">Session Notice</span>
-                <p class="reminder-message">
-                    You have Token <strong>{{ formatToken(activePatientAppointment.token) }}</strong> booked in the
-                    <strong>{{ activePatientAppointment.session }} Session</strong> today.
-                    <button
-                        type="button"
-                        class="switch-session-inline-btn"
-                        @click="selectedSession = activePatientAppointment.session"
-                    >
-                        View {{ activePatientAppointment.session }} Timings →
-                    </button>
+        <div
+            v-if="
+                !showTimingOnly &&
+                activePatientAppointment &&
+                activePatientAppointment.session !== selectedSession
+            "
+            class="alert-strip alert-strip--teal"
+        >
+            <div class="alert-strip__icon">
+                <i class="pi pi-ticket"></i>
+            </div>
+            <div class="alert-strip__body">
+                <span class="alert-strip__label">Your Appointment Today</span>
+                <p class="alert-strip__text">
+                    You hold
+                    <strong>Token #{{ formatToken(activePatientAppointment.token) }}</strong>
+                    in the
+                    <strong>{{ activePatientAppointment.session }} Session</strong>.
                 </p>
             </div>
+            <button
+                type="button"
+                class="alert-strip__action"
+                @click="selectedSession = activePatientAppointment.session"
+            >
+                View {{ activePatientAppointment.session }}
+                <i class="pi pi-arrow-right"></i>
+            </button>
         </div>
-        
-        <!-- Header & Stats Dashboard Widget (Always Visible) -->
-        <header class="dashboard-header-card animate-slide-down">
-            <div class="session-info">
-                <span class="session-indicator-badge" :class="selectedSession.toLowerCase()">
-                    {{ selectedSession[0] }}
-                </span>
-                <div class="session-details">
-                    <div class="session-title-with-tabs">
-                        <h1>{{ selectedSession }} Session</h1>
-                        <div class="live-session-tabs" role="tablist">
-                            <button
-                                type="button"
-                                class="live-session-tab"
-                                :class="{ 'is-active': selectedSession === 'Morning' }"
-                                @click="selectedSession = 'Morning'"
-                            >
-                                <i class="pi pi-sun"></i>
-                                Morning
-                            </button>
-                            <button
-                                type="button"
-                                class="live-session-tab"
-                                :class="{ 'is-active': selectedSession === 'Evening' }"
-                                @click="selectedSession = 'Evening'"
-                            >
-                                <i class="pi pi-moon"></i>
-                                Evening
-                            </button>
-                        </div>
+
+        <!-- Session Bar: Title + Date + Morning/Evening Switcher + Refresh -->
+        <header class="session-toolbar">
+            <div class="session-toolbar__left">
+                <div
+                    class="session-avatar"
+                    :class="`session-avatar--${selectedSession.toLowerCase()}`"
+                >
+                    <i
+                        :class="
+                            selectedSession === 'Morning'
+                                ? 'pi pi-sun'
+                                : 'pi pi-moon'
+                        "
+                    ></i>
+                </div>
+
+                <div class="session-toolbar__meta">
+                    <div class="session-toolbar__heading">
+                        <h1>{{ selectedSession }} Queue</h1>
+                        <span
+                            class="session-state-pill"
+                            :class="`session-state-pill--${getSessionBadge(selectedSession).tone}`"
+                        >
+                            <span
+                                v-if="
+                                    getSessionBadge(selectedSession).tone ===
+                                    'live'
+                                "
+                                class="state-dot"
+                            ></span>
+                            {{ getSessionBadge(selectedSession).label }}
+                        </span>
                     </div>
-                    <span class="timings">
-                        <i class="pi pi-calendar"></i> {{ todayFormatted }}
-                        <span class="timing-divider" v-if="activeTimings">|</span>
-                        <i class="pi pi-clock" v-if="activeTimings"></i> {{ activeTimings }}
-                        <span v-if="isActiveSessionClosed" class="closed-session-pill">Closed Today</span>
-                    </span>
+                    <p class="session-toolbar__sub">
+                        <span>
+                            <i class="pi pi-calendar"></i>
+                            {{ todayFormatted }}
+                        </span>
+                        <span v-if="activeTimings" class="sub-sep">·</span>
+                        <span v-if="activeTimings">
+                            <i class="pi pi-clock"></i>
+                            {{ activeTimings }}
+                        </span>
+                    </p>
                 </div>
             </div>
-            
-            <div v-if="!showTimingOnly" class="quick-stats-grid">
-                <div class="quick-stat-item">
-                    <div class="stat-icon-wrapper waiting">
-                        <i class="pi pi-users"></i>
-                    </div>
-                    <div class="stat-text">
-                        <span class="stat-val">{{ activeQueue.filter(q => q.status === 'pending').length }}</span>
-                        <span class="stat-lbl">Waiting Queue</span>
-                    </div>
+
+            <div class="session-toolbar__right">
+                <div class="session-segmented" role="tablist">
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="selectedSession === 'Morning'"
+                        class="session-segmented__btn"
+                        :class="{ 'is-active': selectedSession === 'Morning' }"
+                        @click="selectedSession = 'Morning'"
+                    >
+                        <i class="pi pi-sun"></i>
+                        <span>Morning</span>
+                        <span
+                            class="mini-dot"
+                            :class="`mini-dot--${morningBadge.tone}`"
+                        ></span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="selectedSession === 'Evening'"
+                        class="session-segmented__btn"
+                        :class="{ 'is-active': selectedSession === 'Evening' }"
+                        @click="selectedSession = 'Evening'"
+                    >
+                        <i class="pi pi-moon"></i>
+                        <span>Evening</span>
+                        <span
+                            class="mini-dot"
+                            :class="`mini-dot--${eveningBadge.tone}`"
+                        ></span>
+                    </button>
                 </div>
-                <div class="quick-stat-item">
-                    <div class="stat-icon-wrapper timer">
-                        <i class="pi pi-check-circle"></i>
-                    </div>
-                    <div class="stat-text">
-                        <span class="stat-val">{{ activeQueue.filter(q => q.status === 'complete').length }}</span>
-                        <span class="stat-lbl">Completed</span>
-                    </div>
-                </div>
-                <div class="quick-stat-item">
-                    <div class="stat-icon-wrapper room">
-                        <i class="pi pi-hourglass"></i>
-                    </div>
-                    <div class="stat-text">
-                        <span class="stat-val">~{{ getExpectedTime(activeQueue.filter(q => q.status === 'pending').length * averageTimePerPatient) }}</span>
-                        <span class="stat-lbl">Est. Completion</span>
-                    </div>
-                </div>
+
+                <Button
+                    icon="pi pi-refresh"
+                    label="Refresh"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    :loading="isRefreshing"
+                    class="refresh-btn"
+                    @click="reloadLiveQueue"
+                />
             </div>
         </header>
 
-        <!-- Timing-Only Card (When Session Has Not Started, Is Closed, or Is Not Currently Running) -->
-        <section v-if="showTimingOnly" class="inactive-session-timing-card animate-fade-in">
-            <div class="inactive-session-timing-card__icon" :class="selectedSession.toLowerCase()">
-                <i :class="selectedSession === 'Morning' ? 'pi pi-sun' : 'pi pi-moon'"></i>
-            </div>
-            <h2>{{ selectedSession }} Session Timings</h2>
-            <div v-if="isActiveSessionClosed" class="inactive-session-timing-card__pill is-closed">
-                <i class="pi pi-ban"></i>
-                <span>Closed Today</span>
-            </div>
-            <div v-else class="inactive-session-timing-card__pill">
-                <i class="pi pi-clock"></i>
-                <span>{{ activeTimings || (selectedSession === 'Morning' ? morningStartFormatted : eveningStartFormatted) }}</span>
-            </div>
-            <p class="inactive-session-timing-card__copy">
-                <template v-if="isActiveSessionClosed">
-                    The {{ selectedSession }} Session is closed today due to a scheduled clinic holiday or closure.
-                </template>
-                <template v-else-if="isSelectedSessionUpcoming">
-                    <template v-if="runningSessionNow">
-                        {{ runningSessionNow }} Session is currently running.
-                    </template>
-                    {{ selectedSession }} Session has not started yet. Live queue will appear once it begins at
-                    <strong>{{ selectedSession === 'Morning' ? morningStartFormatted : eveningStartFormatted }}</strong>.
-                </template>
-                <template v-else>
-                    <template v-if="runningSessionNow">
-                        {{ runningSessionNow }} Session is currently running.
-                    </template>
-                    {{ selectedSession }} Session hours for today
-                    <strong v-if="activeTimings">({{ activeTimings }})</strong> have concluded.
-                </template>
-            </p>
-            <button
-                v-if="runningSessionNow && runningSessionNow !== selectedSession"
-                type="button"
-                class="inactive-session-timing-card__btn"
-                @click="selectedSession = runningSessionNow"
-            >
-                <i class="pi pi-arrow-left"></i>
-                <span>Back to {{ runningSessionNow }} Live Queue</span>
-            </button>
-        </section>
+        <!-- STATE 1: Session Not Currently Running (Upcoming / Concluded / Closed) -->
+        <div v-if="showTimingOnly" class="inactive-layout">
+            <section class="surface-card schedule-status-card">
+                <div
+                    class="schedule-status-card__icon"
+                    :class="`is-${getSessionBadge(selectedSession).tone}`"
+                >
+                    <i
+                        :class="
+                            isActiveSessionClosed
+                                ? 'pi pi-ban'
+                                : selectedSession === 'Morning'
+                                  ? 'pi pi-sun'
+                                  : 'pi pi-moon'
+                        "
+                    ></i>
+                </div>
 
-        <!-- Main Dashboard Columns Grid (Only When Selected Session Is Running) -->
-        <div v-else class="live-dashboard-grid" :class="{ 'has-appointment': visiblePatientAppointment }">
-            
-            <!-- Column 1: Patient's Personal Status Card (Only if they have an appointment in this active session) -->
-            <section v-if="visiblePatientAppointment" class="personal-status-card animate-fade-in-left">
-                <div class="personal-status-header">
-                    <div class="personal-status-indicator">
-                        <span class="pulse-indicator"></span>
-                        <h3>Your Live Coupon</h3>
-                    </div>
+                <h2 class="schedule-status-card__title">
+                    <template v-if="isActiveSessionClosed">
+                        {{ selectedSession }} Session Closed Today
+                    </template>
+                    <template v-else-if="isSelectedSessionUpcoming">
+                        {{ selectedSession }} Session Starts at
+                        {{
+                            selectedSession === 'Morning'
+                                ? morningStartFormatted
+                                : eveningStartFormatted
+                        }}
+                    </template>
+                    <template v-else>
+                        {{ selectedSession }} Session Has Concluded
+                    </template>
+                </h2>
+
+                <p class="schedule-status-card__copy">
+                    <template v-if="isActiveSessionClosed">
+                        The {{ selectedSession }} session is closed today due to
+                        a scheduled clinic holiday or closure.
+                    </template>
+                    <template v-else-if="isSelectedSessionUpcoming">
+                        The live queue board will open automatically once the
+                        {{ selectedSession.toLowerCase() }} consultation hours
+                        begin.
+                    </template>
+                    <template v-else>
+                        Today's {{ selectedSession.toLowerCase() }} consultation
+                        hours
+                        <strong v-if="activeTimings">({{ activeTimings }})</strong>
+                        have finished.
+                    </template>
+                </p>
+
+                <!-- Today's Full Clinic Hours -->
+                <div class="schedule-compare-grid">
+                    <button
+                        type="button"
+                        class="schedule-slot-tile"
+                        :class="{ 'is-selected': selectedSession === 'Morning' }"
+                        @click="selectedSession = 'Morning'"
+                    >
+                        <div class="schedule-slot-tile__top">
+                            <span class="schedule-slot-tile__name">
+                                <i class="pi pi-sun"></i>
+                                Morning Session
+                            </span>
+                            <span
+                                class="session-state-pill session-state-pill--sm"
+                                :class="`session-state-pill--${morningBadge.tone}`"
+                            >
+                                {{ morningBadge.label }}
+                            </span>
+                        </div>
+                        <strong class="schedule-slot-tile__time">
+                            {{
+                                isMorningClosed
+                                    ? 'Closed Today'
+                                    : morningTimings || '9:00 AM - 1:00 PM'
+                            }}
+                        </strong>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="schedule-slot-tile"
+                        :class="{ 'is-selected': selectedSession === 'Evening' }"
+                        @click="selectedSession = 'Evening'"
+                    >
+                        <div class="schedule-slot-tile__top">
+                            <span class="schedule-slot-tile__name">
+                                <i class="pi pi-moon"></i>
+                                Evening Session
+                            </span>
+                            <span
+                                class="session-state-pill session-state-pill--sm"
+                                :class="`session-state-pill--${eveningBadge.tone}`"
+                            >
+                                {{ eveningBadge.label }}
+                            </span>
+                        </div>
+                        <strong class="schedule-slot-tile__time">
+                            {{
+                                isEveningClosed
+                                    ? 'Closed Today'
+                                    : eveningTimings || '5:00 PM - 9:00 PM'
+                            }}
+                        </strong>
+                    </button>
+                </div>
+
+                <div
+                    v-if="
+                        runningSessionNow &&
+                        runningSessionNow !== selectedSession
+                    "
+                    class="schedule-status-card__cta"
+                >
+                    <Button
+                        :label="`Go to ${runningSessionNow} Live Queue`"
+                        icon="pi pi-bolt"
+                        @click="selectedSession = runningSessionNow"
+                    />
+                </div>
+            </section>
+
+            <!-- Show Patient's Own Token Even Before Session Opens -->
+            <section
+                v-if="activePatientAppointment"
+                class="surface-card booked-token-preview"
+            >
+                <div class="booked-token-preview__top">
+                    <span class="card-kicker">
+                        <i class="pi pi-ticket"></i>
+                        Your Token Today
+                    </span>
                     <Tag
                         :value="getStatusLabel(activePatientAppointment.status)"
-                        :severity="getStatusSeverity(activePatientAppointment.status)"
+                        :severity="
+                            getStatusSeverity(activePatientAppointment.status)
+                        "
                         rounded
-                        class="premium-tag"
                     />
                 </div>
 
-                <div v-if="allPatientAppointments.length > 1" class="personal-tokens-switcher">
+                <div
+                    v-if="allPatientAppointments.length > 1"
+                    class="family-token-chips"
+                >
                     <button
                         v-for="(apt, idx) in allPatientAppointments"
                         :key="apt.id"
                         type="button"
-                        class="personal-token-chip"
-                        :class="{ 'is-active': selectedPatientAptIndex === idx }"
-                        @click="
-                            selectedPatientAptIndex = idx;
-                            selectedSession = apt.session;
-                        "
+                        class="family-token-chip"
+                        :class="{
+                            'is-active': selectedPatientAptIndex === idx,
+                        }"
+                        @click="selectPatientAppointment(idx, apt)"
                     >
                         Token #{{ formatToken(apt.token) }}
-                        <span v-if="apt.patientName">({{ apt.patientName }})</span>
+                        <span v-if="apt.patientName">
+                            · {{ apt.patientName }}
+                        </span>
                     </button>
                 </div>
 
-                <div class="personal-status-body">
-                    <!-- Premium coupon ticket look -->
-                    <div class="personal-ticket">
-                        <div class="ticket-header">
-                           <span class="ticket-eyebrow">
-                               {{ activePatientAppointment.patientName ? `${activePatientAppointment.patientName} · Entry Ticket` : 'Clinic Connect Entry Ticket' }}
-                           </span>
-                        </div>
-                        
-                        <div class="ticket-body">
-                           <div class="ticket-number-wrapper">
-                               <span class="ticket-number-label">Token</span>
-                               <span class="ticket-number">
-                                   {{ formatToken(activePatientAppointment.token) }}
-                                </span>
-                           </div>
-                        </div>
-
-                        <!-- Stylized CSS barcode -->
-                        <div class="ticket-barcode-container">
-                            <div class="ticket-barcode">
-                                <div v-for="n in 32" :key="n" class="barcode-line" :style="{ width: [1, 2, 3][n % 3] + 'px', opacity: n % 5 === 0 ? 0.35 : 1 }"></div>
-                            </div>
-                            <span class="barcode-serial">CC-TKT-{{ formatToken(activePatientAppointment.token) }}-{{ today.replace(/-/g, '') }}</span>
-                        </div>
-
-                        <div class="ticket-footer">
-                            <div class="ticket-meta-grid">
-                                <div class="meta-item">
-                                    <span class="meta-label">Active Session</span>
-                                    <span class="meta-value">{{ activePatientAppointment.session }}</span>
-                                </div>
-                                <div class="meta-item border-left-meta">
-                                    <span class="meta-label">Line Position</span>
-                                    <span class="meta-value">
-                                        <span v-if="activePatientAppointment.status === 'running'" class="status-running-text">
-                                            Your Turn!
-                                        </span>
-                                        <span v-else-if="activePatientAppointment.status === 'complete'" class="status-complete-text">
-                                            Completed
-                                        </span>
-                                        <span v-else-if="activePatientAppointment.onHold" class="status-hold-text">
-                                            On Hold
-                                        </span>
-                                        <span v-else>
-                                            #{{ activePatientAppointment.queuePosition + 1 }} in line
-                                        </span>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
+                <div class="booked-token-preview__main">
+                    <div class="token-square-badge">
+                        <span>Token</span>
+                        <strong>{{
+                            formatToken(activePatientAppointment.token)
+                        }}</strong>
                     </div>
-
-                    <!-- Dynamic estimated waiting duration countdown -->
-                    <div class="status-summary-bar" v-if="activePatientAppointment.status === 'pending' && !activePatientAppointment.onHold">
-                        <div class="wait-lead-stat">
-                            <span class="stat-number">{{ activePatientAppointment.queuePosition }}</span>
-                            <span class="stat-desc">patients waiting ahead of you</span>
-                        </div>
-                        <div class="status-tip-alert">
-                            <i class="pi pi-info-circle"></i>
-                            <p>Please remain in the lobby area. We'll announce Token {{ formatToken(activePatientAppointment.token) }} at approximately {{ getExpectedTime(activePatientAppointment.queuePosition * getAverageTimeForSession(activePatientAppointment.session), activePatientAppointment.session) }}.</p>
-                        </div>
+                    <div class="booked-token-preview__details">
+                        <strong v-if="activePatientAppointment.patientName">
+                            {{ activePatientAppointment.patientName }}
+                        </strong>
+                        <span>
+                            {{ activePatientAppointment.session }} Session ·
+                            {{
+                                activePatientAppointment.session === 'Morning'
+                                    ? morningTimings || morningStartFormatted
+                                    : eveningTimings || eveningStartFormatted
+                            }}
+                        </span>
+                        <small>
+                            Live wait countdown starts automatically when the
+                            session opens.
+                        </small>
                     </div>
                 </div>
             </section>
-
-            <!-- Column 2 (or 1): Now Serving Display Panel (Kiosk TV monitor) -->
-            <section class="kiosk-serving-panel animate-fade-in">
-                <div class="serving-card">
-                    <div class="running-content">
-                        <div class="running-header">
-                            <span class="card-eyebrow">NOW SERVING · {{ selectedSession.toUpperCase() }}</span>
-                            <div class="soundwave">
-                                <span v-for="n in 5" :key="n" class="soundwave-bar" :style="{ animationDelay: (n * 0.15) + 's' }"></span>
-                            </div>
-                        </div>
-                        
-                        <div v-if="isActiveSessionClosed" class="empty-serving">
-                            Session Closed Today
-                        </div>
-                        <div v-else-if="runningToken" class="huge-token-number">
-                            Token {{ formatToken(runningToken) }}
-                        </div>
-                        <div v-else class="empty-serving">
-                            {{ activeQueue.length > 0 ? 'All Tokens Completed' : 'Waiting for First Patient' }}
-                        </div>
-
-                        <div class="serving-footer">
-                            <div class="active-room-indicator">
-                                <span class="dot-green"></span>
-                                <span>Proceed to Consultation Room</span>
-                            </div>
-                            <span class="sync-clock">Live Sync Active</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Column 3 (or 2): Waiting Queue Pipeline Timeline -->
-            <section class="queue-list-panel animate-fade-in-right">
-                <div class="queue-list-card">
-                    <div class="queue-card-header">
-                        <h3>{{ selectedSession }} Waiting List</h3>
-                        <span class="queue-count-badge">{{ activeQueue.filter(q => q.status === 'pending').length }} Waiting</span>
-                    </div>
-
-                    <!-- Capped and scrollable timeline list -->
-                    <div class="queue-list-scroll-wrapper">
-                        <div class="tokens-list">
-                            <!-- Connector pipeline line -->
-                            <div class="timeline-pipe"></div>
-
-                            <div
-                                v-for="(item, index) in activeQueue.filter(q => q.status === 'pending')"
-                                :key="item.token"
-                                class="token-row"
-                                :class="{ 'is-own': item.isPatient }"
-                            >
-                                <div class="token-row-left">
-                                    <span class="sequence-number">
-                                        <span class="seq-num-text">{{ index + 1 }}</span>
-                                        <span class="pulse-ring" v-if="item.isPatient"></span>
-                                    </span>
-                                    <div class="token-badge-info">
-                                        <span class="token-badge">Token {{ formatToken(item.token) }}</span>
-                                        <span class="token-wait-time" v-if="index > 0">Expected: {{ getExpectedTime(index * averageTimePerPatient, selectedSession) }}</span>
-                                        <span class="token-wait-time next-in-line" v-else-if="isSelectedSessionUpcoming">Starts ~{{ getExpectedTime(0, selectedSession) }}</span>
-                                        <span class="token-wait-time next-in-line" v-else>Next in line</span>
-                                    </div>
-                                </div>
-                                <span class="wait-status">
-                                    {{ item.isPatient ? 'You' : 'Waiting' }}
-                                </span>
-                            </div>
-                            
-                            <div v-if="!activeQueue.some(q => q.status === 'pending')" class="empty-list-state">
-                                No tokens are currently waiting in the {{ selectedSession.toLowerCase() }} line.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- On Hold List widget -->
-                <div class="queue-list-card held-card-widget" v-if="activeQueue.some(q => q.status === 'on_hold')">
-                    <div class="queue-card-header">
-                        <h3 class="held-title">ON HOLD</h3>
-                        <span class="queue-count-badge held-count">{{ activeQueue.filter(q => q.status === 'on_hold').length }} Paused</span>
-                    </div>
-                    
-                    <div class="held-list-container">
-                       <div
-                           v-for="item in activeQueue.filter(q => q.status === 'on_hold')"
-                           :key="item.token"
-                           class="token-row held"
-                           :class="{ 'is-own': item.isPatient }"
-                       >
-                           <div class="token-row-left">
-                               <span class="held-indicator-icon"><i class="pi pi-pause-circle"></i></span>
-                               <span class="token-badge">Token {{ formatToken(item.token) }}</span>
-                           </div>
-                           <span class="wait-status text-red-500">
-                               {{ item.isPatient ? 'You' : 'On Hold' }}
-                           </span>
-                       </div>
-                    </div>
-                </div>
-            </section>
-
         </div>
 
+        <!-- STATE 2: Selected Session Is Actively Running -->
+        <template v-else>
+            <!-- Hero Row: Now Serving + Personal Live Token -->
+            <div
+                class="hero-grid"
+                :class="{ 'has-personal-token': visiblePatientAppointment }"
+            >
+                <!-- Now Serving Hero Board -->
+                <section class="now-serving-hero">
+                    <div class="now-serving-hero__top">
+                        <span class="now-serving-hero__eyebrow">
+                            <span class="eyebrow-dot"></span>
+                            NOW SERVING · {{ selectedSession.toUpperCase() }}
+                        </span>
+                        <span class="now-serving-hero__sync">
+                            {{ lastSyncedLabel }}
+                        </span>
+                    </div>
+
+                    <div class="now-serving-hero__center">
+                        <template v-if="runningToken">
+                            <span class="now-serving-hero__label">
+                                Consultation Room Token
+                            </span>
+                            <div class="now-serving-hero__number">
+                                #{{ formatToken(runningToken) }}
+                            </div>
+                            <p class="now-serving-hero__hint">
+                                <i class="pi pi-arrow-circle-right"></i>
+                                Token {{ formatToken(runningToken) }}, please
+                                proceed to the consultation room
+                            </p>
+                        </template>
+                        <template v-else>
+                            <div class="now-serving-hero__empty-icon">
+                                <i
+                                    :class="
+                                        activeQueue.length > 0
+                                            ? 'pi pi-check-circle'
+                                            : 'pi pi-hourglass'
+                                    "
+                                ></i>
+                            </div>
+                            <div class="now-serving-hero__empty-title">
+                                {{
+                                    activeQueue.length > 0
+                                        ? 'All Tokens Completed'
+                                        : 'Waiting for First Patient'
+                                }}
+                            </div>
+                            <p class="now-serving-hero__hint">
+                                {{
+                                    activeQueue.length > 0
+                                        ? 'Every scheduled token for this session has been seen.'
+                                        : 'The queue is open and will update live as patients check in.'
+                                }}
+                            </p>
+                        </template>
+                    </div>
+
+                    <!-- Progress & Live Stats Strip -->
+                    <div class="now-serving-hero__footer">
+                        <div class="hero-progress">
+                            <div class="hero-progress__labels">
+                                <span>Session Progress</span>
+                                <strong>
+                                    {{ completedQueue.length }} /
+                                    {{ activeQueue.length }} seen ({{
+                                        sessionProgressPercent
+                                    }}%)
+                                </strong>
+                            </div>
+                            <div class="hero-progress__track">
+                                <div
+                                    class="hero-progress__fill"
+                                    :style="{
+                                        width: `${sessionProgressPercent}%`,
+                                    }"
+                                ></div>
+                            </div>
+                        </div>
+
+                        <div class="hero-metrics-row">
+                            <div class="hero-metric">
+                                <span class="hero-metric__val">{{
+                                    pendingQueue.length
+                                }}</span>
+                                <span class="hero-metric__lbl">Waiting</span>
+                            </div>
+                            <div class="hero-metric">
+                                <span class="hero-metric__val">{{
+                                    completedQueue.length
+                                }}</span>
+                                <span class="hero-metric__lbl">Completed</span>
+                            </div>
+                            <div
+                                v-if="heldQueue.length > 0"
+                                class="hero-metric"
+                            >
+                                <span class="hero-metric__val">{{
+                                    heldQueue.length
+                                }}</span>
+                                <span class="hero-metric__lbl">On Hold</span>
+                            </div>
+                            <div class="hero-metric">
+                                <span class="hero-metric__val">
+                                    ~{{
+                                        getExpectedTime(
+                                            pendingQueue.length *
+                                                averageTimePerPatient,
+                                        )
+                                    }}
+                                </span>
+                                <span class="hero-metric__lbl">Est. Finish</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Patient Personal Live Token Card -->
+                <section
+                    v-if="visiblePatientAppointment"
+                    class="surface-card personal-token-card"
+                >
+                    <div class="personal-token-card__header">
+                        <div class="personal-token-card__title">
+                            <span class="card-kicker">
+                                <i class="pi pi-ticket"></i>
+                                Your Live Token
+                            </span>
+                            <h2 v-if="visiblePatientAppointment.patientName">
+                                {{ visiblePatientAppointment.patientName }}
+                            </h2>
+                        </div>
+                        <Tag
+                            :value="
+                                getStatusLabel(visiblePatientAppointment.status)
+                            "
+                            :severity="
+                                getStatusSeverity(
+                                    visiblePatientAppointment.status,
+                                )
+                            "
+                            rounded
+                        />
+                    </div>
+
+                    <!-- Family / Multi-Appointment Switcher -->
+                    <div
+                        v-if="allPatientAppointments.length > 1"
+                        class="family-token-chips"
+                    >
+                        <button
+                            v-for="(apt, idx) in allPatientAppointments"
+                            :key="apt.id"
+                            type="button"
+                            class="family-token-chip"
+                            :class="{
+                                'is-active': selectedPatientAptIndex === idx,
+                            }"
+                            @click="selectPatientAppointment(idx, apt)"
+                        >
+                            #{{ formatToken(apt.token) }}
+                            <span v-if="apt.patientName">
+                                · {{ apt.patientName }}
+                            </span>
+                        </button>
+                    </div>
+
+                    <!-- Big Token Display -->
+                    <div class="personal-token-hero">
+                        <span class="personal-token-hero__label">
+                            Token Number
+                        </span>
+                        <strong class="personal-token-hero__number">
+                            #{{ formatToken(visiblePatientAppointment.token) }}
+                        </strong>
+                    </div>
+
+                    <!-- Contextual Callout Based on Live Status -->
+                    <div
+                        v-if="visiblePatientAppointment.status === 'running'"
+                        class="personal-callout personal-callout--running"
+                    >
+                        <i class="pi pi-bell"></i>
+                        <div>
+                            <strong>It's your turn now!</strong>
+                            <p>
+                                Please head directly to the consultation room.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        v-else-if="
+                            visiblePatientAppointment.status === 'complete'
+                        "
+                        class="personal-callout personal-callout--complete"
+                    >
+                        <i class="pi pi-check-circle"></i>
+                        <div>
+                            <strong>Consultation Completed</strong>
+                            <p>
+                                Your visit is marked complete. Wishing you good
+                                health!
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        v-else-if="visiblePatientAppointment.onHold"
+                        class="personal-callout personal-callout--hold"
+                    >
+                        <i class="pi pi-pause-circle"></i>
+                        <div>
+                            <strong>Your token is on hold</strong>
+                            <p>
+                                Please check in at the front desk to resume your
+                                place in the queue.
+                            </p>
+                        </div>
+                    </div>
+
+                    <template v-else>
+                        <div class="personal-stats-pair">
+                            <div class="personal-stat-box">
+                                <span class="personal-stat-box__label">
+                                    Ahead of You
+                                </span>
+                                <strong class="personal-stat-box__val">
+                                    {{
+                                        visiblePatientAppointment.queuePosition ===
+                                        0
+                                            ? 'Next!'
+                                            : visiblePatientAppointment.queuePosition
+                                    }}
+                                </strong>
+                            </div>
+                            <div class="personal-stat-box">
+                                <span class="personal-stat-box__label">
+                                    Est. Call Time
+                                </span>
+                                <strong class="personal-stat-box__val">
+                                    ~{{
+                                        getExpectedTime(
+                                            visiblePatientAppointment.queuePosition *
+                                                getAverageTimeForSession(
+                                                    visiblePatientAppointment.session,
+                                                ),
+                                            visiblePatientAppointment.session,
+                                        )
+                                    }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="personal-callout personal-callout--waiting">
+                            <i class="pi pi-info-circle"></i>
+                            <p>
+                                <template
+                                    v-if="
+                                        visiblePatientAppointment.queuePosition ===
+                                        0
+                                    "
+                                >
+                                    You are <strong>next in line</strong>.
+                                    Please stay near the consultation room.
+                                </template>
+                                <template v-else>
+                                    Stay nearby in the lobby — Token
+                                    <strong>{{
+                                        formatToken(
+                                            visiblePatientAppointment.token,
+                                        )
+                                    }}</strong>
+                                    is #{{
+                                        visiblePatientAppointment.queuePosition +
+                                        1
+                                    }}
+                                    in line.
+                                </template>
+                            </p>
+                        </div>
+                    </template>
+                </section>
+            </div>
+
+            <!-- Queue Pipeline Board -->
+            <section class="surface-card queue-board-card">
+                <div class="queue-board-card__header">
+                    <div>
+                        <h2>{{ selectedSession }} Queue Board</h2>
+                        <p>
+                            Live order of tokens for today's
+                            {{ selectedSession.toLowerCase() }} session
+                        </p>
+                    </div>
+
+                    <div class="queue-tabs" role="tablist">
+                        <button
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeQueueTab === 'pending'"
+                            class="queue-tab"
+                            :class="{
+                                'is-active': activeQueueTab === 'pending',
+                            }"
+                            @click="activeQueueTab = 'pending'"
+                        >
+                            <span>Up Next</span>
+                            <span class="queue-tab__count">{{
+                                pendingQueue.length
+                            }}</span>
+                        </button>
+                        <button
+                            v-if="heldQueue.length > 0"
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeQueueTab === 'on_hold'"
+                            class="queue-tab queue-tab--warn"
+                            :class="{
+                                'is-active': activeQueueTab === 'on_hold',
+                            }"
+                            @click="activeQueueTab = 'on_hold'"
+                        >
+                            <span>On Hold</span>
+                            <span class="queue-tab__count">{{
+                                heldQueue.length
+                            }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            :aria-selected="activeQueueTab === 'complete'"
+                            class="queue-tab"
+                            :class="{
+                                'is-active': activeQueueTab === 'complete',
+                            }"
+                            @click="activeQueueTab = 'complete'"
+                        >
+                            <span>Completed</span>
+                            <span class="queue-tab__count">{{
+                                completedQueue.length
+                            }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Up Next Queue Grid -->
+                <div v-if="activeQueueTab === 'pending'" class="queue-content">
+                    <div v-if="pendingQueue.length > 0" class="token-grid">
+                        <div
+                            v-for="(item, index) in pendingQueue"
+                            :key="item.token"
+                            class="token-tile"
+                            :class="{
+                                'is-next': index === 0,
+                                'is-own': item.isPatient,
+                            }"
+                        >
+                            <div class="token-tile__left">
+                                <span class="token-tile__pos">
+                                    {{ index + 1 }}
+                                </span>
+                                <div class="token-tile__info">
+                                    <div class="token-tile__title-row">
+                                        <strong>
+                                            Token {{ formatToken(item.token) }}
+                                        </strong>
+                                        <span
+                                            v-if="item.isPatient"
+                                            class="own-badge"
+                                        >
+                                            You
+                                        </span>
+                                    </div>
+                                    <span
+                                        v-if="index === 0"
+                                        class="token-tile__eta token-tile__eta--next"
+                                    >
+                                        Next in line
+                                    </span>
+                                    <span v-else class="token-tile__eta">
+                                        Est.
+                                        {{
+                                            getExpectedTime(
+                                                index * averageTimePerPatient,
+                                                selectedSession,
+                                            )
+                                        }}
+                                    </span>
+                                </div>
+                            </div>
+                            <span
+                                class="token-tile__status"
+                                :class="
+                                    item.isPatient
+                                        ? 'is-own'
+                                        : index === 0
+                                          ? 'is-next'
+                                          : ''
+                                "
+                            >
+                                {{
+                                    index === 0
+                                        ? 'Up Next'
+                                        : item.isPatient
+                                          ? 'Your Token'
+                                          : 'Waiting'
+                                }}
+                            </span>
+                        </div>
+                    </div>
+                    <div v-else class="queue-empty">
+                        <div class="queue-empty__icon">
+                            <i class="pi pi-check-circle"></i>
+                        </div>
+                        <p class="queue-empty__title">
+                            No tokens waiting right now
+                        </p>
+                        <p class="queue-empty__sub">
+                            There are currently no pending tokens in the
+                            {{ selectedSession.toLowerCase() }} waiting list.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- On Hold Queue Grid -->
+                <div
+                    v-else-if="activeQueueTab === 'on_hold'"
+                    class="queue-content"
+                >
+                    <div v-if="heldQueue.length > 0" class="token-grid">
+                        <div
+                            v-for="item in heldQueue"
+                            :key="item.token"
+                            class="token-tile token-tile--held"
+                            :class="{ 'is-own': item.isPatient }"
+                        >
+                            <div class="token-tile__left">
+                                <span
+                                    class="token-tile__pos token-tile__pos--held"
+                                >
+                                    <i class="pi pi-pause"></i>
+                                </span>
+                                <div class="token-tile__info">
+                                    <div class="token-tile__title-row">
+                                        <strong>
+                                            Token {{ formatToken(item.token) }}
+                                        </strong>
+                                        <span
+                                            v-if="item.isPatient"
+                                            class="own-badge"
+                                        >
+                                            You
+                                        </span>
+                                    </div>
+                                    <span class="token-tile__eta">
+                                        Paused at front desk
+                                    </span>
+                                </div>
+                            </div>
+                            <Tag value="On Hold" severity="danger" rounded />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Completed Queue Grid -->
+                <div v-else class="queue-content">
+                    <div
+                        v-if="completedQueue.length > 0"
+                        class="completed-chips-grid"
+                    >
+                        <div
+                            v-for="item in completedQueue"
+                            :key="item.token"
+                            class="completed-token-chip"
+                            :class="{ 'is-own': item.isPatient }"
+                        >
+                            <i class="pi pi-check-circle"></i>
+                            <strong>Token {{ formatToken(item.token) }}</strong>
+                            <span v-if="item.isPatient" class="own-badge">
+                                You
+                            </span>
+                        </div>
+                    </div>
+                    <div v-else class="queue-empty">
+                        <div class="queue-empty__icon">
+                            <i class="pi pi-clock"></i>
+                        </div>
+                        <p class="queue-empty__title">
+                            No completed tokens yet
+                        </p>
+                        <p class="queue-empty__sub">
+                            Completed tokens will appear here as consultations
+                            wrap up.
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </template>
     </div>
 </template>
 
 <style scoped>
-/* Animations */
-.animate-slide-down {
-    animation: slideDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-fade-in {
-    animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-fade-in-left {
-    animation: fadeInLeft 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-fade-in-right {
-    animation: fadeInRight 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes slideDown {
-    from { opacity: 0; transform: translateY(-20px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(15px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes fadeInLeft {
-    from { opacity: 0; transform: translateX(-30px); }
-    to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes fadeInRight {
-    from { opacity: 0; transform: translateX(30px); }
-    to { opacity: 1; transform: translateX(0); }
-}
-
-.live-status-container {
+.live-board {
     display: flex;
     flex-direction: column;
-    width: 100%;
-    gap: 2rem;
-}
-
-/* Dashboard Header Card */
-.dashboard-header-card {
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(226, 232, 240, 0.7);
-    border-radius: 24px;
-    padding: 1.25rem 2rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 2rem;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.02);
-}
-
-.session-info {
-    display: flex;
-    align-items: center;
     gap: 1.25rem;
 }
 
-.session-indicator-badge {
+/* Alert Strips */
+.alert-strip {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    font-size: 1.25rem;
+    gap: 0.9rem;
+    padding: 0.9rem 1.15rem;
+    border-radius: 16px;
+    border: 1px solid #e2ece7;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(15, 45, 38, 0.04);
+    flex-wrap: wrap;
+}
+
+.alert-strip--info {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.alert-strip--teal {
+    background: #f0fdfa;
+    border-color: #99f6e4;
+}
+
+.alert-strip__icon {
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.alert-strip--info .alert-strip__icon {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.alert-strip--teal .alert-strip__icon {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+.alert-strip__body {
+    flex: 1;
+    min-width: 14rem;
+}
+
+.alert-strip__label {
+    display: block;
+    font-size: 0.68rem;
     font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #5c706a;
+}
+
+.alert-strip__text {
+    margin: 0.15rem 0 0;
+    font-size: 0.88rem;
+    color: #172521;
+    line-height: 1.4;
+}
+
+.alert-strip__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.48rem 0.9rem;
+    border-radius: 999px;
+    border: none;
+    background: #0f766e;
     color: #ffffff;
-    box-shadow: 0 4px 12px rgba(15, 181, 186, 0.15);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background-color 0.15s ease;
 }
 
-.session-indicator-badge.morning {
-    background: linear-gradient(135deg, #0fb5ba 0%, #06b6d4 100%);
+.alert-strip__action:hover {
+    background: #115e59;
 }
 
-.session-indicator-badge.evening {
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+/* Session Toolbar */
+.session-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem 1.3rem;
+    border-radius: 18px;
+    background: #ffffff;
+    border: 1px solid #e2ece7;
+    box-shadow: 0 6px 20px rgba(15, 45, 38, 0.04);
+    flex-wrap: wrap;
 }
 
-.session-details h1 {
+.session-toolbar__left {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.session-avatar {
+    width: 2.85rem;
+    height: 2.85rem;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 1.25rem;
+    color: #ffffff;
+    flex-shrink: 0;
+}
+
+.session-avatar--morning {
+    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    box-shadow: 0 6px 14px rgba(15, 118, 110, 0.24);
+}
+
+.session-avatar--evening {
+    background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+    box-shadow: 0 6px 14px rgba(217, 119, 6, 0.24);
+}
+
+.session-toolbar__heading {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.session-toolbar__heading h1 {
     margin: 0;
-    font-size: 1.4rem;
+    font-size: 1.3rem;
     font-weight: 800;
-    color: #0f172a;
-    letter-spacing: -0.03em;
+    color: #172521;
+    letter-spacing: -0.025em;
 }
 
-.session-details .timings {
-    font-size: 0.8rem;
-    color: #64748b;
+.session-toolbar__sub {
+    margin: 0.22rem 0 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #5c706a;
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    margin-top: 0.2rem;
-    font-weight: 600;
+    flex-wrap: wrap;
 }
 
-.timing-divider {
+.session-toolbar__sub i {
+    font-size: 0.76rem;
+    color: #0f766e;
+    margin-right: 0.2rem;
+}
+
+.sub-sep {
     color: #cbd5e1;
-    margin: 0 0.2rem;
 }
 
-/* Quick Stats Grid */
-.quick-stats-grid {
-    display: flex;
-    gap: 1.25rem;
-}
-
-.quick-stat-item {
-    display: flex;
+.session-state-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    background: rgba(255, 255, 255, 0.7);
-    border: 1px solid rgba(226, 232, 240, 0.5);
-    padding: 0.5rem 1.15rem;
-    border-radius: 16px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.01);
-}
-
-.stat-icon-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    font-size: 0.95rem;
-}
-
-.stat-icon-wrapper.waiting {
-    background: rgba(15, 181, 186, 0.08);
-    color: #0fb5ba;
-}
-
-.stat-icon-wrapper.timer {
-    background: rgba(14, 165, 233, 0.08);
-    color: #0ea5e9;
-}
-
-.stat-icon-wrapper.room {
-    background: rgba(99, 102, 241, 0.08);
-    color: #6366f1;
-}
-
-.stat-text {
-    display: flex;
-    flex-direction: column;
-}
-
-.stat-val {
-    font-size: 1rem;
+    gap: 0.35rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
     font-weight: 800;
-    color: #0f172a;
-    line-height: 1.2;
-}
-
-.stat-lbl {
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: #64748b;
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.05em;
 }
 
-/* Immersive 3-Column / 2-Column Responsive Grid */
-.live-dashboard-grid {
-    display: grid;
-    grid-template-columns: 380px 1fr;
-    gap: 2rem;
-    width: 100%;
-    align-items: start;
+.session-state-pill--sm {
+    padding: 0.16rem 0.52rem;
+    font-size: 0.65rem;
 }
 
-.live-dashboard-grid.has-appointment {
-    grid-template-columns: 310px 340px 1fr;
+.session-state-pill--live {
+    background: #dcfce7;
+    color: #15803d;
 }
 
-@media (max-width: 1150px) {
-    .live-dashboard-grid.has-appointment {
-        grid-template-columns: 310px 1fr;
-    }
+.session-state-pill--upcoming {
+    background: #e0f2fe;
+    color: #0369a1;
 }
 
-@media (max-width: 1024px) {
-    .dashboard-header-card {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1.25rem;
-        padding: 1.25rem;
-    }
-    
-    .quick-stats-grid {
-        width: 100%;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 1rem;
-    }
-    
-    .quick-stat-item {
-        flex: 1;
-        min-width: 140px;
-    }
-    
-    .live-dashboard-grid,
-    .live-dashboard-grid.has-appointment {
-        grid-template-columns: 1fr !important;
-    }
+.session-state-pill--closed {
+    background: #fee2e2;
+    color: #b91c1c;
 }
 
-/* Personal Ticket Card */
-.personal-status-card {
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(226, 232, 240, 0.7);
-    border-radius: 24px;
-    padding: 1.5rem;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.02);
-    position: sticky;
-    top: 5.5rem;
-    align-self: start;
+.session-state-pill--ended {
+    background: #f1f5f9;
+    color: #475569;
 }
 
-.personal-status-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-bottom: 0.85rem;
-    border-bottom: 1px solid rgba(226, 232, 240, 0.5);
-    margin-bottom: 1.25rem;
+.state-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #16a34a;
 }
 
-.personal-status-indicator {
+.session-toolbar__right {
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    flex-wrap: wrap;
 }
 
-.personal-status-indicator h3 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 800;
-    color: #0f172a;
-    letter-spacing: -0.02em;
+.session-segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: #f2f8f5;
+    border: 1px solid #e2ece7;
+    gap: 0.2rem;
 }
 
-.pulse-indicator {
-    width: 8px;
-    height: 8px;
-    background-color: #0fb5ba;
-    border-radius: 50%;
-    box-shadow: 0 0 0 0 rgba(15, 181, 186, 0.4);
-    animation: pulse-teal 2s infinite;
+.session-segmented__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #5c706a;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.16s ease;
 }
 
-@keyframes pulse-teal {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(15, 181, 186, 0.4); }
-    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(15, 181, 186, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(15, 181, 186, 0); }
+.session-segmented__btn:hover {
+    color: #172521;
 }
 
-.premium-tag {
-    font-size: 0.65rem !important;
-    font-weight: 800 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 0.2rem 0.6rem !important;
-}
-
-/* Coupon Stub Ticket style */
-.personal-ticket {
+.session-segmented__btn.is-active {
     background: #ffffff;
-    border: 2px solid #e2e8f0;
-    border-radius: 20px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.01);
-    overflow: hidden;
-    position: relative;
-    margin-bottom: 1.25rem;
+    color: #0f766e;
+    box-shadow: 0 2px 8px rgba(15, 45, 38, 0.08);
 }
 
-.personal-ticket::before,
-.personal-ticket::after {
-    content: '';
-    position: absolute;
-    width: 16px;
-    height: 16px;
-    background: #f4f6fb; /* match layout bg */
-    border: 2px solid #e2e8f0;
+.mini-dot {
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    z-index: 10;
 }
 
-.personal-ticket::before {
-    left: -10px;
-    bottom: 58px;
+.mini-dot--live {
+    background: #10b981;
 }
 
-.personal-ticket::after {
-    right: -10px;
-    bottom: 58px;
+.mini-dot--upcoming {
+    background: #0ea5e9;
 }
 
-.ticket-header {
-    background: #f8fafc;
-    padding: 0.75rem 1rem;
-    border-bottom: 1.5px dashed #cbd5e1;
-    text-align: center;
+.mini-dot--closed {
+    background: #ef4444;
 }
 
-.ticket-eyebrow {
-    font-size: 0.62rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #64748b;
+.mini-dot--ended {
+    background: #94a3b8;
 }
 
-.ticket-body {
-    display: flex;
-    justify-content: center;
+.refresh-btn {
+    border-radius: 999px !important;
+}
+
+/* Shared Surface Card */
+.surface-card {
+    background: #ffffff;
+    border: 1px solid #e2ece7;
+    border-radius: 20px;
+    box-shadow: 0 8px 24px rgba(15, 45, 38, 0.04);
+}
+
+.card-kicker {
+    display: inline-flex;
     align-items: center;
-    padding: 1.5rem 1rem 0.75rem;
-}
-
-.ticket-number-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-.ticket-number-label {
-    font-size: 0.65rem;
+    gap: 0.4rem;
+    font-size: 0.72rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #94a3b8;
+    color: #0f766e;
 }
 
-.ticket-number {
-    font-size: 3.25rem;
-    font-weight: 800;
-    color: #0fb5ba;
-    line-height: 1.1;
-    letter-spacing: -0.04em;
-    text-shadow: 0 4px 15px rgba(15, 181, 186, 0.15);
+/* Hero Grid (Running Session) */
+.hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: stretch;
 }
 
-.ticket-barcode-container {
+.hero-grid.has-personal-token {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+/* Now Serving Hero Card (matches Patient Dashboard boarding pass palette) */
+.now-serving-hero {
+    border-radius: 22px;
+    padding: 1.5rem 1.65rem;
+    background: linear-gradient(135deg, #0f766e 0%, #0d9488 58%, #14b8a6 100%);
+    color: #ffffff;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.5rem 1rem 1.15rem;
-    border-bottom: 1.5px dashed #cbd5e1;
-    margin-bottom: 2px;
+    justify-content: space-between;
+    gap: 1.4rem;
+    box-shadow: 0 18px 36px -14px rgba(15, 118, 110, 0.48);
 }
 
-.ticket-barcode {
+.now-serving-hero__top {
     display: flex;
-    align-items: stretch;
-    height: 28px;
-    gap: 2px;
-    background: transparent;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
 }
 
-.barcode-line {
-    background-color: #1e293b;
-    border-radius: 0.5px;
+.now-serving-hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
 }
 
-.barcode-serial {
-    font-family: 'Courier New', Courier, monospace;
-    font-size: 0.62rem;
-    font-weight: 700;
-    color: #64748b;
-    letter-spacing: 0.05em;
+.eyebrow-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #86efac;
+    box-shadow: 0 0 0 4px rgba(134, 239, 172, 0.28);
 }
 
-.ticket-footer {
-    background: #f8fafc;
-    padding: 0.85rem 1rem;
+.now-serving-hero__sync {
+    font-size: 0.76rem;
+    font-weight: 600;
+    opacity: 0.85;
 }
 
-.ticket-meta-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+.now-serving-hero__center {
     text-align: center;
+    padding: 0.5rem 0;
 }
 
-.border-left-meta {
-    border-left: 1px solid #e2e8f0;
+.now-serving-hero__label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    opacity: 0.85;
 }
 
-.meta-item {
+.now-serving-hero__number {
+    font-size: clamp(3.4rem, 7vw, 5.2rem);
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    margin: 0.25rem 0 0.55rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.now-serving-hero__empty-icon {
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.18);
+    display: grid;
+    place-items: center;
+    font-size: 1.5rem;
+    margin: 0 auto 0.75rem;
+}
+
+.now-serving-hero__empty-title {
+    font-size: 1.65rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.35rem;
+}
+
+.now-serving-hero__hint {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    opacity: 0.92;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+}
+
+.now-serving-hero__footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.hero-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.hero-progress__labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    opacity: 0.92;
+}
+
+.hero-progress__track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    overflow: hidden;
+}
+
+.hero-progress__fill {
+    height: 100%;
+    border-radius: 999px;
+    background: #ffffff;
+    transition: width 0.35s ease;
+}
+
+.hero-metrics-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+    gap: 0.65rem;
+}
+
+.hero-metric {
+    padding: 0.65rem 0.75rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
 }
 
-.meta-label {
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: #94a3b8;
-}
-
-.meta-value {
-    font-size: 0.8rem;
+.hero-metric__val {
+    font-size: 1.15rem;
     font-weight: 800;
-    color: #1e293b;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
 }
 
-.status-running-text {
-    color: #10b981;
-    font-weight: 800;
-    animation: text-pulse-glow 1.5s infinite alternate ease-in-out;
-}
-
-.status-complete-text {
-    color: #64748b;
-}
-
-.status-hold-text {
-    color: #ef4444;
-}
-
-@keyframes text-pulse-glow {
-    0% { opacity: 0.85; text-shadow: 0 0 4px rgba(16, 185, 129, 0.1); }
-    100% { opacity: 1; text-shadow: 0 0 10px rgba(16, 185, 129, 0.3); }
-}
-
-.status-summary-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.wait-lead-stat {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    background: rgba(14, 165, 233, 0.04);
-    border: 1px solid rgba(14, 165, 233, 0.08);
-    padding: 0.65rem 1rem;
-    border-radius: 14px;
-}
-
-.wait-lead-stat .stat-number {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: #0ea5e9;
-    line-height: 1;
-}
-
-.wait-lead-stat .stat-desc {
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: #475569;
-}
-
-.status-tip-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.65rem;
-    background: rgba(15, 181, 186, 0.03);
-    border: 1px solid rgba(15, 181, 186, 0.08);
-    border-radius: 14px;
-    padding: 0.75rem 1rem;
-}
-
-.status-tip-alert i {
-    color: #0fb5ba;
-    font-size: 1rem;
-    margin-top: 0.1rem;
-}
-
-.status-tip-alert p {
-    margin: 0;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #475569;
-    line-height: 1.4;
-}
-
-/* Now Serving display card (Kiosk TV style) */
-.kiosk-serving-panel {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-}
-
-.serving-card {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    color: #ffffff;
-    border-radius: 24px;
-    border: 1px solid rgba(15, 181, 186, 0.25);
-    box-shadow: 0 20px 45px -15px rgba(15, 181, 186, 0.25), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
-    overflow: hidden;
-    position: relative;
-}
-
-.running-content {
-    display: flex;
-    flex-direction: column;
-    padding: 2rem 1.75rem;
-    min-height: 200px;
-    justify-content: space-between;
-}
-
-.running-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    padding-bottom: 0.75rem;
-    margin-bottom: 1.5rem;
-}
-
-.serving-card .card-eyebrow {
+.hero-metric__lbl {
     font-size: 0.68rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    color: #0fb5ba;
-    text-shadow: 0 0 8px rgba(15, 181, 186, 0.25);
-}
-
-.huge-token-number {
-    font-size: 4rem;
-    font-weight: 800;
-    color: #ffffff;
-    letter-spacing: -0.03em;
-    text-align: center;
-    margin: 0.75rem 0;
-    text-shadow: 0 0 15px rgba(15, 181, 186, 0.6), 0 0 35px rgba(15, 181, 186, 0.25);
-    line-height: 1;
-}
-
-.empty-serving {
-    font-size: 1.4rem;
-    font-weight: 800;
-    color: rgba(255, 255, 255, 0.6);
-    text-align: center;
-    margin: 1.5rem 0;
-    letter-spacing: -0.01em;
-}
-
-.serving-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding-top: 1rem;
-    margin-top: 1.5rem;
-}
-
-.active-room-indicator {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.75rem;
-    font-weight: 800;
-    background: rgba(16, 185, 129, 0.15);
-    border: 1px solid rgba(16, 185, 129, 0.25);
-    color: #10b981;
-    padding: 0.3rem 0.75rem;
-    border-radius: 9999px;
-}
-
-.dot-green {
-    width: 6px;
-    height: 6px;
-    background-color: #10b981;
-    border-radius: 50%;
-    box-shadow: 0 0 8px #10b981;
-    animation: breathing-dot-green 1.8s infinite ease-in-out;
-}
-
-@keyframes breathing-dot-green {
-    0% { transform: scale(0.9); opacity: 0.7; }
-    50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 12px #10b981; }
-    100% { transform: scale(0.9); opacity: 0.7; }
-}
-
-.sync-clock {
-    font-size: 0.65rem;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.45);
     text-transform: uppercase;
     letter-spacing: 0.05em;
+    opacity: 0.85;
 }
 
-/* Soundwave animations */
-.soundwave {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    height: 14px;
-}
-
-.soundwave-bar {
-    width: 2.5px;
-    height: 100%;
-    background-color: #0fb5ba;
-    border-radius: 1.5px;
-    animation: soundwave-rise-pulse 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes soundwave-rise-pulse {
-    0% { height: 20%; opacity: 0.5; }
-    100% { height: 100%; opacity: 1; }
-}
-
-/* Waiting list section */
-.queue-list-panel {
+/* Personal Live Token Card */
+.personal-token-card {
+    padding: 1.4rem;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
-    width: 100%;
-}
-
-.queue-list-card {
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(226, 232, 240, 0.7);
-    border-radius: 24px;
-    padding: 1.5rem;
-    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.02);
-}
-
-.queue-card-header {
-    display: flex;
+    gap: 1.05rem;
     justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(226, 232, 240, 0.5);
-    padding-bottom: 0.85rem;
-    margin-bottom: 1.25rem;
 }
 
-.queue-card-header h3 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 800;
-    color: #0f172a;
-    letter-spacing: -0.01em;
-    border-left: 3px solid #0fb5ba;
-    padding-left: 0.65rem;
-    line-height: 1;
-}
-
-.queue-count-badge {
-    font-size: 0.68rem;
-    font-weight: 800;
-    background: rgba(15, 181, 186, 0.08);
-    color: #0fb5ba;
-    border: 1px solid rgba(15, 181, 186, 0.15);
-    padding: 0.25rem 0.6rem;
-    border-radius: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-/* Scroll wrapper cap */
-.queue-list-scroll-wrapper {
-    max-height: 520px;
-    overflow-y: auto;
-    padding: 0.5rem 0.5rem 0.5rem 1.25rem;
-}
-
-.queue-list-scroll-wrapper::-webkit-scrollbar {
-    width: 5px;
-}
-
-.queue-list-scroll-wrapper::-webkit-scrollbar-track {
-    background: rgba(241, 245, 249, 0.4);
-    border-radius: 10px;
-}
-
-.queue-list-scroll-wrapper::-webkit-scrollbar-thumb {
-    background: rgba(15, 181, 186, 0.2);
-    border-radius: 10px;
-}
-
-.queue-list-scroll-wrapper::-webkit-scrollbar-thumb:hover {
-    background: rgba(15, 181, 186, 0.4);
-}
-
-/* Connected queue timeline layout */
-.tokens-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    position: relative;
-}
-
-.timeline-pipe {
-    position: absolute;
-    left: 29px;
-    top: 1.5rem;
-    bottom: 1.5rem;
-    width: 2px;
-    background: linear-gradient(180deg, #0fb5ba 0%, #cbd5e1 40%, #e2e8f0 100%);
-    z-index: 0;
-}
-
-/* Token row widget */
-.token-row {
-    position: relative;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #ffffff;
-    border: 1px solid rgba(226, 232, 240, 0.8);
-    border-radius: 16px;
-    padding: 0.85rem 1.25rem;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.01), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
-    z-index: 1;
-    overflow: hidden;
-}
-
-.token-row:hover {
-    transform: translateY(-2px) scale(1.005);
-    box-shadow: 0 12px 22px -8px rgba(15, 181, 186, 0.08);
-    border-color: rgba(15, 181, 186, 0.25);
-}
-
-.token-row::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 4px;
-    background: #cbd5e1;
-    border-top-left-radius: 16px;
-    border-bottom-left-radius: 16px;
-    opacity: 0.6;
-}
-
-.token-row.is-own {
-    background: linear-gradient(135deg, rgba(15, 181, 186, 0.06) 0%, rgba(15, 181, 186, 0.01) 100%);
-    border-color: rgba(15, 181, 186, 0.35);
-    box-shadow: 0 8px 25px -5px rgba(15, 181, 186, 0.15);
-}
-
-.token-row.is-own::after {
-    background: #0fb5ba;
-    opacity: 1;
-}
-
-.token-row-left {
-    display: flex;
-    align-items: center;
-    gap: 1.25rem;
-    z-index: 1;
-}
-
-.sequence-number {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    background: #ffffff;
-    border: 2px solid #cbd5e1;
-    border-radius: 50%;
-    font-size: 0.68rem;
-    font-weight: 800;
-    color: #64748b;
-    position: relative;
-}
-
-.is-own .sequence-number {
-    background: #0fb5ba;
-    border-color: #0fb5ba;
-    color: #ffffff;
-    box-shadow: 0 0 10px rgba(15, 181, 186, 0.35);
-}
-
-.pulse-ring {
-    position: absolute;
-    width: 28px;
-    height: 28px;
-    border: 2.5px solid rgba(15, 181, 186, 0.45);
-    border-radius: 50%;
-    animation: timeline-pulse-ring 2s infinite ease-out;
-}
-
-@keyframes timeline-pulse-ring {
-    0% { transform: scale(0.6); opacity: 1; }
-    100% { transform: scale(1.4); opacity: 0; }
-}
-
-.token-badge-info {
-    display: flex;
-    flex-direction: column;
-}
-
-.token-badge {
-    font-weight: 800;
-    font-size: 1rem;
-    color: #1e293b;
-    letter-spacing: -0.015em;
-    line-height: 1.2;
-}
-
-.is-own .token-badge {
-    color: #0fb5ba;
-}
-
-.token-wait-time {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #94a3b8;
-    margin-top: 0.1rem;
-}
-
-.token-wait-time.next-in-line {
-    color: #0fb5ba;
-    font-weight: 800;
-}
-
-.wait-status {
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #64748b;
-    z-index: 1;
-    background: #f1f5f9;
-    padding: 0.2rem 0.6rem;
-    border-radius: 8px;
-    border: 1px solid #e2e8f0;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.is-own .wait-status {
-    color: #0fb5ba;
-    background: rgba(15, 181, 186, 0.1);
-    border-color: rgba(15, 181, 186, 0.25);
-}
-
-/* Held items widget formatting */
-.held-card-widget {
-    border-color: rgba(239, 68, 68, 0.15);
-}
-
-.held-title {
-    color: #ef4444 !important;
-    border-left-color: #ef4444 !important;
-}
-
-.queue-count-badge.held-count {
-    background: rgba(239, 68, 68, 0.08);
-    color: #ef4444;
-    border-color: rgba(239, 68, 68, 0.15);
-}
-
-.held-list-container {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.token-row.held {
-    border-color: rgba(239, 68, 68, 0.15);
-    background: rgba(239, 68, 68, 0.01);
-}
-
-.token-row.held::after {
-    background: #ef4444;
-}
-
-.held-indicator-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    background: #ffffff;
-    border: 1.5px solid #fca5a5;
-    border-radius: 50%;
-    color: #ef4444;
-    font-size: 0.85rem;
-}
-
-.empty-list-state {
-    font-size: 0.85rem;
-    color: #94a3b8;
-    font-style: italic;
-    padding: 1.5rem;
-    text-align: center;
-    background: rgba(255, 255, 255, 0.5);
-    border: 1.5px dashed rgba(226, 232, 240, 0.9);
-    border-radius: 16px;
-}
-
-/* Scheduled Timings Panel */
-.scheduled-timings-panel {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    min-height: 400px;
-}
-
-.timings-card {
-    background: rgba(255, 255, 255, 0.75);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(226, 232, 240, 0.8);
-    border-radius: 28px;
-    padding: 3rem 2.5rem;
-    max-width: 500px;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.05);
-}
-
-.timings-icon-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-    font-size: 1.75rem;
-    margin-bottom: 1.5rem;
-    color: #ffffff;
-}
-
-.timings-icon-wrapper.before_start {
-    background: linear-gradient(135deg, #0fb5ba 0%, #06b6d4 100%);
-    box-shadow: 0 8px 20px -6px rgba(15, 181, 186, 0.3);
-}
-
-.timings-icon-wrapper.session_gap {
-    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.3);
-}
-
-.timings-icon-wrapper.concluded {
-    background: linear-gradient(135deg, #64748b 0%, #475569 100%);
-    box-shadow: 0 8px 20px -6px rgba(100, 116, 139, 0.3);
-}
-
-.timings-header-text {
-    text-align: center;
-    margin-bottom: 2rem;
-}
-
-.timings-header-text h2 {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: #0f172a;
-    margin: 0 0 0.5rem 0;
-    letter-spacing: -0.02em;
-}
-
-.timings-header-text .description {
-    font-size: 0.9rem;
-    color: #64748b;
-    line-height: 1.5;
-    margin: 0;
-}
-
-.timings-details-container {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    border-top: 1px dashed #cbd5e1;
-    padding-top: 1.75rem;
-}
-
-.timing-row-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1rem 1.25rem;
-    border-radius: 16px;
-    background: rgba(241, 245, 249, 0.5);
-    border: 1px solid rgba(226, 232, 240, 0.4);
-    transition: all 0.3s ease;
-}
-
-.timing-row-item.active {
-    background: rgba(15, 181, 186, 0.04);
-    border-color: rgba(15, 181, 186, 0.2);
-}
-
-.timing-row-item.active .session-name {
-    color: #0fb5ba;
-    font-weight: 700;
-}
-
-.session-info-left {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.indicator {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-}
-
-.morning-dot {
-    background-color: #0fb5ba;
-    box-shadow: 0 0 8px rgba(15, 181, 186, 0.5);
-}
-
-.evening-dot {
-    background-color: #f59e0b;
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
-}
-
-.session-name {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #475569;
-}
-
-.session-time-val {
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: #0f172a;
-}
-
-.timing-row-item.closed {
-    opacity: 0.6;
-    background: rgba(241, 245, 249, 0.3);
-    border-color: rgba(226, 232, 240, 0.3);
-}
-
-.timing-row-item.closed .session-time-val {
-    color: #94a3b8;
-    text-decoration: line-through;
-}
-
-/* Special Notice Banner */
-.special-notice-banner {
+.personal-token-card__header {
     display: flex;
     align-items: flex-start;
-    gap: 1rem;
-    background: rgba(254, 243, 199, 0.6); /* amber/yellow warning background */
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    border-radius: 20px;
-    padding: 1.25rem 1.75rem;
-    box-shadow: 0 10px 25px -5px rgba(245, 158, 11, 0.05);
-    margin-bottom: 0.5rem;
+    justify-content: space-between;
+    gap: 0.75rem;
 }
 
-.notice-icon {
-    font-size: 1.5rem;
-    color: #d97706; /* dark amber icon */
-    margin-top: 0.15rem;
-}
-
-.notice-content {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-
-.notice-badge {
-    align-self: flex-start;
-    font-size: 0.68rem;
+.personal-token-card__title h2 {
+    margin: 0.2rem 0 0;
+    font-size: 1.1rem;
     font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #d97706;
-    background: rgba(245, 158, 11, 0.15);
-    padding: 0.15rem 0.5rem;
-    border-radius: 6px;
+    color: #172521;
 }
 
-.notice-message {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #78350f;
-    line-height: 1.5;
-    margin: 0;
-}
-
-/* Other Session Appointment Reminder Banner */
-.other-session-banner {
+.family-token-chips {
     display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    background: rgba(15, 181, 186, 0.08); /* custom brand cyan translucent background */
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(15, 181, 186, 0.3);
-    border-radius: 20px;
-    padding: 1.25rem 1.75rem;
-    box-shadow: 0 10px 25px -5px rgba(15, 181, 186, 0.05);
-    margin-bottom: 0.5rem;
-}
-
-.reminder-icon {
-    font-size: 1.5rem;
-    color: #0fb5ba; /* brand color icon */
-    margin-top: 0.15rem;
-}
-
-.reminder-content {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-
-.reminder-badge {
-    align-self: flex-start;
-    font-size: 0.68rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #0fb5ba;
-    background: rgba(15, 181, 186, 0.15);
-    padding: 0.15rem 0.5rem;
-    border-radius: 6px;
-}
-
-.reminder-message {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #0f172a;
-    line-height: 1.5;
-    margin: 0;
-}
-
-.session-title-with-tabs {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
     flex-wrap: wrap;
+    gap: 0.45rem;
 }
 
-.live-session-tabs {
-    display: inline-flex;
-    align-items: center;
-    background: #f1f5f9;
-    padding: 0.22rem;
+.family-token-chip {
+    padding: 0.32rem 0.7rem;
     border-radius: 999px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #d4e6de;
+    background: #f2f8f5;
+    color: #172521;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s ease;
+}
+
+.family-token-chip.is-active {
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #ffffff;
+}
+
+.personal-token-hero {
+    padding: 1.15rem 1rem;
+    border-radius: 16px;
+    background: #f2f8f5;
+    border: 1px dashed #99d5c8;
+    text-align: center;
+}
+
+.personal-token-hero__label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #5c706a;
+}
+
+.personal-token-hero__number {
+    display: block;
+    font-size: 2.9rem;
+    font-weight: 900;
+    line-height: 1.05;
+    color: #0f766e;
+    letter-spacing: -0.04em;
+    margin-top: 0.15rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.personal-stats-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.personal-stat-box {
+    padding: 0.8rem 0.9rem;
+    border-radius: 14px;
+    background: #f8fbfa;
+    border: 1px solid #e2ece7;
+    display: flex;
+    flex-direction: column;
     gap: 0.2rem;
 }
 
-.live-session-tab {
+.personal-stat-box__label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5c706a;
+}
+
+.personal-stat-box__val {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #172521;
+    font-variant-numeric: tabular-nums;
+}
+
+.personal-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 14px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+.personal-callout i {
+    font-size: 1.05rem;
+    margin-top: 0.1rem;
+    flex-shrink: 0;
+}
+
+.personal-callout p {
+    margin: 0.1rem 0 0;
+}
+
+.personal-callout--waiting {
+    background: #f0fdfa;
+    border: 1px solid #ccfbf1;
+    color: #115e59;
+}
+
+.personal-callout--running {
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #14532d;
+}
+
+.personal-callout--complete {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+}
+
+.personal-callout--hold {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+}
+
+/* Queue Board Card */
+.queue-board-card {
+    overflow: hidden;
+}
+
+.queue-board-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.15rem 1.4rem;
+    border-bottom: 1px solid #e2ece7;
+    background: #f9fcfb;
+    flex-wrap: wrap;
+}
+
+.queue-board-card__header h2 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #172521;
+}
+
+.queue-board-card__header p {
+    margin: 0.18rem 0 0;
+    font-size: 0.8rem;
+    color: #5c706a;
+}
+
+.queue-tabs {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.35rem 0.85rem;
-    border-radius: 999px;
-    border: none;
-    background: transparent;
-    color: #475569;
-    font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.15s ease;
+    flex-wrap: wrap;
 }
 
-.live-session-tab.is-active {
-    background: #0c6e72;
-    color: #ffffff;
-    box-shadow: 0 2px 6px rgba(12, 110, 114, 0.25);
-}
-
-.closed-session-pill {
+.queue-tab {
     display: inline-flex;
     align-items: center;
-    padding: 0.12rem 0.55rem;
+    gap: 0.45rem;
+    padding: 0.4rem 0.85rem;
     border-radius: 999px;
-    background: #fee2e2;
-    color: #b91c1c;
-    font-size: 0.72rem;
-    font-weight: 700;
-}
-
-.switch-session-inline-btn {
-    margin-left: 0.5rem;
-    padding: 0.2rem 0.65rem;
-    border-radius: 999px;
-    border: 1px solid #0c6e72;
-    background: #0c6e72;
-    color: #ffffff;
-    font-size: 0.78rem;
+    border: 1px solid #e2ece7;
+    background: #ffffff;
+    color: #5c706a;
+    font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
-}
-
-.personal-tokens-switcher {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-bottom: 0.75rem;
-}
-
-.personal-token-chip {
-    padding: 0.3rem 0.7rem;
-    border-radius: 999px;
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #334155;
-    font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
+    font-family: inherit;
     transition: all 0.15s ease;
 }
 
-.personal-token-chip.is-active {
-    background: #0c6e72;
-    border-color: #0c6e72;
+.queue-tab:hover {
+    color: #172521;
+    border-color: #b7d7cc;
+}
+
+.queue-tab.is-active {
+    background: #0f766e;
+    border-color: #0f766e;
     color: #ffffff;
 }
 
-.inactive-session-timing-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 20px;
-    padding: 3rem 1.75rem;
+.queue-tab--warn.is-active {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+.queue-tab__count {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.08rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(15, 118, 110, 0.1);
+    color: inherit;
+}
+
+.queue-tab.is-active .queue-tab__count {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.queue-content {
+    padding: 1.25rem 1.4rem;
+}
+
+.token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.8rem;
+}
+
+.token-tile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    background: #fafcfb;
+    border: 1px solid #e2ece7;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.token-tile:hover {
+    border-color: #b7d7cc;
+}
+
+.token-tile.is-next {
+    background: #f0fdfa;
+    border-color: #99f6e4;
+}
+
+.token-tile.is-own {
+    background: #ecfdf5;
+    border-color: #0f766e;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
+.token-tile--held {
+    background: #fef2f2;
+    border-color: #fecaca;
+}
+
+.token-tile__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.token-tile__pos {
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 10px;
+    background: #e2f1ea;
+    color: #0f766e;
+    font-size: 0.84rem;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.token-tile.is-next .token-tile__pos,
+.token-tile.is-own .token-tile__pos {
+    background: #0f766e;
+    color: #ffffff;
+}
+
+.token-tile__pos--held {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.token-tile__info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    min-width: 0;
+}
+
+.token-tile__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.token-tile__title-row strong {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #172521;
+    font-variant-numeric: tabular-nums;
+}
+
+.own-badge {
+    font-size: 0.66rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.12rem 0.48rem;
+    border-radius: 999px;
+    background: #0f766e;
+    color: #ffffff;
+}
+
+.token-tile__eta {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #5c706a;
+}
+
+.token-tile__eta--next {
+    color: #0f766e;
+    font-weight: 700;
+}
+
+.token-tile__status {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.token-tile__status.is-next {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+.token-tile__status.is-own {
+    background: #0f766e;
+    color: #ffffff;
+}
+
+/* Completed Chips Grid */
+.completed-chips-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+.completed-token-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.52rem 0.9rem;
+    border-radius: 12px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 0.84rem;
+}
+
+.completed-token-chip.is-own {
+    border-color: #0f766e;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
+/* Empty Queue State */
+.queue-empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+}
+
+.queue-empty__icon {
+    width: 3.3rem;
+    height: 3.3rem;
+    border-radius: 50%;
+    background: #f2f8f5;
+    color: #0f766e;
+    display: grid;
+    place-items: center;
+    font-size: 1.35rem;
+    margin: 0 auto 0.75rem;
+}
+
+.queue-empty__title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #172521;
+}
+
+.queue-empty__sub {
+    margin: 0.25rem 0 0;
+    font-size: 0.84rem;
+    color: #5c706a;
+}
+
+/* Inactive / Timing-Only Layout */
+.inactive-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.schedule-status-card {
+    padding: 2.25rem 1.75rem;
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1rem;
-    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.05);
+    gap: 0.85rem;
 }
 
-.inactive-session-timing-card__icon {
-    width: 64px;
-    height: 64px;
+.schedule-status-card__icon {
+    width: 3.75rem;
+    height: 3.75rem;
     border-radius: 18px;
     display: grid;
     place-items: center;
-    font-size: 1.75rem;
+    font-size: 1.65rem;
 }
 
-.inactive-session-timing-card__icon.morning {
-    background: #fef3c7;
-    color: #d97706;
+.schedule-status-card__icon.is-upcoming {
+    background: #e0f2fe;
+    color: #0284c7;
 }
 
-.inactive-session-timing-card__icon.evening {
-    background: #ede9fe;
-    color: #6d28d9;
+.schedule-status-card__icon.is-closed {
+    background: #fee2e2;
+    color: #dc2626;
 }
 
-.inactive-session-timing-card h2 {
+.schedule-status-card__icon.is-ended {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.schedule-status-card__title {
     margin: 0;
-    font-size: 1.45rem;
+    font-size: 1.4rem;
     font-weight: 800;
-    color: #0f172a;
+    color: #172521;
+    letter-spacing: -0.025em;
 }
 
-.inactive-session-timing-card__pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.65rem 1.35rem;
-    border-radius: 999px;
-    background: #f0fdfa;
-    border: 1px solid #99f6e4;
-    color: #0f766e;
-    font-size: 1.1rem;
-    font-weight: 800;
-}
-
-.inactive-session-timing-card__pill.is-closed {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #b91c1c;
-}
-
-.inactive-session-timing-card__copy {
+.schedule-status-card__copy {
     margin: 0;
     max-width: 34rem;
-    color: #475569;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
+    color: #5c706a;
     line-height: 1.55;
 }
 
-.inactive-session-timing-card__btn {
+.schedule-compare-grid {
+    width: 100%;
+    max-width: 38rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
     margin-top: 0.5rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.7rem 1.25rem;
-    border-radius: 12px;
-    border: 1px solid #0c6e72;
-    background: #0c6e72;
-    color: #ffffff;
-    font-size: 0.9rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.15s ease;
 }
 
-.inactive-session-timing-card__btn:hover {
-    background: #095457;
+.schedule-slot-tile {
+    padding: 1rem 1.1rem;
+    border-radius: 16px;
+    border: 1px solid #e2ece7;
+    background: #f9fcfb;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    transition: all 0.16s ease;
+}
+
+.schedule-slot-tile:hover {
+    border-color: #99d5c8;
+}
+
+.schedule-slot-tile.is-selected {
+    background: #ffffff;
+    border-color: #0f766e;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+}
+
+.schedule-slot-tile__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+}
+
+.schedule-slot-tile__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #5c706a;
+}
+
+.schedule-slot-tile__time {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #172521;
+}
+
+.schedule-status-card__cta {
+    margin-top: 0.5rem;
+}
+
+/* Booked Token Preview (when session hasn't started yet) */
+.booked-token-preview {
+    padding: 1.35rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.booked-token-preview__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.booked-token-preview__main {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    flex-wrap: wrap;
+}
+
+.token-square-badge {
+    min-width: 5rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.05;
+}
+
+.token-square-badge span {
+    font-size: 0.62rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    opacity: 0.85;
+}
+
+.token-square-badge strong {
+    font-size: 2rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+}
+
+.booked-token-preview__details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.booked-token-preview__details strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #172521;
+}
+
+.booked-token-preview__details span {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #0f766e;
+}
+
+.booked-token-preview__details small {
+    font-size: 0.8rem;
+    color: #5c706a;
+}
+
+@media (max-width: 900px) {
+    .hero-grid.has-personal-token {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .session-toolbar {
+        padding: 1rem;
+    }
+
+    .session-toolbar__right {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .now-serving-hero {
+        padding: 1.25rem;
+    }
+
+    .schedule-compare-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .token-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .queue-board-card__header {
+        padding: 1rem;
+    }
+
+    .queue-content {
+        padding: 1rem;
+    }
 }
 </style>
