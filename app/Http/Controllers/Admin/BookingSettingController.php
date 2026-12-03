@@ -53,7 +53,7 @@ class BookingSettingController extends Controller
             'morning_slot_capacity' => ['required', 'integer', 'min:0'],
             'evening_slot_capacity' => ['required', 'integer', 'min:0'],
             'booking_enabled' => ['required', 'boolean'],
-            'booking_open_days' => ['required', 'integer', 'min:1'],
+            'booking_open_days' => ['required', 'integer', 'min:1', 'max:30'],
             'morning_opening_time' => ['nullable', 'date_format:H:i'],
             'morning_closing_time' => ['nullable', 'date_format:H:i'],
             'evening_opening_time' => ['nullable', 'date_format:H:i'],

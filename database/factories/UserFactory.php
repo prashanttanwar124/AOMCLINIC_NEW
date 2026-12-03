@@ -98,6 +98,11 @@ class UserFactory extends Factory
                     Permission::findOrCreate('manage patients', 'web'),
                     Permission::findOrCreate('manage staff', 'web'),
                 ]);
+            } elseif (in_array($role, ['doctor', 'reception', 'pharmacy', 'staff'], true)) {
+                $targetRole->givePermissionTo([
+                    Permission::findOrCreate('access admin panel', 'web'),
+                    Permission::findOrCreate('manage patients', 'web'),
+                ]);
             }
 
             $user->syncRoles([$targetRole]);

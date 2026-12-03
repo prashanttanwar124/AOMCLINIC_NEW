@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SendFollowUpRemindersRequest;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Services\FollowUpReminderService;
 use App\Services\SmsGatewayService;
 use Carbon\CarbonImmutable;
@@ -25,7 +26,7 @@ class FollowUpReminderController extends Controller
         FollowUpReminderService $reminderService,
         SmsGatewayService $smsGateway,
     ): Response {
-        $defaultDate = today()->addDay();
+        $defaultDate = BookingSetting::clinicToday()->addDay();
         $fromDate = $this->parseDate($request->query('from_date'), $defaultDate);
         $toDate = $this->parseDate($request->query('to_date'), $fromDate);
 

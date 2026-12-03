@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreAdminAppointmentRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +30,7 @@ class AppointmentBookingController extends Controller
                 ['label' => 'New consultation', 'value' => 'new'],
                 ['label' => 'Follow up', 'value' => 'follow_up'],
             ],
-            'today' => today()->toDateString(),
+            'today' => BookingSetting::clinicToday()->toDateString(),
             'currentSession' => Str::lower($settings->activeSessionForTime()),
             'dateOptions' => $this->dateOptions($settings),
         ]);
@@ -48,6 +47,14 @@ class AppointmentBookingController extends Controller
             $slot = Appointment::slotForSession($validated['appointment_session']);
             $selectedToken = (int) $validated['appointment_number'];
             $patientId = (int) $validated['patient_id'];
+
+            $existingUpcoming = Appointment::activeUpcomingForPatient($patientId, lockForUpdate: true);
+
+            if ($existingUpcoming !== null) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => $existingUpcoming->activeBookingConflictMessage('complete or cancel it'),
+                ]);
+            }
 
             $slotAppointments = Appointment::query()
                 ->select('appointment_order', 'patient_id')
@@ -115,9 +122,9 @@ class AppointmentBookingController extends Controller
      */
     private function dateOptions(BookingSetting $settings): array
     {
-        $startDate = today();
+        $startDate = BookingSetting::clinicToday();
         $daysToShow = max((int) $settings->booking_open_days, 1);
-        $lastDate = $startDate->copy()->addDays($daysToShow - 1);
+        $lastDate = $startDate->addDays($daysToShow - 1);
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
@@ -129,7 +136,7 @@ class AppointmentBookingController extends Controller
 
         return collect(range(0, $daysToShow - 1))
             ->map(function (int $offset) use ($bookedSlots, $settings, $startDate): array {
-                $date = CarbonImmutable::instance($startDate->copy()->addDays($offset));
+                $date = $startDate->addDays($offset);
 
                 $sessions = collect(['morning' => 'Morning', 'evening' => 'Evening'])
                     ->map(function (string $label, string $value) use ($bookedSlots, $date, $settings): array {

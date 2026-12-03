@@ -1,23 +1,25 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
+import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
+import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
-import Textarea from 'primevue/textarea';
 import Tag from 'primevue/tag';
-import Dialog from 'primevue/dialog';
-import AutoComplete from 'primevue/autocomplete';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import Textarea from 'primevue/textarea';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
+import http from '@/lib/http';
 import { dashboard } from '@/routes';
 import { patients as patientsRoute } from '@/routes/admin';
-import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
-import http from '@/lib/http';
 
 type Session = 'Morning' | 'Evening';
 
@@ -203,10 +205,7 @@ const props = defineProps<{
     };
 }>();
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
-});
+const canTeleportActions = useAdminHeaderTeleport();
 
 const searchQuery = ref(props.filters.search ?? '');
 const activeFilter = ref<'all' | 'dependents' | 'account_holders'>(
@@ -254,14 +253,23 @@ watch(
     { immediate: true },
 );
 
+const {
+    listPaneRef,
+    detailPaneRef,
+    scrollToDetailsOnMobile,
+    scrollToListOnMobile,
+} = useSplitViewScroll();
+
 function selectPatient(patient: PatientCard): void {
     selectedPatientId.value = patient.id;
+    scrollToDetailsOnMobile();
 }
 
 function selectFamilyMember(child: { id: number; name: string }): void {
     const inCurrentList = props.patients.data.find((p) => p.id === child.id);
     if (inCurrentList) {
         selectedPatientId.value = child.id;
+        scrollToDetailsOnMobile();
 
         return;
     }
@@ -723,9 +731,9 @@ function submitPatientForm(): void {
 </script>
 
 <template>
-    <Head title="Patients Registry" />
-
     <div class="page-grid patients-workspace">
+        <Head title="Patients Registry" />
+
         <!-- Teleport Primary Action into Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
@@ -741,42 +749,55 @@ function submitPatientForm(): void {
         </Teleport>
 
         <section class="patients-split-view">
-            <article class="page-card admin-table-card patients-list-pane">
-                <div class="admin-toolbar patient-list-toolbar">
-                    <div class="patient-list-toolbar__top">
-                        <div class="admin-toolbar__copy">
+            <article
+                ref="listPaneRef"
+                class="page-card queue-pane patients-list-pane split-sticky-pane"
+            >
+                <div class="queue-toolbar">
+                    <div class="queue-toolbar__top">
+                        <div class="queue-toolbar__copy">
                             <h3 class="panel-title">Patients</h3>
                             <p class="panel-subtitle">
-                                Total records: {{ props.patients.total }}
+                                Select a patient to view profile, family &amp;
+                                visits
                             </p>
                         </div>
 
-                        <Button
-                            label="Add Patient"
-                            icon="pi pi-user-plus"
-                            severity="primary"
-                            size="small"
-                            class="flat-btn"
-                            @click="openCreatePatientDialog"
-                        />
+                        <div class="queue-toolbar__right">
+                            <Tag
+                                :value="`${props.patients.total} total`"
+                                severity="secondary"
+                            />
+                            <Button
+                                v-if="!canTeleportActions"
+                                label="Add Patient"
+                                icon="pi pi-user-plus"
+                                severity="primary"
+                                size="small"
+                                class="flat-btn"
+                                @click="openCreatePatientDialog"
+                            />
+                        </div>
                     </div>
 
-                    <div class="admin-search">
+                    <div class="queue-search-row">
                         <span class="patient-search-wrapper">
                             <i class="pi pi-search patient-search-icon"></i>
                             <InputText
                                 v-model="searchQuery"
-                                placeholder="Search name, dependent, parent phone, or ID..."
-                                class="admin-search__input patient-search-input"
+                                placeholder="Search name, dependent, phone, or ID..."
+                                class="patient-search-input"
                                 @keyup.enter="handleSearch"
                             />
                         </span>
                         <Button
                             v-if="searchQuery"
+                            type="button"
                             icon="pi pi-times"
                             severity="secondary"
                             outlined
                             size="small"
+                            aria-label="Clear search"
                             @click="handleClearSearch"
                         />
                     </div>
@@ -793,7 +814,9 @@ function submitPatientForm(): void {
                         <button
                             type="button"
                             class="patient-filter-pill"
-                            :class="{ 'is-active': activeFilter === 'dependents' }"
+                            :class="{
+                                'is-active': activeFilter === 'dependents',
+                            }"
                             @click="setPatientFilter('dependents')"
                         >
                             Dependents
@@ -801,7 +824,9 @@ function submitPatientForm(): void {
                         <button
                             type="button"
                             class="patient-filter-pill"
-                            :class="{ 'is-active': activeFilter === 'account_holders' }"
+                            :class="{
+                                'is-active': activeFilter === 'account_holders',
+                            }"
                             @click="setPatientFilter('account_holders')"
                         >
                             Account Holders
@@ -809,7 +834,10 @@ function submitPatientForm(): void {
                     </div>
                 </div>
 
-                <div v-if="filteredPatients.length" class="patient-directory-list">
+                <div
+                    v-if="filteredPatients.length"
+                    class="patient-directory-list split-scroll-list"
+                >
                     <div
                         v-for="patient in filteredPatients"
                         :key="patient.id"
@@ -905,7 +933,19 @@ function submitPatientForm(): void {
                 </div>
             </article>
 
-            <div class="patient-detail-stack">
+            <div
+                ref="detailPaneRef"
+                class="patient-detail-stack split-detail-anchor"
+            >
+                <button
+                    v-if="selectedPatient"
+                    type="button"
+                    class="split-mobile-back-btn"
+                    @click="scrollToListOnMobile"
+                >
+                    <i class="pi pi-arrow-left"></i>
+                    <span>Back to Patients</span>
+                </button>
                 <article
                     v-if="selectedPatient"
                     class="page-card patient-summary-card"
@@ -914,26 +954,24 @@ function submitPatientForm(): void {
                         <div class="patient-summary-card__identity">
                             <Avatar
                                 :label="getInitials(selectedPatient.name)"
+                                shape="circle"
                                 class="patient-avatar patient-avatar--profile"
                             />
 
                             <div class="patient-summary-card__copy">
-                                <span class="patient-summary-card__eyebrow"
-                                    >Selected patient</span
-                                >
-                                <h2 class="patient-summary-card__name">
-                                    {{ selectedPatient.name }}
-                                </h2>
-
                                 <div class="patient-summary-card__badges">
-                                    <Tag
-                                        :value="`ID #${selectedPatient.id}`"
-                                        severity="secondary"
-                                    />
+                                    <span class="admin-token-chip">
+                                        ID #{{ selectedPatient.id }}
+                                    </span>
                                     <Tag
                                         v-if="selectedPatient.children?.length"
                                         value="Account holder"
                                         severity="success"
+                                    />
+                                    <Tag
+                                        v-else-if="selectedPatient.parent"
+                                        value="Dependent"
+                                        severity="info"
                                     />
                                     <Tag
                                         v-if="
@@ -957,11 +995,27 @@ function submitPatientForm(): void {
                                         "
                                     />
                                 </div>
+                                <h2 class="patient-summary-card__name">
+                                    {{ selectedPatient.name }}
+                                </h2>
+                                <div class="patient-summary-submeta">
+                                    <span v-if="selectedPatient.age !== null">
+                                        {{ selectedPatient.age }} yrs
+                                    </span>
+                                    <span v-if="selectedPatient.gender">
+                                        {{ selectedPatient.gender }}
+                                    </span>
+                                    <span v-if="selectedPatient.phone">
+                                        <i class="pi pi-phone"></i>
+                                        {{ selectedPatient.phone }}
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
                         <div class="patient-summary-card__actions">
                             <Button
+                                type="button"
                                 icon="pi pi-pencil"
                                 label="Edit"
                                 severity="secondary"
@@ -970,6 +1024,7 @@ function submitPatientForm(): void {
                                 @click="openEditPatientDialog(selectedPatient)"
                             />
                             <Button
+                                type="button"
                                 icon="pi pi-phone"
                                 label="Call"
                                 outlined
@@ -978,6 +1033,7 @@ function submitPatientForm(): void {
                                 @click="openPhone(selectedPatient.phone)"
                             />
                             <Button
+                                type="button"
                                 icon="pi pi-envelope"
                                 label="Message"
                                 outlined
@@ -988,40 +1044,64 @@ function submitPatientForm(): void {
                         </div>
                     </div>
 
-                    <div class="admin-detail-grid">
-                        <div class="admin-detail-item">
-                            <span>
-                                <i class="pi pi-envelope"></i>
-                            </span>
-                            <div>
-                                Email
-                                <strong class="patient-contact-value">
-                                    {{
-                                        selectedPatient.email ?? 'Not provided'
-                                    }}
-                                </strong>
-                            </div>
-                        </div>
-                        <div class="admin-detail-item">
-                            <span>
+                    <div class="patient-info-grid">
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
                                 <i class="pi pi-phone"></i>
                             </span>
-                            <div>
-                                Phone
-                                <strong class="patient-contact-value">
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Phone
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty': !selectedPatient.phone,
+                                    }"
+                                >
                                     {{
                                         selectedPatient.phone ?? 'Not provided'
                                     }}
                                 </strong>
                             </div>
                         </div>
-                        <div class="admin-detail-item">
-                            <span>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
+                                <i class="pi pi-envelope"></i>
+                            </span>
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Email
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty': !selectedPatient.email,
+                                    }"
+                                >
+                                    {{
+                                        selectedPatient.email ?? 'Not provided'
+                                    }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
                                 <i class="pi pi-calendar"></i>
                             </span>
-                            <div>
-                                Date of birth
-                                <strong class="patient-contact-value">
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Date of Birth
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty':
+                                            !selectedPatient.dateOfBirth,
+                                    }"
+                                >
                                     {{
                                         selectedPatient.dateOfBirth
                                             ? formatDate(
@@ -1035,15 +1115,64 @@ function submitPatientForm(): void {
                                 </strong>
                             </div>
                         </div>
-                        <div class="admin-detail-item">
-                            <span>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
                                 <i class="pi pi-user"></i>
                             </span>
-                            <div>
-                                Sex
-                                <strong class="patient-contact-value">
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Gender
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty': !selectedPatient.gender,
+                                    }"
+                                >
                                     {{
                                         selectedPatient.gender ?? 'Not provided'
+                                    }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
+                                <i class="pi pi-building"></i>
+                            </span>
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    City
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty': !selectedPatient.city,
+                                    }"
+                                >
+                                    {{ selectedPatient.city ?? 'Not provided' }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
+                                <i class="pi pi-map-marker"></i>
+                            </span>
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Address
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty': !selectedPatient.address,
+                                    }"
+                                >
+                                    {{
+                                        selectedPatient.address ??
+                                        'Not provided'
                                     }}
                                 </strong>
                             </div>
@@ -1055,36 +1184,63 @@ function submitPatientForm(): void {
                     v-if="selectedPatient"
                     class="page-card patient-family-card"
                 >
-                    <div class="patient-block-header">
-                        <div class="patient-block-header__title">
-                            <h3 class="panel-title">Family group</h3>
-                            <Tag
-                                :value="
-                                    (() => {
-                                        const count = (selectedPatient.parent ? 1 : 0) + (selectedPatient.children?.length ?? 0);
-                                        return count === 0 ? 'No members' : count === 1 ? '1 member' : `${count} members`;
-                                    })()
-                                "
-                                severity="secondary"
-                            />
+                    <div class="section-card-header">
+                        <div class="section-card-header__left">
+                            <span class="section-card-icon">
+                                <i class="pi pi-users"></i>
+                            </span>
+                            <div>
+                                <div class="section-card-header__title-row">
+                                    <h3 class="section-card-title">
+                                        Family Group
+                                    </h3>
+                                    <Tag
+                                        :value="
+                                            (() => {
+                                                const count =
+                                                    (selectedPatient.parent
+                                                        ? 1
+                                                        : 0) +
+                                                    (selectedPatient.children
+                                                        ?.length ?? 0);
+
+                                                return count === 0
+                                                    ? 'No members'
+                                                    : count === 1
+                                                      ? '1 member'
+                                                      : `${count} members`;
+                                            })()
+                                        "
+                                        severity="secondary"
+                                    />
+                                </div>
+                                <p class="section-card-subtitle">
+                                    Linked account holder and dependents
+                                </p>
+                            </div>
                         </div>
-                        <div v-if="!selectedPatient.parent" class="patient-block-header__actions">
+                        <div
+                            v-if="!selectedPatient.parent"
+                            class="patient-block-header__actions"
+                        >
                             <Button
+                                type="button"
                                 label="New Dependent"
                                 icon="pi pi-user-plus"
                                 size="small"
                                 severity="primary"
                                 outlined
-                                class="flat-btn"
-                                @click="openCreateDependentDialog(selectedPatient)"
+                                @click="
+                                    openCreateDependentDialog(selectedPatient)
+                                "
                             />
                             <Button
+                                type="button"
                                 label="Link Existing"
                                 icon="pi pi-link"
                                 size="small"
                                 severity="secondary"
                                 outlined
-                                class="flat-btn"
                                 @click="openJoinDialog"
                             />
                         </div>
@@ -1199,18 +1355,26 @@ function submitPatientForm(): void {
 
                 <article
                     v-if="selectedPatient"
-                    class="page-card admin-table-card patient-appointments-card"
+                    class="page-card patient-appointments-card"
                 >
-                    <div class="admin-toolbar">
-                        <div class="patient-block-header__title">
-                            <h3 class="panel-title">Appointments</h3>
-                            <Tag
-                                :value="`${selectedPatient.appointments.length} total`"
-                                severity="secondary"
-                            />
+                    <div class="section-card-header section-card-header--table">
+                        <div class="section-card-header__left">
+                            <span class="section-card-icon">
+                                <i class="pi pi-calendar"></i>
+                            </span>
+                            <div>
+                                <h3 class="section-card-title">Appointments</h3>
+                                <p class="section-card-subtitle">
+                                    Click any row to inspect the full clinical
+                                    case
+                                </p>
+                            </div>
                         </div>
 
-                        <span class="patient-muted-copy">All statuses</span>
+                        <Tag
+                            :value="`${selectedPatient.appointments.length} total`"
+                            severity="secondary"
+                        />
                     </div>
 
                     <DataTable
@@ -1507,13 +1671,14 @@ function submitPatientForm(): void {
 
                     <div class="field">
                         <label for="patient_city" class="form-label">
-                            City
+                            City <span class="required">*</span>
                         </label>
                         <InputText
                             id="patient_city"
                             v-model="patientForm.city"
+                            required
                             fluid
-                            placeholder="e.g., Mumbai"
+                            placeholder="e.g., Toronto"
                             :invalid="!!patientForm.errors.city"
                         />
                         <InputError :message="patientForm.errors.city" />
@@ -1521,13 +1686,14 @@ function submitPatientForm(): void {
 
                     <div class="field">
                         <label for="patient_address" class="form-label">
-                            Address
+                            Address <span class="required">*</span>
                         </label>
                         <Textarea
                             id="patient_address"
                             v-model="patientForm.address"
                             rows="2"
                             auto-resize
+                            required
                             fluid
                             placeholder="Street address, apartment, or landmark..."
                             :invalid="!!patientForm.errors.address"
@@ -1635,7 +1801,7 @@ function submitPatientForm(): void {
         >
             <form id="unlink-patient-form" class="join-dialog-content" @submit.prevent="submitUnlink">
                 <p class="dialog-description">
-                    To unlink <strong>{{ unlinkingPatient?.name }}</strong> from their parent account, enter their own phone number and address below.
+                    To unlink <strong>{{ unlinkingPatient?.name }}</strong> from their parent account, enter their own phone number, city, and address below.
                 </p>
 
                 <div class="field">
@@ -1656,13 +1822,14 @@ function submitPatientForm(): void {
 
                 <div class="field">
                     <label for="unlink_patient_city" class="dialog-field-label">
-                        City
+                        City <span class="required">*</span>
                     </label>
                     <InputText
                         id="unlink_patient_city"
                         v-model="unlinkForm.city"
+                        required
                         fluid
-                        placeholder="e.g., Mumbai"
+                        placeholder="e.g., Toronto"
                         :invalid="!!unlinkForm.errors.city"
                     />
                     <InputError :message="unlinkForm.errors.city" class="join-error-msg" />
@@ -1705,7 +1872,7 @@ function submitPatientForm(): void {
                         severity="danger"
                         size="small"
                         :loading="unlinkForm.processing"
-                        :disabled="!unlinkForm.phone.trim() || !unlinkForm.address.trim()"
+                        :disabled="!unlinkForm.phone.trim() || !unlinkForm.city.trim() || !unlinkForm.address.trim()"
                     />
                 </div>
             </template>
@@ -1714,11 +1881,31 @@ function submitPatientForm(): void {
 </template>
 
 <style scoped>
+/* Split layout matching MedicineTracking.vue & VitalsTracking.vue */
 .patients-split-view {
     display: grid;
-    grid-template-columns: minmax(21rem, 0.9fr) minmax(0, 1.35fr);
+    grid-template-columns: minmax(20rem, 0.85fr) minmax(0, 1.45fr);
     gap: 1rem;
     align-items: start;
+}
+
+@media (max-width: 1080px) {
+    .patients-split-view {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Override global .p-button { width: 100% } from app.scss for inline actions */
+.patients-workspace :deep(.p-button:not(.p-autocomplete-dropdown)) {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: 6px;
+}
+
+.patients-workspace :deep(.p-button.p-button-icon-only:not(.p-autocomplete-dropdown)) {
+    width: 2.25rem;
+    height: 2.25rem;
 }
 
 .patients-list-pane,
@@ -1727,11 +1914,54 @@ function submitPatientForm(): void {
     overflow: hidden;
 }
 
+.queue-toolbar {
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--surface-card);
+}
+
+.queue-toolbar__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.queue-toolbar__copy {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.queue-toolbar__right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.panel-subtitle {
+    margin: 0;
+    color: var(--text-secondary-color);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.queue-search-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .patient-search-wrapper {
     position: relative;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     flex: 1 1 auto;
+    min-width: 0;
 }
 
 .patient-search-icon {
@@ -1740,49 +1970,56 @@ function submitPatientForm(): void {
     top: 50%;
     transform: translateY(-50%);
     color: var(--text-secondary-color);
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     z-index: 1;
     pointer-events: none;
 }
 
 :deep(.patient-search-input) {
     padding-left: 2.35rem !important;
+    width: 100%;
+    border-radius: 6px;
 }
 
-.patient-directory-table {
-    cursor: pointer;
+.patient-directory-list {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 21rem);
+    overflow-y: auto;
+    background: var(--surface-card);
 }
 
-.patient-directory-row,
-.patient-summary-card__identity,
-.patient-family-member {
+.patient-directory-item {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.92rem 1.15rem;
+    border-bottom: 1px solid var(--surface-border);
+    border-left: 3px solid transparent;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.patient-directory-row__copy,
-.patient-summary-card__copy,
-.patient-family-member__copy {
-    display: grid;
-    gap: 0.25rem;
+.patient-directory-item:last-child {
+    border-bottom: 0;
+}
+
+.patient-directory-item:hover {
+    background: var(--surface-hover);
+}
+
+.patient-directory-item.is-selected {
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-left-color: var(--primary-color);
+}
+
+.patient-directory-item__left {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
     min-width: 0;
-}
-
-.patient-directory-row__name,
-.patient-summary-card__name,
-.patient-family-member__name {
-    color: var(--text-color);
-    font-weight: 700;
-}
-
-.patient-directory-row__meta,
-.patient-muted-copy,
-.patient-family-member__meta,
-.patient-registry-card__summary,
-.patient-summary-card__eyebrow {
-    color: var(--text-secondary-color);
-    font-size: 0.84rem;
+    flex: 1 1 auto;
 }
 
 .patient-avatar {
@@ -1792,19 +2029,110 @@ function submitPatientForm(): void {
     flex-shrink: 0;
 }
 
+.patient-avatar--list {
+    width: 2.4rem !important;
+    height: 2.4rem !important;
+    font-size: 0.85rem;
+}
+
 .patient-avatar--table {
     width: 2.25rem !important;
     height: 2.25rem !important;
 }
 
 .patient-avatar--profile {
-    width: 3.25rem !important;
-    height: 3.25rem !important;
+    width: 3rem !important;
+    height: 3rem !important;
+    font-size: 1rem;
 }
 
+.patient-directory-item__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    min-width: 0;
+}
+
+.patient-directory-item__name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.patient-directory-item__id {
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.patient-directory-item__right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-shrink: 0;
+}
+
+.patient-directory-item__visit {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.22rem;
+}
+
+.patient-directory-item__date {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.patient-directory-item__tag {
+    font-size: 0.7rem;
+    padding: 0.14rem 0.45rem;
+    font-weight: 700;
+}
+
+.patient-directory-item__no-visits {
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
+    font-style: italic;
+}
+
+.patient-directory-item__chevron {
+    font-size: 0.8rem;
+    color: var(--text-secondary-color);
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.patient-directory-item:hover .patient-directory-item__chevron,
+.patient-directory-item.is-selected .patient-directory-item__chevron {
+    transform: translateX(2px);
+    color: var(--primary-color);
+}
+
+.patient-pagination-container {
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+}
+
+.patient-registry-card__summary,
+.patient-muted-copy {
+    margin: 0;
+    color: var(--text-secondary-color);
+    font-size: 0.82rem;
+}
+
+/* Right Detail Stack */
 .patient-detail-stack {
     display: grid;
     gap: 1rem;
+    min-width: 0;
 }
 
 .patient-summary-card,
@@ -1821,108 +2149,288 @@ function submitPatientForm(): void {
     flex-wrap: wrap;
 }
 
-.patient-block-header {
+.patient-summary-card__identity {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    gap: 0.9rem;
+    min-width: 0;
 }
 
-.patient-block-header__title {
+.patient-summary-card__copy {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.patient-summary-card__badges {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
 }
 
 .patient-summary-card__name {
     margin: 0;
-    font-size: 1.35rem;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.2;
 }
 
-.patient-summary-card__badges,
-.patient-summary-card__actions,
-.patient-family-member__meta,
-.patient-filter-option {
+.patient-summary-submeta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.83rem;
+    color: var(--text-secondary-color);
+}
+
+.patient-summary-submeta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.patient-summary-submeta i {
+    font-size: 0.78rem;
+    color: var(--primary-color);
+}
+
+.patient-summary-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+
+/* 2-Column Info Grid (matching MedicineTracking clinical-grid) */
+.patient-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+    .patient-info-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.patient-info-tile {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+}
+
+.patient-info-tile__icon {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.patient-info-tile__body {
+    display: grid;
+    gap: 0.16rem;
+    min-width: 0;
+}
+
+.patient-info-tile__label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.patient-info-tile__value {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.patient-info-tile__value.is-empty {
+    color: var(--text-secondary-color);
+    font-weight: 500;
+    font-style: italic;
+}
+
+/* Section Card Headers (Family Group & Appointments) */
+.section-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.section-card-header--table {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--surface-card);
+}
+
+.section-card-header__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.section-card-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.section-card-header__title-row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
 }
 
-.patient-action-link {
-    display: inline-flex;
-}
-
-.patient-contact-value {
-    display: block;
-    margin-top: 0.2rem;
-    color: var(--text-color);
+.section-card-title {
+    margin: 0;
+    font-size: 1.05rem;
     font-weight: 700;
-    word-break: break-word;
+    color: var(--text-color);
 }
 
+.section-card-subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+/* Family Group Grid */
 .patient-family-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
 }
 
+@media (max-width: 768px) {
+    .patient-family-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .patient-summary-card__top,
+    .patient-pagination-container {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
 .patient-family-member {
+    display: flex;
     align-items: flex-start;
-    padding: 1rem 1.15rem;
+    gap: 0.8rem;
+    padding: 0.9rem 1rem;
     border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    border-radius: 6px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    border-radius: 8px;
     cursor: pointer;
-    transition: all 0.25s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .patient-family-member:hover {
     border-color: var(--primary-color);
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+}
+
+.patient-family-member__copy {
+    display: grid;
+    gap: 0.22rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.patient-family-member__name {
+    color: var(--text-color);
+    font-weight: 700;
 }
 
 .patient-family-member__id {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--text-secondary-color);
     font-weight: 600;
 }
 
 .patient-family-tag {
-    font-size: 0.72rem !important;
-    padding: 0.15rem 0.45rem !important;
+    font-size: 0.7rem !important;
+    padding: 0.14rem 0.45rem !important;
     font-weight: 700 !important;
 }
 
 .patient-family-member__title-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
 }
 
-.patient-last-visit {
-    display: grid;
-    justify-items: end;
-    gap: 0.35rem;
+.patient-family-member__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary-color);
+    word-break: break-word;
 }
 
-.patient-token-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.35rem 0.6rem;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
+.patient-family-member__meta i {
+    font-size: 0.76rem;
     color: var(--primary-color);
-    border-radius: 6px;
-    font-size: 0.8rem;
+}
+
+/* Appointments DataTable styling with defined light/dark-safe tokens */
+.patient-appointments-table :deep(.p-datatable-thead > tr > th) {
+    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    color: var(--text-secondary-color);
     font-weight: 700;
+    font-size: 0.73rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--surface-border);
+    padding: 0.8rem 1.15rem;
+    white-space: nowrap;
+}
+
+.patient-appointments-table :deep(.p-datatable-thead > tr > th.text-right .p-datatable-column-header-content) {
+    justify-content: flex-end;
+}
+
+.patient-appointments-table :deep(.p-datatable-tbody > tr > td) {
+    border-bottom: 1px solid var(--surface-border);
+    padding: 0.85rem 1.15rem;
+    vertical-align: middle;
+    font-size: 0.875rem;
+    color: var(--text-color);
+}
+
+.patient-appointments-table :deep(.p-datatable-tbody > tr:hover) {
+    background: var(--surface-hover);
 }
 
 .appointment-date-cell {
@@ -1933,155 +2441,13 @@ function submitPatientForm(): void {
     font-weight: 600;
 }
 
-.patient-pagination-container {
-    justify-content: space-between;
-    gap: 1rem;
+.appointment-date-cell i {
+    color: var(--primary-color);
+    font-size: 0.82rem;
 }
 
 .text-right {
     text-align: right;
-}
-
-.patient-directory-list {
-    display: flex;
-    flex-direction: column;
-    background: var(--surface-card);
-}
-
-.patient-directory-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1.15rem 1.25rem;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border-left: 3px solid transparent;
-}
-
-.patient-directory-item:hover {
-    background: var(--surface-hover);
-}
-
-.patient-directory-item.is-selected {
-    background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-card));
-    border-left-color: var(--primary-color);
-}
-
-.patient-directory-item__left {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    min-width: 0;
-}
-
-.patient-avatar--list {
-    width: 2.5rem !important;
-    height: 2.5rem !important;
-    background: var(--primary-color) !important;
-    color: var(--primary-contrast-color) !important;
-    font-weight: 700;
-}
-
-.patient-directory-item__identity {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-}
-
-.patient-directory-item__name {
-    font-size: 0.98rem;
-    font-weight: 700;
-    color: var(--text-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.patient-directory-item__id {
-    font-size: 0.82rem;
-    color: var(--text-secondary-color);
-    font-weight: 600;
-}
-
-.patient-directory-item__right {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-}
-
-.patient-directory-item__visit {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.25rem;
-}
-
-.patient-directory-item__date {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-.patient-directory-item__tag {
-    font-size: 0.72rem;
-    padding: 0.15rem 0.45rem;
-    font-weight: 700;
-}
-
-.patient-directory-item__no-visits {
-    font-size: 0.82rem;
-    color: var(--text-secondary-color);
-    font-style: italic;
-}
-
-.patient-directory-item__chevron {
-    font-size: 0.85rem;
-    color: var(--text-secondary-color);
-    transition: transform 0.2s ease;
-}
-
-.patient-directory-item:hover .patient-directory-item__chevron {
-    transform: translateX(3px);
-    color: var(--primary-color);
-}
-
-@media (max-width: 1024px) {
-    .patients-split-view {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 768px) {
-    .patient-summary-card__top,
-    .patient-block-header,
-    .patient-pagination-container {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .patient-family-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-search__input {
-        flex: 1;
-    }
-}
-
-.patient-list-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
-}
-
-.patient-list-toolbar__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
 }
 
 .header-action-group {
@@ -2299,31 +2665,35 @@ function submitPatientForm(): void {
 .patient-filter-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.4rem;
     width: 100%;
 }
 
 .patient-filter-pill {
-    border: 1px solid #d7e3e8;
-    background: #ffffff;
-    color: #4b616e;
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 0.3rem 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
     border-radius: 999px;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .patient-filter-pill:hover {
-    border-color: #0c6e72;
-    color: #0c6e72;
+    border-color: var(--primary-color);
+    color: var(--text-color);
 }
 
 .patient-filter-pill.is-active {
-    background: #0c6e72;
-    border-color: #0c6e72;
-    color: #ffffff;
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--primary-contrast-color);
 }
 
 .patient-directory-item__name-row {
@@ -2336,13 +2706,13 @@ function submitPatientForm(): void {
 .patient-dependent-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.12rem 0.45rem;
+    padding: 0.12rem 0.48rem;
     border-radius: 999px;
     font-size: 0.68rem;
     font-weight: 700;
-    background: rgba(14, 116, 144, 0.1);
-    color: #0e7490;
-    border: 1px solid rgba(14, 116, 144, 0.22);
+    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    color: var(--primary-color);
+    border: 1px solid color-mix(in srgb, var(--primary-color) 26%, var(--surface-border));
 }
 
 .patient-directory-dependents {
@@ -2350,13 +2720,13 @@ function submitPatientForm(): void {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.3rem;
-    margin-top: 0.28rem;
+    margin-top: 0.25rem;
 }
 
 .patient-directory-dependents__label {
     font-size: 0.68rem;
     font-weight: 700;
-    color: #647b87;
+    color: var(--text-secondary-color);
 }
 
 .patient-directory-dependent-chip {
@@ -2367,16 +2737,16 @@ function submitPatientForm(): void {
     border-radius: 999px;
     font-size: 0.7rem;
     font-weight: 700;
-    background: #f0fdf4;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
+    background: color-mix(in srgb, #10b981 10%, var(--surface-card));
+    color: #059669;
+    border: 1px solid color-mix(in srgb, #10b981 28%, var(--surface-border));
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .patient-directory-dependent-chip:hover {
-    background: #dcfce7;
-    border-color: #86efac;
+    background: color-mix(in srgb, #10b981 18%, var(--surface-card));
+    border-color: #10b981;
 }
 
 .patient-mode-switcher {
@@ -2386,7 +2756,7 @@ function submitPatientForm(): void {
     padding: 0.25rem;
     background: var(--surface-ground);
     border: 1px solid var(--surface-border);
-    border-radius: 0.6rem;
+    border-radius: 8px;
 }
 
 .patient-mode-switcher__btn {
@@ -2395,7 +2765,7 @@ function submitPatientForm(): void {
     justify-content: center;
     gap: 0.45rem;
     padding: 0.55rem 0.85rem;
-    border-radius: 0.45rem;
+    border-radius: 6px;
     border: none;
     background: transparent;
     color: var(--text-secondary-color);
@@ -2411,18 +2781,18 @@ function submitPatientForm(): void {
 }
 
 .patient-mode-switcher__btn.is-active {
-    background: #0c6e72;
-    color: #ffffff;
-    box-shadow: 0 1px 3px rgba(12, 110, 114, 0.25);
+    background: var(--primary-color);
+    color: var(--primary-contrast-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
 .dependent-parent-box {
     display: grid;
     gap: 0.5rem;
     padding: 0.85rem 1rem;
-    border-radius: 0.65rem;
-    border: 1px solid rgba(12, 110, 114, 0.28);
-    background: rgba(12, 110, 114, 0.04);
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
 }
 
 .dependent-parent-box__hint {
@@ -2432,7 +2802,7 @@ function submitPatientForm(): void {
     gap: 0.4rem;
     font-size: 0.76rem;
     font-weight: 600;
-    color: #0c6e72;
+    color: var(--primary-color);
     line-height: 1.4;
 }
 

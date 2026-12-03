@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use Carbon\Carbon;
@@ -18,8 +19,8 @@ class DashboardController extends Controller
      */
     public function __invoke(Request $request): Response
     {
-        // 1. Resolve Reference Date (latest date with clinic activity, or today)
-        $today = today()->startOfDay();
+        // 1. Resolve Reference Date (latest date with clinic activity, or today in IST)
+        $today = BookingSetting::clinicToday();
         $hasTodayAppointments = Appointment::whereDate('appointment_date', $today)->exists();
 
         if ($hasTodayAppointments) {

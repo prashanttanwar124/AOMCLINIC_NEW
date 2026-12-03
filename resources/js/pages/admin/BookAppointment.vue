@@ -5,16 +5,27 @@ import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
+import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import AppointmentBookingController from '@/actions/App/Http/Controllers/Admin/AppointmentBookingController';
+import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import InputError from '@/components/InputError.vue';
 import http, { extractErrors } from '@/lib/http';
-import { dashboard, booking } from '@/routes';
-import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
-import AppointmentBookingController from '@/actions/App/Http/Controllers/Admin/AppointmentBookingController';
+import { booking, dashboard } from '@/routes';
+import { appointments as appointmentsRoute } from '@/routes/admin';
+
+type ActiveAppointmentNotice = {
+    id: number;
+    date: string | null;
+    date_value?: string | null;
+    session: string;
+    token: string | null;
+    status: string;
+};
 
 type SessionOption = {
     availableTokens: number[];
@@ -62,11 +73,51 @@ defineOptions({
 const toast = useToast();
 const selectedPatient = ref<any>(null);
 const patientSuggestions = ref<any[]>([]);
+let isPageActive = true;
+
+onBeforeUnmount(() => {
+    isPageActive = false;
+});
+
+const refreshSelectedPatientStatus = async (): Promise<void> => {
+    const current = selectedPatient.value;
+
+    if (!current || typeof current !== 'object' || !('id' in current)) {
+        return;
+    }
+
+    try {
+        const { data } = await http.get(PatientController.search().url, {
+            params: { query: String(current.id) },
+        });
+
+        if (!isPageActive || !Array.isArray(data)) {
+            return;
+        }
+
+        const matched = data.find((item: any) => item.id === current.id);
+
+        if (matched && selectedPatient.value?.id === current.id) {
+            selectedPatient.value = {
+                ...current,
+                active_appointment: matched.active_appointment ?? null,
+                children: matched.children ?? current.children ?? [],
+            };
+        }
+    } catch {
+        // Keep current selection if background refresh fails
+    }
+};
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     router.reload({
         only: ['dateOptions'],
     });
+    void refreshSelectedPatientStatus();
 });
 
 const form = useForm({
@@ -84,6 +135,26 @@ const selectedDate = computed(() => {
         ) ?? null
     );
 });
+
+watch(
+    () => props.dateOptions,
+    (options) => {
+        const activeDate = options.find(
+            (option) =>
+                option.value === form.appointment_date && !option.disabled,
+        );
+
+        if (activeDate) {
+            return;
+        }
+
+        const nextOpenDate = options.find((option) => !option.disabled);
+
+        if (nextOpenDate) {
+            form.appointment_date = nextOpenDate.value;
+        }
+    },
+);
 
 const sessionOptions = computed(() => selectedDate.value?.sessions ?? []);
 
@@ -136,6 +207,13 @@ const selectedTokenLabel = computed(() => {
 });
 
 watch(
+    [() => form.appointment_date, () => form.appointment_session],
+    () => {
+        form.appointment_number = availableTokens.value[0] ?? null;
+    },
+);
+
+watch(
     availableTokens,
     (tokens) => {
         if (!tokens.includes(form.appointment_number ?? -1)) {
@@ -145,7 +223,22 @@ watch(
     { immediate: true },
 );
 
+const selectedPatientActiveAppointment =
+    computed<ActiveAppointmentNotice | null>(() => {
+        if (
+            selectedPatient.value &&
+            typeof selectedPatient.value === 'object' &&
+            selectedPatient.value.active_appointment
+        ) {
+            return selectedPatient.value.active_appointment as ActiveAppointmentNotice;
+        }
+
+        return null;
+    });
+
 watch(selectedPatient, (val) => {
+    form.clearErrors('patient_id', 'appointment_number');
+
     if (val && typeof val === 'object' && 'id' in val) {
         form.patient_id = val.id;
     } else {
@@ -309,14 +402,22 @@ const formatToken = (token: number | null): string => {
 const canSubmit = computed(
     () =>
         Boolean(form.patient_id) &&
+        !selectedPatientActiveAppointment.value &&
         Boolean(form.appointment_date) &&
         Boolean(form.appointment_session) &&
         Boolean(form.appointment_number),
 );
 
 const submit = (): void => {
+    if (!canSubmit.value || form.processing) {
+        return;
+    }
+
     form.post(AppointmentBookingController.store().url, {
         preserveScroll: true,
+        onError: () => {
+            void refreshSelectedPatientStatus();
+        },
     });
 };
 </script>
@@ -361,7 +462,21 @@ const submit = (): void => {
                             placeholder="Search by name, phone, email, or #ID..."
                             fluid
                             @complete="searchPatients"
-                        />
+                        >
+                            <template #option="{ option }">
+                                <div class="patient-suggestion-row">
+                                    <span class="patient-suggestion-row__label">
+                                        {{ option.label }}
+                                    </span>
+                                    <Tag
+                                        v-if="option.active_appointment"
+                                        :value="`Already Booked · #${option.active_appointment.token}`"
+                                        severity="warn"
+                                        class="book-tag"
+                                    />
+                                </div>
+                            </template>
+                        </AutoComplete>
                         <InputError :message="form.errors.patient_id" />
                     </div>
 
@@ -369,6 +484,7 @@ const submit = (): void => {
                     <div
                         v-if="selectedPatient && typeof selectedPatient === 'object' && selectedPatient.id"
                         class="patient-details-card"
+                        :class="{ 'patient-details-card--booked': Boolean(selectedPatientActiveAppointment) }"
                     >
                         <div class="patient-details-header">
                             <div class="patient-details-header__left">
@@ -379,6 +495,12 @@ const submit = (): void => {
                                     v-if="selectedPatient.parent_name"
                                     :value="`Dependent of ${selectedPatient.parent_name}`"
                                     severity="info"
+                                    class="book-tag"
+                                />
+                                <Tag
+                                    v-if="selectedPatientActiveAppointment"
+                                    :value="`Already Booked · #${selectedPatientActiveAppointment.token}`"
+                                    severity="warn"
                                     class="book-tag"
                                 />
                             </div>
@@ -403,6 +525,45 @@ const submit = (): void => {
                             </span>
                         </div>
 
+                        <Message
+                            v-if="selectedPatientActiveAppointment"
+                            severity="warn"
+                            :closable="false"
+                            class="already-booked-banner"
+                        >
+                            <div class="already-booked-banner__body">
+                                <div class="already-booked-banner__copy">
+                                    <strong>Already Booked — Double booking is not allowed</strong>
+                                    <span>
+                                        <strong>{{ selectedPatient.name }}</strong> already has an active appointment on
+                                        <strong>{{ selectedPatientActiveAppointment.date }}</strong>
+                                        ({{ selectedPatientActiveAppointment.session }}, Token #{{ selectedPatientActiveAppointment.token }}).
+                                        Complete or cancel it before scheduling a new visit.
+                                    </span>
+                                </div>
+                                <div class="already-booked-banner__actions">
+                                    <Button
+                                        type="button"
+                                        label="Booking Desk"
+                                        icon="pi pi-desktop"
+                                        size="small"
+                                        severity="secondary"
+                                        outlined
+                                        @click="router.visit(booking().url)"
+                                    />
+                                    <Button
+                                        type="button"
+                                        label="All Appointments"
+                                        icon="pi pi-calendar"
+                                        size="small"
+                                        severity="secondary"
+                                        outlined
+                                        @click="router.visit(appointmentsRoute().url)"
+                                    />
+                                </div>
+                            </div>
+                        </Message>
+
                         <div v-if="selectedPatient.children?.length" class="patient-dependents-switcher">
                             <span class="patient-dependents-switcher__label">
                                 Switch to a dependent:
@@ -413,10 +574,17 @@ const submit = (): void => {
                                     :key="child.id"
                                     type="button"
                                     class="dependent-switch-chip"
+                                    :class="{ 'dependent-switch-chip--booked': Boolean(child.active_appointment) }"
                                     @click="selectDependentForBooking(child)"
                                 >
                                     <i class="pi pi-user"></i>
                                     {{ child.name }} (#{{ child.id }})
+                                    <span
+                                        v-if="child.active_appointment"
+                                        class="dependent-switch-chip__badge"
+                                    >
+                                        Booked · #{{ child.active_appointment.token }}
+                                    </span>
                                 </button>
                             </div>
                         </div>
@@ -634,10 +802,31 @@ const submit = (): void => {
                     </div>
 
                     <div class="ticket-actions">
+                        <Message
+                            v-if="form.errors.appointment_number"
+                            severity="error"
+                            :closable="false"
+                        >
+                            {{ form.errors.appointment_number }}
+                        </Message>
+
                         <Button
                             type="submit"
-                            label="Schedule Appointment"
-                            icon="pi pi-check-circle"
+                            :label="
+                                selectedPatientActiveAppointment
+                                    ? 'Already Booked'
+                                    : 'Schedule Appointment'
+                            "
+                            :icon="
+                                selectedPatientActiveAppointment
+                                    ? 'pi pi-ban'
+                                    : 'pi pi-check-circle'
+                            "
+                            :severity="
+                                selectedPatientActiveAppointment
+                                    ? 'warn'
+                                    : undefined
+                            "
                             class="w-full"
                             :loading="form.processing"
                             :disabled="!canSubmit"
@@ -761,22 +950,28 @@ const submit = (): void => {
                 </div>
                 <div v-if="!isNewPatientDependent" class="booking-form-grid">
                     <div class="field">
-                        <label for="qp_city">City</label>
+                        <label for="qp_city">City *</label>
                         <InputText
                             id="qp_city"
                             v-model="newPatientForm.city"
+                            required
                             fluid
-                            placeholder="e.g., Mumbai"
+                            placeholder="e.g., Toronto"
+                            :invalid="!!createPatientErrors.city"
                         />
+                        <InputError :message="createPatientErrors.city" />
                     </div>
                     <div class="field">
-                        <label for="qp_address">Address</label>
+                        <label for="qp_address">Address *</label>
                         <InputText
                             id="qp_address"
                             v-model="newPatientForm.address"
+                            required
                             fluid
                             placeholder="Street or landmark"
+                            :invalid="!!createPatientErrors.address"
                         />
+                        <InputError :message="createPatientErrors.address" />
                     </div>
                 </div>
                 <div class="quick-patient-actions">
@@ -1417,6 +1612,65 @@ const submit = (): void => {
     font-weight: 600;
     color: var(--p-primary-700);
     line-height: 1.4;
+}
+
+.patient-suggestion-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.patient-suggestion-row__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.patient-details-card--booked {
+    border-color: rgba(217, 119, 6, 0.45) !important;
+    background: rgba(254, 243, 199, 0.28) !important;
+}
+
+.already-booked-banner {
+    margin-top: 0.65rem;
+}
+
+.already-booked-banner__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    width: 100%;
+}
+
+.already-booked-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.already-booked-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.dependent-switch-chip--booked {
+    border-color: rgba(217, 119, 6, 0.45) !important;
+    background: rgba(254, 243, 199, 0.45) !important;
+}
+
+.dependent-switch-chip__badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #b45309;
 }
 
 @media (max-width: 1024px) {

@@ -11,9 +11,10 @@ import Message from 'primevue/message';
 import Skeleton from 'primevue/skeleton';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { followUpReminders } from '@/routes/admin';
 import { send as sendFollowUpReminders } from '@/routes/admin/follow-up-reminders';
@@ -74,7 +75,7 @@ defineOptions({
 });
 
 const confirm = useConfirm();
-const mounted = ref(false);
+const mounted = useAdminHeaderTeleport();
 const loadingRange = ref(false);
 const refreshingBalance = ref(false);
 const searchQuery = ref('');
@@ -84,10 +85,6 @@ const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
 const previewRow = ref<FollowUpAppointmentRow | null>(null);
 const copiedRowId = ref<number | null>(null);
-
-onMounted(() => {
-    mounted.value = true;
-});
 
 function parseDate(value: string | null): Date | null {
     if (!value) {

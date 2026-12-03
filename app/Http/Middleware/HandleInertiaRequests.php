@@ -65,6 +65,7 @@ class HandleInertiaRequests extends Middleware
             'name' => $clinicName,
             'clinic' => [
                 'name' => $clinicName,
+                'tagline' => $clinicSetting->resolvedTagline(),
                 'doctorName' => $clinicSetting->doctor_name,
                 'logoUrl' => $clinicSetting->logoUrl(),
                 'phone' => $clinicSetting->phone,

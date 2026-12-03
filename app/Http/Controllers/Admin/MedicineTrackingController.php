@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
@@ -23,7 +24,7 @@ class MedicineTrackingController extends Controller
      */
     public function index(Request $request): Response
     {
-        $today = today()->toDateString();
+        $today = BookingSetting::clinicToday()->toDateString();
 
         $appointments = Appointment::query()
             ->with([
@@ -65,9 +66,9 @@ class MedicineTrackingController extends Controller
                     ->where('patient_id', $selectedAppointment->patient_id)
                     ->where('status', 'complete')
                     ->where('id', '!=', $selectedAppointment->id)
-                    ->orderBy('appointment_date')
-                    ->orderBy('id')
-                    ->get(['id', 'appointment_date', 'medicines', 'treatment', 'diagnosis'])
+                    ->orderByDesc('appointment_date')
+                    ->orderByDesc('id')
+                    ->get(['id', 'appointment_date', 'medicines', 'treatment', 'diagnosis', 'days_prescription', 'amount', 'payment_type'])
                     ->map(fn (Appointment $apt): array => [
                         'id' => $apt->id,
                         'date' => $apt->appointment_date?->toDateString(),
@@ -75,6 +76,9 @@ class MedicineTrackingController extends Controller
                         'medicines' => $apt->parsedMedicines(),
                         'treatment' => $apt->treatment,
                         'diagnosis' => $apt->diagnosis,
+                        'daysPrescription' => $apt->days_prescription,
+                        'amount' => $apt->amount,
+                        'paymentType' => $apt->payment_type,
                     ])
                     ->all();
             }
@@ -95,6 +99,8 @@ class MedicineTrackingController extends Controller
             'medicineStatus' => (bool) $apt->medicine_status,
             'amount' => $apt->amount,
             'paymentType' => $apt->payment_type,
+            'daysPrescription' => $apt->days_prescription,
+            'followUpDate' => $apt->follow_up_day?->format('d M Y'),
             'diagnosis' => $apt->diagnosis,
             'treatment' => $apt->treatment,
             'medicationInstructions' => $apt->medication_instructions,
@@ -137,6 +143,8 @@ class MedicineTrackingController extends Controller
                 'medicineStatus' => (bool) $selectedAppointment->medicine_status,
                 'amount' => $selectedAppointment->amount,
                 'paymentType' => $selectedAppointment->payment_type,
+                'daysPrescription' => $selectedAppointment->days_prescription,
+                'followUpDate' => $selectedAppointment->follow_up_day?->format('d M Y'),
                 'diagnosis' => $selectedAppointment->diagnosis,
                 'treatment' => $selectedAppointment->treatment,
                 'medicationInstructions' => $selectedAppointment->medication_instructions,

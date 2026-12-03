@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\CourierParcelController;
 use App\Http\Controllers\Admin\CurrentAppointmentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FollowUpReminderController;
+use App\Http\Controllers\Admin\IntercomMessageController;
 use App\Http\Controllers\Admin\MedicalCertificateController;
 use App\Http\Controllers\Admin\MedicineController;
 use App\Http\Controllers\Admin\MedicineTrackingController;
@@ -20,6 +21,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    Route::get('intercom/messages', [IntercomMessageController::class, 'index'])->name('admin.intercom.index');
+    Route::post('intercom/messages', [IntercomMessageController::class, 'store'])->name('admin.intercom.store');
+    Route::patch('intercom/messages/{intercomMessage}/acknowledge', [IntercomMessageController::class, 'acknowledge'])->name('admin.intercom.acknowledge');
 
     Route::middleware(['permission:manage patients'])->group(function () {
         Route::get('booking', [CurrentAppointmentController::class, 'index'])->name('booking');

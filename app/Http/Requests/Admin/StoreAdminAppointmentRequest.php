@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -48,7 +49,7 @@ class StoreAdminAppointmentRequest extends FormRequest
     {
         return [
             'patient_id' => ['required', 'integer', 'exists:patients,id'],
-            'appointment_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointment_date' => ['required', 'date', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
             'appointment_session' => ['required', 'string', Rule::in(['morning', 'evening'])],
             'appointment_number' => ['required', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(['new', 'follow_up'])],
@@ -69,16 +70,25 @@ class StoreAdminAppointmentRequest extends FormRequest
                     return;
                 }
 
-                $appointmentDate = CarbonImmutable::parse((string) $this->input('appointment_date'));
+                $appointmentDate = CarbonImmutable::parse((string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE);
                 $appointmentSession = (string) $this->input('appointment_session');
                 $patientId = (int) $this->input('patient_id');
+
+                $existingUpcoming = Appointment::activeUpcomingForPatient($patientId);
+
+                if ($existingUpcoming !== null) {
+                    $validator->errors()->add(
+                        'appointment_number',
+                        $existingUpcoming->activeBookingConflictMessage('complete or cancel it')
+                    );
+                }
 
                 $appointmentsForSlot = Appointment::query()
                     ->whereDate('appointment_date', $appointmentDate)
                     ->where('slot', Appointment::slotForSession($appointmentSession));
                 $selectedToken = (int) $this->input('appointment_number');
 
-                if ((clone $appointmentsForSlot)
+                if ($existingUpcoming === null && (clone $appointmentsForSlot)
                     ->where('patient_id', $patientId)
                     ->exists()) {
                     $validator->errors()->add(

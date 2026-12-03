@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\BookingSetting;
+use App\Models\Patient;
 use App\Models\User;
+use Carbon\Carbon;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -165,4 +168,78 @@ test('booking settings normalizes empty opening/closing times to null', function
         ->and($settings->morning_closing_time)->toBeNull()
         ->and($settings->evening_opening_time)->toBeNull()
         ->and(substr($settings->evening_closing_time, 0, 5))->toBe('21:00');
+});
+
+test('updating booking_open_days immediately controls patient booking date window', function () {
+    $this->travelTo(Carbon::parse('2026-12-03 10:00:00', 'Asia/Kolkata'));
+
+    $admin = User::factory()->create();
+    $admin->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+    $admin->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
+
+    $patient = Patient::factory()->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 10,
+        'evening_slot_capacity' => 10,
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            'morning_slot_capacity' => 10,
+            'evening_slot_capacity' => 10,
+            'booking_enabled' => true,
+            'booking_open_days' => 5,
+            'morning_opening_time' => '09:00',
+            'morning_closing_time' => '14:00',
+            'evening_opening_time' => '16:00',
+            'evening_closing_time' => '21:00',
+            'clinic_closures' => [],
+            'closed_days' => [],
+            'notice_enabled' => false,
+            'notice_text' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 5)
+            ->where('dateOptions.0.value', '2026-12-03')
+            ->where('dateOptions.4.value', '2026-12-07')
+        );
+
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            'morning_slot_capacity' => 10,
+            'evening_slot_capacity' => 10,
+            'booking_enabled' => true,
+            'booking_open_days' => 1,
+            'morning_opening_time' => '09:00',
+            'morning_closing_time' => '14:00',
+            'evening_opening_time' => '16:00',
+            'evening_closing_time' => '21:00',
+            'clinic_closures' => [],
+            'closed_days' => [],
+            'notice_enabled' => false,
+            'notice_text' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 1)
+            ->where('dateOptions.0.value', '2026-12-03')
+        );
 });

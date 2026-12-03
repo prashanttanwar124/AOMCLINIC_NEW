@@ -185,7 +185,7 @@ const patientLocationLabel = computed(() => {
 
 const formattedFee = computed(() => {
     const val = Number(props.certificate.charge_amount ?? 0);
-    return `Rs. ${val.toLocaleString('en-IN', {
+    return `₹${val.toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;

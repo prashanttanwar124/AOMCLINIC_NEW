@@ -6,17 +6,18 @@ import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
     toggleHold as toggleHoldAction,
 } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
+import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import http, { pushToast } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
 import {
     book as bookAppointmentRoute,
     destroy as destroyAppointmentRoute,
 } from '@/routes/admin/appointments';
-import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 
 type Session = 'Morning' | 'Evening';
 
@@ -124,6 +125,7 @@ type AppointmentCard = {
     patientName: string;
     patientNumber: string | null;
     patientId?: number | null;
+    familyGroupId?: number | null;
     gender: string | null;
     age: number | null;
     dateOfBirth?: string | null;
@@ -172,9 +174,11 @@ function defaultSession(): Session {
     );
 }
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
+const canTeleportActions = useAdminHeaderTeleport();
+let isPageActive = true;
+
+onBeforeUnmount(() => {
+    isPageActive = false;
 });
 
 const activeSession = ref<Session>(defaultSession());
@@ -213,6 +217,7 @@ const sessionAppointments = computed<AppointmentCard[]>(() =>
 
 function matchesSearch(appointment: AppointmentCard): boolean {
     const q = searchQuery.value.trim().toLowerCase();
+
     if (!q) {
         return true;
     }
@@ -268,6 +273,7 @@ const currentAppointment = computed<AppointmentCard | null>(() => {
         const matched = activeInSession.find(
             (appointment) => appointment.id === currentId,
         );
+
         if (matched) {
             return matched;
         }
@@ -282,6 +288,7 @@ watch(
         localAppointments.value = appointments.map((appointment) => ({
             ...appointment,
         }));
+
         if (!appointments.some((a) => a.session === activeSession.value)) {
             activeSession.value = defaultSession();
         }
@@ -311,6 +318,7 @@ const selectedAppointment = computed<AppointmentCard | null>(() => {
 
 function parseDate(value: string): Date {
     const [year, month, day] = value.split('-').map(Number);
+
     return new Date(year, month - 1, day);
 }
 
@@ -378,29 +386,51 @@ const confirmDelete = (): void => {
 };
 
 const toggleHold = async (appointment: AppointmentCard): Promise<void> => {
-    const originalOnHold = appointment.onHold;
-    const originalHoldOrder = appointment.holdOrder;
-    
-    // Optimistic Update: Immediately toggle local state so card moves in UI instantly
-    const localApp = localAppointments.value.find((a) => a.id === appointment.id);
-    if (localApp) {
-        localApp.onHold = !originalOnHold;
-        if (localApp.onHold) {
-            const currentHolds = heldAppointments.value;
-            const maxOrder = currentHolds.length > 0 
-                ? Math.max(...currentHolds.map(h => h.holdOrder ?? 0)) 
-                : 0;
-            localApp.holdOrder = maxOrder + 1;
-        } else {
-            localApp.holdOrder = null;
+    const nextOnHold = !appointment.onHold;
+    const targetFamilyGroupId = appointment.familyGroupId ?? null;
+
+    // Optimistic Update: toggle the clicked appointment and any active same-session family members
+    const affectedLocalApps = localAppointments.value.filter((candidate) => {
+        if (candidate.id === appointment.id) {
+            return true;
         }
-    }
+
+        return (
+            targetFamilyGroupId !== null &&
+            candidate.familyGroupId === targetFamilyGroupId &&
+            candidate.session === appointment.session &&
+            candidate.queueStatus !== 'complete' &&
+            candidate.onHold !== nextOnHold
+        );
+    });
+
+    const snapshots = affectedLocalApps.map((item) => ({
+        item,
+        onHold: item.onHold,
+        holdOrder: item.holdOrder,
+    }));
+
+    let nextHoldOrder =
+        heldAppointments.value.length > 0
+            ? Math.max(...heldAppointments.value.map((h) => h.holdOrder ?? 0))
+            : 0;
+
+    affectedLocalApps.forEach((item) => {
+        item.onHold = nextOnHold;
+
+        if (nextOnHold) {
+            nextHoldOrder += 1;
+            item.holdOrder = nextHoldOrder;
+        } else {
+            item.holdOrder = null;
+        }
+    });
 
     try {
         const { data } = await http.patch(
             toggleHoldAction(appointment.id).url,
             {
-                on_hold: !originalOnHold,
+                on_hold: nextOnHold,
             },
         );
 
@@ -410,10 +440,10 @@ const toggleHold = async (appointment: AppointmentCard): Promise<void> => {
         });
     } catch {
         // Rollback local state if request fails
-        if (localApp) {
-            localApp.onHold = originalOnHold;
-            localApp.holdOrder = originalHoldOrder;
-        }
+        snapshots.forEach(({ item, onHold, holdOrder }) => {
+            item.onHold = onHold;
+            item.holdOrder = holdOrder;
+        });
         pushToast(toast, {
             type: 'error',
             message: 'Could not update hold status. Please try again.',
@@ -442,6 +472,10 @@ function onDialogSaved(): void {
 }
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     router.reload({
         only: ['appointments', 'summary', 'currentAppointmentIds'],
     });

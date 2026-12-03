@@ -30,11 +30,19 @@ class RoleAndPermissionSeeder extends Seeder
 
         $adminRole = Role::findOrCreate('admin', 'web');
         $staffRole = Role::findOrCreate('staff', 'web');
+        $doctorRole = Role::findOrCreate('doctor', 'web');
+        $receptionRole = Role::findOrCreate('reception', 'web');
+        $pharmacyRole = Role::findOrCreate('pharmacy', 'web');
 
-        $adminRole->syncPermissions($permissions);
-        $staffRole->syncPermissions([
+        $standardPermissions = [
             'access admin panel',
             'manage patients',
-        ]);
+        ];
+
+        $adminRole->syncPermissions($permissions);
+        $staffRole->syncPermissions($standardPermissions);
+        $doctorRole->syncPermissions($standardPermissions);
+        $receptionRole->syncPermissions($standardPermissions);
+        $pharmacyRole->syncPermissions($standardPermissions);
     }
 }

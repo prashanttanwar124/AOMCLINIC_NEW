@@ -10,6 +10,7 @@ import {
     destroy as destroyAppointment,
     index as myAppointments,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import { getIstHour } from '@/lib/ist';
 import { liveStatus } from '@/routes/patient';
 
 type AppointmentCard = {
@@ -76,7 +77,7 @@ const firstName = computed(() => {
 });
 
 const greetingText = computed(() => {
-    const hour = new Date().getHours();
+    const hour = getIstHour();
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';

@@ -3,8 +3,6 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
@@ -14,13 +12,17 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
+import { getIstDateString } from '@/lib/ist';
 import { dashboard } from '@/routes';
 import { courierParcels } from '@/routes/admin';
+import courierParcelsRoute from '@/routes/admin/courier-parcels';
 
 type PatientDetails = {
     id: number;
@@ -108,10 +110,7 @@ const props = defineProps<{
     medicinesInventory: string[];
 }>();
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
-});
+const canTeleportActions = useAdminHeaderTeleport();
 
 // Filter values
 const searchFilter = ref(props.filters.search ?? '');
@@ -125,6 +124,137 @@ const editingParcelId = ref<number | null>(null);
 
 const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
+
+const selectedParcelId = ref<number | null>(props.parcels.data[0]?.id ?? null);
+
+watch(
+    () => props.parcels.data,
+    (list) => {
+        if (!list.length) {
+            selectedParcelId.value = null;
+
+            return;
+        }
+
+        if (!list.some((item) => item.id === selectedParcelId.value)) {
+            selectedParcelId.value = list[0].id;
+        }
+    },
+    { immediate: true },
+);
+
+const selectedParcel = computed<CourierParcelItem | null>(() => {
+    if (!props.parcels.data.length) {
+        return null;
+    }
+
+    return (
+        props.parcels.data.find((item) => item.id === selectedParcelId.value) ??
+        props.parcels.data[0] ??
+        null
+    );
+});
+
+const {
+    listPaneRef,
+    detailPaneRef,
+    scrollToDetailsOnMobile,
+    scrollToListOnMobile,
+} = useSplitViewScroll();
+
+function selectParcel(parcel: CourierParcelItem): void {
+    selectedParcelId.value = parcel.id;
+    scrollToDetailsOnMobile();
+}
+
+const quickUpdatingId = ref<number | null>(null);
+
+function quickUpdateParcel(
+    parcel: CourierParcelItem,
+    overrides: Partial<{
+        parcel_status: string;
+        payment_status: string;
+        delivered_date: string | null;
+    }>,
+): void {
+    if (quickUpdatingId.value === parcel.id) {
+        return;
+    }
+
+    const nextStatus = overrides.parcel_status ?? parcel.parcel_status;
+    const nextDeliveredDate =
+        overrides.delivered_date !== undefined
+            ? overrides.delivered_date
+            : nextStatus === 'delivered' && !parcel.delivered_date
+              ? getIstDateString()
+              : parcel.delivered_date;
+
+    quickUpdatingId.value = parcel.id;
+    router.patch(
+        courierParcelsRoute.update(parcel.id).url,
+        {
+            patient_id: parcel.patient_id,
+            parcel_status: nextStatus,
+            parcel_date: parcel.parcel_date,
+            amount: Number(parcel.amount) || 0,
+            payment_status: overrides.payment_status ?? parcel.payment_status,
+            medicines: parcel.medicines ?? [],
+            address: parcel.address ?? '',
+            complaints: parcel.complaints ?? '',
+            days_prescription: parcel.days_prescription ?? null,
+            notes: parcel.notes ?? '',
+            delivered_date: nextDeliveredDate || null,
+            instructions_given: Boolean(parcel.instructions_given),
+            instruction_note: parcel.instruction_note ?? '',
+        },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onFinish: () => {
+                quickUpdatingId.value = null;
+            },
+        },
+    );
+}
+
+function toggleParcelPaymentStatus(parcel: CourierParcelItem): void {
+    quickUpdateParcel(parcel, {
+        payment_status: parcel.payment_status === 'paid' ? 'unpaid' : 'paid',
+    });
+}
+
+function setParcelDispatchStatus(
+    parcel: CourierParcelItem,
+    nextStatus: string,
+): void {
+    if (parcel.parcel_status === nextStatus) {
+        return;
+    }
+
+    quickUpdateParcel(parcel, { parcel_status: nextStatus });
+}
+
+function handleParcelAmountInput(event: {
+    value: string | number | null;
+}): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+        form.amount = parsed;
+    }
+}
+
+const dispatchPipelineSteps = [
+    { value: 'order_received', label: 'Received', icon: 'pi pi-inbox' },
+    { value: 'packed', label: 'Packed', icon: 'pi pi-box' },
+    { value: 'dispatched', label: 'Dispatched', icon: 'pi pi-send' },
+    { value: 'in_transit', label: 'In Transit', icon: 'pi pi-truck' },
+    { value: 'delivered', label: 'Delivered', icon: 'pi pi-check-circle' },
+];
+
+function getPipelineIndex(status: string): number {
+    return dispatchPipelineSteps.findIndex((step) => step.value === status);
+}
 
 // Selected patient for autocomplete
 const selectedPatient = ref<PatientDetails | null>(null);
@@ -470,7 +600,7 @@ function submitForm(): void {
     }));
 
     if (isEditMode.value && editingParcelId.value !== null) {
-        form.patch(courierParcels.update(editingParcelId.value).url, {
+        form.patch(courierParcelsRoute.update(editingParcelId.value).url, {
             preserveScroll: true,
             onSuccess: () => {
                 showDialog.value = false;
@@ -479,7 +609,7 @@ function submitForm(): void {
             },
         });
     } else {
-        form.post(courierParcels.store().url, {
+        form.post(courierParcelsRoute.store().url, {
             preserveScroll: true,
             onSuccess: () => {
                 showDialog.value = false;
@@ -508,7 +638,7 @@ function deleteParcel(parcel: CourierParcelItem): void {
             severity: 'danger',
         },
         accept: () => {
-            router.delete(courierParcels.destroy(parcel.id).url, {
+            router.delete(courierParcelsRoute.destroy(parcel.id).url, {
                 preserveScroll: true,
             });
         },
@@ -545,12 +675,6 @@ function getPaymentStatusLabel(status: string): string {
     return found ? found.label : status;
 }
 
-function getPaymentSeverity(
-    status: string,
-): 'success' | 'danger' | 'secondary' {
-    return status === 'paid' ? 'success' : 'danger';
-}
-
 function formatCurrency(amount: string | number): string {
     const num = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('en-IN', {
@@ -561,9 +685,9 @@ function formatCurrency(amount: string | number): string {
 </script>
 
 <template>
-    <Head title="Courier Parcels Management" />
-
     <div class="page-grid courier-workspace">
+        <Head title="Courier Parcels Management" />
+
         <!-- Teleport Primary Action into Layout Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
@@ -664,424 +788,801 @@ function formatCurrency(amount: string | number): string {
             </button>
         </section>
 
-        <!-- Unified Workspace Table Card -->
-        <section class="page-card admin-table-card workspace-card">
-            <!-- Top Bar with Quick Status Pills & CTA -->
-            <div class="workspace-header">
-                <div class="status-segments" role="group" aria-label="Quick status filter">
-                    <button
-                        type="button"
-                        class="segment-pill"
-                        :class="{ 'is-selected': activeQuickSegment === 'all' }"
-                        @click="quickFilterBy('all')"
-                    >
-                        All ({{ computedSummary.total }})
-                    </button>
-                    <button
-                        type="button"
-                        class="segment-pill"
-                        :class="{
-                            'is-selected':
-                                activeQuickSegment === 'order_received',
-                        }"
-                        @click="quickFilterBy('order_received')"
-                    >
-                        Order Received
-                    </button>
-                    <button
-                        type="button"
-                        class="segment-pill"
-                        :class="{
-                            'is-selected': activeQuickSegment === 'dispatched',
-                        }"
-                        @click="quickFilterBy('dispatched')"
-                    >
-                        Dispatched
-                    </button>
-                    <button
-                        type="button"
-                        class="segment-pill"
-                        :class="{
-                            'is-selected': activeQuickSegment === 'in_transit',
-                        }"
-                        @click="quickFilterBy('in_transit')"
-                    >
-                        In Transit
-                    </button>
-                    <button
-                        type="button"
-                        class="segment-pill"
-                        :class="{
-                            'is-selected': activeQuickSegment === 'delivered',
-                        }"
-                        @click="quickFilterBy('delivered')"
-                    >
-                        Delivered ({{ computedSummary.delivered }})
-                    </button>
-                    <button
-                        type="button"
-                        class="segment-pill segment-pill--warn"
-                        :class="{
-                            'is-selected': activeQuickSegment === 'unpaid',
-                        }"
-                        @click="quickFilterBy('unpaid')"
-                    >
-                        Unpaid ({{ computedSummary.unpaid_count }})
-                    </button>
-                </div>
-
-                <div class="workspace-header__right">
-                    <Button
-                        label="Add Courier Parcel"
-                        icon="pi pi-plus"
-                        severity="primary"
-                        size="small"
-                        class="btn-auto"
-                        @click="openNewParcel"
-                    />
-                </div>
-            </div>
-
-            <!-- Integrated Search & Dropdown Filters -->
-            <div class="filter-bar">
-                <div class="filter-bar__search">
-                    <i class="pi pi-search filter-bar__search-icon"></i>
-                    <InputText
-                        id="search-input"
-                        v-model="searchFilter"
-                        placeholder="Search by patient name, phone, or email..."
-                        class="filter-bar__search-input"
-                        @keyup.enter="applyFilters"
-                    />
-                    <button
-                        v-if="searchFilter"
-                        type="button"
-                        class="filter-bar__clear-input"
-                        title="Clear search"
-                        @click="
-                            searchFilter = '';
-                            applyFilters();
-                        "
-                    >
-                        <i class="pi pi-times"></i>
-                    </button>
-                </div>
-
-                <div class="filter-bar__controls">
-                    <Select
-                        id="status-filter"
-                        v-model="statusFilter"
-                        :options="statusOptions"
-                        option-label="label"
-                        option-value="value"
-                        placeholder="All Parcel Statuses"
-                        show-clear
-                        class="filter-select"
-                        @change="applyFilters"
-                    />
-
-                    <Select
-                        id="payment-filter"
-                        v-model="paymentStatusFilter"
-                        :options="paymentStatusOptions"
-                        option-label="label"
-                        option-value="value"
-                        placeholder="All Payment Statuses"
-                        show-clear
-                        class="filter-select filter-select--sm"
-                        @change="applyFilters"
-                    />
-
-                    <Button
-                        v-if="hasActiveFilters"
-                        label="Reset"
-                        icon="pi pi-filter-slash"
-                        severity="secondary"
-                        outlined
-                        size="small"
-                        class="btn-auto"
-                        @click="clearFilters"
-                    />
-                </div>
-            </div>
-
-            <!-- Parcels DataTable -->
-            <DataTable
-                v-if="props.parcels.data.length > 0"
-                :value="props.parcels.data"
-                responsive-layout="scroll"
-                row-hover
-                striped-rows
-                data-key="id"
-                class="parcels-table"
+        <!-- Split View Workspace matching MedicineTracking, VitalsTracking, Patients & Medicines -->
+        <section class="courier-split-view">
+            <!-- Left Pane: Parcels Queue -->
+            <article
+                ref="listPaneRef"
+                class="page-card queue-pane split-sticky-pane"
             >
-                <Column header="Parcel / Date" style="min-width: 10.5rem">
-                    <template #body="{ data }">
-                        <div class="parcel-id-cell">
-                            <span class="admin-token-chip">#CP-{{ String(data.id).padStart(4, '0') }}</span>
-                            <span class="parcel-date-meta">
-                                <i class="pi pi-calendar"></i>
-                                {{ formatDisplayDate(data.parcel_date) }}
-                            </span>
+                <div class="queue-toolbar">
+                    <div class="queue-toolbar__top">
+                        <div class="queue-toolbar__copy">
+                            <h3 class="panel-title">Courier Parcels</h3>
+                            <p class="panel-subtitle">
+                                Select a parcel to view dispatch status &amp;
+                                delivery details
+                            </p>
                         </div>
-                    </template>
-                </Column>
-
-                <Column header="Patient" style="min-width: 14rem">
-                    <template #body="{ data }">
-                        <div class="admin-person-cell">
-                            <Avatar
-                                :label="getInitials(data.patient_name)"
-                                shape="circle"
-                                class="admin-person-cell__avatar"
+                        <div class="queue-toolbar__right">
+                            <Tag
+                                :value="`${props.parcels.total} total`"
+                                severity="secondary"
                             />
-                            <div class="patient-cell__info">
-                                <button
-                                    type="button"
-                                    class="patient-cell__name-btn"
-                                    title="Open patient clinical history"
-                                    @click="viewPatientHistory(data.patient_id)"
-                                >
-                                    {{ data.patient_name }}
-                                </button>
-                                <span class="patient-cell__sub">
-                                    ID #{{ data.patient_id }}
-                                    <template v-if="data.patient_phone">
-                                        · {{ data.patient_phone }}
+                            <Button
+                                v-if="!canTeleportActions"
+                                type="button"
+                                label="Add Parcel"
+                                icon="pi pi-plus"
+                                severity="primary"
+                                size="small"
+                                @click="openNewParcel"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="queue-search-row">
+                        <div class="filter-bar__search">
+                            <i class="pi pi-search filter-bar__search-icon"></i>
+                            <InputText
+                                id="search-input"
+                                v-model="searchFilter"
+                                placeholder="Search patient name, phone, or email..."
+                                class="filter-bar__search-input"
+                                @keyup.enter="applyFilters"
+                            />
+                            <button
+                                v-if="searchFilter"
+                                type="button"
+                                class="filter-bar__clear-input"
+                                title="Clear search"
+                                @click="
+                                    searchFilter = '';
+                                    applyFilters();
+                                "
+                            >
+                                <i class="pi pi-times"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="catalog-select-row">
+                        <Select
+                            id="status-filter"
+                            v-model="statusFilter"
+                            :options="statusOptions"
+                            option-label="label"
+                            option-value="value"
+                            placeholder="All Statuses"
+                            show-clear
+                            class="filter-dropdown"
+                            @change="applyFilters"
+                        />
+
+                        <Select
+                            id="payment-filter"
+                            v-model="paymentStatusFilter"
+                            :options="paymentStatusOptions"
+                            option-label="label"
+                            option-value="value"
+                            placeholder="All Payments"
+                            show-clear
+                            class="filter-dropdown"
+                            @change="applyFilters"
+                        />
+
+                        <Button
+                            v-if="hasActiveFilters"
+                            v-tooltip.top="'Reset filters'"
+                            type="button"
+                            icon="pi pi-filter-slash"
+                            severity="secondary"
+                            outlined
+                            size="small"
+                            class="action-icon-btn"
+                            aria-label="Reset filters"
+                            @click="clearFilters"
+                        />
+                    </div>
+
+                    <div
+                        class="queue-filter-pills"
+                        role="group"
+                        aria-label="Quick status filter"
+                    >
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'all',
+                            }"
+                            @click="quickFilterBy('all')"
+                        >
+                            All ({{ computedSummary.total }})
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active':
+                                    activeQuickSegment === 'order_received',
+                            }"
+                            @click="quickFilterBy('order_received')"
+                        >
+                            Received
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active':
+                                    activeQuickSegment === 'dispatched',
+                            }"
+                            @click="quickFilterBy('dispatched')"
+                        >
+                            Dispatched
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active':
+                                    activeQuickSegment === 'in_transit',
+                            }"
+                            @click="quickFilterBy('in_transit')"
+                        >
+                            In Transit
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'delivered',
+                            }"
+                            @click="quickFilterBy('delivered')"
+                        >
+                            Delivered
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill queue-filter-pill--warn"
+                            :class="{
+                                'is-active': activeQuickSegment === 'unpaid',
+                            }"
+                            @click="quickFilterBy('unpaid')"
+                        >
+                            Unpaid ({{ computedSummary.unpaid_count }})
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Flush Directory List -->
+                <div
+                    v-if="props.parcels.data.length > 0"
+                    class="parcel-directory-list split-scroll-list"
+                >
+                    <button
+                        v-for="parcel in props.parcels.data"
+                        :key="parcel.id"
+                        type="button"
+                        class="parcel-directory-item"
+                        :class="{
+                            'is-selected': selectedParcel?.id === parcel.id,
+                        }"
+                        @click="selectParcel(parcel)"
+                    >
+                        <div class="parcel-directory-item__left">
+                            <span class="admin-token-chip parcel-id-chip">
+                                #CP-{{ String(parcel.id).padStart(4, '0') }}
+                            </span>
+                            <div class="parcel-directory-item__identity">
+                                <span class="parcel-directory-item__name">
+                                    {{ parcel.patient_name }}
+                                </span>
+                                <span class="parcel-directory-item__meta">
+                                    {{ formatDisplayDate(parcel.parcel_date) }}
+                                    <template v-if="parcel.medicines?.length">
+                                        · {{ parcel.medicines.length }}
+                                        {{
+                                            parcel.medicines.length === 1
+                                                ? 'med'
+                                                : 'meds'
+                                        }}
+                                    </template>
+                                    <template v-if="parcel.days_prescription">
+                                        · {{ parcel.days_prescription }}d Rx
                                     </template>
                                 </span>
                             </div>
                         </div>
-                    </template>
-                </Column>
 
-                <Column header="Dispatch Status" style="min-width: 10.5rem">
-                    <template #body="{ data }">
-                        <div class="status-cell">
+                        <div class="parcel-directory-item__right">
                             <Tag
-                                :value="getStatusLabel(data.parcel_status)"
-                                :severity="getStatusSeverity(data.parcel_status)"
+                                :value="getStatusLabel(parcel.parcel_status)"
+                                :severity="
+                                    getStatusSeverity(parcel.parcel_status)
+                                "
                                 rounded
+                                class="parcel-list-tag"
                             />
-                            <span
-                                v-if="data.delivered_date"
-                                class="delivered-sub"
-                            >
-                                <i class="pi pi-check"></i>
-                                {{ formatDisplayDate(data.delivered_date) }}
+                            <span class="parcel-directory-item__fee">
+                                <strong>{{
+                                    formatCurrency(parcel.amount)
+                                }}</strong>
+                                <span
+                                    class="parcel-pay-dot"
+                                    :class="
+                                        parcel.payment_status === 'paid'
+                                            ? 'is-paid'
+                                            : 'is-unpaid'
+                                    "
+                                >
+                                    {{
+                                        getPaymentStatusLabel(
+                                            parcel.payment_status,
+                                        )
+                                    }}
+                                </span>
                             </span>
                         </div>
-                    </template>
-                </Column>
+                    </button>
+                </div>
 
-                <Column header="Medicines & Prescription" style="min-width: 15.5rem">
-                    <template #body="{ data }">
-                        <div class="medicines-cell">
-                            <template
-                                v-if="data.medicines && data.medicines.length"
-                            >
-                                <div class="medicines-tag-list">
-                                    <span
-                                        v-for="med in data.medicines.slice(0, 3)"
-                                        :key="med"
-                                        class="med-chip"
+                <!-- Empty State -->
+                <div v-else class="admin-empty-state admin-empty-state--soft">
+                    <div class="empty-state__icon-ring">
+                        <i class="pi pi-truck"></i>
+                    </div>
+                    <h3>No courier parcels found</h3>
+                    <p v-if="hasActiveFilters">
+                        No parcel records match your active search or filter
+                        criteria.
+                    </p>
+                    <p v-else>
+                        Start logging medicine dispatches and tracking courier
+                        deliveries for your patients.
+                    </p>
+                    <div class="empty-state__actions">
+                        <Button
+                            v-if="hasActiveFilters"
+                            type="button"
+                            label="Reset Filters"
+                            icon="pi pi-filter-slash"
+                            severity="secondary"
+                            outlined
+                            size="small"
+                            @click="clearFilters"
+                        />
+                        <Button
+                            type="button"
+                            label="Add First Parcel"
+                            icon="pi pi-plus"
+                            severity="primary"
+                            size="small"
+                            @click="openNewParcel"
+                        />
+                    </div>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div
+                    v-if="props.parcels.data.length > 0"
+                    class="admin-pagination-container parcel-pagination-bar"
+                >
+                    <span class="pagination-summary">
+                        Showing
+                        <strong>{{ props.parcels.from ?? 1 }}</strong>–<strong>{{
+                            props.parcels.to ?? props.parcels.data.length
+                        }}</strong>
+                        of <strong>{{ props.parcels.total }}</strong>
+                    </span>
+
+                    <div
+                        v-if="
+                            props.parcels.links &&
+                            props.parcels.links.length > 3
+                        "
+                        class="admin-pagination"
+                    >
+                        <button
+                            v-for="link in props.parcels.links"
+                            :key="link.label"
+                            type="button"
+                            class="pagination-btn"
+                            :class="{
+                                'is-active': link.active,
+                                'is-disabled': !link.url,
+                            }"
+                            :disabled="!link.url"
+                            @click="goToPage(link.url)"
+                            v-html="link.label"
+                        />
+                    </div>
+                </div>
+            </article>
+
+            <!-- Right Pane: 3 Stacked Detail Cards -->
+            <div
+                ref="detailPaneRef"
+                class="courier-detail-stack split-detail-anchor"
+            >
+                <template v-if="selectedParcel">
+                    <button
+                        type="button"
+                        class="split-mobile-back-btn"
+                        @click="scrollToListOnMobile"
+                    >
+                        <i class="pi pi-arrow-left"></i>
+                        <span>Back to Parcels</span>
+                    </button>
+                    <!-- Card 1: Parcel & Patient Summary -->
+                    <article class="page-card parcel-summary-card">
+                        <div class="parcel-summary-top">
+                            <div class="parcel-summary-identity">
+                                <Avatar
+                                    :label="
+                                        getInitials(selectedParcel.patient_name)
+                                    "
+                                    shape="circle"
+                                    class="parcel-profile-avatar"
+                                />
+                                <div class="parcel-summary-copy">
+                                    <div class="parcel-summary-badges">
+                                        <span class="admin-token-chip">
+                                            #CP-{{
+                                                String(
+                                                    selectedParcel.id,
+                                                ).padStart(4, '0')
+                                            }}
+                                        </span>
+                                        <Tag
+                                            :value="
+                                                getStatusLabel(
+                                                    selectedParcel.parcel_status,
+                                                )
+                                            "
+                                            :severity="
+                                                getStatusSeverity(
+                                                    selectedParcel.parcel_status,
+                                                )
+                                            "
+                                            rounded
+                                        />
+                                        <Tag
+                                            v-if="
+                                                selectedParcel.days_prescription
+                                            "
+                                            :value="`${selectedParcel.days_prescription} ${selectedParcel.days_prescription === 1 ? 'Day' : 'Days'} Rx`"
+                                            severity="info"
+                                            rounded
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="parcel-patient-title-btn"
+                                        title="Open patient clinical history"
+                                        @click="
+                                            viewPatientHistory(
+                                                selectedParcel.patient_id,
+                                            )
+                                        "
                                     >
-                                        {{ med }}
-                                    </span>
-                                    <span
-                                        v-if="data.medicines.length > 3"
-                                        v-tooltip.top="data.medicines.slice(3).join(', ')"
-                                        class="med-chip med-chip--more"
-                                    >
-                                        +{{ data.medicines.length - 3 }} more
-                                    </span>
+                                        {{ selectedParcel.patient_name }}
+                                    </button>
+                                    <div class="parcel-summary-meta">
+                                        <span>
+                                            ID #{{ selectedParcel.patient_id }}
+                                        </span>
+                                        <span
+                                            v-if="selectedParcel.patient_phone"
+                                        >
+                                            <i class="pi pi-phone"></i>
+                                            {{ selectedParcel.patient_phone }}
+                                        </span>
+                                        <span
+                                            v-if="selectedParcel.patient_email"
+                                        >
+                                            <i class="pi pi-envelope"></i>
+                                            {{ selectedParcel.patient_email }}
+                                        </span>
+                                    </div>
                                 </div>
-                            </template>
-                            <span v-else class="text-muted-italic"
-                                >No items listed</span
-                            >
+                            </div>
 
                             <div
-                                v-if="data.days_prescription || data.complaints"
-                                class="parcel-clinical-meta"
+                                class="parcel-fee-highlight"
+                                :class="{
+                                    'is-paid':
+                                        selectedParcel.payment_status ===
+                                        'paid',
+                                }"
                             >
-                                <span
-                                    v-if="data.days_prescription"
-                                    class="rx-days-pill"
-                                >
-                                    <i class="pi pi-calendar-clock"></i>
-                                    {{ data.days_prescription }} {{ data.days_prescription === 1 ? 'Day' : 'Days' }} Rx
+                                <span class="parcel-fee-highlight__label">
+                                    Parcel Fee
                                 </span>
-                                <span
-                                    v-if="data.complaints"
-                                    class="parcel-complaint-preview"
-                                    :title="data.complaints"
+                                <strong class="parcel-fee-highlight__value">
+                                    {{ formatCurrency(selectedParcel.amount) }}
+                                </strong>
+                                <button
+                                    type="button"
+                                    class="payment-toggle-btn"
+                                    :class="
+                                        selectedParcel.payment_status === 'paid'
+                                            ? 'payment-toggle-btn--paid'
+                                            : 'payment-toggle-btn--unpaid'
+                                    "
+                                    :disabled="
+                                        quickUpdatingId === selectedParcel.id
+                                    "
+                                    v-tooltip.top="
+                                        'Click to toggle Paid / Unpaid'
+                                    "
+                                    title="Click to toggle Paid / Unpaid"
+                                    @click="
+                                        toggleParcelPaymentStatus(
+                                            selectedParcel,
+                                        )
+                                    "
                                 >
-                                    <strong>Complaint:</strong> {{ data.complaints }}
-                                </span>
+                                    <i
+                                        :class="
+                                            selectedParcel.payment_status ===
+                                            'paid'
+                                                ? 'pi pi-check-circle'
+                                                : 'pi pi-clock'
+                                        "
+                                    ></i>
+                                    <span>{{
+                                        getPaymentStatusLabel(
+                                            selectedParcel.payment_status,
+                                        ).toUpperCase()
+                                    }}</span>
+                                </button>
                             </div>
                         </div>
-                    </template>
-                </Column>
 
-                <Column header="Delivery Address" style="min-width: 13rem">
-                    <template #body="{ data }">
-                        <div v-if="data.address" class="address-cell">
-                            <p
-                                class="address-truncate"
-                                :title="data.address"
-                            >
-                                {{ data.address }}
-                            </p>
-                            <span
-                                v-if="data.notes"
-                                class="notes-preview"
-                                :title="data.notes"
-                            >
-                                <i class="pi pi-comment"></i> {{ data.notes }}
+                        <div class="parcel-summary-actions">
+                            <Button
+                                type="button"
+                                icon="pi pi-history"
+                                label="Patient History"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                @click="
+                                    viewPatientHistory(
+                                        selectedParcel.patient_id,
+                                    )
+                                "
+                            />
+                            <Button
+                                type="button"
+                                icon="pi pi-pencil"
+                                label="Edit Parcel"
+                                outlined
+                                size="small"
+                                @click="openEditParcel(selectedParcel)"
+                            />
+                            <Button
+                                type="button"
+                                icon="pi pi-trash"
+                                label="Delete"
+                                severity="danger"
+                                outlined
+                                size="small"
+                                @click="deleteParcel(selectedParcel)"
+                            />
+                        </div>
+                    </article>
+
+                    <!-- Card 2: Dispatch Timeline & Delivery Details -->
+                    <article class="page-card parcel-section-card">
+                        <div class="section-card-header">
+                            <div class="section-card-header__left">
+                                <span class="section-card-icon">
+                                    <i class="pi pi-truck"></i>
+                                </span>
+                                <div>
+                                    <h3 class="section-card-title">
+                                        Dispatch &amp; Delivery Details
+                                    </h3>
+                                    <p class="section-card-subtitle">
+                                        Click any stage below to update dispatch
+                                        progress in 1 click
+                                    </p>
+                                </div>
+                            </div>
+
+                            <Button
+                                v-if="
+                                    selectedParcel.parcel_status !== 'returned'
+                                "
+                                type="button"
+                                icon="pi pi-replay"
+                                label="Mark Returned"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                :disabled="
+                                    quickUpdatingId === selectedParcel.id
+                                "
+                                @click="
+                                    setParcelDispatchStatus(
+                                        selectedParcel,
+                                        'returned',
+                                    )
+                                "
+                            />
+                            <Button
+                                v-else
+                                type="button"
+                                icon="pi pi-refresh"
+                                label="Reopen Shipment"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                :disabled="
+                                    quickUpdatingId === selectedParcel.id
+                                "
+                                @click="
+                                    setParcelDispatchStatus(
+                                        selectedParcel,
+                                        'order_received',
+                                    )
+                                "
+                            />
+                        </div>
+
+                        <div
+                            v-if="selectedParcel.parcel_status === 'returned'"
+                            class="returned-alert"
+                        >
+                            <i class="pi pi-exclamation-triangle"></i>
+                            <span>
+                                This parcel was marked as
+                                <strong>Returned</strong>.
                             </span>
                         </div>
-                        <span v-else class="text-muted-italic">Not specified</span>
-                    </template>
-                </Column>
+                        <div
+                            v-else
+                            class="dispatch-stepper"
+                            role="group"
+                            aria-label="Update dispatch status"
+                        >
+                            <button
+                                v-for="(step, idx) in dispatchPipelineSteps"
+                                :key="step.value"
+                                type="button"
+                                class="dispatch-step"
+                                :class="{
+                                    'is-done':
+                                        getPipelineIndex(
+                                            selectedParcel.parcel_status,
+                                        ) > idx,
+                                    'is-current':
+                                        getPipelineIndex(
+                                            selectedParcel.parcel_status,
+                                        ) === idx,
+                                }"
+                                :disabled="
+                                    quickUpdatingId === selectedParcel.id
+                                "
+                                :title="`Set status to ${step.label}`"
+                                @click="
+                                    setParcelDispatchStatus(
+                                        selectedParcel,
+                                        step.value,
+                                    )
+                                "
+                            >
+                                <span class="dispatch-step__dot">
+                                    <i
+                                        :class="
+                                            getPipelineIndex(
+                                                selectedParcel.parcel_status,
+                                            ) > idx
+                                                ? 'pi pi-check'
+                                                : step.icon
+                                        "
+                                    ></i>
+                                </span>
+                                <span class="dispatch-step__label">
+                                    {{ step.label }}
+                                </span>
+                            </button>
+                        </div>
 
-                <Column header="Fee & Payment" style="min-width: 9.5rem">
-                    <template #body="{ data }">
-                        <div class="billing-cell">
-                            <strong class="billing-cell__amount">{{
-                                formatCurrency(data.amount)
-                            }}</strong>
+                        <div class="detail-info-grid">
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-calendar"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Parcel Date
+                                    </span>
+                                    <strong class="detail-info-tile__value">
+                                        {{
+                                            formatDisplayDate(
+                                                selectedParcel.parcel_date,
+                                            )
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-check-circle"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Delivered Date
+                                    </span>
+                                    <strong
+                                        class="detail-info-tile__value"
+                                        :class="{
+                                            'is-empty':
+                                                !selectedParcel.delivered_date,
+                                        }"
+                                    >
+                                        {{
+                                            selectedParcel.delivered_date
+                                                ? formatDisplayDate(
+                                                      selectedParcel.delivered_date,
+                                                  )
+                                                : 'Not delivered yet'
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div
+                                class="detail-info-tile detail-info-tile--full"
+                            >
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-map-marker"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Delivery Address
+                                    </span>
+                                    <p
+                                        class="detail-info-tile__text"
+                                        :class="{
+                                            'is-empty': !selectedParcel.address,
+                                        }"
+                                    >
+                                        {{
+                                            selectedParcel.address ||
+                                            'Not specified'
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="selectedParcel.notes"
+                            class="parcel-callout parcel-callout--neutral"
+                        >
+                            <span class="parcel-callout__label">
+                                <i class="pi pi-comment"></i>
+                                Shipping Notes / Tracking ID
+                            </span>
+                            <p class="parcel-callout__text">
+                                {{ selectedParcel.notes }}
+                            </p>
+                        </div>
+                    </article>
+
+                    <!-- Card 3: Packed Medicines & Clinical Details -->
+                    <article class="page-card parcel-section-card">
+                        <div class="section-card-header">
+                            <div class="section-card-header__left">
+                                <span class="section-card-icon">
+                                    <i class="pi pi-box"></i>
+                                </span>
+                                <div>
+                                    <div class="section-card-header__title-row">
+                                        <h3 class="section-card-title">
+                                            Medicines &amp; Prescription
+                                        </h3>
+                                        <Tag
+                                            :value="`${selectedParcel.medicines?.length ?? 0} items`"
+                                            severity="secondary"
+                                        />
+                                    </div>
+                                    <p class="section-card-subtitle">
+                                        Full list of packed remedies and
+                                        clinical notes
+                                    </p>
+                                </div>
+                            </div>
+
                             <Tag
-                                :value="
-                                    getPaymentStatusLabel(data.payment_status)
-                                "
-                                :severity="
-                                    getPaymentSeverity(data.payment_status)
-                                "
-                                rounded
-                                class="tag-xs"
+                                v-if="selectedParcel.days_prescription"
+                                :value="`${selectedParcel.days_prescription} ${selectedParcel.days_prescription === 1 ? 'Day' : 'Days'} Supply`"
+                                severity="success"
+                                icon="pi pi-calendar"
                             />
                         </div>
-                    </template>
-                </Column>
 
-                <Column
-                    header="Actions"
-                    header-class="text-right"
-                    class="text-right"
-                    style="width: 9rem; min-width: 9rem"
-                >
-                    <template #body="{ data }">
-                        <div class="row-actions">
-                            <Button
-                                v-tooltip.top="'Patient Clinical History'"
-                                icon="pi pi-history"
-                                severity="info"
-                                text
-                                rounded
-                                size="small"
-                                class="action-icon-btn"
-                                @click="viewPatientHistory(data.patient_id)"
-                            />
-                            <Button
-                                v-tooltip.top="'Edit Parcel'"
-                                icon="pi pi-pencil"
-                                severity="secondary"
-                                text
-                                rounded
-                                size="small"
-                                class="action-icon-btn"
-                                @click="openEditParcel(data)"
-                            />
-                            <Button
-                                v-tooltip.top="'Delete Parcel'"
-                                icon="pi pi-trash"
-                                severity="danger"
-                                text
-                                rounded
-                                size="small"
-                                class="action-icon-btn"
-                                @click="deleteParcel(data)"
-                            />
+                        <div
+                            v-if="
+                                selectedParcel.medicines &&
+                                selectedParcel.medicines.length
+                            "
+                            class="packed-medicines-grid"
+                        >
+                            <span
+                                v-for="(med, idx) in selectedParcel.medicines"
+                                :key="`${med}-${idx}`"
+                                class="packed-med-chip"
+                            >
+                                <span class="packed-med-chip__idx">
+                                    {{ idx + 1 }}
+                                </span>
+                                <span>{{ med }}</span>
+                            </span>
                         </div>
-                    </template>
-                </Column>
-            </DataTable>
+                        <p v-else class="text-muted-italic mb-0">
+                            No medicines listed for this parcel.
+                        </p>
 
-            <!-- Empty State -->
-            <div
-                v-else
-                class="admin-empty-state admin-empty-state--soft"
-            >
-                <div class="empty-state__icon-ring">
-                    <i class="pi pi-truck"></i>
-                </div>
-                <h3>No courier parcels found</h3>
-                <p v-if="hasActiveFilters">
-                    No parcel records match your active search or filter
-                    criteria.
-                </p>
-                <p v-else>
-                    Start logging medicine dispatches and tracking courier
-                    deliveries for your patients.
-                </p>
-                <div class="empty-state__actions">
-                    <Button
-                        v-if="hasActiveFilters"
-                        label="Reset Filters"
-                        icon="pi pi-filter-slash"
-                        severity="secondary"
-                        outlined
-                        size="small"
-                        class="btn-auto"
-                        @click="clearFilters"
-                    />
-                    <Button
-                        label="Add First Parcel"
-                        icon="pi pi-plus"
-                        severity="primary"
-                        size="small"
-                        class="btn-auto"
-                        @click="openNewParcel"
-                    />
-                </div>
-            </div>
+                        <div
+                            v-if="selectedParcel.complaints"
+                            class="parcel-callout parcel-callout--neutral"
+                        >
+                            <span class="parcel-callout__label">
+                                <i class="pi pi-heart"></i>
+                                Patient Complaints
+                            </span>
+                            <p class="parcel-callout__text">
+                                {{ selectedParcel.complaints }}
+                            </p>
+                        </div>
 
-            <!-- Split Pagination Footer -->
-            <div
-                v-if="props.parcels.data.length > 0"
-                class="admin-pagination-container"
-            >
-                <span class="pagination-summary">
-                    Showing
-                    <strong>{{
-                        props.parcels.from ?? 1
-                    }}</strong>–<strong>{{
-                        props.parcels.to ?? props.parcels.data.length
-                    }}</strong>
-                    of <strong>{{ props.parcels.total }}</strong> parcels
-                </span>
+                        <div
+                            v-if="
+                                selectedParcel.instructions_given ||
+                                selectedParcel.instruction_note
+                            "
+                            class="parcel-callout parcel-callout--primary"
+                        >
+                            <span class="parcel-callout__label">
+                                <i class="pi pi-info-circle"></i>
+                                Dosage Instructions
+                                {{
+                                    selectedParcel.instructions_given
+                                        ? '(Shared with patient)'
+                                        : ''
+                                }}
+                            </span>
+                            <p
+                                v-if="selectedParcel.instruction_note"
+                                class="parcel-callout__text"
+                            >
+                                {{ selectedParcel.instruction_note }}
+                            </p>
+                        </div>
+                    </article>
+                </template>
 
-                <div
-                    v-if="
-                        props.parcels.links && props.parcels.links.length > 3
-                    "
-                    class="admin-pagination"
+                <article
+                    v-else
+                    class="page-card admin-empty-state admin-empty-state--soft admin-selection-placeholder"
                 >
-                    <button
-                        v-for="link in props.parcels.links"
-                        :key="link.label"
-                        type="button"
-                        class="pagination-btn"
-                        :class="{
-                            'is-active': link.active,
-                            'is-disabled': !link.url,
-                        }"
-                        :disabled="!link.url"
-                        @click="goToPage(link.url)"
-                        v-html="link.label"
-                    />
-                </div>
+                    <div class="empty-state__icon-ring">
+                        <i class="pi pi-truck"></i>
+                    </div>
+                    <h3>No parcel selected</h3>
+                    <p>
+                        Choose a courier parcel from the list on the left to
+                        inspect dispatch progress, address, and packed
+                        medicines.
+                    </p>
+                </article>
             </div>
         </section>
 
@@ -1232,14 +1733,16 @@ function formatCurrency(amount: string | number): string {
                                 Amount (₹) <span class="required">*</span>
                             </label>
                             <InputNumber
-                                id="parcel-amount"
+                                input-id="parcel-amount"
                                 v-model="form.amount"
                                 mode="decimal"
-                                :min-fraction-digits="2"
+                                prefix="₹ "
+                                :min-fraction-digits="0"
                                 :max-fraction-digits="2"
                                 :min="0"
-                                placeholder="0.00"
+                                placeholder="₹ 0.00"
                                 fluid
+                                @input="handleParcelAmountInput"
                             />
                             <InputError :message="form.errors.amount" />
                         </div>
@@ -1446,7 +1949,21 @@ function formatCurrency(amount: string | number): string {
 .courier-workspace {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
+}
+
+/* Override global .p-button { width: 100% } from app.scss for inline controls */
+.courier-workspace :deep(.p-button:not(.p-autocomplete-dropdown)) {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: 6px;
+}
+
+.courier-workspace :deep(.p-inputtext),
+.courier-workspace :deep(.p-select),
+.courier-workspace :deep(.p-inputnumber-input) {
+    border-radius: 6px;
 }
 
 .header-action-group {
@@ -1458,6 +1975,7 @@ function formatCurrency(amount: string | number): string {
 .btn-auto {
     width: auto !important;
     white-space: nowrap !important;
+    border-radius: 6px;
 }
 
 /* KPI Summary Cards */
@@ -1481,9 +1999,9 @@ function formatCurrency(amount: string | number): string {
 
 .summary-card {
     display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 1.15rem 1.25rem;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 1.05rem 1.2rem;
     background: var(--surface-card);
     border: 1px solid var(--surface-border);
     border-radius: 12px;
@@ -1566,70 +2084,71 @@ function formatCurrency(amount: string | number): string {
     color: var(--text-secondary-color);
 }
 
-/* Unified Workspace Header & Filter Bar */
-.workspace-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+/* Split View matching MedicineTracking, VitalsTracking, Patients & Medicines */
+.courier-split-view {
+    display: grid;
+    grid-template-columns: minmax(21rem, 0.88fr) minmax(0, 1.42fr);
     gap: 1rem;
-    padding: 0.85rem 1.25rem;
+    align-items: start;
+}
+
+@media (max-width: 1080px) {
+    .courier-split-view {
+        grid-template-columns: 1fr;
+    }
+}
+
+.queue-pane {
+    padding: 0;
+    overflow: hidden;
+}
+
+.queue-toolbar {
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
     border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-50) 65%, var(--surface-card));
-    flex-wrap: wrap;
-}
-
-.status-segments {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-}
-
-.segment-pill {
-    padding: 0.36rem 0.75rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
     background: var(--surface-card);
-    color: var(--text-secondary-color);
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    font-family: inherit;
 }
 
-.segment-pill:hover {
-    color: var(--text-color);
-    border-color: color-mix(in srgb, var(--primary-color) 40%, var(--surface-border));
+.queue-toolbar__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
 }
 
-.segment-pill.is-selected {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: var(--primary-contrast-color);
+.queue-toolbar__copy {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
 }
 
-.segment-pill--warn.is-selected {
-    background: #e11d48;
-    border-color: #e11d48;
-    color: #fff;
-}
-
-.filter-bar {
+.queue-toolbar__right {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.85rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    flex-wrap: wrap;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.panel-subtitle {
+    margin: 0;
+    color: var(--text-secondary-color);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.queue-search-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .filter-bar__search {
     position: relative;
-    flex: 1 1 18rem;
-    min-width: 15rem;
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
 }
@@ -1638,7 +2157,7 @@ function formatCurrency(amount: string | number): string {
     position: absolute;
     left: 0.85rem;
     color: var(--text-secondary-color);
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     pointer-events: none;
     z-index: 1;
 }
@@ -1651,9 +2170,9 @@ function formatCurrency(amount: string | number): string {
 
 .filter-bar__clear-input {
     position: absolute;
-    right: 0.6rem;
-    width: 1.5rem;
-    height: 1.5rem;
+    right: 0.55rem;
+    width: 1.55rem;
+    height: 1.55rem;
     border-radius: 50%;
     border: none;
     background: transparent;
@@ -1669,182 +2188,182 @@ function formatCurrency(amount: string | number): string {
     color: var(--text-color);
 }
 
-.filter-bar__controls {
+.catalog-select-row {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 
-.filter-select {
-    min-width: 12rem;
-}
-
-.filter-select--sm {
-    min-width: 11rem;
-}
-
-/* Table Cells */
-.parcel-id-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.28rem;
-}
-
-.parcel-date-meta {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: var(--text-secondary-color);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.patient-cell__info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
+.catalog-select-row .filter-dropdown {
+    flex: 1 1 0;
     min-width: 0;
 }
 
-.patient-cell__name-btn {
-    border: none;
-    background: none;
-    padding: 0;
-    margin: 0;
-    text-align: left;
-    font-family: inherit;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--text-color);
-    cursor: pointer;
-    transition: color 0.15s ease;
-}
-
-.patient-cell__name-btn:hover {
-    color: var(--primary-color);
-    text-decoration: underline;
-}
-
-.patient-cell__sub {
-    font-size: 0.76rem;
-    color: var(--text-secondary-color);
-}
-
-.status-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.25rem;
-}
-
-.delivered-sub {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: #059669;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.medicines-tag-list {
+.queue-filter-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
-    max-width: 18rem;
+    gap: 0.38rem;
 }
 
-.med-chip {
+.queue-filter-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.18rem 0.5rem;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--surface-100) 80%, var(--surface-card));
+    justify-content: center;
+    padding: 0.32rem 0.7rem;
+    border-radius: 999px;
     border: 1px solid var(--surface-border);
-    color: var(--text-color);
-    font-size: 0.72rem;
+    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.76rem;
     font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
 }
 
-.med-chip--more {
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
-    color: var(--primary-color);
-    border-color: color-mix(in srgb, var(--primary-color) 25%, transparent);
-    cursor: help;
+.queue-filter-pill:hover {
+    border-color: var(--primary-color);
+    color: var(--text-color);
 }
 
-.address-cell {
+.queue-filter-pill.is-active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--primary-contrast-color);
+}
+
+.queue-filter-pill--warn.is-active {
+    background: #e11d48;
+    border-color: #e11d48;
+    color: #ffffff;
+}
+
+/* Flush Left Directory List */
+.parcel-directory-list {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    max-width: 15rem;
+    max-height: calc(100vh - 22rem);
+    overflow-y: auto;
+    background: var(--surface-card);
 }
 
-.address-truncate {
-    margin: 0;
-    font-size: 0.82rem;
+.parcel-directory-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.92rem 1.15rem;
+    border: 0;
+    border-bottom: 1px solid var(--surface-border);
+    border-left: 3px solid transparent;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.parcel-directory-item:last-child {
+    border-bottom: 0;
+}
+
+.parcel-directory-item:hover {
+    background: var(--surface-hover);
+}
+
+.parcel-directory-item.is-selected {
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-left-color: var(--primary-color);
+}
+
+.parcel-directory-item__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.parcel-id-chip {
+    flex-shrink: 0;
+}
+
+.parcel-directory-item__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    min-width: 0;
+}
+
+.parcel-directory-item__name {
+    font-size: 0.94rem;
+    font-weight: 700;
     color: var(--text-color);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    white-space: nowrap;
     overflow: hidden;
-    line-height: 1.35;
+    text-overflow: ellipsis;
 }
 
-.notes-preview {
-    font-size: 0.73rem;
+.parcel-directory-item__meta {
+    font-size: 0.77rem;
     color: var(--text-secondary-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.billing-cell {
+.parcel-directory-item__right {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 0.25rem;
+    flex-shrink: 0;
 }
 
-.billing-cell__amount {
-    font-size: 0.92rem;
-    font-weight: 800;
-    color: var(--text-color);
-    font-variant-numeric: tabular-nums;
+.parcel-list-tag {
+    font-size: 0.7rem !important;
+    padding: 0.14rem 0.5rem !important;
 }
 
-.tag-xs {
-    font-size: 0.68rem !important;
-    padding: 0.12rem 0.45rem !important;
-}
-
-.text-muted-italic {
-    font-size: 0.78rem;
-    font-style: italic;
-    color: var(--text-secondary-color);
-}
-
-.text-right {
-    text-align: right !important;
-}
-
-.row-actions {
+.parcel-directory-item__fee {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 0.2rem;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--text-color);
+}
+
+.parcel-pay-dot {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+}
+
+.parcel-pay-dot.is-paid {
+    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
+    color: #059669;
+}
+
+.parcel-pay-dot.is-unpaid {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    color: #dc2626;
+}
+
+.parcel-pagination-bar {
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
 }
 
 .action-icon-btn {
-    width: 2rem !important;
-    height: 2rem !important;
+    width: 2.1rem !important;
+    height: 2.1rem !important;
     padding: 0 !important;
 }
 
 .empty-state__icon-ring {
-    width: 3.75rem;
-    height: 3.75rem;
+    width: 3.5rem;
+    height: 3.5rem;
     border-radius: 50%;
     background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
     color: var(--primary-color);
@@ -1874,6 +2393,468 @@ function formatCurrency(amount: string | number): string {
 
 .pagination-summary strong {
     color: var(--text-color);
+}
+
+/* Right Stacked Detail Cards */
+.courier-detail-stack {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.parcel-summary-card,
+.parcel-section-card {
+    display: grid;
+    gap: 1rem;
+}
+
+.parcel-summary-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.parcel-summary-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+}
+
+.parcel-profile-avatar {
+    width: 3rem !important;
+    height: 3rem !important;
+    background: var(--primary-color) !important;
+    color: var(--primary-contrast-color) !important;
+    font-weight: 700;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.parcel-summary-copy {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.parcel-summary-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.parcel-patient-title-btn {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    text-align: left;
+    font-family: inherit;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.parcel-patient-title-btn:hover {
+    color: var(--primary-color);
+}
+
+.parcel-summary-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+.parcel-summary-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.parcel-summary-meta i {
+    font-size: 0.76rem;
+    color: var(--primary-color);
+}
+
+.parcel-fee-highlight {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.22rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #ef4444 30%, var(--surface-border));
+    background: color-mix(in srgb, #ef4444 6%, var(--surface-card));
+    flex-shrink: 0;
+}
+
+.parcel-fee-highlight.is-paid {
+    border-color: color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+}
+
+.parcel-fee-highlight__label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.parcel-fee-highlight__value {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.15;
+}
+
+.parcel-summary-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+/* Section Card Headers */
+.section-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.section-card-header__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.section-card-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.section-card-header__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.section-card-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.section-card-subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+/* 5-Step Dispatch Progress Strip */
+.dispatch-stepper {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.45rem;
+    padding: 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+}
+
+.dispatch-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    text-align: center;
+    padding: 0.45rem 0.25rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.dispatch-step:hover:not(:disabled) {
+    background: var(--surface-card);
+    border-color: color-mix(in srgb, var(--primary-color) 35%, var(--surface-border));
+    transform: translateY(-1px);
+}
+
+.dispatch-step:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.payment-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    width: fit-content;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.payment-toggle-btn:hover:not(:disabled) {
+    transform: scale(1.03);
+}
+
+.payment-toggle-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.payment-toggle-btn--paid {
+    background: color-mix(in srgb, #16a34a 14%, var(--surface-card));
+    color: #15803d;
+    border-color: color-mix(in srgb, #16a34a 35%, transparent);
+}
+
+.payment-toggle-btn--unpaid {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    color: #dc2626;
+    border-color: color-mix(in srgb, #ef4444 35%, transparent);
+}
+
+.dispatch-step__dot {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.8rem;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-secondary-color);
+}
+
+.dispatch-step.is-done .dispatch-step__dot {
+    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
+    border-color: #10b981;
+    color: #059669;
+}
+
+.dispatch-step.is-current .dispatch-step__dot {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--primary-contrast-color);
+}
+
+.dispatch-step__label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-secondary-color);
+}
+
+.dispatch-step.is-current .dispatch-step__label,
+.dispatch-step.is-done .dispatch-step__label {
+    color: var(--text-color);
+    font-weight: 700;
+}
+
+.returned-alert {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #ef4444 35%, var(--surface-border));
+    background: color-mix(in srgb, #ef4444 8%, var(--surface-card));
+    color: #dc2626;
+    font-size: 0.86rem;
+}
+
+/* Detail Info Grid (matching MedicineTracking & Patients) */
+.detail-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.detail-info-tile {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+}
+
+.detail-info-tile--full {
+    grid-column: 1 / -1;
+}
+
+.detail-info-tile__icon {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.detail-info-tile__body {
+    display: grid;
+    gap: 0.16rem;
+    min-width: 0;
+}
+
+.detail-info-tile__label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.detail-info-tile__value {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.detail-info-tile__text {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--text-color);
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.detail-info-tile__value.is-empty,
+.detail-info-tile__text.is-empty {
+    color: var(--text-secondary-color);
+    font-weight: 500;
+    font-style: italic;
+}
+
+/* Packed Medicines Chips */
+.packed-medicines-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.packed-med-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.38rem 0.72rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    color: var(--text-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.packed-med-chip__idx {
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 999px;
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    color: var(--text-secondary-color);
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+}
+
+.parcel-callout {
+    padding: 0.8rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+}
+
+.parcel-callout--neutral {
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+}
+
+.parcel-callout--primary {
+    border-left: 3px solid var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+}
+
+.parcel-callout__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--primary-color);
+}
+
+.parcel-callout__text {
+    margin: 0.28rem 0 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--text-color);
+    white-space: pre-line;
+}
+
+.text-muted-italic {
+    font-size: 0.84rem;
+    font-style: italic;
+    color: var(--text-secondary-color);
+}
+
+.mb-0 {
+    margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+    .detail-info-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dispatch-stepper {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .parcel-fee-highlight {
+        width: 100%;
+        align-items: flex-start;
+    }
 }
 
 /* Dialog Styles */

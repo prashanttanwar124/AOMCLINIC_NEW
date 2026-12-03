@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,7 +18,7 @@ class VitalsTrackingController extends Controller
      */
     public function index(Request $request): Response
     {
-        $today = today()->toDateString();
+        $today = BookingSetting::clinicToday()->toDateString();
 
         $appointments = Appointment::query()
             ->with([

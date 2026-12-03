@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
@@ -9,6 +9,7 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import InputError from '@/components/InputError.vue';
+import { isIstSessionCutoffPassed } from '@/lib/ist';
 import {
     create as bookAppointment,
     destroy as destroyAppointment,
@@ -53,6 +54,8 @@ type FamilyMember = {
 type SessionOption = {
     availableTokens: number[];
     closed: boolean;
+    closingTime?: string | null;
+    cutoffAt?: string | null;
     disabled: boolean;
     label: string;
     remaining: number;
@@ -140,7 +143,13 @@ function memberInitial(name: string): string {
     return name.trim().charAt(0).toUpperCase() || '?';
 }
 
+let isPageActive = true;
+
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     router.reload({
         only: [
             'upcomingAppointments',
@@ -154,6 +163,22 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
 // Edit / Reschedule Dialog State
 const editDialogVisible = ref(false);
 const editingVisit = ref<UpcomingAppointment | null>(null);
+const nowMs = ref(Date.now());
+let istTimer: ReturnType<typeof setInterval> | null = null;
+
+onMounted(() => {
+    istTimer = setInterval(() => {
+        nowMs.value = Date.now();
+    }, 15000);
+});
+
+onUnmounted(() => {
+    isPageActive = false;
+
+    if (istTimer) {
+        clearInterval(istTimer);
+    }
+});
 
 type TokenGroupOption = {
     label: string;
@@ -170,24 +195,51 @@ const editForm = useForm({
 
 const editDateOptions = computed<DateOption[]>(() => {
     return props.dateOptions.map((dateOpt) => {
+        const sessions = dateOpt.sessions.map((session) => {
+            const cutoffPassed = isIstSessionCutoffPassed(
+                dateOpt.value,
+                session.closingTime,
+                session.cutoffAt,
+                nowMs.value,
+            );
+
+            if (!cutoffPassed) {
+                return session;
+            }
+
+            return {
+                ...session,
+                availableTokens: [],
+                closed: true,
+                disabled: true,
+                remaining: 0,
+            };
+        });
+
+        const baseDateOpt: DateOption = {
+            ...dateOpt,
+            sessions,
+            disabled: dateOpt.disabled || sessions.every((s) => s.disabled),
+        };
+
         if (
             editingVisit.value !== null &&
-            dateOpt.value === editingVisit.value.dateValue
+            baseDateOpt.value === editingVisit.value.dateValue
         ) {
-            const hasOwnOpenSession = dateOpt.sessions.some(
+            const hasOwnOpenSession = baseDateOpt.sessions.some(
                 (s) =>
                     s.value === editingVisit.value?.sessionValue && !s.closed,
             );
 
             if (hasOwnOpenSession) {
                 return {
-                    ...dateOpt,
+                    ...baseDateOpt,
                     disabled: false,
                 };
             }
         }
 
-        return dateOpt;
+        return baseDateOpt;
     });
 });
 
@@ -290,6 +342,7 @@ watch(
             const firstOpen = editSessionOptions.value.find((s) => !s.disabled);
             editForm.appointment_session = firstOpen?.value ?? '';
         }
+        editForm.appointment_number = null;
     },
 );
 

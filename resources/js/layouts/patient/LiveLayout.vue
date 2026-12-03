@@ -15,6 +15,7 @@ const clinic = computed(
         (page.props.clinic as
             | {
                   name?: string;
+                  tagline?: string | null;
                   doctorName?: string | null;
                   logoUrl?: string | null;
                   phone?: string | null;
@@ -26,7 +27,10 @@ const clinicName = computed(
     () => clinic.value.name || (page.props.name as string) || 'Clinic Connect',
 );
 const clinicSubtext = computed(
-    () => clinic.value.doctorName || 'Live Queue Board',
+    () =>
+        clinic.value.tagline ||
+        clinic.value.doctorName ||
+        'Healing Consciously',
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
 

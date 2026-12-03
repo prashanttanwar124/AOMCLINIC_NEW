@@ -8,8 +8,9 @@ import DataTable from 'primevue/datatable';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { roles as rolesRoute, users } from '@/routes/admin';
 
@@ -56,10 +57,7 @@ const props = defineProps<{
     };
 }>();
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
-});
+const canTeleportActions = useAdminHeaderTeleport();
 
 const searchQuery = ref(props.filters.search ?? '');
 const roleFilter = ref<string>('all');
@@ -235,9 +233,9 @@ function getRoleSeverity(
 </script>
 
 <template>
-    <Head title="User Management" />
-
     <div class="page-grid user-management-workspace">
+        <Head title="User Management" />
+
         <!-- Teleport Primary Actions into Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">

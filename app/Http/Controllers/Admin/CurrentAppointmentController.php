@@ -8,11 +8,13 @@ use App\Http\Requests\Admin\Appointments\UpdateAppointmentHoldRequest;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\Patient;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,7 +29,7 @@ class CurrentAppointmentController extends Controller
      */
     public function index(Request $request): Response
     {
-        $today = today();
+        $today = BookingSetting::clinicToday();
 
         $appointments = Appointment::query()
             ->with([
@@ -65,42 +67,112 @@ class CurrentAppointmentController extends Controller
     }
 
     /**
-     * Move an appointment to or from the hold column.
+     * Move an appointment (and any active same-session family/dependent appointments)
+     * to or from the hold column.
      */
     public function toggleHold(UpdateAppointmentHoldRequest $request, Appointment $appointment): RedirectResponse|JsonResponse
     {
         $onHold = $request->validated('on_hold');
 
-        if ($onHold) {
-            $nextHoldOrder = (int) Appointment::query()
+        $affectedAppointments = DB::transaction(function () use ($appointment, $onHold): Collection {
+            $appointment->loadMissing('patient');
+
+            $familyPatientIds = [];
+            if ($appointment->patient !== null) {
+                $accountHolderId = $appointment->patient->parent_id ?? $appointment->patient->id;
+                $familyPatientIds = Patient::query()
+                    ->where('id', $accountHolderId)
+                    ->orWhere('parent_id', $accountHolderId)
+                    ->pluck('id')
+                    ->all();
+            } elseif ($appointment->patient_id !== null) {
+                $familyPatientIds = [$appointment->patient_id];
+            }
+
+            $targetAppointments = Appointment::query()
                 ->whereDate('appointment_date', $appointment->appointment_date)
                 ->where('slot', $appointment->slot)
-                ->where('on_hold', true)
-                ->max('hold_order');
+                ->where(function ($query) use ($appointment, $familyPatientIds): void {
+                    $query->whereKey($appointment->id);
+                    if (! empty($familyPatientIds)) {
+                        $query->orWhereIn('patient_id', $familyPatientIds);
+                    }
+                })
+                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$appointment->id])
+                ->orderBy('appointment_order')
+                ->lockForUpdate()
+                ->get();
 
-            $appointment->update([
-                'on_hold' => true,
-                'hold_order' => $nextHoldOrder + 1,
-            ]);
+            $updated = collect();
+
+            if ($onHold) {
+                $nextHoldOrder = (int) Appointment::query()
+                    ->whereDate('appointment_date', $appointment->appointment_date)
+                    ->where('slot', $appointment->slot)
+                    ->where('on_hold', true)
+                    ->max('hold_order');
+
+                foreach ($targetAppointments as $target) {
+                    if ($target->on_hold && $target->id !== $appointment->id) {
+                        continue;
+                    }
+
+                    $nextHoldOrder++;
+                    $target->update([
+                        'on_hold' => true,
+                        'hold_order' => $nextHoldOrder,
+                    ]);
+                    $updated->push($target);
+                }
+            } else {
+                foreach ($targetAppointments as $target) {
+                    if (! $target->on_hold && $target->id !== $appointment->id) {
+                        continue;
+                    }
+
+                    $target->update([
+                        'on_hold' => false,
+                        'hold_order' => null,
+                    ]);
+                    $updated->push($target);
+                }
+            }
+
+            return $updated;
+        });
+
+        $otherAffected = $affectedAppointments
+            ->reject(fn (Appointment $item): bool => $item->id === $appointment->id)
+            ->values();
+
+        if ($otherAffected->isEmpty()) {
+            $message = $onHold
+                ? "Appointment {$appointment->appointment_number} moved to hold."
+                : "Appointment {$appointment->appointment_number} returned to queue.";
         } else {
-            $appointment->update([
-                'on_hold' => false,
-                'hold_order' => null,
-            ]);
+            $otherTokens = $otherAffected
+                ->map(fn (Appointment $item): string => '#'.$item->appointment_number)
+                ->implode(', ');
+            $memberWord = $otherAffected->count() === 1 ? 'family member' : 'family members';
+            $message = $onHold
+                ? "Appointment {$appointment->appointment_number} and {$otherAffected->count()} {$memberWord} ({$otherTokens}) moved to hold."
+                : "Appointment {$appointment->appointment_number} and {$otherAffected->count()} {$memberWord} ({$otherTokens}) returned to queue.";
         }
 
         $toast = [
             'type' => 'success',
-            'message' => $onHold
-                ? "Appointment {$appointment->appointment_number} moved to hold."
-                : "Appointment {$appointment->appointment_number} returned to queue.",
+            'message' => $message,
         ];
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
         broadcast(new QueueUpdated($sessionLabel))->toOthers();
 
         if ($request->expectsJson()) {
-            return response()->json(['toast' => $toast]);
+            return response()->json([
+                'toast' => $toast,
+                'affectedIds' => $affectedAppointments->pluck('id')->all(),
+            ]);
         }
 
         Inertia::flash('toast', $toast);
@@ -289,6 +361,7 @@ class CurrentAppointmentController extends Controller
             'patientName' => $patient?->name ?? 'Walk-in patient',
             'patientNumber' => null,
             'patientId' => $patient?->id,
+            'familyGroupId' => $patient ? ($patient->parent_id ?? $patient->id) : null,
             'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
             'age' => $age,
             'phone' => $phone,

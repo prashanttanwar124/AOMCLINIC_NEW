@@ -17,9 +17,9 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Appearance settings" />
-
     <div class="page-card section-stack">
+        <Head title="Appearance settings" />
+
         <Heading
             variant="small"
             title="Appearance settings"

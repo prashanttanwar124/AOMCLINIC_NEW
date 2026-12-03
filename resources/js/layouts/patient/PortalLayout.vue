@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
 import Toast from 'primevue/toast';
-import FlashToastBridge from '@/components/FlashToastBridge.vue';
+import { computed } from 'vue';
 import {
     create as bookAppointment,
     index as myAppointments,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { dashboard, liveStatus, logout } from '@/routes/patient';
 
 defineProps<{
@@ -20,6 +20,7 @@ const clinic = computed(
         (page.props.clinic as
             | {
                   name?: string;
+                  tagline?: string | null;
                   doctorName?: string | null;
                   logoUrl?: string | null;
                   phone?: string | null;
@@ -30,22 +31,31 @@ const clinicName = computed(
     () => clinic.value.name || (page.props.name as string) || 'AOM Care',
 );
 const clinicSubtext = computed(
-    () => clinic.value.doctorName || 'Wellness & Care',
+    () =>
+        clinic.value.tagline ||
+        clinic.value.doctorName ||
+        'Healing Consciously',
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
 const currentPath = computed(() => page.url);
 
 const firstName = computed(() => {
     const full = patient.value?.name?.trim() ?? '';
+
     return full.split(/\s+/)[0] || 'Friend';
 });
 
 const patientInitials = computed(() => {
-    if (!patient.value?.name) return 'AC';
+    if (!patient.value?.name) {
+return 'AC';
+}
+
     const parts = patient.value.name.trim().split(/\s+/);
+
     if (parts.length >= 2) {
         return (parts[0][0] + parts[1][0]).toUpperCase();
     }
+
     return parts[0].substring(0, 2).toUpperCase();
 });
 
@@ -290,8 +300,8 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-brand__text small {
-    font-size: 0.84rem;
-    font-weight: 600;
+    font-size: 0.9rem;
+    font-weight: 700;
     color: var(--care-sage-600);
     white-space: nowrap;
     overflow: hidden;

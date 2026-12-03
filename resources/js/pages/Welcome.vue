@@ -9,6 +9,7 @@ import {
 
 type ClinicInfo = {
     name: string;
+    tagline?: string | null;
     doctorName?: string | null;
     doctorTitle?: string | null;
     doctorQualifications?: string | null;
@@ -36,6 +37,7 @@ const props = withDefaults(
     {
         clinic: () => ({
             name: 'AOM Homeopathic Clinic',
+            tagline: 'Healing Consciously',
             doctorName: null,
             doctorTitle: null,
             doctorQualifications: null,
@@ -60,14 +62,18 @@ function formatTime(timeStr?: string | null): string {
     if (!timeStr) {
         return '';
     }
+
     const [hStr, mStr] = timeStr.split(':');
     const hours = Number(hStr);
     const minutes = Number(mStr ?? 0);
+
     if (Number.isNaN(hours)) {
         return timeStr;
     }
+
     const period = hours >= 12 ? 'PM' : 'AM';
     const hour12 = hours % 12 || 12;
+
     return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
 }
 </script>
@@ -94,13 +100,12 @@ function formatTime(timeStr?: string | null): string {
                             props.clinic.name
                         }}</strong>
                         <span
-                            v-if="props.clinic.doctorName"
+                            v-if="
+                                props.clinic.tagline || props.clinic.doctorName
+                            "
                             class="welcome-brand__sub"
                         >
-                            {{ props.clinic.doctorName }}
-                            <template v-if="props.clinic.doctorQualifications">
-                                · {{ props.clinic.doctorQualifications }}
-                            </template>
+                            {{ props.clinic.tagline || props.clinic.doctorName }}
                         </span>
                     </div>
                 </div>
@@ -464,8 +469,8 @@ function formatTime(timeStr?: string | null): string {
 }
 
 .welcome-brand__sub {
-    font-size: 0.8rem;
-    color: var(--text-secondary-color);
+    font-size: 0.88rem;
+    color: #0f766e;
     font-weight: 600;
 }
 

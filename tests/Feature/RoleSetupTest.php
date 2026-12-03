@@ -7,7 +7,7 @@ test('the application seeds the expected user roles', function () {
     $this->seed();
 
     expect(Role::query()->pluck('name')->all())
-        ->toContain('admin', 'staff')
+        ->toContain('admin', 'staff', 'doctor', 'reception', 'pharmacy')
         ->not->toContain('patient');
 });
 

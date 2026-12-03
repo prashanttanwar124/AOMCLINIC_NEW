@@ -53,7 +53,7 @@ class StorePatientAppointmentRequest extends FormRequest
     {
         return [
             'patient_id' => ['required', 'integer', 'exists:patients,id'],
-            'appointment_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointment_date' => ['required', 'date', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
             'appointment_session' => ['required', 'string', Rule::in(['morning', 'evening'])],
             'appointment_number' => ['required', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(['new', 'follow_up'])],
@@ -100,9 +100,9 @@ class StorePatientAppointmentRequest extends FormRequest
                     return;
                 }
 
-                $appointmentDate = CarbonImmutable::parse((string) $this->input('appointment_date'));
+                $appointmentDate = CarbonImmutable::parse((string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE);
                 $appointmentSession = (string) $this->input('appointment_session');
-                $maxBookableDate = today()->addDays(max(((int) $settings->booking_open_days) - 1, 0));
+                $maxBookableDate = $settings->maxBookableDate();
 
                 if ($appointmentDate->gt($maxBookableDate)) {
                     $validator->errors()->add(
@@ -141,19 +141,12 @@ class StorePatientAppointmentRequest extends FormRequest
                     $validator->errors()->add('appointment_session', 'Selected slot is already full.');
                 }
 
-                $existingUpcoming = Appointment::query()
-                    ->where('patient_id', $selectedPatientId)
-                    ->whereDate('appointment_date', '>=', today()->toDateString())
-                    ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
-                    ->orderBy('appointment_date')
-                    ->first();
+                $existingUpcoming = Appointment::activeUpcomingForPatient($selectedPatientId);
 
                 if ($existingUpcoming !== null) {
-                    $existingDate = $existingUpcoming->appointment_date?->format('d M Y') ?? 'an upcoming date';
-                    $existingSession = Appointment::sessionLabelForSlot($existingUpcoming->slot);
                     $validator->errors()->add(
                         'appointment_number',
-                        "This patient already has an active appointment on {$existingDate} ({$existingSession}, Token #{$existingUpcoming->appointment_number}). Please edit or cancel it before booking a new one.",
+                        $existingUpcoming->activeBookingConflictMessage('edit or cancel it'),
                     );
                 }
 

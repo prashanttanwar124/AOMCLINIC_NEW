@@ -129,6 +129,64 @@ class Appointment extends Model
     }
 
     /**
+     * Find an active (uncompleted) upcoming appointment for the given patient in IST.
+     */
+    public static function activeUpcomingForPatient(
+        int $patientId,
+        ?int $excludeAppointmentId = null,
+        bool $lockForUpdate = false,
+    ): ?self {
+        $query = self::query()
+            ->where('patient_id', $patientId)
+            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
+            ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+            ->orderBy('appointment_date')
+            ->orderBy('appointment_order');
+
+        if ($excludeAppointmentId !== null) {
+            $query->where('id', '!=', $excludeAppointmentId);
+        }
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first();
+    }
+
+    /**
+     * Format an active upcoming appointment summary for admin and patient booking UIs.
+     *
+     * @return array{id: int, date: string|null, date_value: string|null, session: string, token: string|null, status: string}|null
+     */
+    public static function activeUpcomingSummary(?self $appointment): ?array
+    {
+        if ($appointment === null) {
+            return null;
+        }
+
+        return [
+            'id' => $appointment->id,
+            'date' => $appointment->appointment_date?->format('D, d M Y'),
+            'date_value' => $appointment->appointment_date?->toDateString(),
+            'session' => self::sessionLabelForSlot($appointment->slot),
+            'token' => $appointment->appointment_number,
+            'status' => (string) ($appointment->status ?: 'pending'),
+        ];
+    }
+
+    /**
+     * Build a consistent conflict message when a patient already has an active appointment.
+     */
+    public function activeBookingConflictMessage(string $actionHint = 'edit or cancel it'): string
+    {
+        $existingDate = $this->appointment_date?->format('d M Y') ?? 'an upcoming date';
+        $existingSession = self::sessionLabelForSlot($this->slot);
+
+        return "This patient already has an active appointment on {$existingDate} ({$existingSession}, Token #{$this->appointment_number}). Please {$actionHint} before booking a new one.";
+    }
+
+    /**
      * Determine whether this appointment is the patient's first-ever visit.
      *
      * Uses the eager-loaded `patient.appointments` relation when available to avoid N+1 queries.

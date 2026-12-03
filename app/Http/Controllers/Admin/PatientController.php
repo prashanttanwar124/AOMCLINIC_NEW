@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\Patient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -35,8 +36,25 @@ class PatientController extends Controller
             ->limit(25)
             ->get();
 
+        $allPatientIds = $patients
+            ->pluck('id')
+            ->merge($patients->flatMap(fn (Patient $patient) => $patient->children->pluck('id')))
+            ->unique()
+            ->values();
+
+        $activeAppointmentsByPatient = $allPatientIds->isNotEmpty()
+            ? Appointment::query()
+                ->whereIn('patient_id', $allPatientIds)
+                ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
+                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                ->orderBy('appointment_date')
+                ->orderBy('appointment_order')
+                ->get()
+                ->groupBy('patient_id')
+            : collect();
+
         return response()->json(
-            $patients->map(function (Patient $patient): array {
+            $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient): array {
                 $effectivePhone = $patient->phone
                     ? "+{$patient->country_calling_code} {$patient->phone}"
                     : ($patient->parent?->phone ? "+{$patient->parent->country_calling_code} {$patient->parent->phone}" : null);
@@ -54,6 +72,9 @@ class PatientController extends Controller
 
                 $dependentSuffix = $patient->parent ? " [Dependent of {$patient->parent->name}]" : '';
 
+                /** @var Appointment|null $activeAppointment */
+                $activeAppointment = $activeAppointmentsByPatient->get($patient->id)?->first();
+
                 return [
                     'id' => $patient->id,
                     'name' => $patient->name,
@@ -66,15 +87,22 @@ class PatientController extends Controller
                     'parent_name' => $patient->parent?->name,
                     'has_prior_appointments' => $patient->appointments_count > 0,
                     'has_dependents' => $patient->children->isNotEmpty(),
-                    'children' => $patient->children->map(fn (Patient $child) => [
-                        'id' => $child->id,
-                        'name' => $child->name,
-                        'phone' => $child->phone ? "+{$child->country_calling_code} {$child->phone}" : $effectivePhone,
-                        'address' => collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress,
-                        'parent_id' => $patient->id,
-                        'parent_name' => $patient->name,
-                        'has_prior_appointments' => $child->appointments_count > 0,
-                    ])->values()->all(),
+                    'active_appointment' => Appointment::activeUpcomingSummary($activeAppointment),
+                    'children' => $patient->children->map(function (Patient $child) use ($activeAppointmentsByPatient, $effectivePhone, $patient, $rawAddress, $rawCity): array {
+                        /** @var Appointment|null $childActiveAppointment */
+                        $childActiveAppointment = $activeAppointmentsByPatient->get($child->id)?->first();
+
+                        return [
+                            'id' => $child->id,
+                            'name' => $child->name,
+                            'phone' => $child->phone ? "+{$child->country_calling_code} {$child->phone}" : $effectivePhone,
+                            'address' => collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress,
+                            'parent_id' => $patient->id,
+                            'parent_name' => $patient->name,
+                            'has_prior_appointments' => $child->appointments_count > 0,
+                            'active_appointment' => Appointment::activeUpcomingSummary($childActiveAppointment),
+                        ];
+                    })->values()->all(),
                     'label' => $patient->name.' (#'.$patient->id.')'.$dependentSuffix.($compactPhone ? " - {$compactPhone}" : ($patient->email ? " - {$patient->email}" : '')),
                 ];
             })
@@ -198,7 +226,7 @@ class PatientController extends Controller
             $effectiveAddress = $patient->address ?: $patient->parent?->address;
             $effectiveCity = $patient->city ?: $patient->parent?->city;
 
-            $todayDateString = today()->toDateString();
+            $todayDateString = BookingSetting::clinicToday()->toDateString();
             $appointments = $patient->appointments
                 ->sortByDesc(fn (Appointment $appointment): array => [
                     $appointment->appointment_date?->toDateString() === $todayDateString ? 1 : 0,
@@ -392,8 +420,8 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
-            'city' => ['nullable', 'string', 'max:255', 'not_regex:/[<>]/'],
-            'address' => ['nullable', 'string', 'max:1000', 'not_regex:/[<>]/'],
+            'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
+            'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
             'parent_id' => ['nullable', 'integer', 'exists:patients,id'],
         ]);
@@ -486,8 +514,8 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
-            'city' => ['nullable', 'string', 'max:255', 'not_regex:/[<>]/'],
-            'address' => ['nullable', 'string', 'max:1000', 'not_regex:/[<>]/'],
+            'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
+            'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
         ]);
 
@@ -525,8 +553,8 @@ class PatientController extends Controller
             'country_calling_code' => $callingCode,
             'date_of_birth' => filled($validated['date_of_birth'] ?? null) ? $validated['date_of_birth'] : null,
             'gender' => filled($validated['gender'] ?? null) ? $validated['gender'] : null,
-            'city' => filled($validated['city'] ?? null) ? $validated['city'] : null,
-            'address' => filled($validated['address'] ?? null) ? $validated['address'] : null,
+            'city' => filled($validated['city'] ?? null) ? $validated['city'] : ($isDependent ? ($patient->city ?: $patient->parent?->city) : null),
+            'address' => filled($validated['address'] ?? null) ? $validated['address'] : ($isDependent ? ($patient->address ?: $patient->parent?->address) : null),
         ];
 
         if (filled($validated['password'] ?? null)) {
@@ -603,7 +631,7 @@ class PatientController extends Controller
             'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
             'country_code' => ['nullable', 'string', 'size:2'],
             'country_calling_code' => ['nullable', 'string', 'max:6'],
-            'city' => ['nullable', 'string', 'max:255', 'not_regex:/[<>]/'],
+            'city' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => ['required', 'string', 'max:1000', 'not_regex:/[<>]/'],
         ]);
 

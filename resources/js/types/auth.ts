@@ -15,6 +15,8 @@ export type Auth = {
     patient: User | null;
     staff: User | null;
     user: User | null;
+    roles?: string[];
+    permissions?: string[];
 };
 
 /* @chisel-passkeys */

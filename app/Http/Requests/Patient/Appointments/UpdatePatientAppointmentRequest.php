@@ -66,7 +66,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'appointment_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointment_date' => ['required', 'date', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
             'appointment_session' => ['required', 'string', Rule::in(['morning', 'evening'])],
             'appointment_number' => ['required', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(['new', 'follow_up'])],
@@ -115,9 +115,9 @@ class UpdatePatientAppointmentRequest extends FormRequest
                     return;
                 }
 
-                $newDate = CarbonImmutable::parse((string) $this->input('appointment_date'));
+                $newDate = CarbonImmutable::parse((string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE);
                 $newSession = (string) $this->input('appointment_session');
-                $maxBookableDate = today()->addDays(max(((int) $settings->booking_open_days) - 1, 0));
+                $maxBookableDate = $settings->maxBookableDate();
 
                 if ($newDate->gt($maxBookableDate)) {
                     $validator->errors()->add(
@@ -144,6 +144,18 @@ class UpdatePatientAppointmentRequest extends FormRequest
                     $validator->errors()->add(
                         'appointment_session',
                         'Booking for this session has closed (closes 15 minutes before session end).',
+                    );
+                }
+
+                $otherActiveUpcoming = Appointment::activeUpcomingForPatient(
+                    $appointment->patient_id,
+                    excludeAppointmentId: $appointment->id,
+                );
+
+                if ($otherActiveUpcoming !== null) {
+                    $validator->errors()->add(
+                        'appointment_number',
+                        $otherActiveUpcoming->activeBookingConflictMessage('edit or cancel it'),
                     );
                 }
 

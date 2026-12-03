@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'clinic_name',
+    'tagline',
     'doctor_name',
     'doctor_qualifications',
     'doctor_title',
@@ -19,12 +20,31 @@ use Illuminate\Database\Eloquent\Model;
 ])]
 class ClinicSetting extends Model
 {
+    public const DEFAULT_TAGLINE = 'Healing Consciously';
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'tagline' => self::DEFAULT_TAGLINE,
+    ];
+
     /**
      * Get the current settings record.
      */
     public static function current(): self
     {
         return static::query()->latest('id')->first() ?? new self;
+    }
+
+    /**
+     * Get the clinic tagline, falling back to the default tagline when empty.
+     */
+    public function resolvedTagline(): string
+    {
+        $tagline = trim((string) ($this->tagline ?? ''));
+
+        return $tagline !== '' ? $tagline : self::DEFAULT_TAGLINE;
     }
 
     /**

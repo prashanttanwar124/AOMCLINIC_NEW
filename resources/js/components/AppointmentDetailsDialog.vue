@@ -655,9 +655,9 @@ function formatCurrency(amount: string | null): string | null {
     if (amount === null) {
         return null;
     }
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-IN', {
         style: 'currency',
-        currency: 'USD',
+        currency: 'INR',
         maximumFractionDigits: 0,
     }).format(Number(amount));
 }

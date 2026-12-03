@@ -14,6 +14,19 @@ use Spatie\Permission\Models\Role;
 class RoleController extends Controller
 {
     /**
+     * Core clinic roles that cannot be renamed or deleted.
+     *
+     * @var array<int, string>
+     */
+    private const CORE_ROLES = [
+        'admin',
+        'staff',
+        'doctor',
+        'reception',
+        'pharmacy',
+    ];
+
+    /**
      * Display a listing of the resource.
      */
     public function index(): Response
@@ -76,7 +89,7 @@ class RoleController extends Controller
         ]);
 
         // Guard against renaming system roles
-        if (in_array($role->name, ['admin', 'staff'], true) && $role->name !== $validated['name']) {
+        if (in_array(strtolower($role->name), self::CORE_ROLES, true) && $role->name !== $validated['name']) {
             return redirect()->back()->with('toast', [
                 'type' => 'error',
                 'message' => 'System roles cannot be renamed.',
@@ -124,7 +137,7 @@ class RoleController extends Controller
      */
     public function destroy(Role $role): RedirectResponse
     {
-        if (in_array($role->name, ['admin', 'staff'])) {
+        if (in_array(strtolower($role->name), self::CORE_ROLES, true)) {
             return redirect()->back()->with('toast', [
                 'type' => 'error',
                 'message' => 'System roles cannot be deleted.',

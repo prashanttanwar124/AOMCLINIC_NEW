@@ -367,3 +367,152 @@ test('booking desk marks first-time patients as new and returning patients as no
             ->where('appointments.2.isNewPatient', false)
         );
 });
+
+test('holding an account holder also holds all active same-session dependents without affecting completed, other-session, or unrelated appointments', function () {
+    Event::fake([
+        QueueUpdated::class,
+    ]);
+
+    $user = User::factory()->create();
+    $today = today()->toDateString();
+
+    $parent = Patient::factory()->create(['name' => 'Parent Member']);
+    $dependent1 = Patient::factory()->create(['name' => 'Child One', 'parent_id' => $parent->id]);
+    $dependent2 = Patient::factory()->create(['name' => 'Child Two', 'parent_id' => $parent->id]);
+    $dependentCompleted = Patient::factory()->create(['name' => 'Child Done', 'parent_id' => $parent->id]);
+    $dependentEvening = Patient::factory()->create(['name' => 'Child Evening', 'parent_id' => $parent->id]);
+    $unrelated = Patient::factory()->create(['name' => 'Unrelated Patient']);
+
+    $parentApt = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $dep1Apt = Appointment::factory()->create([
+        'patient_id' => $dependent1->id,
+        'appointment_date' => $today,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $dep2Apt = Appointment::factory()->create([
+        'patient_id' => $dependent2->id,
+        'appointment_date' => $today,
+        'appointment_number' => '3',
+        'appointment_order' => 3,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $depCompletedApt = Appointment::factory()->create([
+        'patient_id' => $dependentCompleted->id,
+        'appointment_date' => $today,
+        'appointment_number' => '4',
+        'appointment_order' => 4,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'complete',
+        'on_hold' => false,
+    ]);
+
+    $depEveningApt = Appointment::factory()->create([
+        'patient_id' => $dependentEvening->id,
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_EVENING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $unrelatedApt = Appointment::factory()->create([
+        'patient_id' => $unrelated->id,
+        'appointment_date' => $today,
+        'appointment_number' => '5',
+        'appointment_order' => 5,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $this->actingAs($user)
+        ->patchJson(route('booking.hold.toggle', $parentApt), ['on_hold' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('affectedIds', [$parentApt->id, $dep1Apt->id, $dep2Apt->id]);
+
+    expect($parentApt->fresh()->on_hold)->toBeTrue()
+        ->and($dep1Apt->fresh()->on_hold)->toBeTrue()
+        ->and($dep2Apt->fresh()->on_hold)->toBeTrue()
+        ->and($depCompletedApt->fresh()->on_hold)->toBeFalse()
+        ->and($depEveningApt->fresh()->on_hold)->toBeFalse()
+        ->and($unrelatedApt->fresh()->on_hold)->toBeFalse();
+
+    // Unholding a dependent returns the entire held family group in that session to queue
+    $this->actingAs($user)
+        ->patchJson(route('booking.hold.toggle', $dep1Apt), ['on_hold' => false])
+        ->assertSuccessful()
+        ->assertJsonPath('affectedIds', [$dep1Apt->id, $parentApt->id, $dep2Apt->id]);
+
+    expect($parentApt->fresh()->on_hold)->toBeFalse()
+        ->and($dep1Apt->fresh()->on_hold)->toBeFalse()
+        ->and($dep2Apt->fresh()->on_hold)->toBeFalse();
+});
+
+test('holding a dependent also holds the account holder and sibling dependents in the same session', function () {
+    $user = User::factory()->create();
+    $today = today()->toDateString();
+
+    $parent = Patient::factory()->create(['name' => 'Account Holder']);
+    $dependent1 = Patient::factory()->create(['name' => 'First Dependent', 'parent_id' => $parent->id]);
+    $dependent2 = Patient::factory()->create(['name' => 'Second Dependent', 'parent_id' => $parent->id]);
+
+    $parentApt = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $dep1Apt = Appointment::factory()->create([
+        'patient_id' => $dependent1->id,
+        'appointment_date' => $today,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $dep2Apt = Appointment::factory()->create([
+        'patient_id' => $dependent2->id,
+        'appointment_date' => $today,
+        'appointment_number' => '3',
+        'appointment_order' => 3,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $this->actingAs($user)
+        ->patchJson(route('booking.hold.toggle', $dep2Apt), ['on_hold' => true])
+        ->assertSuccessful()
+        ->assertJsonPath('affectedIds', [$dep2Apt->id, $parentApt->id, $dep1Apt->id]);
+
+    expect($dep2Apt->fresh()->on_hold)->toBeTrue()
+        ->and($dep2Apt->fresh()->hold_order)->toBe(1)
+        ->and($parentApt->fresh()->on_hold)->toBeTrue()
+        ->and($parentApt->fresh()->hold_order)->toBe(2)
+        ->and($dep1Apt->fresh()->on_hold)->toBeTrue()
+        ->and($dep1Apt->fresh()->hold_order)->toBe(3);
+});

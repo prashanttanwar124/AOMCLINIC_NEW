@@ -6,8 +6,9 @@ import InputText from 'primevue/inputtext';
 import Skeleton from 'primevue/skeleton';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import {
     clinicSettings as clinicSettingsRoute,
     followUpReminders as followUpRemindersRoute,
@@ -26,6 +27,7 @@ type SmsBalance = {
 type Props = {
     settings: {
         clinic_name: string | null;
+        tagline: string | null;
         doctor_name: string | null;
         doctor_qualifications: string | null;
         doctor_title: string | null;
@@ -41,7 +43,7 @@ type Props = {
 
 const props = defineProps<Props>();
 
-const mounted = ref(false);
+const canTeleportActions = useAdminHeaderTeleport();
 const logoPreview = ref<string | null>(props.settings.logo_url);
 const logoFileInput = ref<HTMLInputElement | null>(null);
 const refreshingBalance = ref(false);
@@ -72,10 +74,6 @@ function refreshSmsBalance(): void {
     });
 }
 
-onMounted(() => {
-    mounted.value = true;
-});
-
 defineOptions({
     inheritAttrs: false,
     layout: {
@@ -88,6 +86,7 @@ defineOptions({
 
 const form = useForm({
     clinic_name: props.settings.clinic_name ?? '',
+    tagline: props.settings.tagline ?? 'Healing Consciously',
     doctor_name: props.settings.doctor_name ?? '',
     doctor_qualifications: props.settings.doctor_qualifications ?? '',
     doctor_title: props.settings.doctor_title ?? '',
@@ -123,19 +122,19 @@ function submitSettings(): void {
 </script>
 
 <template>
-    <Head title="Clinic Settings" />
-
-    <Teleport v-if="mounted" to="#admin-header-actions">
-        <Button
-            label="Save Details"
-            icon="pi pi-check"
-            :loading="form.processing"
-            class="p-button-primary flat-btn shadow-sm"
-            @click="submitSettings"
-        />
-    </Teleport>
-
     <div class="page-grid clinic-settings-page">
+        <Head title="Clinic Settings" />
+
+        <Teleport v-if="canTeleportActions" to="#admin-header-actions">
+            <Button
+                label="Save Details"
+                icon="pi pi-check"
+                :loading="form.processing"
+                class="p-button-primary flat-btn shadow-sm"
+                @click="submitSettings"
+            />
+        </Teleport>
+
         <div class="settings-grid">
             <!-- Left Column: Settings Form -->
             <div class="settings-column">
@@ -145,7 +144,7 @@ function submitSettings(): void {
                     <Divider class="my-3" />
 
                     <div class="form-container">
-                        <div class="form-row">
+                        <div class="form-row-2-col">
                             <div class="field">
                                 <label for="clinic_name" class="field-label">Clinic Name</label>
                                 <InputText
@@ -155,6 +154,18 @@ function submitSettings(): void {
                                     class="w-full"
                                 />
                                 <InputError :message="form.errors.clinic_name" />
+                            </div>
+
+                            <div class="field">
+                                <label for="tagline" class="field-label">Tagline</label>
+                                <InputText
+                                    id="tagline"
+                                    v-model="form.tagline"
+                                    placeholder="e.g. Healing Consciously"
+                                    class="w-full"
+                                />
+                                <span class="field-hint">Shown on the login page and patient header.</span>
+                                <InputError :message="form.errors.tagline" />
                             </div>
                         </div>
 
@@ -431,6 +442,11 @@ function submitSettings(): void {
     font-size: 0.88rem;
     font-weight: 700;
     color: var(--text-color);
+}
+
+.field-hint {
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
 }
 
 .logo-column {

@@ -9,9 +9,10 @@ import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { booking, dashboard } from '@/routes';
 import {
     appointments as appointmentsRoute,
@@ -195,10 +196,7 @@ const props = defineProps<{
 
 const viewMode = ref<'date_wise' | 'list'>('date_wise');
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
-});
+const canTeleportActions = useAdminHeaderTeleport();
 
 // Local Date Parsing (avoids UTC midnight off-by-one bug)
 function parseLocalDate(dateStr: string | null | undefined): Date | null {
@@ -267,10 +265,9 @@ const visitTypeOptions = [
 
 const paymentTypeOptions = [
     { label: 'Cash', value: 'Cash' },
-    { label: 'UPI', value: 'UPI' },
     { label: 'Card', value: 'Card' },
-    { label: 'Bank Transfer', value: 'Bank Transfer' },
-    { label: 'Online', value: 'Online' },
+    { label: 'UPI', value: 'UPI' },
+    { label: 'Cheque', value: 'Cheque' },
     { label: 'Unbilled / Unpaid', value: 'unpaid' },
 ];
 
@@ -670,9 +667,9 @@ function queueStatusSeverity(
 </script>
 
 <template>
-    <Head title="All Appointments" />
-
     <div class="page-grid all-appointments-workspace">
+        <Head title="All Appointments" />
+
         <!-- Teleport Primary Actions into Layout Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">

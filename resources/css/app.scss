@@ -2952,3 +2952,76 @@ select,
 .p-tag {
     gap: 0.35rem;
 }
+
+/* Shared Admin Split-View Ergonomics (Sticky Queue, Thin Scrollbar & Mobile Navigation) */
+.split-sticky-pane {
+    scroll-margin-top: 5.5rem;
+}
+
+.split-detail-anchor {
+    scroll-margin-top: 5.5rem;
+}
+
+@media (min-width: 1081px) {
+    .split-sticky-pane {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+.split-scroll-list {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-secondary-color) 28%, transparent) transparent;
+}
+
+.split-scroll-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.split-scroll-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.split-scroll-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-secondary-color) 28%, transparent);
+    border-radius: 999px;
+}
+
+.split-scroll-list::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--text-secondary-color) 48%, transparent);
+}
+
+.split-mobile-back-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    width: fit-content;
+    padding: 0.42rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.split-mobile-back-btn i {
+    font-size: 0.76rem;
+    color: var(--primary-color);
+}
+
+.split-mobile-back-btn:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+@media (max-width: 1080px) {
+    .split-mobile-back-btn {
+        display: inline-flex;
+    }
+}

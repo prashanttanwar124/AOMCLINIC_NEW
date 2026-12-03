@@ -31,7 +31,7 @@ test('admin can create a patient with profile fields and portal credentials', fu
     $response->assertSessionHas('toast');
 });
 
-test('admin patient creation requires name and phone', function () {
+test('admin patient creation requires name, phone, city, and address', function () {
     $staff = User::factory()->create();
 
     $this->actingAs($staff)->post(route('admin.patients.store'), [
@@ -39,6 +39,28 @@ test('admin patient creation requires name and phone', function () {
     ])->assertSessionHasErrors([
         'name',
         'phone',
+        'city',
+        'address',
+    ]);
+});
+
+test('admin patient update requires city and address for primary patients', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create([
+        'name' => 'Primary Patient',
+        'phone' => '9876543210',
+        'city' => 'Toronto',
+        'address' => '100 King St',
+    ]);
+
+    $this->actingAs($staff)->patch(route('admin.patients.update', $patient), [
+        'name' => 'Primary Patient',
+        'phone' => '9876543210',
+        'city' => '',
+        'address' => '',
+    ])->assertSessionHasErrors([
+        'city',
+        'address',
     ]);
 });
 
@@ -151,6 +173,8 @@ test('admin cannot create, update, or unlink a patient with a phone number alrea
     $this->actingAs($staff)->post(route('admin.patients.store'), [
         'name' => 'Duplicate One',
         'phone' => '9876543210',
+        'city' => 'Toronto',
+        'address' => '10 Main St',
     ])->assertSessionHasErrors('phone');
 
     // Store with formatted / country-code duplicate phone fails (including JSON quick-add)
@@ -158,6 +182,8 @@ test('admin cannot create, update, or unlink a patient with a phone number alrea
         'name' => 'Duplicate Two',
         'phone' => '+91 98765-43210',
         'country_calling_code' => '91',
+        'city' => 'Toronto',
+        'address' => '10 Main St',
     ])->assertStatus(422)
         ->assertJsonValidationErrors('phone');
 
@@ -170,12 +196,16 @@ test('admin cannot create, update, or unlink a patient with a phone number alrea
     $this->actingAs($staff)->patch(route('admin.patients.update', $other), [
         'name' => 'Other Patient',
         'phone' => '98765 43210',
+        'city' => 'Toronto',
+        'address' => '10 Main St',
     ])->assertSessionHasErrors('phone');
 
     // Updating the same patient keeping their own phone still succeeds
     $this->actingAs($staff)->patch(route('admin.patients.update', $existing), [
         'name' => 'Existing Patient Updated',
         'phone' => '9876543210',
+        'city' => 'Toronto',
+        'address' => '10 Main St',
     ])->assertSessionHasNoErrors();
 
     // Unlinking a dependent with another existing patient's phone fails
@@ -187,6 +217,7 @@ test('admin cannot create, update, or unlink a patient with a phone number alrea
 
     $this->actingAs($staff)->post(route('admin.patients.unlink', $dependent), [
         'phone' => '9876543210',
+        'city' => 'Toronto',
         'address' => '12 Main Street',
     ])->assertSessionHasErrors('phone');
 

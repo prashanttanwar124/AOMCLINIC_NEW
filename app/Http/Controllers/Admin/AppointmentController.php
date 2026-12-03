@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +33,7 @@ class AppointmentController extends Controller
         $dateTo = $request->query('date_to');
 
         if (filled($datePreset) && ! filled($dateFrom) && ! filled($dateTo)) {
-            $today = today();
+            $today = BookingSetting::clinicToday();
             [$dateFrom, $dateTo] = match ($datePreset) {
                 'today' => [$today->toDateString(), $today->toDateString()],
                 'yesterday' => [$today->copy()->subDay()->toDateString(), $today->copy()->subDay()->toDateString()],
@@ -104,7 +105,7 @@ class AppointmentController extends Controller
         // Compute status summary across the filtered dataset (before applying status filter)
         $summary = [
             'total' => (clone $baseQuery)->count(),
-            'today' => Appointment::whereDate('appointment_date', today())->count(),
+            'today' => Appointment::whereDate('appointment_date', BookingSetting::clinicToday()->toDateString())->count(),
             'pending' => (clone $baseQuery)
                 ->where('on_hold', false)
                 ->whereRaw('LOWER(COALESCE(status, \'\')) != ?', ['complete'])
@@ -155,7 +156,7 @@ class AppointmentController extends Controller
             };
 
             $patientAppointments = $patient?->appointments ?? collect();
-            $todayDateString = today()->toDateString();
+            $todayDateString = BookingSetting::clinicToday()->toDateString();
             $patientAppointments = $patientAppointments
                 ->sortByDesc(fn (Appointment $apt): array => [
                     $apt->appointment_date?->toDateString() === $todayDateString ? 1 : 0,

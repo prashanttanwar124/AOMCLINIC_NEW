@@ -34,7 +34,7 @@ class PatientAppointmentController extends Controller
         $upcomingAppointments = Appointment::query()
             ->with('patient:id,name')
             ->whereIn('patient_id', $visiblePatientIds)
-            ->whereDate('appointment_date', '>=', today()->toDateString())
+            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
             ->whereNotIn('status', ['complete', 'Complete'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -132,7 +132,7 @@ class PatientAppointmentController extends Controller
 
         $activeAppointmentsByPatient = Appointment::query()
             ->whereIn('patient_id', $familyPatients->pluck('id'))
-            ->whereDate('appointment_date', '>=', today()->toDateString())
+            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
             ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
             ->orderBy('appointment_date')
             ->get()
@@ -146,12 +146,7 @@ class PatientAppointmentController extends Controller
                 'id' => $p->id,
                 'name' => $p->name.($p->id === $patient->id ? ' (Self)' : ($p->id === $ownerId ? ' (Account Holder)' : '')),
                 'has_prior_appointments' => $p->appointments_count > 0,
-                'active_appointment' => $activeApt ? [
-                    'id' => $activeApt->id,
-                    'date' => $activeApt->appointment_date?->format('D, d M Y'),
-                    'session' => Appointment::sessionLabelForSlot($activeApt->slot),
-                    'token' => $activeApt->appointment_number,
-                ] : null,
+                'active_appointment' => Appointment::activeUpcomingSummary($activeApt),
             ];
         });
 
@@ -182,7 +177,7 @@ class PatientAppointmentController extends Controller
             $selectedToken = (int) $validated['appointment_number'];
             $settings = BookingSetting::current();
             $capacity = $settings->capacityForSession($validated['appointment_session']);
-            $appointmentDate = CarbonImmutable::parse((string) $validated['appointment_date']);
+            $appointmentDate = CarbonImmutable::parse((string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE);
 
             if ($settings->isBookingCutoffPassed($appointmentDate, $validated['appointment_session'])) {
                 throw ValidationException::withMessages([
@@ -193,6 +188,14 @@ class PatientAppointmentController extends Controller
             if ($selectedToken > $capacity) {
                 throw ValidationException::withMessages([
                     'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                ]);
+            }
+
+            $existingUpcoming = Appointment::activeUpcomingForPatient($selectedPatientId, lockForUpdate: true);
+
+            if ($existingUpcoming !== null) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => $existingUpcoming->activeBookingConflictMessage('edit or cancel it'),
                 ]);
             }
 
@@ -213,21 +216,6 @@ class PatientAppointmentController extends Controller
             if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                 throw ValidationException::withMessages([
                     'appointment_session' => 'Selected slot is already full.',
-                ]);
-            }
-
-            $existingUpcoming = Appointment::query()
-                ->where('patient_id', $selectedPatientId)
-                ->whereDate('appointment_date', '>=', today()->toDateString())
-                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
-                ->lockForUpdate()
-                ->first();
-
-            if ($existingUpcoming !== null) {
-                $existingDate = $existingUpcoming->appointment_date?->format('d M Y') ?? 'an upcoming date';
-                $existingSession = Appointment::sessionLabelForSlot($existingUpcoming->slot);
-                throw ValidationException::withMessages([
-                    'appointment_number' => "This patient already has an active appointment on {$existingDate} ({$existingSession}, Token #{$existingUpcoming->appointment_number}). Please edit or cancel it before booking a new one.",
                 ]);
             }
 
@@ -445,9 +433,9 @@ class PatientAppointmentController extends Controller
      */
     private function dateOptions(BookingSetting $settings): array
     {
-        $startDate = today();
-        $daysToShow = max((int) $settings->booking_open_days, 1);
-        $lastDate = $startDate->copy()->addDays($daysToShow - 1);
+        $startDate = BookingSetting::clinicToday();
+        $daysToShow = $settings->effectiveBookingOpenDays();
+        $lastDate = $startDate->addDays($daysToShow - 1);
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
@@ -459,7 +447,7 @@ class PatientAppointmentController extends Controller
 
         return collect(range(0, $daysToShow - 1))
             ->map(function (int $offset) use ($bookedSlots, $settings, $startDate): array {
-                $date = CarbonImmutable::instance($startDate->copy()->addDays($offset));
+                $date = $startDate->addDays($offset);
 
                 $sessions = collect(['morning' => 'Morning', 'evening' => 'Evening'])
                     ->map(function (string $label, string $value) use ($bookedSlots, $date, $settings): array {
@@ -468,6 +456,10 @@ class PatientAppointmentController extends Controller
                         $closed = ! $settings->booking_enabled
                             || $settings->isClosedOn($date, $value)
                             || $settings->isBookingCutoffPassed($date, $value);
+                        $cutoffAt = $settings->sessionCutoffAt($date, $value);
+                        $closingTime = $value === 'evening'
+                            ? $settings->evening_closing_time
+                            : $settings->morning_closing_time;
                         $bookedTokens = $bookedSlots->get($key, collect())
                             ->pluck('appointment_order')
                             ->map(fn (mixed $sequence): int => (int) $sequence)
@@ -483,6 +475,8 @@ class PatientAppointmentController extends Controller
                         return [
                             'availableTokens' => $availableTokens,
                             'closed' => $closed,
+                            'closingTime' => $closingTime,
+                            'cutoffAt' => $cutoffAt?->toIso8601String(),
                             'disabled' => $closed || $remaining < 1,
                             'label' => $label,
                             'remaining' => $remaining,

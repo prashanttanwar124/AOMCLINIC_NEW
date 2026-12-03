@@ -7,8 +7,9 @@ import DataTable from 'primevue/datatable';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { roles, users as usersRoute } from '@/routes/admin';
 
@@ -39,10 +40,7 @@ const props = defineProps<{
     permissions: PermissionItem[];
 }>();
 
-const canTeleportActions = ref(false);
-onMounted(() => {
-    canTeleportActions.value = !!document.getElementById('admin-header-actions');
-});
+const canTeleportActions = useAdminHeaderTeleport();
 
 const searchQuery = ref('');
 const roleDialog = ref(false);
@@ -139,7 +137,9 @@ function confirmDelete(): void {
 }
 
 function isSystemRole(name: string): boolean {
-    return ['admin', 'staff'].includes(name.toLowerCase());
+    return ['admin', 'staff', 'doctor', 'reception', 'pharmacy'].includes(
+        name.toLowerCase(),
+    );
 }
 
 function getPermissionSeverity(
@@ -156,9 +156,9 @@ function getPermissionSeverity(
 </script>
 
 <template>
-    <Head title="Roles & Permissions" />
-
     <div class="page-grid roles-permissions-workspace">
+        <Head title="Roles & Permissions" />
+
         <!-- Teleport Primary Actions into Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">

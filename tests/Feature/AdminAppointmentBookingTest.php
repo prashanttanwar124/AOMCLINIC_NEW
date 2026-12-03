@@ -109,9 +109,11 @@ test('admin booking works even when online patient booking is disabled globally'
         ->and($appointment->appointment_number)->toBe('2');
 });
 
-test('admin booking allows double appointments for the same patient on the same date and session', function () {
+test('admin booking blocks double appointments for the same patient across sessions and dates until completed', function () {
     $user = User::factory()->create();
     $patient = Patient::factory()->create();
+    $today = BookingSetting::clinicToday()->toDateString();
+    $tomorrow = BookingSetting::clinicToday()->addDay()->toDateString();
 
     BookingSetting::query()->create([
         'morning_slot_capacity' => 5,
@@ -120,25 +122,106 @@ test('admin booking allows double appointments for the same patient on the same 
         'booking_open_days' => 3,
     ]);
 
-    // First booking
-    Appointment::factory()->create([
+    // First active booking
+    $first = Appointment::factory()->create([
         'patient_id' => $patient->id,
-        'appointment_date' => today()->toDateString(),
+        'appointment_date' => $today,
+        'appointment_number' => '1',
         'appointment_order' => 1,
         'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
     ]);
 
-    // Second booking for the same patient on the same date/session is rejected
-    $response = $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+    // Same date, same session -> rejected
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
         'patient_id' => $patient->id,
-        'appointment_date' => today()->toDateString(),
+        'appointment_date' => $today,
         'appointment_session' => 'morning',
         'appointment_number' => 2,
         'appointment_type' => 'new',
+    ])->assertSessionHasErrors('appointment_number');
+
+    // Same date, different session -> rejected
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => $today,
+        'appointment_session' => 'evening',
+        'appointment_number' => 1,
+        'appointment_type' => 'follow_up',
+    ])->assertSessionHasErrors('appointment_number');
+
+    // Different future date -> rejected
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => $tomorrow,
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+        'appointment_type' => 'follow_up',
+    ])->assertSessionHasErrors('appointment_number');
+
+    expect(Appointment::where('patient_id', $patient->id)->count())->toBe(1);
+
+    // Once completed, admin can book a new appointment for the patient
+    $first->update(['status' => 'complete']);
+
+    $this->actingAs($user)->post(route('admin.appointments.book.store'), [
+        'patient_id' => $patient->id,
+        'appointment_date' => $tomorrow,
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+        'appointment_type' => 'follow_up',
+    ])->assertRedirect(route('booking'));
+
+    expect(Appointment::where('patient_id', $patient->id)->count())->toBe(2);
+});
+
+test('admin patient search includes active appointment details for primary patients and dependents', function () {
+    $user = User::factory()->create();
+    $today = BookingSetting::clinicToday()->toDateString();
+
+    $parent = Patient::factory()->create(['name' => 'Asha Kulkarni']);
+    $dependent = Patient::factory()->create([
+        'name' => 'Rohan Kulkarni',
+        'parent_id' => $parent->id,
     ]);
 
-    $response->assertSessionHasErrors('appointment_number');
-    expect(Appointment::where('patient_id', $patient->id)->count())->toBe(1);
+    $parentAppointment = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => $today,
+        'appointment_number' => '4',
+        'appointment_order' => 4,
+        'slot' => Appointment::SLOT_EVENING,
+        'status' => 'pending',
+    ]);
+
+    $dependentAppointment = Appointment::factory()->create([
+        'patient_id' => $dependent->id,
+        'appointment_date' => $today,
+        'appointment_number' => '7',
+        'appointment_order' => 7,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $response = $this->actingAs($user)->getJson(route('admin.patients.search', ['query' => 'Asha']));
+
+    $response->assertOk()
+        ->assertJsonPath('0.id', $parent->id)
+        ->assertJsonPath('0.active_appointment.id', $parentAppointment->id)
+        ->assertJsonPath('0.active_appointment.token', '4')
+        ->assertJsonPath('0.active_appointment.session', 'Evening')
+        ->assertJsonPath('0.children.0.id', $dependent->id)
+        ->assertJsonPath('0.children.0.active_appointment.id', $dependentAppointment->id)
+        ->assertJsonPath('0.children.0.token', null)
+        ->assertJsonPath('0.children.0.active_appointment.token', '7')
+        ->assertJsonPath('0.children.0.active_appointment.session', 'Morning');
+
+    // Completed appointment should no longer appear as active_appointment
+    $parentAppointment->update(['status' => 'complete']);
+
+    $this->actingAs($user)->getJson(route('admin.patients.search', ['query' => 'Asha']))
+        ->assertOk()
+        ->assertJsonPath('0.active_appointment', null);
 });
 
 test('admin booking can bypass clinic closures', function () {
@@ -202,17 +285,21 @@ test('admin booking can overbook beyond capacity', function () {
 test('admin booking auto-assigns New for first-time patients and Follow Up for returning patients when consultation type is omitted', function () {
     $user = User::factory()->create();
     $patient = Patient::factory()->create();
+    $today = BookingSetting::clinicToday()->toDateString();
 
     $this->actingAs($user)->post(route('admin.appointments.book.store'), [
         'patient_id' => $patient->id,
-        'appointment_date' => today()->toDateString(),
+        'appointment_date' => $today,
         'appointment_session' => 'morning',
         'appointment_number' => 1,
     ])->assertRedirect(route('booking'));
 
+    // Complete first visit before booking the follow-up visit
+    Appointment::where('patient_id', $patient->id)->update(['status' => 'complete']);
+
     $this->actingAs($user)->post(route('admin.appointments.book.store'), [
         'patient_id' => $patient->id,
-        'appointment_date' => today()->toDateString(),
+        'appointment_date' => $today,
         'appointment_session' => 'evening',
         'appointment_number' => 1,
     ])->assertRedirect(route('booking'));

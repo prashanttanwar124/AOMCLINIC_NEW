@@ -43,6 +43,7 @@ test('authorized users with manage staff permission can view clinic settings', f
 
     ClinicSetting::query()->create([
         'clinic_name' => 'My Health Clinic',
+        'tagline' => 'Healing Consciously',
         'doctor_name' => 'Dr. Jane Doe',
         'doctor_qualifications' => 'MBBS, MD',
         'doctor_title' => 'Senior Consultant',
@@ -59,6 +60,7 @@ test('authorized users with manage staff permission can view clinic settings', f
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/ClinicSettings')
             ->where('settings.clinic_name', 'My Health Clinic')
+            ->where('settings.tagline', 'Healing Consciously')
             ->where('settings.doctor_name', 'Dr. Jane Doe')
             ->where('settings.doctor_qualifications', 'MBBS, MD')
             ->where('settings.doctor_title', 'Senior Consultant')
@@ -81,6 +83,7 @@ test('authorized users can update clinic settings and upload logo', function () 
 
     $payload = [
         'clinic_name' => 'New Clinic Name',
+        'tagline' => 'Conscious Care Daily',
         'doctor_name' => 'Dr. John Smith',
         'doctor_qualifications' => 'BAMS',
         'doctor_title' => 'Acupuncture Expert',
@@ -98,6 +101,7 @@ test('authorized users can update clinic settings and upload logo', function () 
 
     $settings = ClinicSetting::current();
     expect($settings->clinic_name)->toBe('New Clinic Name')
+        ->and($settings->tagline)->toBe('Conscious Care Daily')
         ->and($settings->doctor_name)->toBe('Dr. John Smith')
         ->and($settings->doctor_qualifications)->toBe('BAMS')
         ->and($settings->doctor_title)->toBe('Acupuncture Expert')
@@ -216,5 +220,51 @@ test('clinic settings page loads deferred sms balance from sms gateway', functio
                 ->where('smsBalance.expiry_date', '2027-06-30')
                 ->where('smsBalance.sender_id', 'AOMCLI')
             )
+        );
+});
+
+test('clinic tagline defaults to healing consciously and is shared on login and patient pages', function () {
+    $patient = Patient::factory()->create();
+
+    $this->get(route('patient.login'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/auth/Login')
+            ->where('clinic.tagline', 'Healing Consciously')
+        );
+
+    $this->get(route('home'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Welcome')
+            ->where('clinic.tagline', 'Healing Consciously')
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.dashboard'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Dashboard')
+            ->where('clinic.tagline', 'Healing Consciously')
+        );
+
+    ClinicSetting::query()->create([
+        'clinic_name' => 'AOM Clinic',
+        'tagline' => 'Healing Consciously Every Day',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.dashboard'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('clinic.tagline', 'Healing Consciously Every Day')
+        );
+
+    auth('patient')->logout();
+
+    $this->get(route('patient.login'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('clinic.tagline', 'Healing Consciously Every Day')
         );
 });

@@ -25,6 +25,24 @@ use Illuminate\Support\Str;
 ])]
 class BookingSetting extends Model
 {
+    public const CLINIC_TIMEZONE = 'Asia/Kolkata';
+
+    /**
+     * Get the current timestamp in the clinic's Indian Standard Time (Asia/Kolkata).
+     */
+    public static function clinicNow(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::CLINIC_TIMEZONE);
+    }
+
+    /**
+     * Get today's date (start of day) in the clinic's Indian Standard Time (Asia/Kolkata).
+     */
+    public static function clinicToday(): CarbonImmutable
+    {
+        return self::clinicNow()->startOfDay();
+    }
+
     /**
      * The model's default values for attributes.
      *
@@ -116,7 +134,7 @@ class BookingSetting extends Model
     }
 
     /**
-     * Resolve the session opening timestamp for a given date and slot.
+     * Resolve the session opening timestamp for a given date and slot in IST.
      */
     public function sessionStartAt(CarbonInterface $date, string $slot): CarbonImmutable
     {
@@ -125,11 +143,11 @@ class BookingSetting extends Model
             ? ($this->evening_opening_time ?: '17:00:00')
             : ($this->morning_opening_time ?: '09:30:00');
 
-        return CarbonImmutable::parse("{$date->toDateString()} {$openingTime}");
+        return CarbonImmutable::parse("{$date->toDateString()} {$openingTime}", self::CLINIC_TIMEZONE);
     }
 
     /**
-     * Resolve the session closing timestamp for a given date and slot.
+     * Resolve the session closing timestamp for a given date and slot in IST.
      */
     public function sessionEndAt(CarbonInterface $date, string $slot): ?CarbonImmutable
     {
@@ -142,7 +160,17 @@ class BookingSetting extends Model
             return null;
         }
 
-        return CarbonImmutable::parse("{$date->toDateString()} {$closingTime}");
+        return CarbonImmutable::parse("{$date->toDateString()} {$closingTime}", self::CLINIC_TIMEZONE);
+    }
+
+    /**
+     * Resolve the booking cutoff timestamp for a given date and slot in IST.
+     */
+    public function sessionCutoffAt(CarbonInterface $date, string $slot, int $cutoffMinutes = 15): ?CarbonImmutable
+    {
+        $sessionEndAt = $this->sessionEndAt($date, $slot);
+
+        return $sessionEndAt?->subMinutes($cutoffMinutes);
     }
 
     /**
@@ -151,23 +179,82 @@ class BookingSetting extends Model
      */
     public function isBookingCutoffPassed(CarbonInterface $date, string $slot, int $cutoffMinutes = 15, ?CarbonInterface $now = null): bool
     {
-        $sessionEndAt = $this->sessionEndAt($date, $slot);
+        $cutoffAt = $this->sessionCutoffAt($date, $slot, $cutoffMinutes);
 
-        if ($sessionEndAt === null) {
+        if ($cutoffAt === null) {
             return false;
         }
 
-        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+        $reference = $now
+            ? CarbonImmutable::instance($now)->setTimezone(self::CLINIC_TIMEZONE)
+            : self::clinicNow();
 
-        return $reference->greaterThanOrEqualTo($sessionEndAt->subMinutes($cutoffMinutes));
+        return $reference->greaterThanOrEqualTo($cutoffAt);
     }
 
     /**
-     * Resolve which session ('Morning' or 'Evening') should be active by default for the given time.
+     * Determine whether all sessions on a given date are closed for patient booking
+     * (due to clinic closure, zero capacity, global disable, or the 15-minute cutoff).
+     */
+    public function isDayClosedForBooking(CarbonInterface $date, int $cutoffMinutes = 15, ?CarbonInterface $now = null): bool
+    {
+        if (! $this->booking_enabled) {
+            return true;
+        }
+
+        foreach (['morning', 'evening'] as $session) {
+            $capacity = $this->capacityForSession($session);
+            $closed = $this->isClosedOn($date, $session)
+                || $this->isBookingCutoffPassed($date, $session, $cutoffMinutes, $now);
+
+            if (! $closed && $capacity > 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Resolve how many booking days should be shown to patients.
+     * When configured to 1 day and today's sessions have all closed (e.g. evening 15-minute cutoff passed),
+     * automatically unlock tomorrow so patients can book for the next day.
+     */
+    public function effectiveBookingOpenDays(int $cutoffMinutes = 15, ?CarbonInterface $now = null): int
+    {
+        $configuredDays = max((int) $this->booking_open_days, 1);
+
+        if ($configuredDays > 1 || ! $this->booking_enabled) {
+            return $configuredDays;
+        }
+
+        $referenceDate = $now
+            ? CarbonImmutable::instance($now)->setTimezone(self::CLINIC_TIMEZONE)->startOfDay()
+            : self::clinicToday();
+
+        return $this->isDayClosedForBooking($referenceDate, $cutoffMinutes, $now) ? 2 : 1;
+    }
+
+    /**
+     * Resolve the last bookable clinic date (IST) for patients.
+     */
+    public function maxBookableDate(int $cutoffMinutes = 15, ?CarbonInterface $now = null): CarbonImmutable
+    {
+        $referenceDate = $now
+            ? CarbonImmutable::instance($now)->setTimezone(self::CLINIC_TIMEZONE)->startOfDay()
+            : self::clinicToday();
+
+        return $referenceDate->addDays($this->effectiveBookingOpenDays($cutoffMinutes, $now) - 1);
+    }
+
+    /**
+     * Resolve which session ('Morning' or 'Evening') should be active by default for the given time in IST.
      */
     public function activeSessionForTime(?CarbonInterface $now = null): string
     {
-        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+        $reference = $now
+            ? CarbonImmutable::instance($now)->setTimezone(self::CLINIC_TIMEZONE)
+            : self::clinicNow();
         $currentTime = $reference->toTimeString();
 
         $morningOpen = $this->morning_opening_time;
@@ -199,11 +286,13 @@ class BookingSetting extends Model
     }
 
     /**
-     * Determine whether the clinic session for the given date and slot has already started.
+     * Determine whether the clinic session for the given date and slot has already started in IST.
      */
     public function hasSessionStarted(CarbonInterface $date, string $slot, ?CarbonInterface $now = null): bool
     {
-        $reference = $now ? CarbonImmutable::instance($now) : CarbonImmutable::now();
+        $reference = $now
+            ? CarbonImmutable::instance($now)->setTimezone(self::CLINIC_TIMEZONE)
+            : self::clinicNow();
 
         return $reference->greaterThanOrEqualTo($this->sessionStartAt($date, $slot));
     }

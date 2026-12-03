@@ -145,24 +145,32 @@ test('sending follow-up reminders deduplicates per patient and date, supports pa
 
     $apt1 = Appointment::factory()->create([
         'patient_id' => $parentPatient->id,
+        'appointment_order' => 1,
+        'appointment_number' => '1',
         'follow_up_day' => $fromDate->toDateString(),
         'follow_up_message_sent' => false,
     ]);
 
     $apt2DuplicateSameDay = Appointment::factory()->create([
         'patient_id' => $parentPatient->id,
+        'appointment_order' => 2,
+        'appointment_number' => '2',
         'follow_up_day' => $fromDate->toDateString(),
         'follow_up_message_sent' => false,
     ]);
 
     $dependentApt = Appointment::factory()->create([
         'patient_id' => $dependentPatient->id,
+        'appointment_order' => 3,
+        'appointment_number' => '3',
         'follow_up_day' => $toDate->toDateString(),
         'follow_up_message_sent' => false,
     ]);
 
     $alreadySentApt = Appointment::factory()->create([
         'patient_id' => $alreadySentPatient->id,
+        'appointment_order' => 4,
+        'appointment_number' => '4',
         'follow_up_day' => $fromDate->toDateString(),
         'follow_up_message_sent' => true,
     ]);

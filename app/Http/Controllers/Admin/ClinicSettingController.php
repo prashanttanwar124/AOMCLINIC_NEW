@@ -26,6 +26,7 @@ class ClinicSettingController extends Controller
         return Inertia::render('admin/ClinicSettings', [
             'settings' => [
                 'clinic_name' => $settings->clinic_name,
+                'tagline' => $settings->resolvedTagline(),
                 'doctor_name' => $settings->doctor_name,
                 'doctor_qualifications' => $settings->doctor_qualifications,
                 'doctor_title' => $settings->doctor_title,
@@ -47,6 +48,7 @@ class ClinicSettingController extends Controller
     {
         $validated = $request->validate([
             'clinic_name' => ['nullable', 'string', 'max:255'],
+            'tagline' => ['nullable', 'string', 'max:255'],
             'doctor_name' => ['nullable', 'string', 'max:255'],
             'doctor_qualifications' => ['nullable', 'string', 'max:255'],
             'doctor_title' => ['nullable', 'string', 'max:255'],

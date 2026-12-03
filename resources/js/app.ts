@@ -1,4 +1,5 @@
-import { createInertiaApp, router } from '@inertiajs/vue3';
+import { createInertiaApp } from '@inertiajs/vue3';
+import { configureEcho } from '@laravel/echo-vue';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
 import PrimeVue from 'primevue/config';
@@ -10,19 +11,30 @@ import AdminLayout from '@/layouts/admin/AppLayout.vue';
 import AdminSettingsLayout from '@/layouts/admin/settings/Layout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import PatientAuthLayout from '@/layouts/patient/AuthLayout.vue';
-import PatientPortalLayout from '@/layouts/patient/PortalLayout.vue';
 import LiveLayout from '@/layouts/patient/LiveLayout.vue';
-import { configureEcho } from '@laravel/echo-vue';
+import PatientPortalLayout from '@/layouts/patient/PortalLayout.vue';
 
-configureEcho({
-    broadcaster: 'reverb',
-    key: import.meta.env.VITE_REVERB_APP_KEY,
-    wsHost: import.meta.env.VITE_REVERB_HOST,
-    wsPort: import.meta.env.VITE_REVERB_PORT ? parseInt(import.meta.env.VITE_REVERB_PORT) : 80,
-    wssPort: import.meta.env.VITE_REVERB_PORT ? parseInt(import.meta.env.VITE_REVERB_PORT) : 443,
-    forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
-    enabledTransports: ['ws', 'wss'],
-});
+const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
+
+if (typeof reverbKey === 'string' && reverbKey.trim() !== '') {
+    configureEcho({
+        broadcaster: 'reverb',
+        key: reverbKey,
+        wsHost: import.meta.env.VITE_REVERB_HOST,
+        wsPort: import.meta.env.VITE_REVERB_PORT
+            ? parseInt(import.meta.env.VITE_REVERB_PORT, 10)
+            : 80,
+        wssPort: import.meta.env.VITE_REVERB_PORT
+            ? parseInt(import.meta.env.VITE_REVERB_PORT, 10)
+            : 443,
+        forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
+        enabledTransports: ['ws', 'wss'],
+    });
+} else {
+    configureEcho({
+        broadcaster: 'null',
+    });
+}
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -106,22 +118,3 @@ createInertiaApp({
 
 // This will set light / dark mode on page load...
 initializeTheme();
-
-// Prevent double-clicks / concurrent navigations
-let isNavigating = false;
-
-router.on('before', (event) => {
-    if (event.detail.visit.only.length > 0) {
-        return;
-    }
-
-    if (isNavigating) {
-        event.preventDefault();
-    } else {
-        isNavigating = true;
-    }
-});
-
-router.on('finish', () => {
-    isNavigating = false;
-});

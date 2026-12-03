@@ -88,13 +88,14 @@ test('unlinking a dependent requires a valid own phone number and address', func
     $this->actingAs($user)
         ->post(route('admin.patients.unlink', $child), [])
         ->assertRedirect()
-        ->assertSessionHasErrors(['phone', 'address']);
+        ->assertSessionHasErrors(['phone', 'city', 'address']);
 
     expect($child->fresh()->parent_id)->toBe($parent->id);
 
     $this->actingAs($user)
         ->post(route('admin.patients.unlink', $child), [
             'phone' => '123',
+            'city' => 'Thane',
             'address' => '45 Station Road',
         ])
         ->assertRedirect()
@@ -120,6 +121,7 @@ test('unlinking a dependent rejects using the same phone number as the parent', 
     $this->actingAs($user)
         ->post(route('admin.patients.unlink', $child), [
             'phone' => '9876543210',
+            'city' => 'Thane',
             'address' => '45 Station Road',
         ])
         ->assertRedirect()
@@ -132,6 +134,7 @@ test('unlinking a dependent rejects using the same phone number as the parent', 
         ->post(route('admin.patients.unlink', $child), [
             'phone' => '+91 98765-43210',
             'country_calling_code' => '91',
+            'city' => 'Thane',
             'address' => '45 Station Road',
         ])
         ->assertRedirect()
@@ -280,6 +283,8 @@ test('admin can edit an existing patient with a legacy shared phone when phone i
             'name' => 'Legacy A Updated',
             'phone' => '9876500222',
             'country_calling_code' => '91',
+            'city' => 'Toronto',
+            'address' => '100 Main St',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -292,6 +297,8 @@ test('admin can edit an existing patient with a legacy shared phone when phone i
             'name' => 'Legacy A Updated',
             'phone' => '9876500333',
             'country_calling_code' => '91',
+            'city' => 'Toronto',
+            'address' => '100 Main St',
         ])
         ->assertSessionHasErrors('phone');
 });

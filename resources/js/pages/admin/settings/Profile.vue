@@ -56,9 +56,9 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-    <Head title="Profile settings" />
-
     <div class="section-stack">
+        <Head title="Profile settings" />
+
         <Heading
             variant="small"
             title="Profile"
@@ -118,7 +118,7 @@ const submit = async (): Promise<void> => {
                 data-test="update-profile-button"
             />
         </form>
-    </div>
 
-    <DeleteUser />
+        <DeleteUser />
+    </div>
 </template>

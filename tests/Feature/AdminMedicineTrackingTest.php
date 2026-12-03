@@ -27,6 +27,8 @@ test('authenticated staff can view today medicine tracking workspace', function 
         'slot' => Appointment::SLOT_MORNING,
         'status' => 'complete',
         'medicine_status' => false,
+        'days_prescription' => 15,
+        'payment_type' => 'Card',
     ]);
 
     $apt2 = Appointment::factory()->create([
@@ -48,7 +50,11 @@ test('authenticated staff can view today medicine tracking workspace', function 
             ->has('appointments', 1)
             ->where('appointments.0.patientName', 'John Doe')
             ->where('appointments.0.medicineStatus', false)
+            ->where('appointments.0.daysPrescription', 15)
+            ->where('appointments.0.paymentType', 'Card')
             ->where('selectedId', $apt1->id)
+            ->where('selectedAppointment.daysPrescription', 15)
+            ->where('selectedAppointment.paymentType', 'Card')
         );
 });
 
@@ -61,6 +67,9 @@ test('authenticated staff can view patient previous medicines history', function
         'patient_id' => $patient->id,
         'appointment_date' => today()->subDays(5)->toDateString(),
         'status' => 'complete',
+        'days_prescription' => 10,
+        'amount' => '750',
+        'payment_type' => 'Cheque',
         'medicines' => [
             ['name' => 'Arnica Montana', 'potency' => '200C', 'size' => '30ml', 'quantity' => 1],
         ],
@@ -82,6 +91,8 @@ test('authenticated staff can view patient previous medicines history', function
             ->where('selectedId', $todayApt->id)
             ->has('previousMedicines', 1)
             ->where('previousMedicines.0.id', $pastApt->id)
+            ->where('previousMedicines.0.daysPrescription', 10)
+            ->where('previousMedicines.0.paymentType', 'Cheque')
             ->where('previousMedicines.0.medicines.0.name', 'Arnica Montana')
         );
 });

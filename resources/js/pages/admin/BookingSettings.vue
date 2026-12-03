@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
 import Button from 'primevue/button';
-import InputNumber from 'primevue/inputnumber';
-import Divider from 'primevue/divider';
-import Tag from 'primevue/tag';
 import DatePicker from 'primevue/datepicker';
-import InputError from '@/components/InputError.vue';
+import Divider from 'primevue/divider';
+import InputNumber from 'primevue/inputnumber';
+import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
+import { ref, computed, watch } from 'vue';
+import InputError from '@/components/InputError.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { bookingSettings } from '@/routes/admin';
+
+const canTeleportActions = useAdminHeaderTeleport();
 
 defineOptions({
     inheritAttrs: false,
@@ -60,6 +63,58 @@ const form = useForm<SettingsData>({
     notice_text: props.settings.notice_text,
 });
 
+watch(
+    () => props.settings,
+    (next) => {
+        form.morning_slot_capacity = next.morning_slot_capacity;
+        form.evening_slot_capacity = next.evening_slot_capacity;
+        form.booking_enabled = next.booking_enabled;
+        form.booking_open_days = next.booking_open_days;
+        form.morning_opening_time = next.morning_opening_time;
+        form.morning_closing_time = next.morning_closing_time;
+        form.evening_opening_time = next.evening_opening_time;
+        form.evening_closing_time = next.evening_closing_time;
+        form.clinic_closures = [...next.clinic_closures];
+        form.closed_days = next.closed_days ? [...next.closed_days] : [];
+        form.notice_enabled = next.notice_enabled;
+        form.notice_text = next.notice_text;
+    },
+    { deep: true },
+);
+
+const bookingRangeSummary = computed(() => {
+    const days = Math.max(Number(form.booking_open_days) || 1, 1);
+
+    if (days === 1) {
+        return "Active booking range: Today only (1 day). Tomorrow opens automatically 15 min before today's evening close.";
+    }
+
+    if (days === 2) {
+        return 'Active booking range: Today & Tomorrow (2 days).';
+    }
+
+    return `Active booking range: Today + next ${days - 1} days (${days} days total).`;
+});
+
+function handleBookingDaysInput(event: { value: string | number | null }): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 1) {
+        form.booking_open_days = Math.min(30, Math.max(1, Math.trunc(parsed)));
+    }
+}
+
+function handleCapacityInput(
+    field: 'morning_slot_capacity' | 'evening_slot_capacity',
+    event: { value: string | number | null },
+): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+        form[field] = Math.max(0, Math.trunc(parsed));
+    }
+}
+
 const daysOfWeek = [
     { label: 'Sun', value: 0 },
     { label: 'Mon', value: 1 },
@@ -72,6 +127,7 @@ const daysOfWeek = [
 
 function toggleClosedDay(dayValue: number) {
     const index = form.closed_days.indexOf(dayValue);
+
     if (index > -1) {
         form.closed_days.splice(index, 1);
     } else {
@@ -86,17 +142,23 @@ function parseTimeToDate(timeStr: string | null): Date | null {
     if (!timeStr) {
         return null;
     }
+
     const parts = timeStr.split(':');
+
     if (parts.length < 2) {
         return null;
     }
+
     const hours = parseInt(parts[0], 10);
     const minutes = parseInt(parts[1], 10);
+
     if (isNaN(hours) || isNaN(minutes)) {
         return null;
     }
+
     const date = new Date();
     date.setHours(hours, minutes, 0, 0);
+
     return date;
 }
 
@@ -104,8 +166,10 @@ function formatTimeToStr(date: Date | null): string | null {
     if (!date) {
         return null;
     }
+
     const hours = `${date.getHours()}`.padStart(2, '0');
     const minutes = `${date.getMinutes()}`.padStart(2, '0');
+
     return `${hours}:${minutes}`;
 }
 
@@ -113,6 +177,7 @@ function toDateString(date: Date): string {
     const year = date.getFullYear();
     const month = `${date.getMonth() + 1}`.padStart(2, '0');
     const day = `${date.getDate()}`.padStart(2, '0');
+
     return `${year}-${month}-${day}`;
 }
 
@@ -146,6 +211,7 @@ const eveningClosingTimeModel = computed<Date | null>({
 
 function toggleNewClosureSlot(slotName: string) {
     const index = newClosureSlots.value.indexOf(slotName);
+
     if (index > -1) {
         newClosureSlots.value.splice(index, 1);
     } else {
@@ -157,6 +223,7 @@ function addClosure() {
     if (!newClosureDate.value) {
         return;
     }
+
     if (newClosureSlots.value.length === 0) {
         return;
     }
@@ -201,10 +268,28 @@ function removeClosure(index: number) {
 }
 
 function submitSettings() {
+    if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+    }
+
+    form.booking_open_days = Math.min(
+        30,
+        Math.max(1, Math.trunc(Number(form.booking_open_days) || 1)),
+    );
+    form.morning_slot_capacity = Math.max(
+        0,
+        Math.trunc(Number(form.morning_slot_capacity) || 0),
+    );
+    form.evening_slot_capacity = Math.max(
+        0,
+        Math.trunc(Number(form.evening_slot_capacity) || 0),
+    );
+
     if (newClosureDate.value) {
         if (newClosureSlots.value.length === 0) {
             newClosureSlots.value = ['Morning', 'Evening'];
         }
+
         addClosure();
     }
 
@@ -215,21 +300,19 @@ function submitSettings() {
 </script>
 
 <template>
-    <Head title="Booking Settings" />
-
-    <Teleport to="#admin-header-actions">
-        <Button
-            label="Save Settings"
-            icon="pi pi-save"
-            severity="primary"
-            class="font-semibold px-4"
-            :loading="form.processing"
-            @click="submitSettings"
-        />
-    </Teleport>
-
     <div class="page-grid booking-settings-page">
+        <Head title="Booking Settings" />
 
+        <Teleport v-if="canTeleportActions" to="#admin-header-actions">
+            <Button
+                label="Save Settings"
+                icon="pi pi-save"
+                severity="primary"
+                class="font-semibold px-4"
+                :loading="form.processing"
+                @click="submitSettings"
+            />
+        </Teleport>
 
         <!-- Main Form Grid -->
         <div class="settings-grid">
@@ -334,20 +417,27 @@ function submitSettings() {
                                 Booking Window (Days)
                             </label>
                             <span class="text-xs text-secondary-color -mt-1">
-                                Maximum number of days in advance patients can select for bookings.
+                                Total number of days (starting from today) patients can select for bookings.
                             </span>
-                            <div class="flex items-center gap-4 mt-2">
-                                <InputNumber
-                                    id="booking_open_days"
-                                    v-model="form.booking_open_days"
-                                    :min="1"
-                                    :max="30"
-                                    showButtons
-                                    class="w-48"
-                                />
+                            <div class="flex flex-wrap items-center gap-4 mt-2">
+                                <div class="booking-window-input">
+                                    <InputNumber
+                                        input-id="booking_open_days"
+                                        v-model="form.booking_open_days"
+                                        :min="1"
+                                        :max="30"
+                                        :use-grouping="false"
+                                        show-buttons
+                                        button-layout="horizontal"
+                                        increment-button-icon="pi pi-plus"
+                                        decrement-button-icon="pi pi-minus"
+                                        fluid
+                                        @input="handleBookingDaysInput"
+                                    />
+                                </div>
                                 <div class="text-xs font-semibold text-secondary-color flex items-center gap-1.5">
                                     <i class="pi pi-info-circle"></i>
-                                    <span>Active booking range: Today through {{ form.booking_open_days }} days from now.</span>
+                                    <span>{{ bookingRangeSummary }}</span>
                                 </div>
                             </div>
                             <InputError :message="form.errors.booking_open_days" class="mt-1" />
@@ -375,10 +465,12 @@ function submitSettings() {
                                         Token Slot Capacity
                                     </label>
                                     <InputNumber
-                                        id="morning_slot_capacity"
+                                        input-id="morning_slot_capacity"
                                         v-model="form.morning_slot_capacity"
                                         :min="0"
-                                        class="w-full"
+                                        :use-grouping="false"
+                                        fluid
+                                        @input="(event) => handleCapacityInput('morning_slot_capacity', event)"
                                     />
                                     <InputError :message="form.errors.morning_slot_capacity" />
                                     <span class="text-xxs text-secondary-color">Maximum tokens issues per morning.</span>
@@ -429,10 +521,12 @@ function submitSettings() {
                                         Token Slot Capacity
                                     </label>
                                     <InputNumber
-                                        id="evening_slot_capacity"
+                                        input-id="evening_slot_capacity"
                                         v-model="form.evening_slot_capacity"
                                         :min="0"
-                                        class="w-full"
+                                        :use-grouping="false"
+                                        fluid
+                                        @input="(event) => handleCapacityInput('evening_slot_capacity', event)"
                                     />
                                     <InputError :message="form.errors.evening_slot_capacity" />
                                     <span class="text-xxs text-secondary-color">Maximum tokens issues per evening.</span>
@@ -886,6 +980,21 @@ function submitSettings() {
 
 .w-48 {
     width: 12rem;
+}
+
+.booking-window-input {
+    width: 11rem;
+    flex-shrink: 0;
+}
+
+.booking-window-input :deep(.p-inputnumber-input) {
+    text-align: center;
+    font-weight: 700;
+    border-radius: 0;
+}
+
+.booking-window-input :deep(.p-inputnumber-button) {
+    width: 2.5rem;
 }
 
 .gap-0\.5 {

@@ -10,19 +10,22 @@ import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
 import { dashboard } from '@/routes';
 import { medicalCertificates } from '@/routes/admin';
 import certificateTypesRoute from '@/routes/admin/certificate-types';
-import { print as printRoute } from '@/routes/admin/medical-certificates';
+import medicalCertificatesRoute, {
+    print as printRoute,
+} from '@/routes/admin/medical-certificates';
 
 type PatientDetails = {
     id: number;
@@ -125,10 +128,7 @@ const props = defineProps<{
     };
 }>();
 
-const mounted = ref(false);
-onMounted(() => {
-    mounted.value = true;
-});
+const mounted = useAdminHeaderTeleport();
 
 const activeTab = ref<'certificates' | 'types'>('certificates');
 
@@ -179,6 +179,72 @@ const editingTypeId = ref<number | null>(null);
 
 const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
+
+const selectedCertificateId = ref<number | null>(
+    props.certificates.data[0]?.id ?? null,
+);
+
+watch(
+    () => props.certificates.data,
+    (list) => {
+        if (!list.length) {
+            selectedCertificateId.value = null;
+
+            return;
+        }
+
+        if (!list.some((item) => item.id === selectedCertificateId.value)) {
+            selectedCertificateId.value = list[0].id;
+        }
+    },
+    { immediate: true },
+);
+
+const selectedCertificate = computed<MedicalCertificateItem | null>(() => {
+    if (!props.certificates.data.length) {
+        return null;
+    }
+
+    return (
+        props.certificates.data.find(
+            (item) => item.id === selectedCertificateId.value,
+        ) ??
+        props.certificates.data[0] ??
+        null
+    );
+});
+
+const {
+    listPaneRef,
+    detailPaneRef,
+    scrollToDetailsOnMobile,
+    scrollToListOnMobile,
+} = useSplitViewScroll();
+
+function selectCertificate(cert: MedicalCertificateItem): void {
+    selectedCertificateId.value = cert.id;
+    scrollToDetailsOnMobile();
+}
+
+function handleCertChargeInput(event: {
+    value: string | number | null;
+}): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+        certForm.charge_amount = parsed;
+    }
+}
+
+function handleTypeChargeInput(event: {
+    value: string | number | null;
+}): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+        typeForm.default_charge = parsed;
+    }
+}
 
 // Selected patient for autocomplete
 const selectedPatient = ref<PatientDetails | null>(null);
@@ -351,17 +417,6 @@ function formatDisplayDate(dateStr: string | null | undefined): string {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
-    });
-}
-
-function formatShortDisplayDate(dateStr: string | null | undefined): string {
-    const parsed = parseLocalDate(dateStr);
-    if (!parsed) {
-        return '-';
-    }
-    return parsed.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
     });
 }
 
@@ -584,7 +639,7 @@ function togglePaymentStatus(cert: MedicalCertificateItem): void {
     const nextPaymentStatus =
         cert.payment_status === 'paid' ? 'unpaid' : 'paid';
     router.patch(
-        medicalCertificates.update(cert.id).url,
+        medicalCertificatesRoute.update(cert.id).url,
         {
             patient_id: cert.patient_id,
             certificate_type_id: cert.certificate_type_id,
@@ -628,7 +683,7 @@ function toggleRecordStatus(cert: MedicalCertificateItem): void {
         },
         accept: () => {
             router.patch(
-                medicalCertificates.update(cert.id).url,
+                medicalCertificatesRoute.update(cert.id).url,
                 {
                     patient_id: cert.patient_id,
                     certificate_type_id: cert.certificate_type_id,
@@ -661,7 +716,7 @@ function submitCertForm(printAfterSave = false): void {
 
     if (isCertEditMode.value && editingCertId.value !== null) {
         const targetId = editingCertId.value;
-        certForm.patch(medicalCertificates.update(targetId).url, {
+        certForm.patch(medicalCertificatesRoute.update(targetId).url, {
             preserveScroll: true,
             onSuccess: () => {
                 showCertDialog.value = false;
@@ -673,7 +728,7 @@ function submitCertForm(printAfterSave = false): void {
             },
         });
     } else {
-        certForm.post(medicalCertificates.store().url, {
+        certForm.post(medicalCertificatesRoute.store().url, {
             preserveScroll: true,
             onSuccess: () => {
                 showCertDialog.value = false;
@@ -705,7 +760,7 @@ function deleteCert(cert: MedicalCertificateItem): void {
             severity: 'danger',
         },
         accept: () => {
-            router.delete(medicalCertificates.destroy(cert.id).url, {
+            router.delete(medicalCertificatesRoute.destroy(cert.id).url, {
                 preserveScroll: true,
             });
         },
@@ -930,7 +985,8 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
         <!-- Interactive Summary KPI Strip -->
         <section v-if="props.summary" class="cert-kpi-grid">
-            <article
+            <button
+                type="button"
                 class="page-card cert-kpi-card cert-kpi-card--interactive"
                 :class="{
                     'is-kpi-selected':
@@ -950,9 +1006,10 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     }}</strong>
                     <span class="cert-kpi-hint">All clinical certificates</span>
                 </div>
-            </article>
+            </button>
 
-            <article
+            <button
+                type="button"
                 class="page-card cert-kpi-card cert-kpi-card--interactive"
                 :class="{
                     'is-kpi-selected':
@@ -971,9 +1028,10 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     }}</strong>
                     <span class="cert-kpi-hint">Valid &amp; verified</span>
                 </div>
-            </article>
+            </button>
 
-            <article
+            <button
+                type="button"
                 class="page-card cert-kpi-card cert-kpi-card--interactive"
                 :class="{
                     'is-kpi-selected':
@@ -992,9 +1050,10 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     }}</strong>
                     <span class="cert-kpi-hint">From paid certificates</span>
                 </div>
-            </article>
+            </button>
 
-            <article
+            <button
+                type="button"
                 class="page-card cert-kpi-card cert-kpi-card--interactive"
                 :class="{
                     'is-kpi-selected':
@@ -1013,127 +1072,90 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     }}</strong>
                     <span class="cert-kpi-hint">Click to filter unpaid</span>
                 </div>
-            </article>
+            </button>
         </section>
 
-        <!-- Main Unified Workspace Card -->
-        <article class="page-card admin-table-card workspace-card">
-            <!-- Top Workspace Toolbar: Tabs + Context Action -->
-            <header class="workspace-toolbar">
-                <div class="workspace-toolbar__left">
-                    <SelectButton
-                        v-model="activeTab"
-                        :options="tabOptions"
-                        option-label="label"
-                        option-value="value"
-                        :allow-empty="false"
-                        class="tab-switcher"
-                        aria-label="Certificate workspace tabs"
+        <!-- Unified Workspace Section Tabs (matching Medicines.vue) -->
+        <div class="page-card workspace-nav-card">
+            <div class="workspace-nav-bar">
+                <div
+                    class="workspace-tab-group"
+                    role="tablist"
+                    aria-label="Certificate workspace tabs"
+                >
+                    <button
+                        v-for="tab in tabOptions"
+                        :key="tab.value"
+                        type="button"
+                        role="tab"
+                        :aria-selected="activeTab === tab.value"
+                        class="workspace-tab-btn"
+                        :class="{ 'is-active': activeTab === tab.value }"
+                        @click="
+                            activeTab = tab.value as 'certificates' | 'types'
+                        "
                     >
-                        <template #option="{ option }">
-                            <span class="switch-option">
-                                <i :class="option.icon"></i>
-                                <span>{{ option.label }}</span>
-                                <span class="tab-count-pill">{{
-                                    option.count
-                                }}</span>
-                            </span>
-                        </template>
-                    </SelectButton>
+                        <i :class="tab.icon"></i>
+                        <span>{{ tab.label }}</span>
+                        <span class="tab-count-pill">{{ tab.count }}</span>
+                    </button>
                 </div>
 
-                <div class="workspace-toolbar__right">
-                    <div
-                        v-if="activeTab === 'certificates'"
-                        class="segment-pills"
-                    >
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': activeQuickSegment === 'all',
-                            }"
-                            @click="selectQuickSegment('all')"
-                        >
-                            All Records
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': activeQuickSegment === 'active',
-                            }"
-                            @click="selectQuickSegment('active')"
-                        >
-                            <span class="dot dot--green"></span>
-                            Active
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': activeQuickSegment === 'unpaid',
-                            }"
-                            @click="selectQuickSegment('unpaid')"
-                        >
-                            <span class="dot dot--amber"></span>
-                            Unpaid
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': activeQuickSegment === 'paid',
-                            }"
-                            @click="selectQuickSegment('paid')"
-                        >
-                            <span class="dot dot--blue"></span>
-                            Paid
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': activeQuickSegment === 'void',
-                            }"
-                            @click="selectQuickSegment('void')"
-                        >
-                            <span class="dot dot--red"></span>
-                            Voided
-                        </button>
-                        <Button
-                            v-if="hasActiveFilters"
-                            label="Clear"
-                            icon="pi pi-filter-slash"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            class="reset-filter-btn"
-                            @click="clearCertFilters"
-                        />
-                    </div>
+                <div class="workspace-nav-bar__right">
                     <Button
-                        v-else
+                        v-if="activeTab === 'types'"
+                        type="button"
                         label="New Certificate Type"
                         icon="pi pi-plus"
                         size="small"
-                        class="p-button-primary toolbar-cta-btn"
+                        class="p-button-primary"
                         @click="openNewType"
                     />
+                    <Button
+                        v-else-if="!mounted"
+                        type="button"
+                        label="Issue Certificate"
+                        icon="pi pi-plus"
+                        size="small"
+                        class="p-button-primary"
+                        @click="openNewCert()"
+                    />
                 </div>
-            </header>
+            </div>
+        </div>
 
-            <!-- TAB 1: Issued Certificates -->
-            <div v-if="activeTab === 'certificates'" class="tab-pane-body">
-                <!-- Integrated Filter Bar -->
-                <div class="cert-filter-bar">
-                    <div class="cert-filter-bar__inputs">
+        <!-- TAB 1: Issued Certificates Split View -->
+        <section
+            v-if="activeTab === 'certificates'"
+            class="certificates-split-view"
+        >
+            <!-- Left Pane: Issued Certificates List -->
+            <article
+                ref="listPaneRef"
+                class="page-card queue-pane split-sticky-pane"
+            >
+                <div class="queue-toolbar">
+                    <div class="queue-toolbar__top">
+                        <div class="queue-toolbar__copy">
+                            <h3 class="panel-title">Issued Certificates</h3>
+                            <p class="panel-subtitle">
+                                Select a certificate to preview, print, or
+                                update
+                            </p>
+                        </div>
+                        <Tag
+                            :value="`${props.certificates.total} total`"
+                            severity="secondary"
+                        />
+                    </div>
+
+                    <div class="queue-search-row">
                         <div class="search-box-wrap">
                             <i class="pi pi-search search-icon"></i>
                             <InputText
                                 id="search-input"
                                 v-model="searchFilter"
-                                placeholder="Search by patient name, certificate # (e.g. MC-00001), or phone..."
+                                placeholder="Search patient, certificate #, or phone..."
                                 class="w-full search-input"
                             />
                             <button
@@ -1146,269 +1168,162 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                                 <i class="pi pi-times"></i>
                             </button>
                         </div>
+                    </div>
 
-                        <div class="filter-select-wrap">
-                            <Select
-                                id="type-filter"
-                                v-model="typeFilter"
-                                :options="props.certificateTypes"
-                                option-label="name"
-                                option-value="id"
-                                placeholder="All Certificate Types"
-                                show-clear
-                                fluid
-                            />
-                        </div>
+                    <div class="catalog-select-row">
+                        <Select
+                            id="type-filter"
+                            v-model="typeFilter"
+                            :options="props.certificateTypes"
+                            option-label="name"
+                            option-value="id"
+                            placeholder="All Types"
+                            show-clear
+                            class="filter-dropdown"
+                        />
 
-                        <div class="filter-select-wrap">
-                            <Select
-                                id="payment-filter"
-                                v-model="paymentStatusFilter"
-                                :options="paymentStatusOptions"
-                                option-label="label"
-                                option-value="value"
-                                placeholder="All Payment Statuses"
-                                show-clear
-                                fluid
-                            />
-                        </div>
+                        <Select
+                            id="payment-filter"
+                            v-model="paymentStatusFilter"
+                            :options="paymentStatusOptions"
+                            option-label="label"
+                            option-value="value"
+                            placeholder="All Payments"
+                            show-clear
+                            class="filter-dropdown"
+                        />
 
-                        <div class="filter-select-wrap">
-                            <Select
-                                id="status-filter"
-                                v-model="statusFilter"
-                                :options="statusOptions"
-                                option-label="label"
-                                option-value="value"
-                                placeholder="All Record Statuses"
-                                show-clear
-                                fluid
-                            />
-                        </div>
+                        <Button
+                            v-if="hasActiveFilters"
+                            v-tooltip.top="'Clear filters'"
+                            type="button"
+                            icon="pi pi-filter-slash"
+                            severity="secondary"
+                            outlined
+                            size="small"
+                            class="action-icon-btn"
+                            aria-label="Clear filters"
+                            @click="clearCertFilters"
+                        />
+                    </div>
+
+                    <div class="queue-filter-pills">
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'all',
+                            }"
+                            @click="selectQuickSegment('all')"
+                        >
+                            All
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'active',
+                            }"
+                            @click="selectQuickSegment('active')"
+                        >
+                            <span class="dot dot--green"></span>
+                            Active
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'unpaid',
+                            }"
+                            @click="selectQuickSegment('unpaid')"
+                        >
+                            <span class="dot dot--amber"></span>
+                            Unpaid
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'paid',
+                            }"
+                            @click="selectQuickSegment('paid')"
+                        >
+                            <span class="dot dot--blue"></span>
+                            Paid
+                        </button>
+                        <button
+                            type="button"
+                            class="queue-filter-pill"
+                            :class="{
+                                'is-active': activeQuickSegment === 'void',
+                            }"
+                            @click="selectQuickSegment('void')"
+                        >
+                            <span class="dot dot--red"></span>
+                            Voided
+                        </button>
                     </div>
                 </div>
 
-                <!-- Certificates DataTable -->
-                <DataTable
+                <!-- Flush Directory List -->
+                <div
                     v-if="props.certificates.data.length > 0"
-                    :value="props.certificates.data"
-                    responsive-layout="scroll"
-                    row-hover
-                    class="admin-table certificates-table"
+                    class="cert-directory-list split-scroll-list"
                 >
-                    <Column
-                        header="Certificate #"
-                        style="min-width: 9.5rem; width: 10.5rem"
+                    <button
+                        v-for="cert in props.certificates.data"
+                        :key="cert.id"
+                        type="button"
+                        class="cert-directory-item"
+                        :class="{
+                            'is-selected': selectedCertificate?.id === cert.id,
+                        }"
+                        @click="selectCertificate(cert)"
                     >
-                        <template #body="{ data }">
-                            <div class="cert-no-cell">
-                                <span class="cert-serial-badge font-mono">
-                                    {{ data.certificate_number }}
+                        <div class="cert-directory-item__left">
+                            <span class="admin-token-chip cert-id-chip">
+                                {{ cert.certificate_number }}
+                            </span>
+                            <div class="cert-directory-item__identity">
+                                <span class="cert-directory-item__name">
+                                    {{ cert.patient_name }}
                                 </span>
-                                <span class="cert-date-sub">
-                                    <i class="pi pi-calendar"></i>
-                                    {{ formatDisplayDate(data.issue_date) }}
+                                <span class="cert-directory-item__meta">
+                                    {{ cert.certificate_type_name }} ·
+                                    {{ formatDisplayDate(cert.issue_date) }}
                                 </span>
                             </div>
-                        </template>
-                    </Column>
+                        </div>
 
-                    <Column header="Patient" style="min-width: 14rem">
-                        <template #body="{ data }">
-                            <div class="patient-identity-cell">
-                                <Avatar
-                                    :label="getInitials(data.patient_name)"
-                                    shape="circle"
-                                    class="patient-cell-avatar"
-                                />
-                                <div class="patient-cell-copy">
-                                    <div class="patient-name-row">
-                                        <span class="patient-name font-bold">{{
-                                            data.patient_name
-                                        }}</span>
-                                        <span
-                                            v-if="data.patient_id"
-                                            class="patient-id-chip"
-                                        >
-                                            #{{ data.patient_id }}
-                                        </span>
-                                    </div>
-                                    <div class="patient-meta-row">
-                                        <span v-if="data.patient_phone">{{
-                                            data.patient_phone
-                                        }}</span>
-                                        <span
-                                            v-if="
-                                                data.patient_phone &&
-                                                (data.patient_age ||
-                                                    data.patient_gender)
-                                            "
-                                            >&bull;</span
-                                        >
-                                        <span v-if="data.patient_age"
-                                            >{{ data.patient_age }}y</span
-                                        >
-                                        <span v-if="data.patient_gender">{{
-                                            data.patient_gender
-                                        }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </template>
-                    </Column>
-
-                    <Column
-                        header="Certificate Type &amp; Validity"
-                        style="min-width: 17rem"
-                    >
-                        <template #body="{ data }">
-                            <div class="type-cell">
-                                <div class="type-header-row">
-                                    <span class="type-name-badge">{{
-                                        data.certificate_type_name
-                                    }}</span>
-                                    <span
-                                        v-if="data.duration_days"
-                                        class="duration-pill"
-                                    >
-                                        {{ data.duration_days }}
-                                        {{
-                                            data.duration_days === 1
-                                                ? 'Day'
-                                                : 'Days'
-                                        }}
-                                    </span>
-                                </div>
+                        <div class="cert-directory-item__right">
+                            <Tag
+                                :value="cert.status.toUpperCase()"
+                                :severity="getStatusSeverity(cert.status)"
+                                rounded
+                                class="cert-list-tag"
+                            />
+                            <span class="cert-directory-item__fee">
+                                <strong>{{
+                                    formatCurrency(cert.charge_amount)
+                                }}</strong>
                                 <span
-                                    v-if="data.diagnosis"
-                                    class="diagnosis-preview"
-                                    :title="data.diagnosis"
-                                >
-                                    {{ data.diagnosis }}
-                                </span>
-                                <span
-                                    v-if="data.start_date && data.end_date"
-                                    class="validity-range-text"
-                                >
-                                    <i class="pi pi-clock"></i>
-                                    {{ formatDisplayDate(data.start_date) }}
-                                    &rarr;
-                                    {{ formatDisplayDate(data.end_date) }}
-                                </span>
-                            </div>
-                        </template>
-                    </Column>
-
-                    <Column
-                        header="Fee &amp; Payment"
-                        style="min-width: 9.5rem; width: 10.5rem"
-                    >
-                        <template #body="{ data }">
-                            <div class="charge-cell">
-                                <span class="fee-amount">{{
-                                    formatCurrency(data.charge_amount)
-                                }}</span>
-                                <button
-                                    type="button"
-                                    class="payment-toggle-btn"
+                                    class="cert-pay-dot"
                                     :class="
-                                        data.payment_status === 'paid'
-                                            ? 'payment-toggle-btn--paid'
-                                            : 'payment-toggle-btn--unpaid'
+                                        cert.payment_status === 'paid'
+                                            ? 'is-paid'
+                                            : 'is-unpaid'
                                     "
-                                    v-tooltip.top="
-                                        'Click to toggle Paid / Unpaid'
-                                    "
-                                    title="Click to toggle Paid / Unpaid"
-                                    @click="togglePaymentStatus(data)"
                                 >
-                                    <i
-                                        :class="
-                                            data.payment_status === 'paid'
-                                                ? 'pi pi-check-circle'
-                                                : 'pi pi-clock'
-                                        "
-                                    ></i>
-                                    <span>{{
-                                        data.payment_status.toUpperCase()
-                                    }}</span>
-                                </button>
-                            </div>
-                        </template>
-                    </Column>
-
-                    <Column
-                        header="Status"
-                        style="min-width: 7.5rem; width: 8rem"
-                    >
-                        <template #body="{ data }">
-                            <button
-                                type="button"
-                                class="status-tag-btn"
-                                v-tooltip.top="'Click to toggle Active / Void'"
-                                title="Click to toggle Active / Void"
-                                @click="toggleRecordStatus(data)"
-                            >
-                                <Tag
-                                    :value="data.status.toUpperCase()"
-                                    :severity="getStatusSeverity(data.status)"
-                                    rounded
-                                />
-                            </button>
-                        </template>
-                    </Column>
-
-                    <Column
-                        header="Actions"
-                        class="text-right"
-                        style="width: 11.5rem; min-width: 11.5rem"
-                    >
-                        <template #body="{ data }">
-                            <div class="actions-cell">
-                                <Button
-                                    icon="pi pi-print"
-                                    severity="info"
-                                    outlined
-                                    size="small"
-                                    v-tooltip.top="'Print / Save PDF'"
-                                    title="Print / Save PDF"
-                                    class="action-btn"
-                                    @click="openPrintPreview(data)"
-                                />
-                                <Button
-                                    icon="pi pi-history"
-                                    severity="secondary"
-                                    outlined
-                                    size="small"
-                                    v-tooltip.top="'Patient Clinical History'"
-                                    title="Patient Clinical History"
-                                    class="action-btn"
-                                    @click="viewPatientHistory(data.patient_id)"
-                                />
-                                <Button
-                                    icon="pi pi-pencil"
-                                    severity="secondary"
-                                    outlined
-                                    size="small"
-                                    v-tooltip.top="'Edit Certificate'"
-                                    title="Edit Certificate"
-                                    class="action-btn"
-                                    @click="openEditCert(data)"
-                                />
-                                <Button
-                                    icon="pi pi-trash"
-                                    severity="danger"
-                                    outlined
-                                    size="small"
-                                    v-tooltip.top="'Delete Certificate'"
-                                    title="Delete Certificate"
-                                    class="action-btn"
-                                    @click="deleteCert(data)"
-                                />
-                            </div>
-                        </template>
-                    </Column>
-                </DataTable>
+                                    {{
+                                        cert.payment_status === 'paid'
+                                            ? 'Paid'
+                                            : 'Unpaid'
+                                    }}
+                                </span>
+                            </span>
+                        </div>
+                    </button>
+                </div>
 
                 <!-- Empty State -->
                 <div v-else class="empty-state">
@@ -1427,20 +1342,21 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     <div class="empty-state__actions">
                         <Button
                             v-if="hasActiveFilters"
+                            type="button"
                             label="Reset Filters"
                             icon="pi pi-filter-slash"
                             severity="secondary"
                             outlined
                             size="small"
-                            class="empty-action-btn"
                             @click="clearCertFilters"
                         />
                         <Button
                             v-else
+                            type="button"
                             label="Issue First Certificate"
                             icon="pi pi-plus"
                             size="small"
-                            class="p-button-primary empty-action-btn"
+                            class="p-button-primary"
                             @click="openNewCert()"
                         />
                     </div>
@@ -1455,7 +1371,6 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                         Showing
                         <strong>{{ props.certificates.data.length }}</strong> of
                         <strong>{{ props.certificates.total }}</strong>
-                        certificates
                     </span>
 
                     <div
@@ -1480,10 +1395,410 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                         />
                     </div>
                 </div>
-            </div>
+            </article>
 
-            <!-- TAB 2: Certificate Types -->
-            <div v-else class="tab-pane-body">
+            <!-- Right Pane: 2 Stacked Certificate Detail Cards -->
+            <div
+                ref="detailPaneRef"
+                class="cert-detail-stack split-detail-anchor"
+            >
+                <template v-if="selectedCertificate">
+                    <button
+                        type="button"
+                        class="split-mobile-back-btn"
+                        @click="scrollToListOnMobile"
+                    >
+                        <i class="pi pi-arrow-left"></i>
+                        <span>Back to Certificates</span>
+                    </button>
+                    <!-- Card 1: Certificate & Patient Header -->
+                    <article class="page-card cert-summary-card">
+                        <div class="cert-summary-top">
+                            <div class="cert-summary-identity">
+                                <Avatar
+                                    :label="
+                                        getInitials(
+                                            selectedCertificate.patient_name,
+                                        )
+                                    "
+                                    shape="circle"
+                                    class="cert-profile-avatar"
+                                />
+                                <div class="cert-summary-copy">
+                                    <div class="cert-summary-badges">
+                                        <span class="admin-token-chip">
+                                            {{
+                                                selectedCertificate.certificate_number
+                                            }}
+                                        </span>
+                                        <Tag
+                                            :value="
+                                                selectedCertificate.certificate_type_name
+                                            "
+                                            severity="secondary"
+                                            rounded
+                                        />
+                                        <button
+                                            type="button"
+                                            class="status-tag-btn"
+                                            v-tooltip.top="
+                                                'Click to toggle Active / Void'
+                                            "
+                                            title="Click to toggle Active / Void"
+                                            @click="
+                                                toggleRecordStatus(
+                                                    selectedCertificate,
+                                                )
+                                            "
+                                        >
+                                            <Tag
+                                                :value="
+                                                    selectedCertificate.status.toUpperCase()
+                                                "
+                                                :severity="
+                                                    getStatusSeverity(
+                                                        selectedCertificate.status,
+                                                    )
+                                                "
+                                                rounded
+                                            />
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="cert-patient-title-btn"
+                                        title="Open patient clinical history"
+                                        @click="
+                                            viewPatientHistory(
+                                                selectedCertificate.patient_id,
+                                            )
+                                        "
+                                    >
+                                        {{ selectedCertificate.patient_name }}
+                                    </button>
+                                    <div class="cert-summary-meta">
+                                        <span
+                                            v-if="
+                                                selectedCertificate.patient_id
+                                            "
+                                        >
+                                            ID #{{
+                                                selectedCertificate.patient_id
+                                            }}
+                                        </span>
+                                        <span
+                                            v-if="
+                                                selectedCertificate.patient_age
+                                            "
+                                        >
+                                            {{
+                                                selectedCertificate.patient_age
+                                            }}
+                                            yrs
+                                        </span>
+                                        <span
+                                            v-if="
+                                                selectedCertificate.patient_gender
+                                            "
+                                        >
+                                            {{
+                                                selectedCertificate.patient_gender
+                                            }}
+                                        </span>
+                                        <span
+                                            v-if="
+                                                selectedCertificate.patient_phone
+                                            "
+                                        >
+                                            <i class="pi pi-phone"></i>
+                                            {{
+                                                selectedCertificate.patient_phone
+                                            }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                class="cert-fee-highlight"
+                                :class="{
+                                    'is-paid':
+                                        selectedCertificate.payment_status ===
+                                        'paid',
+                                }"
+                            >
+                                <span class="cert-fee-highlight__label">
+                                    Certificate Fee
+                                </span>
+                                <strong class="cert-fee-highlight__value">
+                                    {{
+                                        formatCurrency(
+                                            selectedCertificate.charge_amount,
+                                        )
+                                    }}
+                                </strong>
+                                <button
+                                    type="button"
+                                    class="payment-toggle-btn"
+                                    :class="
+                                        selectedCertificate.payment_status ===
+                                        'paid'
+                                            ? 'payment-toggle-btn--paid'
+                                            : 'payment-toggle-btn--unpaid'
+                                    "
+                                    v-tooltip.top="
+                                        'Click to toggle Paid / Unpaid'
+                                    "
+                                    title="Click to toggle Paid / Unpaid"
+                                    @click="
+                                        togglePaymentStatus(selectedCertificate)
+                                    "
+                                >
+                                    <i
+                                        :class="
+                                            selectedCertificate.payment_status ===
+                                            'paid'
+                                                ? 'pi pi-check-circle'
+                                                : 'pi pi-clock'
+                                        "
+                                    ></i>
+                                    <span>{{
+                                        selectedCertificate.payment_status.toUpperCase()
+                                    }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="cert-summary-actions">
+                            <Button
+                                type="button"
+                                icon="pi pi-print"
+                                label="Print / Save PDF"
+                                severity="primary"
+                                size="small"
+                                @click="openPrintPreview(selectedCertificate)"
+                            />
+                            <Button
+                                type="button"
+                                icon="pi pi-history"
+                                label="Patient History"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                @click="
+                                    viewPatientHistory(
+                                        selectedCertificate.patient_id,
+                                    )
+                                "
+                            />
+                            <Button
+                                type="button"
+                                icon="pi pi-pencil"
+                                label="Edit"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                @click="openEditCert(selectedCertificate)"
+                            />
+                            <Button
+                                type="button"
+                                icon="pi pi-trash"
+                                label="Delete"
+                                severity="danger"
+                                outlined
+                                size="small"
+                                @click="deleteCert(selectedCertificate)"
+                            />
+                        </div>
+                    </article>
+
+                    <!-- Card 2: Validity, Diagnosis & Clinical Remarks -->
+                    <article class="page-card cert-section-card">
+                        <div class="section-card-header">
+                            <div class="section-card-header__left">
+                                <span class="section-card-icon">
+                                    <i class="pi pi-file-check"></i>
+                                </span>
+                                <div>
+                                    <h3 class="section-card-title">
+                                        Certificate Details &amp; Validity
+                                    </h3>
+                                    <p class="section-card-subtitle">
+                                        Issued dates, rest / fitness duration,
+                                        and clinical diagnosis
+                                    </p>
+                                </div>
+                            </div>
+
+                            <Tag
+                                v-if="selectedCertificate.duration_days"
+                                :value="`${selectedCertificate.duration_days} ${selectedCertificate.duration_days === 1 ? 'Day' : 'Days'}`"
+                                severity="success"
+                                icon="pi pi-clock"
+                            />
+                        </div>
+
+                        <div class="detail-info-grid">
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-file-edit"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Certificate Type
+                                    </span>
+                                    <strong class="detail-info-tile__value">
+                                        {{
+                                            selectedCertificate.certificate_type_name
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-calendar"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Issue Date
+                                    </span>
+                                    <strong class="detail-info-tile__value">
+                                        {{
+                                            formatDisplayDate(
+                                                selectedCertificate.issue_date,
+                                            )
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-clock"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Validity Range
+                                    </span>
+                                    <strong
+                                        class="detail-info-tile__value"
+                                        :class="{
+                                            'is-empty':
+                                                !selectedCertificate.start_date ||
+                                                !selectedCertificate.end_date,
+                                        }"
+                                    >
+                                        <template
+                                            v-if="
+                                                selectedCertificate.start_date &&
+                                                selectedCertificate.end_date
+                                            "
+                                        >
+                                            {{
+                                                formatDisplayDate(
+                                                    selectedCertificate.start_date,
+                                                )
+                                            }}
+                                            &rarr;
+                                            {{
+                                                formatDisplayDate(
+                                                    selectedCertificate.end_date,
+                                                )
+                                            }}
+                                        </template>
+                                        <template v-else>
+                                            Not specified
+                                        </template>
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div class="detail-info-tile">
+                                <span class="detail-info-tile__icon">
+                                    <i class="pi pi-map-marker"></i>
+                                </span>
+                                <div class="detail-info-tile__body">
+                                    <span class="detail-info-tile__label">
+                                        Patient Location
+                                    </span>
+                                    <strong
+                                        class="detail-info-tile__value"
+                                        :class="{
+                                            'is-empty':
+                                                !selectedCertificate.patient_city &&
+                                                !selectedCertificate.patient_address,
+                                        }"
+                                    >
+                                        {{
+                                            [
+                                                selectedCertificate.patient_city,
+                                                selectedCertificate.patient_address,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ') || 'Not provided'
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="cert-callout cert-callout--neutral">
+                            <span class="cert-callout__label">
+                                <i class="pi pi-heart"></i>
+                                Diagnosis / Medical Condition
+                            </span>
+                            <p
+                                class="cert-callout__text"
+                                :class="{
+                                    'is-empty': !selectedCertificate.diagnosis,
+                                }"
+                            >
+                                {{
+                                    selectedCertificate.diagnosis ||
+                                    'No diagnosis specified'
+                                }}
+                            </p>
+                        </div>
+
+                        <div
+                            v-if="selectedCertificate.notes"
+                            class="cert-callout cert-callout--primary"
+                        >
+                            <span class="cert-callout__label">
+                                <i class="pi pi-info-circle"></i>
+                                Clinical Remarks &amp; Notes
+                            </span>
+                            <p class="cert-callout__text">
+                                {{ selectedCertificate.notes }}
+                            </p>
+                        </div>
+                    </article>
+                </template>
+
+                <article
+                    v-else
+                    class="page-card admin-empty-state admin-empty-state--soft admin-selection-placeholder"
+                >
+                    <div class="empty-state__icon">
+                        <i class="pi pi-file-check"></i>
+                    </div>
+                    <h3>No certificate selected</h3>
+                    <p>
+                        Choose an issued certificate from the list on the left
+                        to view full clinical details, toggle payment, or print
+                        a PDF.
+                    </p>
+                </article>
+            </div>
+        </section>
+
+        <!-- TAB 2: Certificate Types Card -->
+        <article
+            v-else
+            class="page-card admin-table-card workspace-card"
+        >
+            <div class="tab-pane-body">
                 <div class="types-intro-bar">
                     <div>
                         <h4 class="types-intro-bar__title">
@@ -1957,18 +2272,20 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                                 for="charge-amount"
                                 class="form-label font-semibold"
                             >
-                                Certificate Fee (INR)
+                                Certificate Fee (₹)
                                 <span class="required">*</span>
                             </label>
                             <InputNumber
-                                id="charge-amount"
+                                input-id="charge-amount"
                                 v-model="certForm.charge_amount"
                                 mode="decimal"
-                                :minFractionDigits="2"
+                                prefix="₹ "
+                                :minFractionDigits="0"
                                 :maxFractionDigits="2"
                                 :min="0"
-                                placeholder="0.00"
+                                placeholder="₹ 0.00"
                                 fluid
+                                @input="handleCertChargeInput"
                             />
                             <InputError
                                 :message="certForm.errors.charge_amount"
@@ -2139,18 +2456,20 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                             for="default-charge"
                             class="form-label font-semibold"
                         >
-                            Default Fee Amount (INR)
+                            Default Fee Amount (₹)
                             <span class="required">*</span>
                         </label>
                         <InputNumber
-                            id="default-charge"
+                            input-id="default-charge"
                             v-model="typeForm.default_charge"
                             mode="decimal"
-                            :minFractionDigits="2"
+                            prefix="₹ "
+                            :minFractionDigits="0"
                             :maxFractionDigits="2"
                             :min="0"
-                            placeholder="0.00"
+                            placeholder="₹ 0.00"
                             fluid
+                            @input="handleTypeChargeInput"
                         />
                         <InputError :message="typeForm.errors.default_charge" />
                     </div>
@@ -2187,7 +2506,23 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
 <style scoped>
 .certificates-page {
-    gap: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Override global .p-button { width: 100% } from app.scss for inline controls */
+.certificates-page :deep(.p-button:not(.p-autocomplete-dropdown)) {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: 6px;
+}
+
+.certificates-page :deep(.p-inputtext),
+.certificates-page :deep(.p-select),
+.certificates-page :deep(.p-inputnumber-input) {
+    border-radius: 6px;
 }
 
 /* Header Teleported CTA Buttons */
@@ -2202,6 +2537,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .header-action-btn {
     width: auto !important;
     white-space: nowrap !important;
+    border-radius: 6px;
 }
 
 /* KPI Strip */
@@ -2214,8 +2550,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .cert-kpi-card {
     display: flex;
     align-items: center;
-    gap: 0.95rem;
-    padding: 1.1rem 1.2rem;
+    gap: 0.9rem;
+    padding: 1.05rem 1.2rem;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
     transition:
         border-color 0.15s ease,
         transform 0.15s ease,
@@ -2237,13 +2576,13 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
 .cert-kpi-card.is-kpi-selected {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 1px
-        color-mix(in srgb, var(--primary-color) 35%, transparent);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
 .cert-kpi-icon {
-    width: 2.85rem;
-    height: 2.85rem;
+    width: 2.8rem;
+    height: 2.8rem;
     border-radius: 10px;
     display: flex;
     align-items: center;
@@ -2287,10 +2626,10 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .cert-kpi-value {
-    font-size: 1.4rem;
+    font-size: 1.45rem;
     font-weight: 800;
     color: var(--text-color);
-    line-height: 1.25;
+    line-height: 1.2;
 }
 
 .cert-kpi-hint {
@@ -2299,119 +2638,235 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     margin-top: 0.1rem;
 }
 
-/* Main Workspace Card */
+/* Workspace Section Tabs (matching Medicines.vue) */
+.workspace-nav-card,
 .workspace-card {
     padding: 0;
     overflow: hidden;
 }
 
-.workspace-toolbar {
+.workspace-nav-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    padding: 0.8rem 1.15rem;
     flex-wrap: wrap;
 }
 
-.workspace-toolbar__left :deep(.p-selectbutton) {
+.workspace-tab-group {
     display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem;
+    border-radius: 10px;
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
     flex-wrap: wrap;
-    gap: 0.4rem;
 }
 
-.workspace-toolbar__left :deep(.p-togglebutton) {
-    width: auto !important;
-    border-radius: 8px !important;
-    padding: 0.48rem 0.9rem !important;
-}
-
-.switch-option {
+.workspace-tab-btn {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.85rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-color-secondary);
+    font-family: inherit;
+    font-size: 0.84rem;
     font-weight: 700;
+    cursor: pointer;
     white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.workspace-tab-btn:hover {
+    color: var(--text-color);
+}
+
+.workspace-tab-btn.is-active {
+    background: var(--surface-card);
+    color: var(--primary-color);
+    border-color: color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .tab-count-pill {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.45rem;
-    height: 1.3rem;
-    padding: 0 0.4rem;
+    min-width: 1.4rem;
+    height: 1.25rem;
+    padding: 0 0.38rem;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 800;
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
-.workspace-toolbar__right :deep(.p-button),
-.toolbar-cta-btn {
-    width: auto !important;
-    white-space: nowrap !important;
+/* Split View matching MedicineTracking, VitalsTracking, Patients, Medicines & CourierParcels */
+.certificates-split-view {
+    display: grid;
+    grid-template-columns: minmax(21rem, 0.88fr) minmax(0, 1.42fr);
+    gap: 1rem;
+    align-items: start;
 }
 
-/* Filter Bar inside Workspace Card */
-.cert-filter-bar {
-    padding: 1rem 1.25rem;
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
-    border-bottom: 1px solid var(--surface-border);
+@media (max-width: 1080px) {
+    .certificates-split-view {
+        grid-template-columns: 1fr;
+    }
+}
+
+.queue-pane {
+    padding: 0;
+    overflow: hidden;
+}
+
+.queue-toolbar {
+    padding: 1.15rem 1.25rem;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--surface-card);
 }
 
-.cert-filter-bar__top {
+.queue-toolbar__top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
-    flex-wrap: wrap;
 }
 
-.segment-pills {
+.queue-toolbar__copy {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.panel-subtitle {
+    margin: 0;
+    color: var(--text-secondary-color);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.queue-search-row {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 
-.segment-pill {
+.search-box-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.search-icon {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-color-secondary);
+    font-size: 0.85rem;
+    z-index: 1;
+    pointer-events: none;
+}
+
+:deep(.search-input) {
+    padding-left: 2.35rem !important;
+    padding-right: 2.2rem !important;
+    width: 100%;
+}
+
+.search-clear-btn {
+    position: absolute;
+    right: 0.55rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+    width: 1.55rem;
+    height: 1.55rem;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.36rem 0.75rem;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.search-clear-btn:hover {
+    color: var(--text-color);
+    background: var(--surface-hover);
+}
+
+.catalog-select-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.catalog-select-row .filter-dropdown {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.action-icon-btn {
+    width: 2.1rem !important;
+    height: 2.1rem !important;
+    padding: 0 !important;
+}
+
+.queue-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+}
+
+.queue-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.7rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
     color: var(--text-color-secondary);
-    font-size: 0.78rem;
-    font-weight: 700;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
-.segment-pill:hover {
+.queue-filter-pill:hover {
     border-color: var(--primary-color);
     color: var(--text-color);
 }
 
-.segment-pill.is-active {
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+.queue-filter-pill.is-active {
+    background: var(--primary-color);
     border-color: var(--primary-color);
-    color: var(--primary-color);
+    color: var(--primary-contrast-color);
+}
+
+.queue-filter-pill.is-active .dot {
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
 }
 
 .dot {
-    width: 0.48rem;
-    height: 0.48rem;
+    width: 0.46rem;
+    height: 0.46rem;
     border-radius: 50%;
     display: inline-block;
+    flex-shrink: 0;
 }
 
 .dot--green {
@@ -2430,203 +2885,403 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     background: #dc2626;
 }
 
-.reset-filter-btn {
-    width: auto !important;
-    white-space: nowrap !important;
+/* Flush Left Directory List */
+.cert-directory-list {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 22rem);
+    overflow-y: auto;
+    background: var(--surface-card);
 }
 
-.cert-filter-bar__inputs {
-    display: grid;
-    grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-    align-items: center;
-}
-
-.search-box-wrap {
-    position: relative;
+.cert-directory-item {
+    width: 100%;
     display: flex;
     align-items: center;
-    width: 100%;
-}
-
-.search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-color-secondary);
-    z-index: 1;
-    pointer-events: none;
-}
-
-:deep(.search-input) {
-    padding-left: 2.4rem !important;
-    padding-right: 2.2rem !important;
-    width: 100%;
-}
-
-.search-clear-btn {
-    position: absolute;
-    right: 0.6rem;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    color: var(--text-color-secondary);
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.92rem 1.15rem;
+    border: 0;
+    border-bottom: 1px solid var(--surface-border);
+    border-left: 3px solid transparent;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
     cursor: pointer;
-    padding: 0.25rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.search-clear-btn:hover {
-    color: var(--text-color);
+.cert-directory-item:last-child {
+    border-bottom: 0;
+}
+
+.cert-directory-item:hover {
     background: var(--surface-hover);
 }
 
-/* Table Cells */
-.cert-no-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+.cert-directory-item.is-selected {
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-left-color: var(--primary-color);
 }
 
-.cert-serial-badge {
-    display: inline-flex;
-    align-items: center;
-    width: fit-content;
-    font-size: 0.82rem;
-    font-weight: 800;
-    padding: 0.18rem 0.5rem;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
-    color: var(--primary-color);
-    border: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent);
-}
-
-.cert-date-sub {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.74rem;
-    color: var(--text-color-secondary);
-}
-
-.cert-date-sub i {
-    font-size: 0.7rem;
-}
-
-.patient-identity-cell {
+.cert-directory-item__left {
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
-.patient-cell-avatar {
-    width: 2.35rem !important;
-    height: 2.35rem !important;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 15%,
-        var(--surface-card)
-    ) !important;
-    color: var(--primary-color) !important;
-    font-weight: 800 !important;
-    font-size: 0.82rem !important;
-    flex-shrink: 0 !important;
+.cert-id-chip {
+    flex-shrink: 0;
 }
 
-.patient-cell-copy {
+.cert-directory-item__identity {
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.16rem;
     min-width: 0;
 }
 
-.patient-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}
-
-.patient-id-chip {
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 0.08rem 0.4rem;
-    border-radius: 4px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
-    color: var(--text-color-secondary);
-}
-
-.patient-meta-row {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.74rem;
-    color: var(--text-color-secondary);
-    flex-wrap: wrap;
-}
-
-.type-cell,
-.charge-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-
-.type-header-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.type-name-badge {
+.cert-directory-item__name {
+    font-size: 0.94rem;
     font-weight: 700;
     color: var(--text-color);
-    font-size: 0.88rem;
-}
-
-.duration-pill {
-    font-size: 0.68rem;
-    font-weight: 800;
-    background: color-mix(in srgb, #0d9488 12%, var(--surface-card));
-    color: #0d9488;
-    border: 1px solid color-mix(in srgb, #0d9488 30%, transparent);
-    padding: 0.1rem 0.48rem;
-    border-radius: 999px;
-}
-
-.diagnosis-preview {
-    font-size: 0.78rem;
-    color: var(--text-color-secondary);
-    max-width: 280px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.validity-range-text {
+.cert-directory-item__meta {
+    font-size: 0.77rem;
+    color: var(--text-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cert-directory-item__right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.cert-list-tag {
+    font-size: 0.68rem !important;
+    padding: 0.14rem 0.5rem !important;
+}
+
+.cert-directory-item__fee {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--text-color);
+}
+
+.cert-pay-dot {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+}
+
+.cert-pay-dot.is-paid {
+    background: color-mix(in srgb, #16a34a 14%, var(--surface-card));
+    color: #15803d;
+}
+
+.cert-pay-dot.is-unpaid {
+    background: color-mix(in srgb, #d97706 14%, var(--surface-card));
+    color: #b45309;
+}
+
+/* Right Stacked Detail Cards */
+.cert-detail-stack {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.cert-summary-card,
+.cert-section-card {
+    display: grid;
+    gap: 1rem;
+}
+
+.cert-summary-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.cert-summary-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+}
+
+.cert-profile-avatar {
+    width: 3rem !important;
+    height: 3rem !important;
+    background: var(--primary-color) !important;
+    color: var(--primary-contrast-color) !important;
+    font-weight: 700;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.cert-summary-copy {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.cert-summary-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.cert-patient-title-btn {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    text-align: left;
+    font-family: inherit;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.cert-patient-title-btn:hover {
+    color: var(--primary-color);
+}
+
+.cert-summary-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+.cert-summary-meta span {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: 0.73rem;
-    font-weight: 600;
-    color: var(--text-color-secondary);
 }
 
-.validity-range-text i {
-    font-size: 0.68rem;
+.cert-summary-meta i {
+    font-size: 0.76rem;
+    color: var(--primary-color);
+}
+
+.cert-fee-highlight {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.28rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #d97706 32%, var(--surface-border));
+    background: color-mix(in srgb, #d97706 7%, var(--surface-card));
+    flex-shrink: 0;
+}
+
+.cert-fee-highlight.is-paid {
+    border-color: color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+}
+
+.cert-fee-highlight__label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.cert-fee-highlight__value {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.15;
+}
+
+.cert-summary-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+/* Section Card Header */
+.section-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.section-card-header__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.section-card-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.section-card-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.section-card-subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+/* Detail Info Grid */
+.detail-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.detail-info-tile {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.8rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+}
+
+.detail-info-tile__icon {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.detail-info-tile__body {
+    display: grid;
+    gap: 0.16rem;
+    min-width: 0;
+}
+
+.detail-info-tile__label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.detail-info-tile__value {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-color);
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.detail-info-tile__value.is-empty {
+    color: var(--text-secondary-color);
+    font-weight: 500;
+    font-style: italic;
+}
+
+.cert-callout {
+    padding: 0.8rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+}
+
+.cert-callout--neutral {
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+}
+
+.cert-callout--primary {
+    border-left: 3px solid var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+}
+
+.cert-callout__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--primary-color);
+}
+
+.cert-callout__text {
+    margin: 0.28rem 0 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--text-color);
+    white-space: pre-line;
+}
+
+.cert-callout__text.is-empty {
+    color: var(--text-secondary-color);
+    font-style: italic;
 }
 
 .fee-amount {
     font-weight: 800;
     font-size: 0.92rem;
     color: var(--text-color);
+}
+
+@media (max-width: 640px) {
+    .detail-info-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cert-fee-highlight {
+        width: 100%;
+        align-items: flex-start;
+    }
 }
 
 .payment-toggle-btn {

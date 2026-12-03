@@ -11,8 +11,6 @@ import {
 } from '@lucide/vue';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
@@ -20,7 +18,9 @@ import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import { dashboard } from '@/routes';
 import { medicines as medicinesIndexRoute } from '@/routes/admin';
 import categoriesRoute from '@/routes/admin/categories';
@@ -104,10 +104,7 @@ const props = defineProps<{
     };
 }>();
 
-const mounted = ref(false);
-onMounted(() => {
-    mounted.value = true;
-});
+const mounted = useAdminHeaderTeleport();
 
 // Active main tab
 const activeTab = ref<'ledger' | 'categories' | 'sizes'>('ledger');
@@ -385,9 +382,17 @@ function goToPage(url: string | null): void {
     );
 }
 
+const {
+    listPaneRef,
+    detailPaneRef,
+    scrollToDetailsOnMobile,
+    scrollToListOnMobile,
+} = useSplitViewScroll();
+
 function selectGrouped(grouped: GroupedMedicine): void {
     selectedMedicineName.value = grouped.name;
     selectedVariationId.value = grouped.variations?.[0]?.id ?? null;
+    scrollToDetailsOnMobile();
 }
 
 function selectGroupedAndVariation(
@@ -396,6 +401,7 @@ function selectGroupedAndVariation(
 ): void {
     selectedMedicineName.value = grouped.name;
     selectedVariationId.value = variation.id;
+    scrollToDetailsOnMobile();
 }
 
 function selectVariation(variation: Medicine): void {
@@ -406,9 +412,23 @@ function stepTempQuantity(delta: number): void {
     tempQuantity.value = Math.max(0, (Number(tempQuantity.value) || 0) + delta);
 }
 
+function handleTempQuantityInput(event: {
+    value: string | number | null;
+}): void {
+    const parsed = Number(event.value);
+
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+        tempQuantity.value = Math.max(0, Math.trunc(parsed));
+    }
+}
+
 // Update single medicine quantity
 const updatingQuantityId = ref<number | null>(null);
 function saveQuantity(medicineId: number, overrideQuantity?: number): void {
+    if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+    }
+
     const nextQty =
         overrideQuantity !== undefined ? overrideQuantity : tempQuantity.value;
     updatingQuantityId.value = medicineId;
@@ -1012,9 +1032,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
             </button>
         </section>
 
-        <!-- Unified Workspace Toolbar Card -->
+        <!-- Unified Workspace Section Tabs -->
         <div class="page-card workspace-nav-card">
-            <div class="workspace-nav-bar">
+            <div class="workspace-nav-bar workspace-nav-bar--compact">
                 <div
                     class="workspace-tab-group"
                     role="tablist"
@@ -1058,58 +1078,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                     </button>
                 </div>
 
-                <div
-                    v-if="activeTab === 'ledger'"
-                    class="workspace-nav-bar__right"
-                >
-                    <div class="stock-segment-pills">
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{ 'is-active': !stockStatusFilter }"
-                            @click="selectStockStatus('')"
-                        >
-                            All SKUs
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': stockStatusFilter === 'in_stock',
-                            }"
-                            @click="selectStockStatus('in_stock')"
-                        >
-                            <span class="dot dot--green"></span>
-                            In Stock
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active': stockStatusFilter === 'low_stock',
-                            }"
-                            @click="selectStockStatus('low_stock')"
-                        >
-                            <span class="dot dot--amber"></span>
-                            Low Stock
-                        </button>
-                        <button
-                            type="button"
-                            class="segment-pill"
-                            :class="{
-                                'is-active':
-                                    stockStatusFilter === 'out_of_stock',
-                            }"
-                            @click="selectStockStatus('out_of_stock')"
-                        >
-                            <span class="dot dot--red"></span>
-                            Out of Stock
-                        </button>
-                    </div>
-                </div>
-
-                <div v-else class="workspace-nav-bar__right">
+                <div class="workspace-nav-bar__right">
                     <Button
+                        v-if="activeTab !== 'ledger'"
+                        type="button"
                         label="Back to Ledger"
                         icon="pi pi-arrow-left"
                         severity="secondary"
@@ -1118,114 +1090,166 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         class="flat-btn w-auto"
                         @click="activeTab = 'ledger'"
                     />
-                </div>
-            </div>
-
-            <!-- Integrated Search & Filter Row for Ledger Tab -->
-            <div v-if="activeTab === 'ledger'" class="ledger-filter-row">
-                <div class="medicine-search-input-wrap">
-                    <i class="pi pi-search medicine-search-icon"></i>
-                    <InputText
-                        v-model="searchQuery"
-                        placeholder="Search medicine by name, potency (e.g. 200C), or size (e.g. 30ml)..."
-                        class="medicine-search-input"
-                        @keyup.enter="handleSearch"
-                    />
-                    <button
-                        v-if="searchQuery"
+                    <Button
+                        v-else-if="!mounted"
                         type="button"
-                        class="search-clear-icon-btn"
-                        title="Clear search"
-                        @click="handleClearSearch"
-                    >
-                        <i class="pi pi-times"></i>
-                    </button>
+                        label="New Medicine"
+                        icon="pi pi-plus"
+                        size="small"
+                        class="p-button-primary flat-btn w-auto"
+                        @click="openCreateMedicineModal"
+                    />
                 </div>
-
-                <Select
-                    v-model="categoryFilter"
-                    :options="props.categories"
-                    option-label="name"
-                    option-value="id"
-                    placeholder="All Potencies / Categories"
-                    show-clear
-                    class="filter-dropdown"
-                    @change="applyQuery"
-                />
-
-                <Select
-                    v-model="sizeFilter"
-                    :options="props.sizes"
-                    option-label="name"
-                    option-value="id"
-                    placeholder="All Container Sizes"
-                    show-clear
-                    class="filter-dropdown"
-                    @change="applyQuery"
-                />
-
-                <Button
-                    v-if="hasActiveFilters"
-                    label="Reset"
-                    icon="pi pi-filter-slash"
-                    severity="secondary"
-                    outlined
-                    size="small"
-                    class="flat-btn w-auto shrink-0"
-                    @click="clearFilters"
-                />
             </div>
         </div>
 
-        <!-- TAB 1: Ledger Tab View (Split View) -->
+        <!-- TAB 1: Ledger Tab View (Split View matching MedicineTracking, VitalsTracking & Patients) -->
         <div v-if="activeTab === 'ledger'" class="tab-pane-container">
             <div class="medicines-split-view">
-                <!-- Left Pane: Medicines registry -->
+                <!-- Left Pane: Medicines Catalog Directory -->
                 <article
-                    class="page-card admin-table-card medicines-list-pane"
+                    ref="listPaneRef"
+                    class="page-card queue-pane medicines-list-pane split-sticky-pane"
                 >
-                    <header class="pane-sub-toolbar">
-                        <div class="pane-sub-toolbar__left">
-                            <span class="pane-sub-toolbar__icon">
-                                <Pill :size="16" :stroke-width="2.1" />
-                            </span>
-                            <span class="pane-sub-toolbar__title">
-                                Medicines Registry
-                            </span>
-                            <span class="pane-sub-toolbar__count">
-                                {{ props.medicines.total }} medicine group(s)
-                            </span>
+                    <div class="queue-toolbar">
+                        <div class="queue-toolbar__top">
+                            <div class="queue-toolbar__copy">
+                                <h3 class="panel-title">Medicines Catalog</h3>
+                                <p class="panel-subtitle">
+                                    Select a medicine or SKU chip to adjust
+                                    stock
+                                </p>
+                            </div>
+                            <Tag
+                                :value="`${props.medicines.total} medicines`"
+                                severity="secondary"
+                            />
                         </div>
-                        <Button
-                            label="New Medicine"
-                            icon="pi pi-plus"
-                            size="small"
-                            class="p-button-primary flat-btn w-auto"
-                            @click="openCreateMedicineModal"
-                        />
-                    </header>
 
-                    <DataTable
+                        <div class="queue-search-row">
+                            <div class="medicine-search-input-wrap">
+                                <i class="pi pi-search medicine-search-icon"></i>
+                                <InputText
+                                    v-model="searchQuery"
+                                    placeholder="Search medicine, potency (200C), or size (30ml)..."
+                                    class="medicine-search-input"
+                                    @keyup.enter="handleSearch"
+                                />
+                                <button
+                                    v-if="searchQuery"
+                                    type="button"
+                                    class="search-clear-icon-btn"
+                                    title="Clear search"
+                                    @click="handleClearSearch"
+                                >
+                                    <i class="pi pi-times"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="catalog-select-row">
+                            <Select
+                                v-model="categoryFilter"
+                                :options="props.categories"
+                                option-label="name"
+                                option-value="id"
+                                placeholder="All Potencies"
+                                show-clear
+                                class="filter-dropdown"
+                                @change="applyQuery"
+                            />
+                            <Select
+                                v-model="sizeFilter"
+                                :options="props.sizes"
+                                option-label="name"
+                                option-value="id"
+                                placeholder="All Sizes"
+                                show-clear
+                                class="filter-dropdown"
+                                @change="applyQuery"
+                            />
+                            <Button
+                                v-if="hasActiveFilters"
+                                v-tooltip.top="'Reset filters'"
+                                type="button"
+                                icon="pi pi-filter-slash"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="action-icon-btn"
+                                aria-label="Reset filters"
+                                @click="clearFilters"
+                            />
+                        </div>
+
+                        <div class="queue-filter-pills">
+                            <button
+                                type="button"
+                                class="queue-filter-pill"
+                                :class="{ 'is-active': !stockStatusFilter }"
+                                @click="selectStockStatus('')"
+                            >
+                                All SKUs
+                            </button>
+                            <button
+                                type="button"
+                                class="queue-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        stockStatusFilter === 'in_stock',
+                                }"
+                                @click="selectStockStatus('in_stock')"
+                            >
+                                <span class="dot dot--green"></span>
+                                In Stock
+                            </button>
+                            <button
+                                type="button"
+                                class="queue-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        stockStatusFilter === 'low_stock',
+                                }"
+                                @click="selectStockStatus('low_stock')"
+                            >
+                                <span class="dot dot--amber"></span>
+                                Low
+                            </button>
+                            <button
+                                type="button"
+                                class="queue-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        stockStatusFilter === 'out_of_stock',
+                                }"
+                                @click="selectStockStatus('out_of_stock')"
+                            >
+                                <span class="dot dot--red"></span>
+                                Out
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
                         v-if="filteredMedicinesList.length"
-                        :value="filteredMedicinesList"
-                        responsive-layout="scroll"
-                        row-hover
-                        class="admin-table medicines-table"
-                        :row-class="
-                            (data) => ({
+                        class="medicine-directory-list split-scroll-list"
+                    >
+                        <div
+                            v-for="data in filteredMedicinesList"
+                            :key="data.name"
+                            class="medicine-directory-item"
+                            :class="{
                                 'is-selected':
                                     selectedGroupedMedicine?.name === data.name,
-                            })
-                        "
-                        @row-click="(e) => selectGrouped(e.data)"
-                    >
-                        <Column header="Medicine" style="min-width: 13rem">
-                            <template #body="{ data }">
+                            }"
+                            @click="selectGrouped(data)"
+                        >
+                            <div class="medicine-directory-item__top">
                                 <div class="medicine-info-cell">
                                     <Avatar
                                         :label="getInitials(data.name)"
                                         shape="circle"
-                                        class="admin-person-cell__avatar medicine-row-avatar"
+                                        class="medicine-row-avatar"
                                     />
                                     <div class="medicine-info-copy">
                                         <div
@@ -1241,73 +1265,68 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                                 }}
                                                 SKU(s)
                                             </span>
-                                            <span class="medicine-meta__dot"
-                                                >&middot;</span
-                                            >
+                                            <span>&middot;</span>
                                             <span>
                                                 {{ data.total_quantity }} units
-                                                total
+                                            </span>
+                                            <span
+                                                v-if="
+                                                    getLowOrOutSummary(data)
+                                                        .out > 0 ||
+                                                    getLowOrOutSummary(data)
+                                                        .low > 0
+                                                "
+                                                class="stock-sub-alert"
+                                            >
+                                                <span
+                                                    class="dot"
+                                                    :class="
+                                                        getLowOrOutSummary(data)
+                                                            .out > 0
+                                                            ? 'dot--red'
+                                                            : 'dot--amber'
+                                                    "
+                                                ></span>
+                                                <template
+                                                    v-if="
+                                                        getLowOrOutSummary(data)
+                                                            .out > 0
+                                                    "
+                                                >
+                                                    {{
+                                                        getLowOrOutSummary(data)
+                                                            .out
+                                                    }}
+                                                    empty
+                                                </template>
+                                                <template
+                                                    v-if="
+                                                        getLowOrOutSummary(data)
+                                                            .out > 0 &&
+                                                        getLowOrOutSummary(data)
+                                                            .low > 0
+                                                    "
+                                                >
+                                                    &middot;
+                                                </template>
+                                                <template
+                                                    v-if="
+                                                        getLowOrOutSummary(data)
+                                                            .low > 0
+                                                    "
+                                                >
+                                                    {{
+                                                        getLowOrOutSummary(data)
+                                                            .low
+                                                    }}
+                                                    low
+                                                </template>
                                             </span>
                                         </div>
                                     </div>
                                 </div>
-                            </template>
-                        </Column>
 
-                        <Column
-                            header="Potency &amp; Size Variations"
-                            style="min-width: 15.5rem"
-                        >
-                            <template #body="{ data }">
-                                <div class="inline-variations-wrap">
-                                    <button
-                                        v-for="v in (data.variations ?? []).slice(
-                                            0,
-                                            5,
-                                        )"
-                                        :key="v.id"
-                                        type="button"
-                                        class="var-chip"
-                                        :class="[
-                                            getVariationChipClass(v.quantity),
-                                            {
-                                                'var-chip--selected':
-                                                    selectedMedicine?.id ===
-                                                    v.id,
-                                            },
-                                        ]"
-                                        :title="`Click to inspect ${v.category?.name ?? ''} · ${v.size?.name ?? ''} (Qty: ${v.quantity})`"
-                                        @click.stop="
-                                            selectGroupedAndVariation(data, v)
-                                        "
-                                    >
-                                        <span class="var-chip__label">
-                                            {{ v.category?.name ?? 'N/A' }}
-                                            &middot;
-                                            {{ v.size?.name ?? 'N/A' }}
-                                        </span>
-                                        <strong class="var-chip__qty">
-                                            {{ v.quantity }}
-                                        </strong>
-                                    </button>
-                                    <span
-                                        v-if="
-                                            (data.variations?.length ?? 0) > 5
-                                        "
-                                        class="var-chip var-chip--more"
-                                    >
-                                        +{{ data.variations.length - 5 }} more
-                                    </span>
-                                </div>
-                            </template>
-                        </Column>
-
-                        <Column
-                            header="Stock Status"
-                            style="width: 9.5rem; min-width: 9.5rem"
-                        >
-                            <template #body="{ data }">
-                                <div class="stock-status-cell">
+                                <div class="medicine-directory-item__right">
                                     <Tag
                                         :value="
                                             getStockStatusLabel(
@@ -1322,61 +1341,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                         rounded
                                         class="stock-tag-nowrap"
                                     />
-                                    <span
-                                        v-if="
-                                            getLowOrOutSummary(data).out > 0 ||
-                                            getLowOrOutSummary(data).low > 0
-                                        "
-                                        class="stock-sub-alert"
-                                    >
-                                        <span
-                                            class="dot"
-                                            :class="
-                                                getLowOrOutSummary(data).out > 0
-                                                    ? 'dot--red'
-                                                    : 'dot--amber'
-                                            "
-                                        ></span>
-                                        <template
-                                            v-if="
-                                                getLowOrOutSummary(data).out > 0
-                                            "
-                                        >
-                                            {{ getLowOrOutSummary(data).out }}
-                                            empty
-                                        </template>
-                                        <template
-                                            v-if="
-                                                getLowOrOutSummary(data).out >
-                                                    0 &&
-                                                getLowOrOutSummary(data).low > 0
-                                            "
-                                        >
-                                            &middot;
-                                        </template>
-                                        <template
-                                            v-if="
-                                                getLowOrOutSummary(data).low > 0
-                                            "
-                                        >
-                                            {{ getLowOrOutSummary(data).low }}
-                                            low
-                                        </template>
-                                    </span>
-                                </div>
-                            </template>
-                        </Column>
-
-                        <Column
-                            header="Actions"
-                            class="text-right"
-                            header-class="text-right"
-                            style="width: 6rem; min-width: 6rem"
-                        >
-                            <template #body="{ data }">
-                                <div class="row-quick-actions">
                                     <Button
                                         v-tooltip.top="'Add Variation'"
+                                        type="button"
                                         icon="pi pi-plus"
                                         severity="secondary"
                                         text
@@ -1388,20 +1355,51 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                             openAddVariation(data.name)
                                         "
                                     />
-                                    <span
-                                        class="row-chevron"
-                                        :class="{
-                                            'is-active':
-                                                selectedGroupedMedicine?.name ===
-                                                data.name,
-                                        }"
-                                    >
-                                        <i class="pi pi-chevron-right"></i>
-                                    </span>
                                 </div>
-                            </template>
-                        </Column>
-                    </DataTable>
+                            </div>
+
+                            <div
+                                v-if="(data.variations?.length ?? 0) > 0"
+                                class="inline-variations-wrap"
+                            >
+                                <button
+                                    v-for="v in (data.variations ?? []).slice(
+                                        0,
+                                        5,
+                                    )"
+                                    :key="v.id"
+                                    type="button"
+                                    class="var-chip"
+                                    :class="[
+                                        getVariationChipClass(v.quantity),
+                                        {
+                                            'var-chip--selected':
+                                                selectedMedicine?.id === v.id,
+                                        },
+                                    ]"
+                                    :title="`Inspect ${v.category?.name ?? ''} · ${v.size?.name ?? ''} (Qty: ${v.quantity})`"
+                                    @click.stop="
+                                        selectGroupedAndVariation(data, v)
+                                    "
+                                >
+                                    <span class="var-chip__label">
+                                        {{ v.category?.name ?? 'N/A' }}
+                                        &middot;
+                                        {{ v.size?.name ?? 'N/A' }}
+                                    </span>
+                                    <strong class="var-chip__qty">
+                                        {{ v.quantity }}
+                                    </strong>
+                                </button>
+                                <span
+                                    v-if="(data.variations?.length ?? 0) > 5"
+                                    class="var-chip var-chip--more"
+                                >
+                                    +{{ data.variations.length - 5 }} more
+                                </span>
+                            </div>
+                        </div>
+                    </div>
 
                     <div
                         v-else
@@ -1423,6 +1421,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         </p>
                         <Button
                             v-if="hasActiveFilters"
+                            type="button"
                             label="Clear filters"
                             icon="pi pi-filter-slash"
                             severity="secondary"
@@ -1433,6 +1432,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         />
                         <Button
                             v-else
+                            type="button"
                             label="New Medicine"
                             icon="pi pi-plus"
                             size="small"
@@ -1444,7 +1444,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                     <!-- Pagination navigation -->
                     <div
                         v-if="filteredMedicinesList.length"
-                        class="admin-pagination-container"
+                        class="admin-pagination-container medicine-pagination-bar"
                     >
                         <span class="medicine-pagination-summary">
                             Showing
@@ -1476,14 +1476,23 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                     </div>
                 </article>
 
-                <!-- Right Pane: Medicine Details & Quantity Editor -->
-                <article class="page-card medicine-details-pane">
-                    <div
-                        v-if="selectedMedicine"
-                        class="details-pane-container"
-                    >
-                        <header class="medicine-profile-header">
-                            <div class="medicine-detail-identity">
+                <!-- Right Pane: Stacked Cards (matching MedicineTracking, VitalsTracking & Patients) -->
+                <div
+                    ref="detailPaneRef"
+                    class="medicine-detail-stack split-detail-anchor"
+                >
+                    <template v-if="selectedMedicine">
+                        <button
+                            type="button"
+                            class="split-mobile-back-btn"
+                            @click="scrollToListOnMobile"
+                        >
+                            <i class="pi pi-arrow-left"></i>
+                            <span>Back to Catalog</span>
+                        </button>
+                        <!-- Card 1: Selected Medicine & SKU Summary -->
+                        <article class="page-card medicine-summary-card">
+                            <div class="medicine-summary-top">
                                 <div class="medicine-detail-identity__left">
                                     <Avatar
                                         :label="
@@ -1493,95 +1502,151 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                         class="medicine-profile-avatar"
                                     />
                                     <div class="medicine-detail-identity__copy">
-                                        <span class="inspector-eyebrow">
-                                            Selected Variation
-                                        </span>
-                                        <h3
-                                            class="panel-title medicine-selected-title"
-                                        >
+                                        <div class="medicine-selected-badges">
+                                            <span class="admin-token-chip">
+                                                SKU #{{ selectedMedicine.id }}
+                                            </span>
+                                            <span
+                                                class="badge-tag badge-tag--teal"
+                                            >
+                                                <FlaskConical
+                                                    :size="13"
+                                                    :stroke-width="2.2"
+                                                />
+                                                {{
+                                                    selectedMedicine.category
+                                                        ?.name ?? 'N/A'
+                                                }}
+                                            </span>
+                                            <span
+                                                class="badge-tag badge-tag--blue"
+                                            >
+                                                <Beaker
+                                                    :size="13"
+                                                    :stroke-width="2.2"
+                                                />
+                                                {{
+                                                    selectedMedicine.size
+                                                        ?.name ?? 'N/A'
+                                                }}
+                                            </span>
+                                        </div>
+                                        <h2 class="medicine-selected-title">
                                             {{ selectedMedicine.name }}
-                                        </h3>
+                                        </h2>
+                                        <p class="medicine-family-meta">
+                                            {{
+                                                selectedGroupedMedicine
+                                                    ?.variations?.length ?? 0
+                                            }}
+                                            SKU(s) &middot;
+                                            {{
+                                                selectedGroupedMedicine?.total_quantity ??
+                                                0
+                                            }}
+                                            total units across family
+                                        </p>
                                     </div>
                                 </div>
-                                <div class="inspector-header-actions">
-                                    <Button
-                                        icon="pi pi-plus"
-                                        label="Add SKU"
-                                        severity="secondary"
-                                        outlined
-                                        size="small"
-                                        class="flat-btn w-auto"
-                                        @click="
-                                            openAddVariation(
-                                                selectedMedicine.name,
+
+                                <div
+                                    class="medicine-stock-highlight"
+                                    :class="{
+                                        'is-low':
+                                            selectedMedicine.quantity > 0 &&
+                                            selectedMedicine.quantity < 10,
+                                        'is-out':
+                                            selectedMedicine.quantity <= 0,
+                                    }"
+                                >
+                                    <span
+                                        class="medicine-stock-highlight__label"
+                                    >
+                                        Current SKU Stock
+                                    </span>
+                                    <strong
+                                        class="medicine-stock-highlight__value"
+                                    >
+                                        {{ selectedMedicine.quantity }}
+                                        <small>units</small>
+                                    </strong>
+                                    <Tag
+                                        :value="
+                                            getStockStatusLabel(
+                                                selectedMedicine.quantity,
                                             )
                                         "
-                                    />
-                                    <Button
-                                        v-tooltip.top="'Delete this variation'"
-                                        icon="pi pi-trash"
-                                        severity="danger"
-                                        outlined
-                                        size="small"
-                                        class="action-icon-btn"
-                                        aria-label="Delete this variation"
-                                        @click="
-                                            deleteMedicine(selectedMedicine)
+                                        :severity="
+                                            getStockStatusSeverity(
+                                                selectedMedicine.quantity,
+                                            )
                                         "
+                                        rounded
+                                        class="stock-tag-nowrap"
                                     />
                                 </div>
                             </div>
 
-                            <div class="medicine-selected-badges">
-                                <span class="badge-tag font-mono">
-                                    SKU #{{ selectedMedicine.id }}
-                                </span>
-                                <span class="badge-tag badge-tag--teal">
-                                    <FlaskConical
-                                        :size="13"
-                                        :stroke-width="2.2"
-                                    />
-                                    Potency:
-                                    {{
-                                        selectedMedicine.category?.name ?? 'N/A'
-                                    }}
-                                </span>
-                                <span class="badge-tag badge-tag--blue">
-                                    <Beaker :size="13" :stroke-width="2.2" />
-                                    Size:
-                                    {{ selectedMedicine.size?.name ?? 'N/A' }}
-                                </span>
-                            </div>
-                        </header>
-
-                        <!-- Stock Control Card -->
-                        <div class="inventory-card">
-                            <div class="inventory-card__top">
-                                <div>
-                                    <span
-                                        class="detail-label medicine-detail-label"
-                                    >
-                                        CURRENT VARIATION STOCK
-                                    </span>
-                                    <span class="current-stock-big">
-                                        {{ selectedMedicine.quantity }}
-                                        <small>units available</small>
-                                    </span>
-                                </div>
-                                <Tag
-                                    :value="
-                                        getStockStatusLabel(
-                                            selectedMedicine.quantity,
-                                        )
+                            <div class="medicine-summary-actions">
+                                <Button
+                                    type="button"
+                                    icon="pi pi-plus"
+                                    label="Add New Variation"
+                                    severity="secondary"
+                                    outlined
+                                    size="small"
+                                    @click="
+                                        openAddVariation(selectedMedicine.name)
                                     "
-                                    :severity="
-                                        getStockStatusSeverity(
-                                            selectedMedicine.quantity,
-                                        )
-                                    "
-                                    rounded
-                                    class="stock-tag-nowrap"
                                 />
+                                <Button
+                                    type="button"
+                                    icon="pi pi-trash"
+                                    label="Delete SKU"
+                                    severity="danger"
+                                    outlined
+                                    size="small"
+                                    @click="deleteMedicine(selectedMedicine)"
+                                />
+                            </div>
+                        </article>
+
+                        <!-- Card 2: Stock Level Control -->
+                        <article class="page-card stock-control-card">
+                            <div class="section-card-header">
+                                <div class="section-card-header__left">
+                                    <span class="section-card-icon">
+                                        <i class="pi pi-sliders-h"></i>
+                                    </span>
+                                    <div>
+                                        <h3 class="section-card-title">
+                                            Adjust Stock Level
+                                        </h3>
+                                        <p class="section-card-subtitle">
+                                            Use quick steppers or enter an exact
+                                            unit count
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <span
+                                    v-if="
+                                        tempQuantity ===
+                                        selectedMedicine.quantity
+                                    "
+                                    class="qty-sync-pill qty-sync-pill--fresh"
+                                >
+                                    <span class="dot dot--green"></span>
+                                    Up to date
+                                </span>
+                                <span
+                                    v-else
+                                    class="qty-sync-pill qty-sync-pill--dirty"
+                                >
+                                    <span class="dot dot--amber"></span>
+                                    {{ selectedMedicine.quantity }} &rarr;
+                                    {{ tempQuantity }}
+                                </span>
                             </div>
 
                             <!-- 1-Click Quick Stepper Pills -->
@@ -1643,120 +1708,130 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                 </div>
                             </div>
 
-                            <div class="field mb-1">
-                                <label
-                                    for="medicine-quantity"
-                                    class="field-label-strong text-sm"
-                                >
-                                    Adjust Stock Level
-                                </label>
-                                <div class="qty-form">
-                                    <div class="qty-stepper-row">
-                                        <button
-                                            type="button"
-                                            class="qty-step-icon-btn"
-                                            :disabled="tempQuantity <= 0"
-                                            title="Decrease by 1"
-                                            @click="stepTempQuantity(-1)"
-                                        >
-                                            <i class="pi pi-minus"></i>
-                                        </button>
-                                        <InputNumber
-                                            v-model="tempQuantity"
-                                            input-id="medicine-quantity"
-                                            :min="0"
-                                            fluid
-                                            class="medicine-quantity-input"
-                                        />
-                                        <button
-                                            type="button"
-                                            class="qty-step-icon-btn qty-step-icon-btn--plus"
-                                            title="Increase by 1"
-                                            @click="stepTempQuantity(1)"
-                                        >
-                                            <i class="pi pi-plus"></i>
-                                        </button>
-                                    </div>
-                                    <div
+                            <div class="stock-control-footer">
+                                <div class="qty-stepper-row">
+                                    <button
+                                        type="button"
+                                        class="qty-step-icon-btn"
+                                        :disabled="tempQuantity <= 0"
+                                        title="Decrease by 1"
+                                        @click="stepTempQuantity(-1)"
+                                    >
+                                        <i class="pi pi-minus"></i>
+                                    </button>
+                                    <InputNumber
+                                        v-model="tempQuantity"
+                                        input-id="medicine-quantity"
+                                        :min="0"
+                                        :use-grouping="false"
+                                        fluid
+                                        class="medicine-quantity-input"
+                                        @input="handleTempQuantityInput"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="qty-step-icon-btn qty-step-icon-btn--plus"
+                                        title="Increase by 1"
+                                        @click="stepTempQuantity(1)"
+                                    >
+                                        <i class="pi pi-plus"></i>
+                                    </button>
+                                </div>
+
+                                <div class="stock-control-actions">
+                                    <Button
                                         v-if="
                                             tempQuantity !==
                                             selectedMedicine.quantity
                                         "
-                                        class="qty-unsaved-actions"
-                                    >
-                                        <Button
-                                            label="Update Stock"
-                                            icon="pi pi-check"
-                                            severity="success"
-                                            class="flat-btn inventory-card__action"
-                                            :loading="
-                                                updatingQuantityId ===
-                                                selectedMedicine.id
-                                            "
-                                            @click="
-                                                saveQuantity(
-                                                    selectedMedicine.id,
-                                                )
-                                            "
-                                        />
-                                        <Button
-                                            label="Reset"
-                                            icon="pi pi-refresh"
-                                            severity="secondary"
-                                            outlined
-                                            class="flat-btn w-auto"
-                                            @click="
-                                                tempQuantity =
-                                                    selectedMedicine.quantity
-                                            "
-                                        />
-                                    </div>
-                                    <span
-                                        v-else
-                                        class="qty-sync-status qty-sync-status--fresh"
-                                    >
-                                        <span class="dot dot--green"></span>
-                                        Stock level is up to date
-                                    </span>
+                                        type="button"
+                                        label="Reset"
+                                        icon="pi pi-refresh"
+                                        severity="secondary"
+                                        outlined
+                                        size="small"
+                                        @click="
+                                            tempQuantity =
+                                                selectedMedicine.quantity
+                                        "
+                                    />
+                                    <Button
+                                        type="button"
+                                        label="Update Stock"
+                                        icon="pi pi-check"
+                                        severity="success"
+                                        size="small"
+                                        :disabled="
+                                            tempQuantity ===
+                                            selectedMedicine.quantity
+                                        "
+                                        :loading="
+                                            updatingQuantityId ===
+                                            selectedMedicine.id
+                                        "
+                                        @click="
+                                            saveQuantity(selectedMedicine.id)
+                                        "
+                                    />
                                 </div>
                             </div>
-                        </div>
+                        </article>
 
-                        <!-- Product Family variations -->
-                        <div class="medicine-variations-section">
-                            <div class="variation-toolbar">
-                                <div>
-                                    <h4 class="sub-title">
-                                        All Family Variations
-                                    </h4>
-                                    <span class="family-total-sub">
-                                        Total across family:
-                                        <strong>
-                                            {{
-                                                selectedGroupedMedicine?.total_quantity ??
-                                                0
-                                            }}
-                                            units
-                                        </strong>
+                        <!-- Card 3: All Family Variations -->
+                        <article class="page-card variations-card">
+                            <div class="section-card-header">
+                                <div class="section-card-header__left">
+                                    <span class="section-card-icon">
+                                        <i class="pi pi-sitemap"></i>
                                     </span>
+                                    <div>
+                                        <div
+                                            class="section-card-header__title-row"
+                                        >
+                                            <h3 class="section-card-title">
+                                                All Family Variations
+                                            </h3>
+                                            <Tag
+                                                :value="`${selectedGroupedMedicine?.variations?.length ?? 0} SKUs`"
+                                                severity="secondary"
+                                            />
+                                        </div>
+                                        <p class="section-card-subtitle">
+                                            Total across family:
+                                            <strong>
+                                                {{
+                                                    selectedGroupedMedicine?.total_quantity ??
+                                                    0
+                                                }}
+                                                units
+                                            </strong>
+                                        </p>
+                                    </div>
                                 </div>
-                                <span class="badge-count">
-                                    {{
-                                        selectedGroupedMedicine?.variations
-                                            ?.length ?? 0
-                                    }}
-                                    SKUs
-                                </span>
+
+                                <Button
+                                    type="button"
+                                    icon="pi pi-plus"
+                                    label="Add Variation"
+                                    severity="secondary"
+                                    outlined
+                                    size="small"
+                                    @click="openAddVariation()"
+                                />
                             </div>
 
                             <div
-                                v-if="(selectedGroupedMedicine?.variations?.length ?? 0) > 1"
-                                class="mb-2"
+                                v-if="
+                                    (selectedGroupedMedicine?.variations
+                                        ?.length ?? 0) > 1
+                                "
+                                class="variation-filter-wrap"
                             >
+                                <i class="pi pi-search medicine-search-icon"></i>
                                 <InputText
                                     v-model="variationSearchQuery"
                                     placeholder="Filter variations by potency (e.g. 200C) or size (e.g. 30ml)..."
-                                    fluid
+                                    class="medicine-search-input"
                                 />
                             </div>
 
@@ -1799,6 +1874,15 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                                         'N/A'
                                                     }}
                                                 </span>
+                                                <span
+                                                    v-if="
+                                                        selectedMedicine?.id ===
+                                                        variation.id
+                                                    "
+                                                    class="selected-indicator"
+                                                >
+                                                    Active
+                                                </span>
                                             </div>
                                             <div
                                                 class="variation-quantity-copy"
@@ -1809,15 +1893,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                                         {{ variation.quantity }}
                                                         units
                                                     </strong>
-                                                </span>
-                                                <span
-                                                    v-if="
-                                                        selectedMedicine?.id ===
-                                                        variation.id
-                                                    "
-                                                    class="selected-indicator"
-                                                >
-                                                    Active
                                                 </span>
                                             </div>
                                         </div>
@@ -1867,42 +1942,24 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                         </div>
                                     </div>
                                 </div>
-
-                                <!-- Add variation dotted card -->
-                                <button
-                                    type="button"
-                                    class="variation-card dotted-card variation-card--interactive"
-                                    @click="openAddVariation()"
-                                >
-                                    <div
-                                        class="variation-card-header variation-card-header--centered"
-                                    >
-                                        <i
-                                            class="pi pi-plus variation-card-add-icon"
-                                        ></i>
-                                        <span class="variation-card-add-label">
-                                            Add New Potency / Size Variation
-                                        </span>
-                                    </div>
-                                </button>
                             </div>
-                        </div>
-                    </div>
+                        </article>
+                    </template>
 
-                    <div
+                    <article
                         v-else
-                        class="empty-state selection-placeholder medicine-selection-empty-state"
+                        class="page-card admin-empty-state admin-empty-state--soft admin-selection-placeholder"
                     >
                         <div class="empty-state-icon-ring">
                             <Pill :size="28" :stroke-width="1.9" />
                         </div>
                         <h3>No medicine selected</h3>
                         <p>
-                            Click a medicine row in the ledger registry on the
-                            left to see details and inventory controls.
+                            Select a medicine or variation chip from the catalog
+                            on the left to inspect stock and manage variations.
                         </p>
-                    </div>
-                </article>
+                    </article>
+                </div>
             </div>
         </div>
 
@@ -2531,7 +2588,21 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .medicines-page {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1rem;
+}
+
+/* Override global .p-button { width: 100% } from app.scss for inline controls */
+.medicines-page :deep(.p-button:not(.p-autocomplete-dropdown)) {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: 6px;
+}
+
+.medicines-page :deep(.p-inputtext),
+.medicines-page :deep(.p-select),
+.medicines-page :deep(.p-inputnumber-input) {
+    border-radius: 6px;
 }
 
 .header-cta-group {
@@ -2546,6 +2617,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 :deep(.flat-btn.w-auto) {
     width: auto !important;
     white-space: nowrap !important;
+    border-radius: 6px;
 }
 
 .action-icon-btn,
@@ -2570,8 +2642,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .inventory-stat-card {
     display: flex;
     align-items: center;
-    gap: 0.95rem;
-    padding: 1.1rem 1.2rem;
+    gap: 0.9rem;
+    padding: 1.05rem 1.2rem;
     background: var(--surface-card);
     border: 1px solid var(--surface-border);
     box-shadow: var(--card-shadow);
@@ -2672,9 +2744,13 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.85rem 1.25rem;
+    padding: 0.8rem 1.15rem;
     border-bottom: 1px solid var(--surface-border);
     flex-wrap: wrap;
+}
+
+.workspace-nav-bar--compact {
+    border-bottom: 0;
 }
 
 .workspace-tab-group {
@@ -2858,87 +2934,180 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     color: var(--text-color);
 }
 
-/* Split View Layout */
+/* Split View Layout matching MedicineTracking, VitalsTracking & Patients */
 .medicines-split-view {
     display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 1.25rem;
+    grid-template-columns: minmax(21rem, 0.88fr) minmax(0, 1.42fr);
+    gap: 1rem;
     align-items: start;
 }
 
-.medicines-list-pane,
-.medicine-details-pane {
+.queue-pane,
+.medicines-list-pane {
     padding: 0;
     overflow: hidden;
 }
 
-@media (min-width: 1025px) {
-    .medicine-details-pane {
-        position: sticky;
-        top: 1.25rem;
-    }
+.queue-toolbar {
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--surface-card);
 }
 
-.pane-sub-toolbar {
+.queue-toolbar__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.queue-toolbar__copy {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.panel-subtitle {
+    margin: 0;
+    color: var(--text-secondary-color);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.queue-search-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.catalog-select-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.catalog-select-row .filter-dropdown {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.queue-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.queue-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.queue-filter-pill:hover {
+    border-color: var(--primary-color);
+    color: var(--text-color);
+}
+
+.queue-filter-pill.is-active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--primary-contrast-color);
+}
+
+.queue-filter-pill.is-active .dot {
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+
+/* Flush Left Directory List */
+.medicine-directory-list {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 22rem);
+    overflow-y: auto;
+    background: var(--surface-card);
+}
+
+.medicine-directory-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.92rem 1.15rem;
+    border-bottom: 1px solid var(--surface-border);
+    border-left: 3px solid transparent;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.medicine-directory-item:last-child {
+    border-bottom: 0;
+}
+
+.medicine-directory-item:hover {
+    background: var(--surface-hover);
+}
+
+.medicine-directory-item.is-selected {
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-left-color: var(--primary-color);
+}
+
+.medicine-directory-item__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
 }
 
-.pane-sub-toolbar__left {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-}
-
-.pane-sub-toolbar__icon {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    color: var(--primary-color);
+.medicine-directory-item__right {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    gap: 0.25rem;
     flex-shrink: 0;
 }
 
-.pane-sub-toolbar__title {
-    font-size: 0.95rem;
-    font-weight: 800;
-    color: var(--text-color);
-}
-
-.pane-sub-toolbar__count {
-    font-size: 0.76rem;
-    font-weight: 700;
-    padding: 0.14rem 0.5rem;
-    border-radius: 999px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
-    color: var(--text-color-secondary);
-}
-
-/* Medicine Info & Variation Chips in Table */
+/* Medicine Info & Variation Chips */
 .medicine-info-cell {
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.medicine-info-copy {
+    min-width: 0;
 }
 
 .medicine-row-avatar {
     width: 2.35rem !important;
     height: 2.35rem !important;
+    background: var(--primary-color) !important;
+    color: var(--primary-contrast-color) !important;
     font-size: 0.8rem !important;
-    font-weight: 800 !important;
+    font-weight: 700 !important;
+    flex-shrink: 0 !important;
 }
 
 .medicine-title {
-    font-size: 0.92rem;
+    font-size: 0.94rem;
     color: var(--text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .medicine-title--strong,
@@ -2950,9 +3119,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
     font-weight: 500;
-    color: var(--text-color-secondary);
+    color: var(--text-secondary-color);
     margin-top: 0.15rem;
     flex-wrap: wrap;
 }
@@ -2960,17 +3129,17 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .inline-variations-wrap {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.38rem;
+    gap: 0.35rem;
 }
 
 .var-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.22rem 0.28rem 0.22rem 0.55rem;
-    border-radius: 7px;
+    gap: 0.38rem;
+    padding: 0.2rem 0.26rem 0.2rem 0.52rem;
+    border-radius: 6px;
     font-family: inherit;
-    font-size: 0.73rem;
+    font-size: 0.72rem;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-color);
@@ -2986,10 +3155,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.4rem;
-    padding: 0.08rem 0.35rem;
-    border-radius: 5px;
-    font-size: 0.7rem;
+    min-width: 1.35rem;
+    padding: 0.06rem 0.32rem;
+    border-radius: 4px;
+    font-size: 0.69rem;
     font-weight: 800;
     background: var(--surface-ground);
 }
@@ -3030,15 +3199,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     cursor: default;
     padding: 0.2rem 0.5rem;
     font-weight: 700;
-    color: var(--text-color-secondary);
+    color: var(--text-secondary-color);
     background: var(--surface-ground);
-}
-
-.stock-status-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.28rem;
 }
 
 .stock-tag-nowrap {
@@ -3048,48 +3210,20 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .stock-sub-alert {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.28rem;
     font-size: 0.72rem;
     font-weight: 700;
     color: #d97706;
     white-space: nowrap;
 }
 
-.row-quick-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    justify-content: flex-end;
-}
-
-.row-chevron {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-color-secondary);
-    font-size: 0.78rem;
-    transition:
-        transform 0.15s ease,
-        color 0.15s ease,
-        background-color 0.15s ease;
-}
-
-.row-chevron.is-active {
-    color: var(--primary-color);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    transform: translateX(2px);
+.medicine-pagination-bar {
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
 }
 
 .medicine-pagination-summary {
     font-size: 0.82rem;
-    color: var(--text-color-secondary);
+    color: var(--text-secondary-color);
 }
 
 .medicine-pagination-summary strong {
@@ -3098,8 +3232,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 
 /* Empty State Icon Ring */
 .empty-state-icon-ring {
-    width: 3.6rem;
-    height: 3.6rem;
+    width: 3.4rem;
+    height: 3.4rem;
     border-radius: 50%;
     background: color-mix(
         in srgb,
@@ -3110,85 +3244,71 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin: 0 auto 0.5rem;
+    margin: 0 auto 0.4rem;
 }
 
-/* Right Pane Details & Stock Controls */
-.details-pane-container {
-    padding: 1.35rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.15rem;
+/* Right Stacked Cards */
+.medicine-detail-stack {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
 }
 
-.medicine-profile-header {
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--surface-border);
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+.medicine-summary-card,
+.stock-control-card,
+.variations-card {
+    display: grid;
+    gap: 1rem;
 }
 
-.medicine-detail-identity {
+.medicine-summary-top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 1rem;
+    flex-wrap: wrap;
 }
 
 .medicine-detail-identity__left {
     display: flex;
     align-items: center;
-    gap: 0.8rem;
+    gap: 0.9rem;
+    min-width: 0;
+}
+
+.medicine-detail-identity__copy {
+    display: grid;
+    gap: 0.28rem;
     min-width: 0;
 }
 
 .medicine-profile-avatar {
-    width: 2.75rem !important;
-    height: 2.75rem !important;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 14%,
-        var(--surface-card)
-    ) !important;
-    color: var(--primary-color) !important;
-    font-size: 0.92rem !important;
-    font-weight: 800 !important;
+    width: 3rem !important;
+    height: 3rem !important;
+    background: var(--primary-color) !important;
+    color: var(--primary-contrast-color) !important;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
     flex-shrink: 0 !important;
 }
 
-.inspector-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-color-secondary);
-}
-
-.inspector-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-shrink: 0;
-}
-
-.inspector-header-actions :deep(.p-button) {
-    width: auto !important;
-    white-space: nowrap !important;
-}
-
 .medicine-selected-title {
-    margin: 0.1rem 0 0;
-    font-size: 1.2rem;
-    font-weight: 800;
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--text-color);
     line-height: 1.2;
+}
+
+.medicine-family-meta {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
 }
 
 .medicine-selected-badges {
     display: flex;
+    align-items: center;
     flex-wrap: wrap;
     gap: 0.4rem;
 }
@@ -3198,9 +3318,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     align-items: center;
     gap: 0.35rem;
     background: var(--surface-ground);
-    color: var(--text-color-secondary);
+    color: var(--text-secondary-color);
     border: 1px solid var(--surface-border);
-    padding: 0.25rem 0.6rem;
+    padding: 0.24rem 0.58rem;
     border-radius: 6px;
     font-size: 0.74rem;
     font-weight: 700;
@@ -3218,52 +3338,133 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     background: color-mix(in srgb, #2563eb 8%, var(--surface-card));
 }
 
-.inventory-card {
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
-    border-radius: 10px;
-    padding: 1.1rem;
+.medicine-stock-highlight {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    align-items: flex-end;
+    gap: 0.22rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    flex-shrink: 0;
 }
 
-.inventory-card__top {
+.medicine-stock-highlight.is-low {
+    border-color: color-mix(in srgb, #f59e0b 35%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 8%, var(--surface-card));
+}
+
+.medicine-stock-highlight.is-out {
+    border-color: color-mix(in srgb, #ef4444 35%, var(--surface-border));
+    background: color-mix(in srgb, #ef4444 8%, var(--surface-card));
+}
+
+.medicine-stock-highlight__label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.medicine-stock-highlight__value {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.15;
+}
+
+.medicine-stock-highlight__value small {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-secondary-color);
+}
+
+.medicine-summary-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+/* Shared Section Card Headers (matching MedicineTracking, VitalsTracking & Patients) */
+.section-card-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    flex-wrap: wrap;
 }
 
-.medicine-detail-label {
-    display: block;
-    font-size: 0.68rem;
+.section-card-header__left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.section-card-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    color: var(--primary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.section-card-header__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.section-card-title {
+    margin: 0;
+    font-size: 1.05rem;
     font-weight: 700;
-    color: var(--text-color-secondary);
-    letter-spacing: 0.04em;
-    margin-bottom: 0.15rem;
-}
-
-.current-stock-big {
-    font-size: 1.45rem;
-    font-weight: 800;
     color: var(--text-color);
 }
 
-.current-stock-big small {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--text-color-secondary);
+.section-card-subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary-color);
+}
+
+.qty-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 60%, var(--surface-card));
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-secondary-color);
+}
+
+.qty-sync-pill--dirty {
+    border-color: color-mix(in srgb, #f59e0b 40%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 10%, var(--surface-card));
+    color: #d97706;
 }
 
 .quick-step-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.6rem;
     flex-wrap: wrap;
-    padding: 0.55rem 0.75rem;
-    background: var(--surface-card);
+    padding: 0.65rem 0.85rem;
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
     border: 1px solid var(--surface-border);
     border-radius: 8px;
 }
@@ -3272,9 +3473,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 700;
-    color: var(--text-color-secondary);
+    color: var(--text-secondary-color);
 }
 
 .quick-step-bar__label :deep(svg) {
@@ -3285,18 +3486,18 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .quick-step-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: 0.32rem;
 }
 
 .step-pill {
-    padding: 0.24rem 0.54rem;
+    padding: 0.28rem 0.6rem;
     border-radius: 6px;
     font-family: inherit;
-    font-size: 0.74rem;
-    font-weight: 800;
+    font-size: 0.76rem;
+    font-weight: 700;
     cursor: pointer;
     border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    background: var(--surface-card);
     color: var(--text-color);
     transition: all 0.14s ease;
 }
@@ -3313,26 +3514,29 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     background: color-mix(in srgb, #10b981 8%, var(--surface-card));
 }
 
-.qty-form {
+.stock-control-footer {
     display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    margin-top: 0.25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--surface-border);
 }
 
 .qty-stepper-row {
     display: grid;
-    grid-template-columns: 2.5rem 1fr 2.5rem;
-    gap: 0.45rem;
+    grid-template-columns: 2.4rem minmax(6.5rem, 9rem) 2.4rem;
+    gap: 0.4rem;
     align-items: center;
 }
 
 .qty-step-icon-btn {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.4rem;
+    height: 2.4rem;
     padding: 0;
     line-height: 1;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-color);
@@ -3360,59 +3564,25 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .qty-stepper-row :deep(.p-inputnumber-input) {
+    width: 100%;
+    min-width: 0;
     text-align: center;
     font-weight: 800;
-    font-size: 1rem;
-    height: 2.5rem;
+    font-size: 0.98rem;
+    height: 2.4rem;
 }
 
-.qty-unsaved-actions {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.5rem;
-    align-items: center;
-}
-
-.qty-sync-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-}
-
-.qty-sync-status--fresh {
-    color: var(--text-color-secondary);
-}
-
-/* Variations Family Grid */
-.variation-toolbar {
+.stock-control-actions {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.65rem;
+    gap: 0.5rem;
+    flex-wrap: wrap;
 }
 
-.sub-title {
-    font-size: 0.92rem;
-    font-weight: 800;
-    margin: 0;
-    color: var(--text-color);
-}
-
-.family-total-sub {
-    font-size: 0.75rem;
-    color: var(--text-color-secondary);
-}
-
-.badge-count {
-    font-size: 0.75rem;
-    font-weight: 700;
-    background: var(--surface-ground);
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    color: var(--text-color-secondary);
-    border: 1px solid var(--surface-border);
+.variation-filter-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
 }
 
 .variations-grid {
@@ -3422,11 +3592,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .variation-card {
-    background: var(--surface-card);
+    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
     border: 1px solid var(--surface-border);
     border-radius: 8px;
-    padding: 0.75rem 0.9rem;
-    transition: all 0.15s ease;
+    padding: 0.78rem 0.95rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
     width: 100%;
     text-align: left;
     font-family: inherit;
@@ -3441,10 +3611,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .variation-card.is-selected-card {
-    border: 1.5px solid var(--primary-color);
+    border-color: var(--primary-color);
     background: color-mix(
         in srgb,
-        var(--primary-color) 6%,
+        var(--primary-color) 7%,
         var(--surface-card)
     );
 }
@@ -3456,17 +3626,12 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     gap: 0.75rem;
 }
 
-.variation-card-header--centered {
-    justify-content: center;
-    min-height: 1.8rem;
-    gap: 0.45rem;
-}
-
 .variation-name {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.45rem;
-    font-size: 0.86rem;
+    font-size: 0.88rem;
     color: var(--text-color);
 }
 
@@ -3474,15 +3639,15 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    font-size: 0.76rem;
-    color: var(--text-color-secondary);
-    margin-top: 0.2rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
+    margin-top: 0.18rem;
 }
 
 .selected-indicator {
     display: inline-flex;
     align-items: center;
-    padding: 0.08rem 0.42rem;
+    padding: 0.08rem 0.45rem;
     border-radius: 999px;
     background: color-mix(
         in srgb,
@@ -3499,16 +3664,16 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     align-items: center;
     gap: 0.3rem;
     flex-shrink: 0;
-    background: var(--surface-ground);
+    background: var(--surface-card);
     padding: 0.2rem;
     border-radius: 7px;
     border: 1px solid var(--surface-border);
 }
 
 .mini-step-qty {
-    min-width: 1.6rem;
+    min-width: 1.75rem;
     text-align: center;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     font-weight: 800;
     color: var(--text-color);
 }
@@ -3520,8 +3685,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     line-height: 1;
     border-radius: 5px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color-secondary);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    color: var(--text-secondary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3543,33 +3708,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .mini-step-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-}
-
-.variation-card.dotted-card {
-    border: 1.5px dashed var(--surface-border);
-    background: transparent;
-    color: var(--text-color-secondary);
-}
-
-.variation-card.dotted-card:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 4%, transparent);
-}
-
-.variation-card-add-icon {
-    font-size: 0.85rem;
-}
-
-.variation-card-add-label {
-    font-weight: 700;
-    font-size: 0.82rem;
-}
-
-/* Selection Placeholder */
-.selection-placeholder {
-    padding: 3.5rem 2rem;
-    text-align: center;
 }
 
 /* Categories & Sizes Config Views */
@@ -4062,16 +4200,33 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     flex-shrink: 0;
 }
 
-.variation-qty-input :deep(.p-inputnumber-input) {
-    text-align: center;
-    font-weight: 700;
-    padding: 0.35rem 0.4rem !important;
+.variation-qty-input :deep(.p-inputnumber) {
+    width: 100%;
+    display: flex;
 }
 
-.variation-qty-input :deep(.p-inputnumber-button) {
+.variation-qty-input :deep(.p-inputnumber-input) {
+    width: 1%;
+    min-width: 0;
+    flex: 1 1 auto;
+    text-align: center;
+    font-weight: 700;
+    border-radius: 0 !important;
+    padding: 0.35rem 0.25rem !important;
+}
+
+.variation-qty-input :deep(.p-inputnumber-decrement-button) {
+    flex: 0 0 2.1rem;
     width: 2.1rem !important;
     padding: 0 !important;
-    flex-shrink: 0;
+    border-radius: 6px 0 0 6px !important;
+}
+
+.variation-qty-input :deep(.p-inputnumber-increment-button) {
+    flex: 0 0 2.1rem;
+    width: 2.1rem !important;
+    padding: 0 !important;
+    border-radius: 0 6px 6px 0 !important;
 }
 
 .dialog-footer {
@@ -4087,17 +4242,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     .inventory-stats-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    .ledger-filter-row {
-        grid-template-columns: 1fr 1fr;
-    }
-
-    .medicine-search-input-wrap {
-        grid-column: span 2;
-    }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
     .medicines-split-view,
     .content-split {
         grid-template-columns: 1fr;
@@ -4106,13 +4253,17 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 
 @media (max-width: 640px) {
     .inventory-stats-grid,
-    .ledger-filter-row,
     .form-row {
         grid-template-columns: 1fr;
     }
 
-    .medicine-search-input-wrap {
-        grid-column: span 1;
+    .catalog-select-row {
+        flex-wrap: wrap;
+    }
+
+    .medicine-stock-highlight {
+        width: 100%;
+        align-items: flex-start;
     }
 }
 </style>

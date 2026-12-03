@@ -12,6 +12,7 @@ Route::get('/', function () {
     return Inertia::render('Welcome', [
         'clinic' => [
             'name' => $clinic->clinic_name ?: 'AOM Homeopathic Clinic',
+            'tagline' => $clinic->resolvedTagline(),
             'doctorName' => $clinic->doctor_name,
             'doctorTitle' => $clinic->doctor_title,
             'doctorQualifications' => $clinic->doctor_qualifications,

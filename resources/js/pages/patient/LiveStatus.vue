@@ -117,8 +117,18 @@ function reloadLiveQueue(): void {
     });
 }
 
+let isPageActive = true;
+
+onUnmounted(() => {
+    isPageActive = false;
+});
+
 // Listen to real-time updates via Laravel Reverb
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     reloadLiveQueue();
 });
 

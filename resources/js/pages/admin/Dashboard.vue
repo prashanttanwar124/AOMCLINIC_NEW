@@ -3,7 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Chart from 'primevue/chart';
 import Tag from 'primevue/tag';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { booking, dashboard } from '@/routes';
 import {
     appointments,
@@ -117,7 +117,17 @@ defineOptions({
     },
 });
 
+let isPageActive = true;
+
+onBeforeUnmount(() => {
+    isPageActive = false;
+});
+
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     router.reload({
         only: [
             'stats',
@@ -419,9 +429,9 @@ const quickShortcuts = [
 </script>
 
 <template>
-    <Head title="Dashboard" />
-
     <div class="page-grid admin-dashboard-page">
+        <Head title="Dashboard" />
+
         <!-- Top Shortcut & Overview Header -->
         <section class="page-card dashboard-top-bar">
             <div class="dashboard-top-bar__copy">

@@ -4,6 +4,7 @@ import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import { computed, ref } from 'vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import ClinicIntercom from '@/components/ClinicIntercom.vue';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { booking, dashboard, logout } from '@/routes';
 import {
@@ -38,7 +39,7 @@ const page = usePage();
 const mobileMenuActive = ref(false);
 const staticMenuInactive = ref(false);
 
-const user = computed(() => page.props.auth.staff!);
+const user = computed(() => page.props.auth.staff ?? null);
 const appName = computed(() => page.props.name ?? 'Clinic Connect');
 const currentPath = computed(() => page.url);
 
@@ -59,6 +60,11 @@ const canManageStaff = computed(
     () =>
         permissions.value.includes('manage staff') ||
         roles.value.includes('admin'),
+);
+const canAccessIntercom = computed(
+    () =>
+        Boolean(user.value) &&
+        permissions.value.includes('access admin panel'),
 );
 
 const menuItems = computed(() => [
@@ -315,11 +321,13 @@ const closeMobileMenu = (): void => {
                         </div>
                         <div class="user-info">
                             <span class="user-role">Signed In</span>
-                            <span class="user-name">{{ user.name }}</span>
+                            <span class="user-name">{{ user?.name ?? 'Staff' }}</span>
                         </div>
                     </div>
 
                     <div class="admin-topbar-actions">
+                        <ClinicIntercom v-if="canAccessIntercom" />
+
                         <Link
                             :href="logout()"
                             method="post"

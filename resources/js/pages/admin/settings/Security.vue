@@ -70,10 +70,11 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-    <Head title="Security settings" />
+    <div class="section-stack">
+        <Head title="Security settings" />
 
-    <div class="page-card section-stack">
-        <Heading
+        <div class="page-card section-stack">
+            <Heading
             variant="small"
             title="Update password"
             description="Ensure your account is using a long, random password to stay secure"
@@ -131,8 +132,9 @@ const submit = async (): Promise<void> => {
         :twoFactorEnabled="twoFactorEnabled"
     />
 
-    <ManagePasskeys
-        :canManagePasskeys="canManagePasskeys"
-        :passkeys="passkeys"
-    />
+        <ManagePasskeys
+            :canManagePasskeys="canManagePasskeys"
+            :passkeys="passkeys"
+        />
+    </div>
 </template>

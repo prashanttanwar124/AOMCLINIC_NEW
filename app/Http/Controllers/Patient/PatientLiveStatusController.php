@@ -20,7 +20,7 @@ class PatientLiveStatusController extends Controller
     public function show(Request $request): Response
     {
         $patient = $request->user('patient');
-        $today = today();
+        $today = BookingSetting::clinicToday();
 
         $familyIds = [];
         if ($patient) {
@@ -99,7 +99,7 @@ class PatientLiveStatusController extends Controller
         $patientAppointmentToday = $patientAppointmentsToday[0] ?? null;
 
         $settings = BookingSetting::current();
-        $now = now();
+        $now = BookingSetting::clinicNow();
         $currentTime = $now->toTimeString();
 
         $morningOpen = $settings->morning_opening_time;

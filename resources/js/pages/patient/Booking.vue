@@ -7,18 +7,21 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
     index as myAppointments,
     store,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import InputError from '@/components/InputError.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
+import { isIstSessionCutoffPassed } from '@/lib/ist';
 import { dashboard } from '@/routes/patient';
 
 type SessionOption = {
     availableTokens: number[];
     closed: boolean;
+    closingTime?: string | null;
+    cutoffAt?: string | null;
     disabled: boolean;
     label: string;
     remaining: number;
@@ -74,6 +77,71 @@ defineOptions({
 
 const toast = useToast();
 const showMobileNote = ref(false);
+const nowMs = ref(Date.now());
+let istTimer: ReturnType<typeof setInterval> | null = null;
+let isPageActive = true;
+
+const refreshIstClock = (): void => {
+    nowMs.value = Date.now();
+};
+
+const handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible') {
+        refreshIstClock();
+    }
+};
+
+onMounted(() => {
+    istTimer = setInterval(refreshIstClock, 15000);
+    window.addEventListener('focus', refreshIstClock);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+});
+
+onUnmounted(() => {
+    isPageActive = false;
+
+    if (istTimer) {
+        clearInterval(istTimer);
+    }
+
+    window.removeEventListener('focus', refreshIstClock);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+});
+
+const effectiveDateOptions = computed<DateOption[]>(() => {
+    return props.dateOptions.map((dateOption) => {
+        const sessions = dateOption.sessions.map((session) => {
+            const cutoffPassed = isIstSessionCutoffPassed(
+                dateOption.value,
+                session.closingTime,
+                session.cutoffAt,
+                nowMs.value,
+            );
+
+            if (!cutoffPassed) {
+                return session;
+            }
+
+            return {
+                ...session,
+                availableTokens: [],
+                closed: true,
+                disabled: true,
+                remaining: 0,
+            };
+        });
+
+        const disabled =
+            dateOption.disabled ||
+            sessions.every((session) => session.disabled);
+
+        return {
+            ...dateOption,
+            sessions,
+            disabled,
+        };
+    });
+});
 
 const quickReasons = [
     'Routine Follow-up',
@@ -83,16 +151,26 @@ const quickReasons = [
 ];
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
+    if (!isPageActive) {
+        return;
+    }
+
     router.reload({
-        only: ['dateOptions', 'bookingEnabled', 'noticeEnabled', 'noticeText'],
+        only: [
+            'bookablePatients',
+            'dateOptions',
+            'bookingEnabled',
+            'noticeEnabled',
+            'noticeText',
+        ],
     });
 });
 
 const form = reactive({
     patient_id: props.defaultPatientId,
     appointment_date:
-        props.dateOptions.find((option) => !option.disabled)?.value ??
-        props.dateOptions[0]?.value ??
+        effectiveDateOptions.value.find((option) => !option.disabled)?.value ??
+        effectiveDateOptions.value[0]?.value ??
         '',
     appointment_session: '',
     appointment_number: null as number | null,
@@ -100,6 +178,47 @@ const form = reactive({
     errors: {} as Record<string, string>,
     processing: false,
 });
+
+let lastReloadedRolloverDate = '';
+
+watch(
+    effectiveDateOptions,
+    (options) => {
+        const activeDate = options.find(
+            (option) =>
+                option.value === form.appointment_date && !option.disabled,
+        );
+
+        if (activeDate) {
+            return;
+        }
+
+        const nextOpenDate = options.find((option) => !option.disabled);
+
+        if (nextOpenDate) {
+            form.appointment_date = nextOpenDate.value;
+            form.appointment_session =
+                nextOpenDate.sessions.find((session) => !session.disabled)
+                    ?.value ?? '';
+
+            return;
+        }
+
+        const firstDateValue = options[0]?.value ?? '';
+
+        if (
+            props.bookingEnabled &&
+            options.length === 1 &&
+            firstDateValue !== '' &&
+            lastReloadedRolloverDate !== firstDateValue &&
+            isPageActive
+        ) {
+            lastReloadedRolloverDate = firstDateValue;
+            router.reload({ only: ['dateOptions'] });
+        }
+    },
+    { immediate: true },
+);
 
 const hasMultiplePatients = computed(() => props.bookablePatients.length > 1);
 
@@ -114,7 +233,7 @@ const selectedPatientName = computed(
 
 const selectedDate = computed(() => {
     return (
-        props.dateOptions.find(
+        effectiveDateOptions.value.find(
             (option) => option.value === form.appointment_date,
         ) ?? null
     );
@@ -303,8 +422,8 @@ const canSubmit = computed(
     () =>
         props.bookingEnabled &&
         !selectedPatientActiveAppointment.value &&
-        Boolean(form.appointment_date) &&
-        Boolean(form.appointment_session) &&
+        Boolean(selectedDate.value && !selectedDate.value.disabled) &&
+        Boolean(selectedSession.value && !selectedSession.value.disabled) &&
         Boolean(form.appointment_number),
 );
 
@@ -586,7 +705,7 @@ const submit = async (): Promise<void> => {
 
                     <div class="date-cards-grid">
                         <button
-                            v-for="(option, index) in dateOptions"
+                            v-for="(option, index) in effectiveDateOptions"
                             :key="option.value"
                             type="button"
                             class="date-card-btn"
@@ -666,9 +785,11 @@ const submit = async (): Promise<void> => {
                                         </div>
                                         <p class="session-card-btn__sub">
                                             {{
-                                                option.disabled
+                                                option.closed
                                                     ? 'Closed'
-                                                    : `${option.remaining} left · Next #${String(option.availableTokens[0] ?? '-').padStart(2, '0')}`
+                                                    : option.disabled
+                                                      ? 'Full'
+                                                      : `${option.remaining} left · Next #${String(option.availableTokens[0] ?? '-').padStart(2, '0')}`
                                             }}
                                         </p>
                                     </div>
@@ -684,9 +805,11 @@ const submit = async (): Promise<void> => {
                                               : 'success'
                                     "
                                     :value="
-                                        option.disabled
+                                        option.closed
                                             ? 'Closed'
-                                            : `${option.remaining} open`
+                                            : option.disabled
+                                              ? 'Full'
+                                              : `${option.remaining} open`
                                     "
                                     rounded
                                 />

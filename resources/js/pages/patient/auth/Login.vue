@@ -21,7 +21,7 @@ defineOptions({
 
         <div class="care-login__badge">
             <i class="pi pi-heart-fill"></i>
-            <span>Wellness &amp; Care Portal</span>
+            <span>Patient Portal</span>
         </div>
 
         <Form

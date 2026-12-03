@@ -919,3 +919,175 @@ test('past-date pending appointments are excluded from patient upcoming visits a
             ->where('appointments.0.id', $todayPending->id)
         );
 });
+
+test('clinic closing cutoff always uses Indian Standard Time even when server timezone is UTC', function () {
+    config(['app.timezone' => 'UTC']);
+    date_default_timezone_set('UTC');
+
+    // 16:00 UTC = 21:30 IST (clinic closed at 21:00 IST, even though UTC thinks it is 4:00 PM)
+    $this->travelTo(Carbon::parse('2026-12-02 16:00:00', 'UTC'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '07:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Booking')
+            ->where('dateOptions.0.value', '2026-12-02')
+            ->where('dateOptions.0.disabled', true)
+            ->where('dateOptions.0.sessions.0.closed', true)
+            ->where('dateOptions.0.sessions.1.closed', true)
+            ->where('dateOptions.0.sessions.1.closingTime', '21:00:00')
+            ->where('dateOptions.0.sessions.1.cutoffAt', '2026-12-02T20:45:00+05:30')
+            ->where('dateOptions.1.value', '2026-12-03')
+            ->where('dateOptions.1.disabled', false)
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-12-02',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_session');
+
+    // Restore default timezone for subsequent tests
+    config(['app.timezone' => 'Asia/Kolkata']);
+    date_default_timezone_set('Asia/Kolkata');
+});
+
+test('morning booking closes 15 minutes before morning session end while today evening remains open', function () {
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '07:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 1,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    // 16 minutes before morning closing (13:44 IST): morning is still open
+    $this->travelTo(Carbon::parse('2026-12-02 13:44:00', 'Asia/Kolkata'));
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 1)
+            ->where('dateOptions.0.value', '2026-12-02')
+            ->where('dateOptions.0.disabled', false)
+            ->where('dateOptions.0.sessions.0.closed', false)
+            ->where('dateOptions.0.sessions.1.closed', false)
+        );
+
+    // 15 minutes before morning closing (13:45 IST): morning closes, evening remains open
+    $this->travelTo(Carbon::parse('2026-12-02 13:45:00', 'Asia/Kolkata'));
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 1)
+            ->where('dateOptions.0.value', '2026-12-02')
+            ->where('dateOptions.0.disabled', false)
+            ->where('dateOptions.0.sessions.0.value', 'morning')
+            ->where('dateOptions.0.sessions.0.closed', true)
+            ->where('dateOptions.0.sessions.0.disabled', true)
+            ->where('dateOptions.0.sessions.1.value', 'evening')
+            ->where('dateOptions.0.sessions.1.closed', false)
+            ->where('dateOptions.0.sessions.1.disabled', false)
+        );
+
+    // Morning booking is rejected at 13:45 IST
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-12-02',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_session');
+
+    // Evening booking for today succeeds at 13:45 IST
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-12-02',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+});
+
+test('evening booking closes 15 minutes before evening session end and unlocks tomorrow even when booking_open_days is 1', function () {
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '07:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 1,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    // 15 minutes before evening closing (20:45 IST): today is closed, tomorrow unlocks
+    $this->travelTo(Carbon::parse('2026-12-02 20:45:00', 'Asia/Kolkata'));
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 2)
+            ->where('dateOptions.0.value', '2026-12-02')
+            ->where('dateOptions.0.disabled', true)
+            ->where('dateOptions.0.sessions.0.closed', true)
+            ->where('dateOptions.0.sessions.1.closed', true)
+            ->where('dateOptions.1.value', '2026-12-03')
+            ->where('dateOptions.1.disabled', false)
+            ->where('dateOptions.1.sessions.0.closed', false)
+            ->where('dateOptions.1.sessions.1.closed', false)
+        );
+
+    // Booking for today evening is rejected at 20:45 IST
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-12-02',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_session');
+
+    // Booking for tomorrow morning succeeds at 20:45 IST
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-12-03',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($patient)->first()?->appointment_date?->toDateString())
+        ->toBe('2026-12-03');
+});

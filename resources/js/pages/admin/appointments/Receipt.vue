@@ -239,7 +239,7 @@ function handleClose(): void {
                         <div class="amount-received-card">
                             <span class="amount-label">AMOUNT RECEIVED</span>
                             <h2 class="amount-value">
-                                Rs. {{ props.appointment.amount }}
+                                ₹{{ props.appointment.amount }}
                             </h2>
                             <p class="amount-description">
                                 This receipt confirms payment collected for the
