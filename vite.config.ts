@@ -4,6 +4,50 @@ import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
+
+/**
+ * Re-escape Private Use Area icon font glyphs (e.g. PrimeIcons \e925) back to
+ * ASCII CSS hex escapes after Vite/LightningCSS minification so icon fonts
+ * render reliably even when a web server serves CSS without `charset=utf-8`.
+ */
+function escapeCssIconGlyphs(): Plugin {
+    const decoder = new TextDecoder();
+
+    const escapePua = (css: string): string =>
+        css.replace(
+            /([\uE000-\uF8FF])([0-9a-fA-F\s])?/g,
+            (_match, ch: string, next: string | undefined) => {
+                const hex = ch.codePointAt(0)!.toString(16);
+
+                return next !== undefined ? `\\${hex} ${next}` : `\\${hex}`;
+            },
+        );
+
+    return {
+        name: 'escape-css-icon-glyphs',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+            for (const asset of Object.values(bundle)) {
+                if (
+                    asset.type !== 'asset' ||
+                    !asset.fileName.endsWith('.css')
+                ) {
+                    continue;
+                }
+
+                const sourceText =
+                    typeof asset.source === 'string'
+                        ? asset.source
+                        : decoder.decode(asset.source);
+
+                if (/[\uE000-\uF8FF]/.test(sourceText)) {
+                    asset.source = escapePua(sourceText);
+                }
+            }
+        },
+    };
+}
 
 export default defineConfig({
     plugins: [
@@ -28,5 +72,6 @@ export default defineConfig({
         wayfinder({
             formVariants: true,
         }),
+        escapeCssIconGlyphs(),
     ],
 });

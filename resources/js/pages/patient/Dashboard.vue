@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
 import Tag from 'primevue/tag';
+import { computed, ref } from 'vue';
 import {
     create as bookAppointment,
     destroy as destroyAppointment,
@@ -67,26 +67,34 @@ const page = usePage();
 const currentPatientName = computed(() => page.props.auth.patient?.name ?? '');
 const clinicName = computed(
     () =>
-        ((page.props.clinic as { name?: string } | undefined)?.name ||
-            (page.props.name as string) ||
-            'Your Care Space'),
+        (page.props.clinic as { name?: string } | undefined)?.name ||
+        (page.props.name as string) ||
+        'Your Care Space',
 );
 const firstName = computed(() => {
     const full = currentPatientName.value.trim();
+
     return full.split(/\s+/)[0] || '';
 });
 
 const greetingText = computed(() => {
     const hour = getIstHour();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
+
+    if (hour < 12) {
+        return 'Good morning';
+    }
+
+    if (hour < 17) {
+        return 'Good afternoon';
+    }
+
     return 'Good evening';
 });
 
 const pageError = computed(
     () =>
-        (page.props.errors as Record<string, string> | undefined)?.appointment ??
-        null,
+        (page.props.errors as Record<string, string> | undefined)
+            ?.appointment ?? null,
 );
 
 const nextVisit = computed(() => props.appointments[0] ?? null);
@@ -157,7 +165,7 @@ function formatToken(token: string | null): string {
             <section v-if="nextVisit" class="visit-pass">
                 <div class="visit-pass__top">
                     <span class="visit-pass__eyebrow">
-                        <i class="pi pi-calendar-check"></i>
+                        <i class="pi pi-calendar"></i>
                         Upcoming Visit
                     </span>
                     <span class="visit-pass__session">
@@ -181,7 +189,9 @@ function formatToken(token: string | null): string {
                     </div>
 
                     <div class="visit-pass__details">
-                        <strong class="visit-pass__date">{{ nextVisit.date }}</strong>
+                        <strong class="visit-pass__date">{{
+                            nextVisit.date
+                        }}</strong>
                         <span
                             v-if="
                                 nextVisit.patientName &&
@@ -191,7 +201,10 @@ function formatToken(token: string | null): string {
                         >
                             For {{ nextVisit.patientName }}
                         </span>
-                        <span v-if="nextVisit.reason" class="visit-pass__reason">
+                        <span
+                            v-if="nextVisit.reason"
+                            class="visit-pass__reason"
+                        >
                             {{ nextVisit.reason }}
                         </span>
                     </div>
@@ -224,8 +237,8 @@ function formatToken(token: string | null): string {
                 <div class="book-cta-card__copy">
                     <h2>Ready for your next visit?</h2>
                     <p>
-                        Reserve a morning or evening token in seconds — no waiting
-                        in line at the desk.
+                        Reserve a morning or evening token in seconds — no
+                        waiting in line at the desk.
                     </p>
                 </div>
                 <Button
@@ -311,146 +324,148 @@ function formatToken(token: string | null): string {
                     appointments.length === 0 || pastAppointments.length === 0,
             }"
         >
+            <!-- Upcoming Visits Management List -->
+            <section v-if="appointments.length > 0" class="care-section">
+                <header class="care-section__header">
+                    <div class="care-section__title-row">
+                        <h3>Your Upcoming Visits</h3>
+                        <span class="care-count-pill">{{
+                            appointments.length
+                        }}</span>
+                    </div>
+                    <button
+                        type="button"
+                        class="care-text-link"
+                        @click="router.visit(myAppointments().url)"
+                    >
+                        View all <i class="pi pi-angle-right"></i>
+                    </button>
+                </header>
 
-        <!-- Upcoming Visits Management List -->
-        <section v-if="appointments.length > 0" class="care-section">
-            <header class="care-section__header">
-                <div class="care-section__title-row">
-                    <h3>Your Upcoming Visits</h3>
-                    <span class="care-count-pill">{{
-                        appointments.length
-                    }}</span>
-                </div>
-                <button
-                    type="button"
-                    class="care-text-link"
-                    @click="router.visit(myAppointments().url)"
-                >
-                    View all <i class="pi pi-angle-right"></i>
-                </button>
-            </header>
+                <div class="visit-list">
+                    <article
+                        v-for="visit in appointments"
+                        :key="visit.id"
+                        class="visit-row"
+                    >
+                        <div class="visit-row__top">
+                            <div
+                                class="visit-row__token"
+                                :class="visit.session.toLowerCase()"
+                            >
+                                <span>#{{ formatToken(visit.number) }}</span>
+                            </div>
 
-            <div class="visit-list">
-                <article
-                    v-for="visit in appointments"
-                    :key="visit.id"
-                    class="visit-row"
-                >
-                    <div class="visit-row__top">
-                        <div
-                            class="visit-row__token"
-                            :class="visit.session.toLowerCase()"
-                        >
-                            <span>#{{ formatToken(visit.number) }}</span>
+                            <div class="visit-row__info">
+                                <div class="visit-row__title-line">
+                                    <strong>{{ visit.date }}</strong>
+                                    <Tag
+                                        :value="visit.session"
+                                        :severity="
+                                            visit.session === 'Morning'
+                                                ? 'warn'
+                                                : 'info'
+                                        "
+                                        class="care-tag"
+                                    />
+                                </div>
+                                <p
+                                    v-if="
+                                        visit.patientName &&
+                                        visit.patientName !== currentPatientName
+                                    "
+                                    class="visit-row__sub"
+                                >
+                                    For {{ visit.patientName }}
+                                </p>
+                                <p
+                                    v-if="visit.reason"
+                                    class="visit-row__reason"
+                                >
+                                    {{ visit.reason }}
+                                </p>
+                            </div>
                         </div>
 
-                        <div class="visit-row__info">
-                            <div class="visit-row__title-line">
-                                <strong>{{ visit.date }}</strong>
-                                <Tag
-                                    :value="visit.session"
-                                    :severity="
-                                        visit.session === 'Morning'
-                                            ? 'warn'
-                                            : 'info'
-                                    "
-                                    class="care-tag"
-                                />
-                            </div>
-                            <p
+                        <div v-if="visit.canCancel" class="visit-row__actions">
+                            <Button
+                                label="Edit / Reschedule"
+                                icon="pi pi-pencil"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="care-btn"
+                                @click="router.visit(myAppointments().url)"
+                            />
+                            <Button
+                                label="Cancel"
+                                icon="pi pi-times"
+                                severity="danger"
+                                text
+                                size="small"
+                                class="care-btn"
+                                @click="openCancelDialog(visit, false)"
+                            />
+                        </div>
+                        <div v-else class="visit-row__locked">
+                            <i class="pi pi-lock"></i>
+                            <span>
+                                Session started
+                                <template v-if="visit.sessionStartLabel">
+                                    ({{ visit.sessionStartLabel }})
+                                </template>
+                            </span>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Recent Completed Visits -->
+            <section v-if="pastAppointments.length > 0" class="care-section">
+                <header class="care-section__header">
+                    <h3>Recent Visits</h3>
+                    <button
+                        type="button"
+                        class="care-text-link"
+                        @click="router.visit(myAppointments().url)"
+                    >
+                        Full history <i class="pi pi-angle-right"></i>
+                    </button>
+                </header>
+
+                <div class="past-list">
+                    <article
+                        v-for="(visit, index) in pastAppointments.slice(0, 3)"
+                        :key="index"
+                        class="past-row"
+                    >
+                        <div class="past-row__top">
+                            <strong>{{ visit.date }}</strong>
+                            <span
                                 v-if="
                                     visit.patientName &&
                                     visit.patientName !== currentPatientName
                                 "
-                                class="visit-row__sub"
+                                class="past-row__for"
                             >
-                                For {{ visit.patientName }}
-                            </p>
-                            <p v-if="visit.reason" class="visit-row__reason">
-                                {{ visit.reason }}
-                            </p>
+                                {{ visit.patientName }}
+                            </span>
                         </div>
-                    </div>
-
-                    <div v-if="visit.canCancel" class="visit-row__actions">
-                        <Button
-                            label="Edit / Reschedule"
-                            icon="pi pi-pencil"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            class="care-btn"
-                            @click="router.visit(myAppointments().url)"
-                        />
-                        <Button
-                            label="Cancel"
-                            icon="pi pi-times"
-                            severity="danger"
-                            text
-                            size="small"
-                            class="care-btn"
-                            @click="openCancelDialog(visit, false)"
-                        />
-                    </div>
-                    <div v-else class="visit-row__locked">
-                        <i class="pi pi-lock"></i>
-                        <span>
-                            Session started
-                            <template v-if="visit.sessionStartLabel">
-                                ({{ visit.sessionStartLabel }})
-                            </template>
-                        </span>
-                    </div>
-                </article>
-            </div>
-        </section>
-
-        <!-- Recent Completed Visits -->
-        <section v-if="pastAppointments.length > 0" class="care-section">
-            <header class="care-section__header">
-                <h3>Recent Visits</h3>
-                <button
-                    type="button"
-                    class="care-text-link"
-                    @click="router.visit(myAppointments().url)"
-                >
-                    Full history <i class="pi pi-angle-right"></i>
-                </button>
-            </header>
-
-            <div class="past-list">
-                <article
-                    v-for="(visit, index) in pastAppointments.slice(0, 3)"
-                    :key="index"
-                    class="past-row"
-                >
-                    <div class="past-row__top">
-                        <strong>{{ visit.date }}</strong>
-                        <span
-                            v-if="
-                                visit.patientName &&
-                                visit.patientName !== currentPatientName
-                            "
-                            class="past-row__for"
+                        <p v-if="visit.diagnosis" class="past-row__line">
+                            <span>Diagnosis:</span> {{ visit.diagnosis }}
+                        </p>
+                        <p v-if="visit.treatment" class="past-row__line">
+                            <span>Treatment:</span> {{ visit.treatment }}
+                        </p>
+                        <p
+                            v-if="!visit.diagnosis && !visit.treatment"
+                            class="past-row__line past-row__line--muted"
                         >
-                            {{ visit.patientName }}
-                        </span>
-                    </div>
-                    <p v-if="visit.diagnosis" class="past-row__line">
-                        <span>Diagnosis:</span> {{ visit.diagnosis }}
-                    </p>
-                    <p v-if="visit.treatment" class="past-row__line">
-                        <span>Treatment:</span> {{ visit.treatment }}
-                    </p>
-                    <p
-                        v-if="!visit.diagnosis && !visit.treatment"
-                        class="past-row__line past-row__line--muted"
-                    >
-                        Visit completed
-                    </p>
-                </article>
-            </div>
-        </section>
+                            Visit completed
+                        </p>
+                    </article>
+                </div>
+            </section>
         </div>
 
         <!-- Cancel Confirmation Dialog -->
@@ -462,9 +477,12 @@ function formatToken(token: string | null): string {
         >
             <p class="cancel-dialog-text">
                 Are you sure you want to cancel your
-                <strong>{{ cancellingVisit?.session }}</strong> visit
-                (<strong>Token #{{ formatToken(cancellingVisit?.number ?? null) }}</strong>)
-                on <strong>{{ cancellingVisit?.date }}</strong>?
+                <strong>{{ cancellingVisit?.session }}</strong> visit (<strong
+                    >Token #{{
+                        formatToken(cancellingVisit?.number ?? null)
+                    }}</strong
+                >) on <strong>{{ cancellingVisit?.date }}</strong
+                >?
             </p>
 
             <template #footer>
@@ -678,7 +696,9 @@ function formatToken(token: string | null): string {
     font-weight: 800;
     cursor: pointer;
     border: none;
-    transition: transform 0.14s ease, background 0.15s ease;
+    transition:
+        transform 0.14s ease,
+        background 0.15s ease;
 }
 
 .visit-pass__btn:active {
@@ -764,7 +784,10 @@ function formatToken(token: string | null): string {
     border: 1px solid #dce8e2;
     cursor: pointer;
     font-family: inherit;
-    transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+        transform 0.14s ease,
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
     box-shadow: 0 2px 10px rgba(15, 45, 38, 0.03);
 }
 

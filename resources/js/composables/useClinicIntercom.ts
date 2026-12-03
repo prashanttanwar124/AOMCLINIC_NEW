@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/vue3';
-import { useEcho } from '@laravel/echo-vue';
+import { useConnectionStatus, useEcho } from '@laravel/echo-vue';
 import { useToast } from 'primevue/usetoast';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useIntercomSound } from '@/composables/useIntercomSound';
 import http, { extractErrors } from '@/lib/http';
 import { acknowledge, index, store } from '@/routes/admin/intercom';
@@ -60,6 +60,21 @@ export function useClinicIntercom() {
     const selectedTarget = ref<IntercomTarget>('all');
     const customBody = ref('');
     const errorMessage = ref<string | null>(null);
+    const realtimeConnected = ref(false);
+
+    const knownMessageIds = new Set<number>();
+    const knownAcknowledgedIds = new Set<number>();
+    let hasInitialLoad = false;
+    let pollInFlight = false;
+    let fallbackPollTimer: ReturnType<typeof setInterval> | null = null;
+
+    function recordKnownMessage(msg: IntercomMessagePayload): void {
+        knownMessageIds.add(msg.id);
+
+        if (msg.acknowledgedAt !== null) {
+            knownAcknowledgedIds.add(msg.id);
+        }
+    }
 
     const isTargetedToMe = (msg: IntercomMessagePayload): boolean => {
         return (
@@ -267,13 +282,23 @@ export function useClinicIntercom() {
                 Boolean(data.hasOlder) || olderMessages.value.length > 0;
             todayDate.value = nextTodayDate;
 
+            for (const msg of todayMessages.value) {
+                recordKnownMessage(msg);
+            }
+
             if (includeOlder) {
                 olderMessages.value = mergeMessages(
                     data.olderMessages ?? [],
                     olderMessages.value,
                 );
                 olderLoaded.value = true;
+
+                for (const msg of olderMessages.value) {
+                    recordKnownMessage(msg);
+                }
             }
+
+            hasInitialLoad = true;
         } catch {
             errorMessage.value = 'Unable to load intercom messages right now.';
         } finally {
@@ -319,6 +344,7 @@ export function useClinicIntercom() {
             });
 
             if (data?.message) {
+                recordKnownMessage(data.message);
                 upsertMessage(data.message);
             }
 
@@ -364,6 +390,7 @@ export function useClinicIntercom() {
             }>(acknowledge.url(messageId));
 
             if (data?.message) {
+                recordKnownMessage(data.message);
                 updateExistingMessage(data.message);
             }
         } catch {
@@ -403,7 +430,13 @@ export function useClinicIntercom() {
     }
 
     function handleIncomingSent(incoming: IntercomMessagePayload): void {
+        const alreadyKnown = knownMessageIds.has(incoming.id);
+        recordKnownMessage(incoming);
         upsertMessage(incoming);
+
+        if (alreadyKnown) {
+            return;
+        }
 
         if (incoming.senderId === currentUserId.value) {
             return;
@@ -435,7 +468,13 @@ export function useClinicIntercom() {
     }
 
     function handleIncomingAcknowledged(updated: IntercomMessagePayload): void {
+        const alreadyKnownAck = knownAcknowledgedIds.has(updated.id);
+        recordKnownMessage(updated);
         updateExistingMessage(updated);
+
+        if (alreadyKnownAck) {
+            return;
+        }
 
         if (updated.acknowledgedById === currentUserId.value) {
             return;
@@ -467,7 +506,45 @@ export function useClinicIntercom() {
         );
     }
 
-    useEcho<IntercomBroadcastPayload>(
+    async function pollForUpdates(): Promise<void> {
+        if (
+            realtimeConnected.value ||
+            !hasInitialLoad ||
+            loading.value ||
+            pollInFlight ||
+            !staff.value
+        ) {
+            return;
+        }
+
+        pollInFlight = true;
+
+        try {
+            const { data } = await http.get<IntercomIndexResponse>(index.url());
+            const serverMessages = data.messages ?? [];
+
+            for (const msg of serverMessages) {
+                if (!knownMessageIds.has(msg.id)) {
+                    handleIncomingSent(msg);
+                } else if (
+                    msg.acknowledgedAt !== null &&
+                    !knownAcknowledgedIds.has(msg.id)
+                ) {
+                    handleIncomingAcknowledged(msg);
+                }
+            }
+
+            hasOlder.value =
+                Boolean(data.hasOlder) || olderMessages.value.length > 0;
+            todayDate.value = data.todayDate ?? todayDate.value;
+        } catch {
+            // Silent retry on next interval
+        } finally {
+            pollInFlight = false;
+        }
+    }
+
+    const sentEcho = useEcho<IntercomBroadcastPayload>(
         'clinic-intercom',
         'IntercomMessageSent',
         (payload) => {
@@ -487,6 +564,14 @@ export function useClinicIntercom() {
         },
     );
 
+    const connectionStatus = useConnectionStatus();
+
+    watch(connectionStatus, (status) => {
+        if (status !== 'connected') {
+            realtimeConnected.value = false;
+        }
+    });
+
     watch(drawerOpen, (open) => {
         if (open) {
             unreadCount.value = 0;
@@ -494,7 +579,26 @@ export function useClinicIntercom() {
     });
 
     onMounted(() => {
-        fetchMessages(false);
+        const channel = sentEcho.channel();
+        channel.subscribed(() => {
+            realtimeConnected.value = true;
+        });
+        channel.error(() => {
+            realtimeConnected.value = false;
+        });
+
+        void fetchMessages(false);
+
+        fallbackPollTimer = setInterval(() => {
+            void pollForUpdates();
+        }, 4000);
+    });
+
+    onUnmounted(() => {
+        if (fallbackPollTimer) {
+            clearInterval(fallbackPollTimer);
+            fallbackPollTimer = null;
+        }
     });
 
     function openDrawer(): void {
@@ -528,6 +632,7 @@ export function useClinicIntercom() {
         primaryRoleLabel,
         isMuted,
         audioBlocked,
+        realtimeConnected,
         latestPendingIncoming,
         toggleMute,
         testChime,

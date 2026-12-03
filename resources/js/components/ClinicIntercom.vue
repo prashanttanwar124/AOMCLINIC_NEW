@@ -3,7 +3,9 @@ import {
     BellRing,
     CheckCheck,
     History,
+    LoaderCircle,
     Radio,
+    RefreshCw,
     Send,
     Volume2,
     VolumeX,
@@ -44,6 +46,7 @@ const {
     primaryRoleLabel,
     isMuted,
     audioBlocked,
+    realtimeConnected,
     latestPendingIncoming,
     toggleMute,
     testChime,
@@ -128,8 +131,8 @@ function getTargetSeverity(
                 "
                 @click="audioBlocked && !isMuted ? testChime() : toggleMute()"
             >
-                <VolumeX v-if="isMuted" :size="16" />
-                <Volume2 v-else :size="16" />
+                <VolumeX v-if="isMuted" :size="18" class="intercom-svg-icon" />
+                <Volume2 v-else :size="18" class="intercom-svg-icon" />
             </button>
 
             <button
@@ -140,7 +143,10 @@ function getTargetSeverity(
                 v-tooltip.bottom="'Clinic Intercom'"
                 @click="openDrawer"
             >
-                <Radio :size="16" class="intercom-trigger-icon" />
+                <Radio
+                    :size="18"
+                    class="intercom-trigger-icon intercom-svg-icon"
+                />
                 <span class="intercom-trigger-label">Intercom</span>
                 <span
                     v-if="unreadCount > 0"
@@ -191,7 +197,7 @@ function getTargetSeverity(
                 <div class="intercom-drawer-header">
                     <div class="intercom-drawer-title-group">
                         <span class="intercom-header-icon">
-                            <Radio :size="18" />
+                            <Radio :size="20" class="intercom-svg-icon" />
                         </span>
                         <div>
                             <div class="intercom-drawer-title-row">
@@ -206,36 +212,40 @@ function getTargetSeverity(
                                 />
                             </div>
                             <span class="intercom-drawer-subtitle">
+                                <span
+                                    class="intercom-live-dot"
+                                    :class="
+                                        realtimeConnected
+                                            ? 'is-live'
+                                            : 'is-sync'
+                                    "
+                                />
                                 {{
                                     todayDate
                                         ? `Shift · ${todayDate} (IST)`
                                         : 'Real-time Clinic Feed'
                                 }}
+                                ·
+                                {{ realtimeConnected ? 'Live' : 'Auto-sync' }}
                             </span>
                         </div>
                     </div>
 
                     <div class="intercom-header-actions">
-                        <Button
+                        <button
                             type="button"
-                            severity="secondary"
-                            text
-                            rounded
-                            size="small"
+                            class="intercom-drawer-icon-btn"
                             aria-label="Test intercom chime"
                             v-tooltip.bottom="'Test chime sound'"
                             @click="testChime"
                         >
-                            <template #icon>
-                                <BellRing :size="15" />
-                            </template>
-                        </Button>
-                        <Button
+                            <BellRing :size="18" class="intercom-svg-icon" />
+                        </button>
+                        <button
                             type="button"
-                            severity="secondary"
-                            text
-                            rounded
-                            size="small"
+                            class="intercom-drawer-icon-btn"
+                            :class="{ 'is-muted': isMuted }"
+                            :aria-pressed="isMuted"
                             :aria-label="
                                 isMuted
                                     ? 'Unmute intercom chime'
@@ -246,23 +256,31 @@ function getTargetSeverity(
                             "
                             @click="toggleMute"
                         >
-                            <template #icon>
-                                <VolumeX v-if="isMuted" :size="16" />
-                                <Volume2 v-else :size="16" />
-                            </template>
-                        </Button>
-                        <Button
+                            <VolumeX
+                                v-if="isMuted"
+                                :size="18"
+                                class="intercom-svg-icon"
+                            />
+                            <Volume2
+                                v-else
+                                :size="18"
+                                class="intercom-svg-icon"
+                            />
+                        </button>
+                        <button
                             type="button"
-                            icon="pi pi-refresh"
-                            severity="secondary"
-                            text
-                            rounded
-                            size="small"
-                            :loading="loading"
+                            class="intercom-drawer-icon-btn"
+                            :disabled="loading"
                             aria-label="Refresh intercom feed"
                             v-tooltip.bottom="'Refresh feed'"
                             @click="fetchMessages(olderLoaded)"
-                        />
+                        >
+                            <RefreshCw
+                                :size="17"
+                                class="intercom-svg-icon"
+                                :class="{ 'intercom-spin': loading }"
+                            />
+                        </button>
                     </div>
                 </div>
             </template>
@@ -306,7 +324,10 @@ function getTargetSeverity(
                 </div>
 
                 <div v-if="loading" class="intercom-state-box">
-                    <i class="pi pi-spin pi-spinner"></i>
+                    <LoaderCircle
+                        :size="22"
+                        class="intercom-svg-icon intercom-spin"
+                    />
                     <span>Loading clinic intercom...</span>
                 </div>
 
@@ -601,7 +622,7 @@ function getTargetSeverity(
                             class="intercom-send-btn"
                         >
                             <template #icon>
-                                <Send :size="16" />
+                                <Send :size="18" class="intercom-svg-icon" />
                             </template>
                         </Button>
                     </form>
@@ -627,9 +648,30 @@ function getTargetSeverity(
     gap: 0.5rem;
 }
 
+.intercom-svg-icon {
+    flex-shrink: 0;
+    display: block;
+}
+
+.intercom-spin {
+    animation: intercom-rotate 0.85s linear infinite;
+}
+
+@keyframes intercom-rotate {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .intercom-mute-btn {
-    width: 2.2rem;
-    height: 2.2rem;
+    width: 2.35rem;
+    height: 2.35rem;
+    padding: 0;
+    flex-shrink: 0;
     border-radius: 50%;
     border: 1px solid var(--surface-border);
     background: transparent;
@@ -692,17 +734,17 @@ function getTargetSeverity(
 
 .intercom-trigger-btn {
     position: relative;
-    height: 2.2rem;
-    padding: 0 0.78rem;
+    height: 2.35rem;
+    padding: 0 0.88rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-color);
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
+    gap: 0.48rem;
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -803,8 +845,8 @@ function getTargetSeverity(
 }
 
 .intercom-header-icon {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.5rem;
+    height: 2.5rem;
     border-radius: 10px;
     background: color-mix(
         in srgb,
@@ -831,9 +873,27 @@ function getTargetSeverity(
 }
 
 .intercom-drawer-subtitle {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     font-size: 0.75rem;
     color: var(--text-secondary-color);
+}
+
+.intercom-live-dot {
+    width: 0.48rem;
+    height: 0.48rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.intercom-live-dot.is-live {
+    background: #10b981;
+    box-shadow: 0 0 0 2px color-mix(in srgb, #10b981 24%, transparent);
+}
+
+.intercom-live-dot.is-sync {
+    background: #f59e0b;
 }
 
 .intercom-role-tag {
@@ -844,7 +904,45 @@ function getTargetSeverity(
 .intercom-header-actions {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.intercom-drawer-icon-btn {
+    width: 2.35rem;
+    height: 2.35rem;
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-secondary-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.intercom-drawer-icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 35%,
+        var(--surface-border)
+    );
+    color: var(--primary-color);
+}
+
+.intercom-drawer-icon-btn.is-muted {
+    background: color-mix(in srgb, #f59e0b 12%, transparent);
+    border-color: color-mix(in srgb, #f59e0b 35%, var(--surface-border));
+    color: #d97706;
+}
+
+.intercom-drawer-icon-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 /* Drawer Feed */
@@ -873,6 +971,8 @@ function getTargetSeverity(
 }
 
 .intercom-older-btn {
+    width: auto !important;
+    flex-shrink: 0;
     font-size: 0.76rem !important;
     padding: 0.28rem 0.65rem !important;
 }
@@ -1027,6 +1127,8 @@ function getTargetSeverity(
 }
 
 .intercom-card-ack-btn {
+    width: auto !important;
+    flex-shrink: 0;
     font-size: 0.75rem !important;
     padding: 0.25rem 0.65rem !important;
 }
@@ -1191,8 +1293,8 @@ function getTargetSeverity(
 
 .intercom-send-btn {
     flex-shrink: 0;
-    height: 2.5rem;
-    width: 2.5rem !important;
+    height: 2.65rem;
+    width: 2.65rem !important;
     padding: 0 !important;
 }
 
