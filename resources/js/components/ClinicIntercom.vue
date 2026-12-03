@@ -43,8 +43,10 @@ const {
     isDoctor,
     primaryRoleLabel,
     isMuted,
+    audioBlocked,
     latestPendingIncoming,
     toggleMute,
+    testChime,
     isTargetedToMe,
     canAcknowledgeMessage,
     fetchMessages,
@@ -103,15 +105,28 @@ function getTargetSeverity(
             <button
                 type="button"
                 class="intercom-mute-btn"
-                :class="{ 'is-muted': isMuted }"
+                :class="{
+                    'is-muted': isMuted,
+                    'is-blocked': audioBlocked && !isMuted,
+                }"
                 :aria-pressed="isMuted"
                 :aria-label="
-                    isMuted ? 'Unmute intercom chime' : 'Mute intercom chime'
+                    audioBlocked && !isMuted
+                        ? 'Enable intercom chime'
+                        : isMuted
+                          ? 'Unmute intercom chime'
+                          : 'Mute intercom chime'
                 "
                 v-tooltip.bottom="
-                    isMuted ? 'Unmute intercom chime' : 'Mute intercom chime'
+                    audioBlocked && !isMuted
+                        ? 'Click to enable intercom chime'
+                        : isMuted
+                          ? isDoctor
+                              ? 'Intercom muted (Doctor default) — click to enable chime'
+                              : 'Unmute intercom chime'
+                          : 'Mute intercom chime'
                 "
-                @click="toggleMute"
+                @click="audioBlocked && !isMuted ? testChime() : toggleMute()"
             >
                 <VolumeX v-if="isMuted" :size="16" />
                 <Volume2 v-else :size="16" />
@@ -207,6 +222,20 @@ function getTargetSeverity(
                             text
                             rounded
                             size="small"
+                            aria-label="Test intercom chime"
+                            v-tooltip.bottom="'Test chime sound'"
+                            @click="testChime"
+                        >
+                            <template #icon>
+                                <BellRing :size="15" />
+                            </template>
+                        </Button>
+                        <Button
+                            type="button"
+                            severity="secondary"
+                            text
+                            rounded
+                            size="small"
                             :aria-label="
                                 isMuted
                                     ? 'Unmute intercom chime'
@@ -239,6 +268,18 @@ function getTargetSeverity(
             </template>
 
             <div class="intercom-drawer-body">
+                <button
+                    v-if="audioBlocked && !isMuted"
+                    type="button"
+                    class="intercom-audio-unlock-banner"
+                    @click="testChime"
+                >
+                    <BellRing :size="15" />
+                    <span
+                        >Browser paused sound — click here to enable chime</span
+                    >
+                </button>
+
                 <div class="intercom-feed-toolbar">
                     <span class="intercom-feed-label">Today's Shift Feed</span>
                     <Button
@@ -614,6 +655,39 @@ function getTargetSeverity(
     background: color-mix(in srgb, #f59e0b 12%, transparent);
     border-color: color-mix(in srgb, #f59e0b 35%, var(--surface-border));
     color: #d97706;
+}
+
+.intercom-mute-btn.is-blocked {
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--primary-color) 20%, transparent);
+}
+
+.intercom-audio-unlock-banner {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 12%, var(--surface-card));
+    color: #b45309;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.intercom-audio-unlock-banner:hover {
+    background: color-mix(in srgb, #f59e0b 20%, var(--surface-card));
+}
+
+:global(.app-dark) .intercom-audio-unlock-banner {
+    color: #fbbf24;
 }
 
 .intercom-trigger-btn {

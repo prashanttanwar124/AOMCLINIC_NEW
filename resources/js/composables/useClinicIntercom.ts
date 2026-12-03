@@ -17,7 +17,6 @@ import { formatRoleLabel, STAFF_ACK_LABEL } from '@/types/intercom';
 export function useClinicIntercom() {
     const page = usePage();
     const toast = useToast();
-    const { isMuted, toggleMute, playChimeIfAllowed } = useIntercomSound();
 
     const staff = computed(() => page.props.auth.staff ?? null);
     const currentUserId = computed(() => staff.value?.id ?? null);
@@ -27,6 +26,14 @@ export function useClinicIntercom() {
         ),
     );
     const isDoctor = computed(() => normalizedRoles.value.includes('doctor'));
+    const {
+        isMuted,
+        audioBlocked,
+        toggleMute,
+        playChimeIfAllowed,
+        testChime,
+        unlockAudioContext,
+    } = useIntercomSound(isDoctor);
     const primaryRoleLabel = computed(() => {
         const priority = ['doctor', 'reception', 'pharmacy', 'staff', 'admin'];
 
@@ -380,7 +387,7 @@ export function useClinicIntercom() {
         await sendMessage(STAFF_ACK_LABEL, 'doctor', 'acknowledgement');
     }
 
-    function pushDoctorSilentToast(
+    function pushIntercomToast(
         severity: 'info' | 'warn' | 'success',
         summary: string,
         detail: string,
@@ -410,23 +417,21 @@ export function useClinicIntercom() {
             unreadCount.value += 1;
         }
 
-        if (!isDoctor.value) {
-            playChimeIfAllowed(false);
-
-            return;
-        }
+        playChimeIfAllowed();
 
         const targeted = isTargetedToMe(incoming);
         const senderRoleText = formatRoleLabel(incoming.senderRole);
         const summary = targeted
-            ? `${incoming.senderName} (${senderRoleText}) → Doctor`
+            ? `${incoming.senderName} (${senderRoleText}) → ${formatRoleLabel(incoming.targetRole)}`
             : `${incoming.senderName} (${senderRoleText})`;
 
-        pushDoctorSilentToast(
-            targeted ? 'warn' : 'info',
-            summary,
-            incoming.body,
-        );
+        if (isDoctor.value || !drawerOpen.value) {
+            pushIntercomToast(
+                targeted ? 'warn' : 'info',
+                summary,
+                incoming.body,
+            );
+        }
     }
 
     function handleIncomingAcknowledged(updated: IntercomMessagePayload): void {
@@ -451,9 +456,11 @@ export function useClinicIntercom() {
             unreadCount.value += 1;
         }
 
+        playChimeIfAllowed();
+
         const ackName = updated.acknowledgedByName ?? 'Staff';
 
-        pushDoctorSilentToast(
+        pushIntercomToast(
             'success',
             `${STAFF_ACK_LABEL} · ${ackName}`,
             updated.body,
@@ -493,6 +500,7 @@ export function useClinicIntercom() {
     function openDrawer(): void {
         drawerOpen.value = true;
         unreadCount.value = 0;
+        void unlockAudioContext();
     }
 
     function openFromToast(): void {
@@ -519,8 +527,10 @@ export function useClinicIntercom() {
         isDoctor,
         primaryRoleLabel,
         isMuted,
+        audioBlocked,
         latestPendingIncoming,
         toggleMute,
+        testChime,
         isTargetedToMe,
         canAcknowledgeMessage,
         fetchMessages,

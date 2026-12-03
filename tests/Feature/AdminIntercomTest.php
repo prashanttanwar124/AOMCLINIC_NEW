@@ -444,3 +444,12 @@ test('role controller protects doctor, reception, and pharmacy core roles from r
     'staff',
     'admin',
 ]);
+
+test('admin pages render a csrf-token meta tag for private intercom channel authentication', function () {
+    $staff = User::factory()->withRole('reception')->create();
+
+    $response = $this->actingAs($staff)->get(route('dashboard'));
+
+    $response->assertOk()
+        ->assertSee('<meta name="csrf-token"', false);
+});

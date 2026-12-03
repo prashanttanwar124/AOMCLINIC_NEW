@@ -13,6 +13,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import PatientAuthLayout from '@/layouts/patient/AuthLayout.vue';
 import LiveLayout from '@/layouts/patient/LiveLayout.vue';
 import PatientPortalLayout from '@/layouts/patient/PortalLayout.vue';
+import http from '@/lib/http';
 
 const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
 
@@ -29,6 +30,31 @@ if (typeof reverbKey === 'string' && reverbKey.trim() !== '') {
             : 443,
         forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
         enabledTransports: ['ws', 'wss'],
+        channelAuthorization: {
+            customHandler: ({ socketId, channelName }, callback) => {
+                http.post<{
+                    auth: string;
+                    channel_data?: string;
+                    shared_secret?: string;
+                }>('/broadcasting/auth', {
+                    socket_id: socketId,
+                    channel_name: channelName,
+                })
+                    .then(({ data }) => {
+                        callback(null, data);
+                    })
+                    .catch((error: unknown) => {
+                        callback(
+                            error instanceof Error
+                                ? error
+                                : new Error(
+                                      'Unable to authorize broadcast channel.',
+                                  ),
+                            null,
+                        );
+                    });
+            },
+        },
     });
 } else {
     configureEcho({
