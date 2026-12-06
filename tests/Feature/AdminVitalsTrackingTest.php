@@ -177,3 +177,87 @@ test('doctors can update patient vitals from the booking desk', function () {
         ->and($vital->weight)->toBe('75')
         ->and($vital->notes)->toBe('Fever recorded');
 });
+
+test('staff can record and update quick medical history conditions on vitals tracking and doctor sees them on booking desk', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+    $apt = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.vitals-tracking', ['selected' => $apt->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/VitalsTracking')
+            ->has('medicalHistoryOptions', 17)
+        );
+
+    $this->actingAs($user)
+        ->patch(route('admin.vitals-tracking.update', $apt), [
+            'temperature' => '98.4',
+            'medical_history' => [
+                'Hypertension',
+                'Diabetes mellitus',
+                'PCOD/Hormonal disorder',
+                'Others',
+            ],
+            'medical_history_other' => 'Asthma since childhood',
+            'notes' => 'Checked at reception',
+        ])
+        ->assertRedirect(route('admin.vitals-tracking', ['selected' => $apt->id]))
+        ->assertSessionHasNoErrors();
+
+    $vital = AppointmentVital::where('appointment_id', $apt->id)->firstOrFail();
+
+    expect($vital->medical_history)->toBe([
+        'Hypertension',
+        'Diabetes mellitus',
+        'PCOD/Hormonal disorder',
+        'Others',
+    ])->and($vital->medical_history_other)->toBe('Asthma since childhood');
+
+    // Doctor sees saved quick medical history on the Booking Desk
+    $this->actingAs($user)
+        ->get(route('booking'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Booking')
+            ->where('appointments.0.details.vitals.medical_history', [
+                'Hypertension',
+                'Diabetes mellitus',
+                'PCOD/Hormonal disorder',
+                'Others',
+            ])
+            ->where('appointments.0.details.vitals.medical_history_other', 'Asthma since childhood')
+            ->where('appointments.0.editable.medical_history', [
+                'Hypertension',
+                'Diabetes mellitus',
+                'PCOD/Hormonal disorder',
+                'Others',
+            ])
+            ->where('appointments.0.editable.medical_history_other', 'Asthma since childhood')
+        );
+
+    // Unchecking "Others" clears medical_history_other automatically
+    $this->actingAs($user)
+        ->patch(route('admin.vitals-tracking.update', $apt), [
+            'medical_history' => ['Thyroid'],
+            'medical_history_other' => 'Stale text that should clear',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($vital->fresh()->medical_history)->toBe(['Thyroid'])
+        ->and($vital->fresh()->medical_history_other)->toBeNull();
+
+    // Invalid medical history options are rejected
+    $this->actingAs($user)
+        ->patch(route('admin.vitals-tracking.update', $apt), [
+            'medical_history' => ['Unknown Made Up Condition'],
+        ])
+        ->assertSessionHasErrors('medical_history.0');
+});

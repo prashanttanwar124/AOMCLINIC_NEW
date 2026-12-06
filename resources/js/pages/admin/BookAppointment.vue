@@ -8,12 +8,12 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AppointmentBookingController from '@/actions/App/Http/Controllers/Admin/AppointmentBookingController';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import InputError from '@/components/InputError.vue';
+import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import http, { extractErrors } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
 import { appointments as appointmentsRoute } from '@/routes/admin';
@@ -277,6 +277,7 @@ const newPatientForm = reactive({
     name: '',
     phone: '',
     gender: '' as string | null,
+    marital_status: '' as string | null,
     date_of_birth: '',
     city: '',
     address: '',
@@ -287,6 +288,11 @@ const genderOptions = [
     { label: 'Male', value: 'male' },
     { label: 'Female', value: 'female' },
     { label: 'Other', value: 'other' },
+];
+
+const maritalStatusOptions = [
+    { label: 'Single', value: 'single' },
+    { label: 'Married', value: 'married' },
 ];
 
 const searchParentPatients = async (event: { query: string }) => {
@@ -328,6 +334,7 @@ const openCreatePatientModal = (): void => {
     newPatientForm.name = '';
     newPatientForm.phone = '';
     newPatientForm.gender = null;
+    newPatientForm.marital_status = null;
     newPatientForm.date_of_birth = '';
     newPatientForm.city = '';
     newPatientForm.address = '';
@@ -726,23 +733,27 @@ const submit = (): void => {
                     <InputError :message="form.errors.appointment_number" />
                 </div>
 
-                <!-- Step 4: Clinical Note -->
+                <!-- Step 4: Reason for Visit (Optional, always clearly visible) -->
                 <div class="booking-step booking-step--last">
                     <div class="step-heading">
                         <span class="step-badge">4</span>
                         <div>
-                            <h3 class="step-title">Reason for Visit</h3>
-                            <p class="step-sub">Optional brief note or chief complaint</p>
+                            <h3 class="step-title">
+                                Reason for Visit
+                                <span class="optional-tag">Optional</span>
+                            </h3>
+                            <p class="step-sub">
+                                Select one or more symptom groups, or enter a
+                                brief note for the doctor
+                            </p>
                         </div>
                     </div>
 
-                    <Textarea
-                        id="reason_for_visit"
+                    <QuickVisitReasons
                         v-model="form.reason_for_visit"
-                        rows="2"
-                        placeholder="Enter symptoms or reason for visit (optional)..."
-                        auto-resize
-                        fluid
+                        variant="admin"
+                        :invalid="!!form.errors.reason_for_visit"
+                        placeholder="Add extra symptoms or reason for visit (optional)..."
                     />
                     <InputError :message="form.errors.reason_for_visit" />
                 </div>
@@ -797,6 +808,18 @@ const submit = (): void => {
                                         ? `${selectedSession.label} (${selectedSession.remaining} open)`
                                         : 'Not selected'
                                 }}
+                            </strong>
+                        </div>
+
+                        <div
+                            v-if="form.reason_for_visit.trim()"
+                            class="ticket-detail-row ticket-detail-row--note"
+                        >
+                            <span class="ticket-detail-row__label">
+                                <i class="pi pi-comment"></i> Reason
+                            </span>
+                            <strong class="ticket-detail-row__value ticket-detail-row__note">
+                                {{ form.reason_for_visit.trim() }}
                             </strong>
                         </div>
                     </div>
@@ -948,6 +971,20 @@ const submit = (): void => {
                         />
                     </div>
                 </div>
+                <div class="field">
+                    <label for="qp_marital_status">Marital Status</label>
+                    <Select
+                        id="qp_marital_status"
+                        v-model="newPatientForm.marital_status"
+                        :options="maritalStatusOptions"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Select marital status"
+                        show-clear
+                        fluid
+                    />
+                    <InputError :message="createPatientErrors.marital_status" />
+                </div>
                 <div v-if="!isNewPatientDependent" class="booking-form-grid">
                     <div class="field">
                         <label for="qp_city">City *</label>
@@ -1065,6 +1102,20 @@ const submit = (): void => {
     font-size: 1rem;
     font-weight: 800;
     color: var(--text-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.optional-tag {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
+    color: var(--text-color-secondary);
 }
 
 .step-sub {
@@ -1524,6 +1575,18 @@ const submit = (): void => {
 .ticket-detail-row__value {
     color: var(--text-color);
     text-align: right;
+}
+
+.ticket-detail-row--note {
+    align-items: flex-start;
+}
+
+.ticket-detail-row__note {
+    max-width: 65%;
+    font-weight: 600;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    word-break: break-word;
 }
 
 .ticket-actions {

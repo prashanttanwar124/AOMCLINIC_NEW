@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Services\SmsGatewayService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,9 +30,17 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse|JsonResponse
+    public function update(ProfileUpdateRequest $request, SmsGatewayService $smsGateway): RedirectResponse|JsonResponse
     {
-        $request->user()->fill($request->validated());
+        $validated = $request->validated();
+
+        if (array_key_exists('phone', $validated)) {
+            $validated['phone'] = filled($validated['phone'])
+                ? $smsGateway->normalizeMobile((string) $validated['phone'])
+                : null;
+        }
+
+        $request->user()->fill($validated);
 
         if ($request->user()->isDirty('email')) {
             $request->user()->email_verified_at = null;

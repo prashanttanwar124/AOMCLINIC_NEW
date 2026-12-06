@@ -14,6 +14,7 @@ import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
+import AdminScroller from '@/components/AdminScroller.vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -957,9 +958,11 @@ function formatCurrency(amount: string | number): string {
                 </div>
 
                 <!-- Flush Directory List -->
-                <div
+                <AdminScroller
                     v-if="props.parcels.data.length > 0"
-                    class="parcel-directory-list split-scroll-list"
+                    class="parcel-directory-list"
+                    content-class="split-scroll-content"
+                    thumb-size="sm"
                 >
                     <button
                         v-for="parcel in props.parcels.data"
@@ -1026,7 +1029,7 @@ function formatCurrency(amount: string | number): string {
                             </span>
                         </div>
                     </button>
-                </div>
+                </AdminScroller>
 
                 <!-- Empty State -->
                 <div v-else class="admin-empty-state admin-empty-state--soft">
@@ -2240,10 +2243,7 @@ function formatCurrency(amount: string | number): string {
 
 /* Flush Left Directory List */
 .parcel-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 22rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 

@@ -3,16 +3,24 @@ import { Form, Head } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
+import Message from 'primevue/message';
 import { store } from '@/actions/App/Http/Controllers/Patient/Auth/AuthenticatedPatientSessionController';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import TextLink from '@/components/TextLink.vue';
+import { request as forgotPassword } from '@/routes/patient/password';
 
 defineOptions({
     layout: {
         title: 'Welcome back',
-        description: 'Sign in with your phone number or email to book & manage your visits',
+        description:
+            'Sign in with your phone number or email to book & manage your visits',
     },
 });
+
+defineProps<{
+    status?: string | null;
+}>();
 </script>
 
 <template>
@@ -23,6 +31,10 @@ defineOptions({
             <i class="pi pi-heart-fill"></i>
             <span>Patient Portal</span>
         </div>
+
+        <Message v-if="status" severity="success" :closable="false">
+            {{ status }}
+        </Message>
 
         <Form
             v-bind="store.form()"
@@ -49,7 +61,16 @@ defineOptions({
                 </div>
 
                 <div class="field">
-                    <label for="password">Password</label>
+                    <div class="field-row">
+                        <label for="password">Password</label>
+                        <TextLink
+                            :href="forgotPassword()"
+                            class="care-login__forgot-link"
+                            data-test="patient-forgot-password-link"
+                        >
+                            Forgot password?
+                        </TextLink>
+                    </div>
                     <PasswordInput
                         id="password"
                         name="password"
@@ -120,6 +141,11 @@ defineOptions({
     border-radius: 12px !important;
     font-size: 1.08rem !important;
     font-weight: 700 !important;
+}
+
+.care-login__forgot-link {
+    font-size: 0.95rem;
+    font-weight: 700;
 }
 
 .remember-row {

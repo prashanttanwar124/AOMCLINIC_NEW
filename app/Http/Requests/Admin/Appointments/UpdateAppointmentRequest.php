@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Admin\Appointments;
 
+use App\Models\AppointmentVital;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateAppointmentRequest extends FormRequest
 {
@@ -80,6 +82,9 @@ class UpdateAppointmentRequest extends FormRequest
             'blood_pressure' => ['nullable', 'string', 'max:50'],
             'pulse_rate' => ['nullable', 'string', 'max:50'],
             'spo2' => ['nullable', 'string', 'max:50'],
+            'medical_history' => ['nullable', 'array'],
+            'medical_history.*' => ['string', Rule::in(AppointmentVital::MEDICAL_HISTORY_OPTIONS)],
+            'medical_history_other' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'chief_complaint' => ['required', 'string', 'max:5000'],
             'present_complaint' => ['required', 'string', 'max:5000'],

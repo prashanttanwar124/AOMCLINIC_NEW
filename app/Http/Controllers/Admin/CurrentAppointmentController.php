@@ -33,7 +33,7 @@ class CurrentAppointmentController extends Controller
 
         $appointments = Appointment::query()
             ->with([
-                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
                 'patient.parent:id,phone,country_calling_code,city,address',
                 'patient.appointments',
                 'patient.appointments.vital',
@@ -192,7 +192,7 @@ class CurrentAppointmentController extends Controller
         $data = $request->safe()->except('complete');
         $complete = $request->boolean('complete');
 
-        $vitalsFields = ['temperature', 'weight', 'blood_pressure', 'pulse_rate', 'spo2', 'notes'];
+        $vitalsFields = ['temperature', 'weight', 'blood_pressure', 'pulse_rate', 'spo2', 'medical_history', 'medical_history_other', 'notes'];
         $vitalsData = array_intersect_key($data, array_flip($vitalsFields));
         $appointmentData = array_diff_key($data, array_flip($vitalsFields));
 
@@ -205,12 +205,19 @@ class CurrentAppointmentController extends Controller
         $appointment->update($appointmentData);
 
         if (! empty($vitalsData) || $request->hasAny($vitalsFields)) {
+            $medicalHistory = array_values(array_unique((array) ($request->input('medical_history') ?? [])));
+            $medicalHistoryOther = in_array('Others', $medicalHistory, true) && filled($request->input('medical_history_other'))
+                ? trim((string) $request->input('medical_history_other'))
+                : null;
+
             $appointment->vital()->updateOrCreate([], [
                 'temperature' => $request->input('temperature'),
                 'weight' => $request->input('weight'),
                 'blood_pressure' => $request->input('blood_pressure'),
                 'pulse_rate' => $request->input('pulse_rate'),
                 'spo2' => $request->input('spo2'),
+                'medical_history' => $medicalHistory !== [] ? $medicalHistory : null,
+                'medical_history_other' => $medicalHistoryOther,
                 'notes' => $request->input('notes'),
             ]);
         }
@@ -337,6 +344,8 @@ class CurrentAppointmentController extends Controller
                 'blood_pressure' => $apt->vital?->blood_pressure ?? '',
                 'pulse_rate' => $apt->vital?->pulse_rate ?? '',
                 'spo2' => $apt->vital?->spo2 ?? '',
+                'medical_history' => $apt->vital?->medical_history ?? [],
+                'medical_history_other' => $apt->vital?->medical_history_other ?? '',
                 'notes' => $apt->vital?->notes ?? '',
             ],
             'vitals' => $apt->vital ? [
@@ -345,6 +354,8 @@ class CurrentAppointmentController extends Controller
                 'blood_pressure' => $apt->vital->blood_pressure,
                 'pulse_rate' => $apt->vital->pulse_rate,
                 'spo2' => $apt->vital->spo2,
+                'medical_history' => $apt->vital->medical_history ?? [],
+                'medical_history_other' => $apt->vital->medical_history_other,
                 'notes' => $apt->vital->notes,
             ] : null,
         ])->all();
@@ -363,10 +374,13 @@ class CurrentAppointmentController extends Controller
             'patientId' => $patient?->id,
             'familyGroupId' => $patient ? ($patient->parent_id ?? $patient->id) : null,
             'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
+            'maritalStatus' => $patient?->marital_status ? str($patient->marital_status)->headline()->toString() : null,
             'age' => $age,
+            'dateOfBirth' => $patient?->date_of_birth?->toDateString(),
             'phone' => $phone,
             'email' => $patient?->email,
             'city' => $patient?->effectiveCity(),
+            'address' => $patient?->effectiveAddress(),
             'session' => $session,
             'onHold' => $appointment->on_hold,
             'holdOrder' => $appointment->hold_order,
@@ -413,6 +427,8 @@ class CurrentAppointmentController extends Controller
                     'blood_pressure' => $appointment->vital->blood_pressure,
                     'pulse_rate' => $appointment->vital->pulse_rate,
                     'spo2' => $appointment->vital->spo2,
+                    'medical_history' => $appointment->vital->medical_history ?? [],
+                    'medical_history_other' => $appointment->vital->medical_history_other,
                     'notes' => $appointment->vital->notes,
                 ] : null,
             ],
@@ -456,6 +472,8 @@ class CurrentAppointmentController extends Controller
                 'blood_pressure' => $appointment->vital?->blood_pressure ?? '',
                 'pulse_rate' => $appointment->vital?->pulse_rate ?? '',
                 'spo2' => $appointment->vital?->spo2 ?? '',
+                'medical_history' => $appointment->vital?->medical_history ?? [],
+                'medical_history_other' => $appointment->vital?->medical_history_other ?? '',
                 'notes' => $appointment->vital?->notes ?? '',
             ],
         ];

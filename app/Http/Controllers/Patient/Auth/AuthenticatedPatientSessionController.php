@@ -18,9 +18,11 @@ class AuthenticatedPatientSessionController extends Controller
     /**
      * Show the patient login screen.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('patient/auth/Login');
+        return Inertia::render('patient/auth/Login', [
+            'status' => $request->session()->get('status'),
+        ]);
     }
 
     /**

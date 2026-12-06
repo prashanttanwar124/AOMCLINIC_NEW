@@ -32,6 +32,7 @@ class PatientFactory extends Factory
             'country_calling_code' => '91',
             'date_of_birth' => fake()->dateTimeBetween('-80 years', '-18 years')->format('Y-m-d'),
             'gender' => fake()->randomElement(['male', 'female', 'other']),
+            'marital_status' => fake()->randomElement(['single', 'married']),
             'address' => fake()->streetAddress(),
             'city' => fake()->city(),
             'email_verified_at' => now(),

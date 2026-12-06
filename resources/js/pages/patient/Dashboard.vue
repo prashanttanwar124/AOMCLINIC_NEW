@@ -49,9 +49,17 @@ type Billing = {
     date: string | null;
 };
 
+type PatientProfile = {
+    maritalStatus: string | null;
+    gender: string | null;
+    age: number | null;
+    city: string | null;
+};
+
 const props = defineProps<{
     appointments: AppointmentCard[];
     bookingEnabled: boolean;
+    patientProfile?: PatientProfile;
     pastAppointments: PastAppointment[];
     latestPrescription: Prescription | null;
     billingInfo: Billing;
@@ -154,6 +162,46 @@ function formatToken(token: string | null): string {
             <p class="care-greeting__sub">
                 Wishing you a calm, healthy day ahead.
             </p>
+            <div
+                v-if="
+                    patientProfile &&
+                    (patientProfile.maritalStatus ||
+                        patientProfile.gender ||
+                        (patientProfile.age !== null &&
+                            patientProfile.age !== undefined) ||
+                        patientProfile.city)
+                "
+                class="care-profile-pills"
+            >
+                <span
+                    v-if="patientProfile?.maritalStatus"
+                    class="care-profile-pill care-profile-pill--accent"
+                >
+                    <i class="pi pi-heart"></i>
+                    {{ patientProfile.maritalStatus }}
+                </span>
+                <span
+                    v-if="patientProfile?.gender"
+                    class="care-profile-pill"
+                >
+                    <i class="pi pi-user"></i>
+                    {{ patientProfile.gender }}
+                </span>
+                <span
+                    v-if="
+                        patientProfile?.age !== null &&
+                        patientProfile?.age !== undefined
+                    "
+                    class="care-profile-pill"
+                >
+                    <i class="pi pi-calendar"></i>
+                    {{ patientProfile.age }} yrs
+                </span>
+                <span v-if="patientProfile?.city" class="care-profile-pill">
+                    <i class="pi pi-map-marker"></i>
+                    {{ patientProfile.city }}
+                </span>
+            </div>
         </header>
 
         <Message v-if="pageError" severity="error" :closable="false">
@@ -574,6 +622,37 @@ function formatToken(token: string | null): string {
     margin: 0.2rem 0 0;
     font-size: 1.05rem;
     color: #435751;
+}
+
+.care-profile-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.55rem;
+}
+
+.care-profile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #d7e3df;
+    color: #364b46;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.care-profile-pill i {
+    font-size: 0.78rem;
+    color: #0f766e;
+}
+
+.care-profile-pill--accent {
+    background: #eefaf7;
+    border-color: #b7e4db;
+    color: #0f5f59;
 }
 
 /* Next Visit Boarding Pass */

@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\CourierParcel;
+use App\Models\MedicineStock;
 use App\Models\Patient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -189,6 +192,212 @@ class PatientController extends Controller
     }
 
     /**
+     * Get the complete chronological medicine history (all appointments + courier parcels) for a patient.
+     */
+    public function medicineHistory(Patient $patient): JsonResponse
+    {
+        $allAppointments = $patient->appointments()
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $patient->setRelation('appointments', $allAppointments);
+
+        $allParcels = $patient->courierParcels()
+            ->orderByDesc('parcel_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $needsStockLookup = $allParcels->contains(fn (CourierParcel $parcel): bool => ! empty($parcel->medicines))
+            || $allAppointments->contains(function (Appointment $apt): bool {
+                foreach ($apt->medicines ?? [] as $med) {
+                    if (is_string($med) && trim($med) !== '') {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+
+        $stockLookup = [];
+        if ($needsStockLookup) {
+            MedicineStock::query()
+                ->with(['medicine', 'category', 'size'])
+                ->get()
+                ->each(function (MedicineStock $stock) use (&$stockLookup): void {
+                    $parts = collect([
+                        $stock->medicine?->name ?? '',
+                        $stock->category?->name ?? '',
+                        $stock->size?->name ?? '',
+                    ])
+                        ->map(fn (string $part): string => trim($part))
+                        ->filter(fn (string $part): bool => $part !== '')
+                        ->values();
+
+                    if ($parts->isEmpty()) {
+                        return;
+                    }
+
+                    $normalizedKey = Str::upper($parts->implode(' | '));
+                    $label = Str::upper($parts->first()).($parts->count() > 1 ? ' | '.$parts->slice(1)->implode(' | ') : '');
+
+                    $stockLookup[$normalizedKey] = [
+                        'id' => "{$stock->medicine_id} | {$stock->category_id} | {$stock->size_id}",
+                        'label' => $label,
+                        'medicine_id' => (string) $stock->medicine_id,
+                        'category_id' => (string) $stock->category_id,
+                        'size_id' => (string) $stock->size_id,
+                    ];
+                });
+        }
+
+        $normalizeMedicines = static function (array $rawMedicines) use ($stockLookup): array {
+            $normalized = [];
+
+            foreach ($rawMedicines as $med) {
+                if (is_array($med)) {
+                    $label = trim((string) ($med['label'] ?? $med['name'] ?? ''));
+                    $id = trim((string) ($med['id'] ?? $label));
+
+                    if ($label === '' && $id === '') {
+                        continue;
+                    }
+
+                    $entry = [
+                        'id' => $id !== '' ? $id : $label,
+                        'label' => $label !== '' ? $label : $id,
+                    ];
+
+                    foreach (['medicine_id', 'category_id', 'size_id'] as $metaKey) {
+                        if (filled($med[$metaKey] ?? null)) {
+                            $entry[$metaKey] = (string) $med[$metaKey];
+                        }
+                    }
+
+                    $normalized[] = $entry;
+
+                    continue;
+                }
+
+                if (is_string($med)) {
+                    $trimmed = trim($med);
+                    if ($trimmed === '') {
+                        continue;
+                    }
+
+                    $lookupKey = Str::upper(
+                        collect(explode('|', $trimmed))
+                            ->map(fn (string $part): string => trim($part))
+                            ->filter(fn (string $part): bool => $part !== '')
+                            ->implode(' | ')
+                    );
+
+                    if (isset($stockLookup[$lookupKey])) {
+                        $normalized[] = $stockLookup[$lookupKey];
+                    } else {
+                        $normalized[] = [
+                            'id' => $trimmed,
+                            'label' => $trimmed,
+                        ];
+                    }
+                }
+            }
+
+            return $normalized;
+        };
+
+        $appointmentEntries = $allAppointments
+            ->map(function (Appointment $apt) use ($patient, $normalizeMedicines): ?array {
+                $medicines = $normalizeMedicines($apt->parsedMedicines());
+                $daysPrescription = $apt->days_prescription !== null && (int) $apt->days_prescription > 0
+                    ? (int) $apt->days_prescription
+                    : null;
+                $hasContent = ! empty($medicines)
+                    || filled($apt->medication_instructions)
+                    || filled($apt->treatment)
+                    || $daysPrescription !== null;
+
+                if (! $hasContent) {
+                    return null;
+                }
+
+                $sessionLabel = Appointment::sessionLabelForSlot($apt->slot);
+                $typeLabel = $apt->setRelation('patient', $patient)->displayAppointmentType();
+
+                return [
+                    'key' => "appointment-{$apt->id}",
+                    'source' => 'appointment',
+                    'sourceId' => $apt->id,
+                    'date' => $apt->appointment_date?->toDateString(),
+                    'dateLabel' => $apt->appointment_date?->format('d M Y') ?? 'No date',
+                    'badge' => "{$sessionLabel} · {$typeLabel}",
+                    'status' => $apt->status ?: 'pending',
+                    'appointmentNumber' => $apt->appointment_number,
+                    'medicines' => $medicines,
+                    'daysPrescription' => $daysPrescription,
+                    'instructions' => $apt->medication_instructions,
+                    'diagnosis' => $apt->diagnosis,
+                    'complaints' => $apt->chief_complaint,
+                    'treatment' => $apt->treatment,
+                ];
+            })
+            ->filter()
+            ->values();
+
+        $parcelEntries = $allParcels
+            ->map(function (CourierParcel $parcel) use ($normalizeMedicines): ?array {
+                $medicines = $normalizeMedicines($parcel->medicines ?? []);
+                $daysPrescription = $parcel->days_prescription !== null && (int) $parcel->days_prescription > 0
+                    ? (int) $parcel->days_prescription
+                    : null;
+                $hasContent = ! empty($medicines)
+                    || filled($parcel->instruction_note)
+                    || filled($parcel->notes)
+                    || $daysPrescription !== null;
+
+                if (! $hasContent) {
+                    return null;
+                }
+
+                $statusLabel = str((string) $parcel->parcel_status)->replace('_', ' ')->headline()->toString();
+
+                return [
+                    'key' => "parcel-{$parcel->id}",
+                    'source' => 'parcel',
+                    'sourceId' => $parcel->id,
+                    'date' => $parcel->parcel_date?->toDateString(),
+                    'dateLabel' => $parcel->parcel_date?->format('d M Y') ?? 'No date',
+                    'badge' => "Courier · {$statusLabel}",
+                    'status' => $parcel->parcel_status,
+                    'appointmentNumber' => null,
+                    'medicines' => $medicines,
+                    'daysPrescription' => $daysPrescription,
+                    'instructions' => $parcel->instruction_note,
+                    'diagnosis' => null,
+                    'complaints' => $parcel->complaints,
+                    'treatment' => $parcel->notes,
+                ];
+            })
+            ->filter()
+            ->values();
+
+        $entries = $appointmentEntries
+            ->concat($parcelEntries)
+            ->sortByDesc(fn (array $entry): array => [
+                $entry['date'] ?? '',
+                $entry['source'] === 'appointment' ? 1 : 0,
+                $entry['sourceId'],
+            ])
+            ->values();
+
+        return response()->json([
+            'patientId' => $patient->id,
+            'totalCount' => $entries->count(),
+            'entries' => $entries->all(),
+        ]);
+    }
+
+    /**
      * Show the paginated list of all patients with search filter.
      */
     public function index(Request $request): Response
@@ -213,7 +422,7 @@ class PatientController extends Controller
             $query->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $id]);
         }
 
-        $paginated = $query->with(['appointments', 'children', 'parent'])
+        $paginated = $query->with(['appointments.vital', 'children', 'parent'])
             ->orderBy('name')
             ->paginate(10)
             ->withQueryString();
@@ -255,6 +464,7 @@ class PatientController extends Controller
                         'patientNumber' => null,
                         'patientId' => $patient->id,
                         'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
+                        'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
                         'age' => $age,
                         'phone' => $phone ? "+{$phone}" : null,
                         'email' => $patient->email,
@@ -334,6 +544,15 @@ class PatientController extends Controller
                             'follow_up_day' => $appointment->follow_up_day?->toDateString(),
                             'days_prescription' => $appointment->days_prescription,
                             'amount' => $appointment->amount,
+                            'medicines' => $appointment->parsedMedicines(),
+                            'temperature' => $appointment->vital?->temperature ?? '',
+                            'weight' => $appointment->vital?->weight ?? '',
+                            'blood_pressure' => $appointment->vital?->blood_pressure ?? '',
+                            'pulse_rate' => $appointment->vital?->pulse_rate ?? '',
+                            'spo2' => $appointment->vital?->spo2 ?? '',
+                            'medical_history' => $appointment->vital?->medical_history ?? [],
+                            'medical_history_other' => $appointment->vital?->medical_history_other ?? '',
+                            'notes' => $appointment->vital?->notes ?? '',
                         ],
                     ];
                 })->all();
@@ -366,6 +585,8 @@ class PatientController extends Controller
                 'countryCallingCode' => $patient->country_calling_code ?? $patient->parent?->country_calling_code ?? '91',
                 'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
                 'genderValue' => $patient->gender,
+                'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+                'maritalStatusValue' => $patient->marital_status,
                 'age' => $age,
                 'city' => $effectiveCity,
                 'dateOfBirth' => $patient->date_of_birth?->toDateString(),
@@ -384,6 +605,7 @@ class PatientController extends Controller
                     'city' => $child->city ?: $patient->city,
                     'address' => $child->address ?: $patient->address,
                     'gender' => $child->gender ? str($child->gender)->headline()->toString() : null,
+                    'maritalStatus' => $child->marital_status ? str($child->marital_status)->headline()->toString() : null,
                     'age' => $child->date_of_birth?->age,
                 ])->all(),
                 'parent' => $patient->parent ? [
@@ -420,6 +642,7 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
+            'marital_status' => ['nullable', 'string', Rule::in(['single', 'married'])],
             'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
@@ -453,6 +676,7 @@ class PatientController extends Controller
             'country_calling_code' => $callingCode,
             'date_of_birth' => filled($validated['date_of_birth'] ?? null) ? $validated['date_of_birth'] : null,
             'gender' => filled($validated['gender'] ?? null) ? $validated['gender'] : null,
+            'marital_status' => filled($validated['marital_status'] ?? null) ? $validated['marital_status'] : null,
             'city' => filled($validated['city'] ?? null) ? $validated['city'] : $parent?->city,
             'address' => filled($validated['address'] ?? null) ? $validated['address'] : $parent?->address,
             'parent_id' => $parent?->id,
@@ -480,6 +704,7 @@ class PatientController extends Controller
                     'name' => $patient->name,
                     'email' => $patient->email,
                     'phone' => $effectivePhone,
+                    'marital_status' => $patient->marital_status,
                     'address' => $deliveryAddress !== '' ? $deliveryAddress : $patient->address,
                     'city' => $patient->city,
                     'delivery_address' => $deliveryAddress !== '' ? $deliveryAddress : $patient->address,
@@ -505,6 +730,9 @@ class PatientController extends Controller
     public function update(Request $request, Patient $patient): RedirectResponse
     {
         $isDependent = $patient->parent_id !== null;
+        if ($isDependent) {
+            $patient->loadMissing('parent');
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
@@ -514,6 +742,7 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
+            'marital_status' => ['nullable', 'string', Rule::in(['single', 'married'])],
             'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
@@ -553,19 +782,42 @@ class PatientController extends Controller
             'country_calling_code' => $callingCode,
             'date_of_birth' => filled($validated['date_of_birth'] ?? null) ? $validated['date_of_birth'] : null,
             'gender' => filled($validated['gender'] ?? null) ? $validated['gender'] : null,
-            'city' => filled($validated['city'] ?? null) ? $validated['city'] : ($isDependent ? ($patient->city ?: $patient->parent?->city) : null),
-            'address' => filled($validated['address'] ?? null) ? $validated['address'] : ($isDependent ? ($patient->address ?: $patient->parent?->address) : null),
+            'marital_status' => filled($validated['marital_status'] ?? null) ? $validated['marital_status'] : null,
+            'city' => $isDependent
+                ? ($patient->parent?->city ?: (filled($validated['city'] ?? null) ? $validated['city'] : $patient->city))
+                : (filled($validated['city'] ?? null) ? $validated['city'] : null),
+            'address' => $isDependent
+                ? ($patient->parent?->address ?: (filled($validated['address'] ?? null) ? $validated['address'] : $patient->address))
+                : (filled($validated['address'] ?? null) ? $validated['address'] : null),
         ];
 
         if (filled($validated['password'] ?? null)) {
             $payload['password'] = $validated['password'];
         }
 
-        $patient->update($payload);
+        [$addressOrCityChanged, $syncedDependentsCount] = DB::transaction(function () use ($patient, $payload, $isDependent): array {
+            $patient->update($payload);
+
+            if ($isDependent) {
+                return [false, 0];
+            }
+
+            $changed = $patient->wasChanged(['address', 'city']);
+            $syncedCount = $patient->children()->update([
+                'city' => $patient->city,
+                'address' => $patient->address,
+            ]);
+
+            return [$changed, $syncedCount];
+        });
+
+        $toastMessage = $addressOrCityChanged && $syncedDependentsCount > 0
+            ? "Patient {$patient->name} updated successfully. Address and city synced to {$syncedDependentsCount} linked ".($syncedDependentsCount === 1 ? 'dependent.' : 'dependents.')
+            : "Patient {$patient->name} updated successfully.";
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => "Patient {$patient->name} updated successfully.",
+            'message' => $toastMessage,
         ]);
     }
 

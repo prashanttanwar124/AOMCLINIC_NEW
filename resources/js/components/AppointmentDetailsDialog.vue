@@ -11,13 +11,15 @@ import Tag from 'primevue/tag';
 import AutoComplete from 'primevue/autocomplete';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import {
     toggleHold as toggleHoldAction,
     update as updateAction,
 } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
+import AdminScroller from '@/components/AdminScroller.vue';
 import { search as searchMedicinesAction } from '@/routes/admin/medicines';
 import { receipt } from '@/routes/admin/appointments';
+import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
 import http, { extractErrors, pushToast } from '@/lib/http';
 
 type Session = 'Morning' | 'Evening';
@@ -91,12 +93,14 @@ type EditableAppointment = {
     days_prescription: number | null;
     amount: string | null;
     medicines: any[] | null;
-    temperature: string | null;
-    weight: string | null;
-    blood_pressure: string | null;
-    pulse_rate: string | null;
-    spo2: string | null;
-    notes: string | null;
+    temperature?: string | null;
+    weight?: string | null;
+    blood_pressure?: string | null;
+    pulse_rate?: string | null;
+    spo2?: string | null;
+    medical_history?: string[] | null;
+    medical_history_other?: string | null;
+    notes?: string | null;
 };
 
 type AppointmentHistoryItem = {
@@ -107,6 +111,31 @@ type AppointmentHistoryItem = {
     session: string;
     status: string;
     editable: EditableAppointment;
+};
+
+type MedicineHistoryItem = {
+    id: string;
+    label: string;
+    medicine_id?: string;
+    category_id?: string;
+    size_id?: string;
+};
+
+type MedicineHistoryEntry = {
+    key: string;
+    source: 'appointment' | 'parcel';
+    sourceId: number;
+    date: string | null;
+    dateLabel: string;
+    badge: string;
+    status: string;
+    appointmentNumber: string | null;
+    medicines: MedicineHistoryItem[];
+    daysPrescription: number | null;
+    instructions: string | null;
+    diagnosis: string | null;
+    complaints: string | null;
+    treatment: string | null;
 };
 
 type AppointmentCard = {
@@ -121,6 +150,7 @@ type AppointmentCard = {
     patientNumber: string | null;
     patientId?: number | null;
     gender: string | null;
+    maritalStatus?: string | null;
     age: number | null;
     dateOfBirth?: string | null;
     address?: string | null;
@@ -155,7 +185,33 @@ const dialogVisible = computed({
     set: (val) => emit('update:visible', val),
 });
 
-type FieldType = 'text' | 'textarea' | 'date' | 'number' | 'chips';
+type FieldType =
+    | 'text'
+    | 'textarea'
+    | 'date'
+    | 'number'
+    | 'chips'
+    | 'medical-history';
+
+const MEDICAL_HISTORY_OPTIONS = [
+    'Hypertension',
+    'Diabetes mellitus',
+    'Rheumatism/Arthritis',
+    'IBS',
+    'Gastric/Acidity',
+    'Cholesterol',
+    'Kidney disease',
+    'Liver disease',
+    'Prostate',
+    'Gout',
+    'Paralysis',
+    'Thyroid',
+    'Piles/Fissure/Fistula',
+    'Skin allergy',
+    'Lungs disease',
+    'PCOD/Hormonal disorder',
+    'Others',
+] as const;
 
 type FormField = {
     key: EditableKey;
@@ -192,6 +248,12 @@ const FORM_SECTIONS: FormSection[] = [
             { key: 'blood_pressure', label: 'Blood Pressure (mmHg)', type: 'text' },
             { key: 'pulse_rate', label: 'Heart / Pulse Rate (bpm)', type: 'text' },
             { key: 'spo2', label: 'Oxygen Level (SpO2 %)', type: 'text' },
+            {
+                key: 'medical_history',
+                label: 'Medical History (Quick Checklist)',
+                type: 'medical-history',
+                wide: true,
+            },
             { key: 'notes', label: 'Vitals / Basic Info Notes', type: 'textarea', wide: true },
         ],
     },
@@ -391,6 +453,8 @@ function emptyEditable(): EditableAppointment {
         blood_pressure: '',
         pulse_rate: '',
         spo2: '',
+        medical_history: [],
+        medical_history_other: '',
         notes: '',
     };
 }
@@ -414,7 +478,7 @@ let formDefaults: EditableAppointment = emptyEditable();
 
 const isDirty = computed(() =>
     EDITABLE_KEYS.some((key) => {
-        if (key === 'medicines') {
+        if (key === 'medicines' || key === 'medical_history') {
             const current = form[key] || [];
             const defaults = formDefaults[key] || [];
             if (current.length !== defaults.length) {
@@ -426,6 +490,30 @@ const isDirty = computed(() =>
     }),
 );
 
+function isMedicalHistoryChecked(condition: string): boolean {
+    return Array.isArray(form.medical_history)
+        ? form.medical_history.includes(condition)
+        : false;
+}
+
+function toggleMedicalHistoryCondition(condition: string): void {
+    const current = Array.isArray(form.medical_history)
+        ? [...form.medical_history]
+        : [];
+
+    if (current.includes(condition)) {
+        form.medical_history = current.filter((item) => item !== condition);
+
+        if (condition === 'Others') {
+            form.medical_history_other = '';
+        }
+    } else {
+        form.medical_history = [...current, condition];
+    }
+
+    clearFieldError('medical_history');
+}
+
 function formData(): EditableAppointment {
     return Object.fromEntries(
         EDITABLE_KEYS.map((key) => [key, form[key]]),
@@ -433,6 +521,18 @@ function formData(): EditableAppointment {
 }
 
 const activeFormSectionIndex = ref(0);
+const activeFormSection = computed<FormSection>(
+    () => FORM_SECTIONS[activeFormSectionIndex.value] ?? FORM_SECTIONS[0],
+);
+const formScrollerRef = ref<InstanceType<typeof AdminScroller> | null>(null);
+
+function selectFormSection(index: number): void {
+    activeFormSectionIndex.value = index;
+    formScrollerRef.value?.scrollToTop(false);
+    void nextTick(() => {
+        formScrollerRef.value?.update();
+    });
+}
 
 function fieldError(key: EditableKey): string | undefined {
     if (form.errors[key]) {
@@ -585,8 +685,18 @@ watch(
             props.saveToCurrentAppointment && props.appointment
                 ? props.appointment.editable
                 : historyApt.editable;
-        formDefaults = { ...baseDefaults };
-        Object.assign(form, historyApt.editable);
+        formDefaults = {
+            ...emptyEditable(),
+            ...baseDefaults,
+            medical_history: Array.isArray(baseDefaults.medical_history)
+                ? [...baseDefaults.medical_history]
+                : [],
+        };
+        Object.assign(form, emptyEditable(), historyApt.editable, {
+            medical_history: Array.isArray(historyApt.editable.medical_history)
+                ? [...historyApt.editable.medical_history]
+                : [],
+        });
         form.errors = {};
     },
     { immediate: true },
@@ -688,6 +798,7 @@ const patientSummary = computed(() => {
     return [
         { label: 'Patient ID', value: appointment.patientId ? `#${appointment.patientId}` : null, icon: 'pi pi-id-card' },
         { label: 'Gender', value: appointment.gender, icon: 'pi pi-user' },
+        { label: 'Marital Status', value: appointment.maritalStatus ?? null, icon: 'pi pi-heart' },
         { label: 'Age', value: appointment.age !== null ? `${appointment.age}y` : null, icon: 'pi pi-calendar' },
         { label: 'Date of Birth', value: appointment.dateOfBirth ? formatDate(appointment.dateOfBirth) : null, icon: 'pi pi-calendar-plus' },
         { label: 'Phone', value: appointment.phone, icon: 'pi pi-phone' },
@@ -697,6 +808,170 @@ const patientSummary = computed(() => {
         { label: 'Fee', value: formatCurrency(appointment.amount), icon: 'pi pi-money-bill' },
     ];
 });
+
+// All-in-one Scrollable Medicine History Panel State
+const medicineHistoryOpen = ref(true);
+const medicineHistoryEntries = ref<MedicineHistoryEntry[]>([]);
+const medicineHistoryLoading = ref(false);
+const medicineHistoryError = ref<string | null>(null);
+const medicineHistorySearch = ref('');
+const medicineHistoryFilter = ref<'all' | 'appointment' | 'parcel'>('all');
+let medicineHistoryRequestToken = 0;
+
+const EXAMINATION_SECTION_INDEX = FORM_SECTIONS.findIndex(
+    (section) => section.title === 'Examination & Plan',
+);
+
+const medicineHistoryCounts = computed(() => {
+    let appointments = 0;
+    let parcels = 0;
+
+    for (const entry of medicineHistoryEntries.value) {
+        if (entry.source === 'appointment') {
+            appointments++;
+        } else {
+            parcels++;
+        }
+    }
+
+    return {
+        all: medicineHistoryEntries.value.length,
+        appointment: appointments,
+        parcel: parcels,
+    };
+});
+
+const filteredMedicineHistory = computed<MedicineHistoryEntry[]>(() => {
+    const query = medicineHistorySearch.value.trim().toLowerCase();
+
+    return medicineHistoryEntries.value.filter((entry) => {
+        if (
+            medicineHistoryFilter.value !== 'all' &&
+            entry.source !== medicineHistoryFilter.value
+        ) {
+            return false;
+        }
+
+        if (!query) {
+            return true;
+        }
+
+        const haystack = [
+            entry.dateLabel,
+            entry.badge,
+            entry.instructions ?? '',
+            entry.diagnosis ?? '',
+            entry.complaints ?? '',
+            entry.treatment ?? '',
+            ...entry.medicines.map((m) => m.label),
+        ]
+            .join(' ')
+            .toLowerCase();
+
+        return haystack.includes(query);
+    });
+});
+
+async function fetchMedicineHistory(patientId: number): Promise<void> {
+    const requestToken = ++medicineHistoryRequestToken;
+    medicineHistoryLoading.value = true;
+    medicineHistoryError.value = null;
+
+    try {
+        const { data } = await http.get(medicineHistoryRoute(patientId).url);
+
+        if (requestToken !== medicineHistoryRequestToken) {
+            return;
+        }
+
+        medicineHistoryEntries.value = Array.isArray(data?.entries)
+            ? data.entries
+            : [];
+    } catch {
+        if (requestToken !== medicineHistoryRequestToken) {
+            return;
+        }
+
+        medicineHistoryEntries.value = [];
+        medicineHistoryError.value = 'Could not load medicine history.';
+    } finally {
+        if (requestToken === medicineHistoryRequestToken) {
+            medicineHistoryLoading.value = false;
+        }
+    }
+}
+
+watch(
+    [() => props.visible, () => props.appointment?.patientId],
+    ([visible, patientId], [, oldPatientId]) => {
+        if (!visible) {
+            return;
+        }
+
+        if (!patientId) {
+            medicineHistoryEntries.value = [];
+            medicineHistoryError.value = null;
+
+            return;
+        }
+
+        if (patientId !== oldPatientId) {
+            medicineHistorySearch.value = '';
+            medicineHistoryFilter.value = 'all';
+        }
+
+        void fetchMedicineHistory(patientId);
+    },
+    { immediate: true },
+);
+
+function repeatPrescription(entry: MedicineHistoryEntry): void {
+    if (!entry.medicines.length) {
+        return;
+    }
+
+    const currentMedicines: MedicineHistoryItem[] = (form.medicines || []).map(
+        (m: any) => (typeof m === 'string' ? { id: m, label: m } : m),
+    );
+
+    const existingKeys = new Set(
+        currentMedicines.flatMap((m) => [
+            String(m.id ?? '').trim().toLowerCase(),
+            String(m.label ?? '').trim().toLowerCase(),
+        ]),
+    );
+
+    const toAdd: MedicineHistoryItem[] = [];
+
+    for (const med of entry.medicines) {
+        const idKey = String(med.id ?? '').trim().toLowerCase();
+        const labelKey = String(med.label ?? '').trim().toLowerCase();
+
+        if (!existingKeys.has(idKey) && !existingKeys.has(labelKey)) {
+            toAdd.push({ ...med });
+            existingKeys.add(idKey);
+            existingKeys.add(labelKey);
+        }
+    }
+
+    if (toAdd.length > 0) {
+        form.medicines = [...currentMedicines, ...toAdd];
+        clearFieldError('medicines');
+        pushToast(toast, {
+            type: 'success',
+            message: `Added ${toAdd.length} ${toAdd.length === 1 ? 'medicine' : 'medicines'} from ${entry.dateLabel} to Prescribed Medicines.`,
+        });
+    } else {
+        pushToast(toast, {
+            type: 'info',
+            message: `All medicines from ${entry.dateLabel} are already in Prescribed Medicines.`,
+        });
+    }
+
+    if (EXAMINATION_SECTION_INDEX !== -1) {
+        selectFormSection(EXAMINATION_SECTION_INDEX);
+    }
+}
 
 async function submitForm(complete: boolean): Promise<void> {
     const appointment = props.appointment;
@@ -728,7 +1003,7 @@ async function submitForm(complete: boolean): Promise<void> {
                 sectionHasError(section),
             );
             if (firstErrorSectionIndex !== -1) {
-                activeFormSectionIndex.value = firstErrorSectionIndex;
+                selectFormSection(firstErrorSectionIndex);
             }
         }
 
@@ -805,8 +1080,12 @@ function queueStatusSeverity(
         dismissable-mask
         header="Appointment Details"
         class="booking-detail-dialog"
-        :style="{ width: '68rem', maxWidth: '96vw', height: '48rem', maxHeight: '92vh' }"
-        :breakpoints="{ '1024px': '94vw', '640px': '98vw' }"
+        :style="{
+            width: medicineHistoryOpen ? '86rem' : '68rem',
+            maxWidth: '96vw',
+            maxHeight: '94vh',
+        }"
+        :breakpoints="{ '1024px': '95vw', '640px': '98vw' }"
     >
         <template v-if="props.appointment">
             <div class="booking-detail-identity">
@@ -832,6 +1111,29 @@ function queueStatusSeverity(
                             · {{ props.appointment.session }}
                         </p>
                     </div>
+                </div>
+
+                <div class="booking-detail-identity__actions">
+                    <button
+                        type="button"
+                        class="med-history-toggle-btn"
+                        :class="{ 'is-active': medicineHistoryOpen }"
+                        :aria-expanded="medicineHistoryOpen"
+                        @click="medicineHistoryOpen = !medicineHistoryOpen"
+                    >
+                        <i class="pi pi-history"></i>
+                        <span>Medicine History</span>
+                        <span class="med-history-toggle-btn__count">
+                            {{ medicineHistoryEntries.length }}
+                        </span>
+                        <i
+                            :class="
+                                medicineHistoryOpen
+                                    ? 'pi pi-chevron-right'
+                                    : 'pi pi-chevron-left'
+                            "
+                        ></i>
+                    </button>
                 </div>
             </div>
 
@@ -866,7 +1168,12 @@ function queueStatusSeverity(
                         Viewing past visit ({{ activeHistoryAppointment?.appointmentDateLabel }}) — edits will save to Today's Appointment
                     </span>
                 </div>
-                <div class="history-chips-container">
+                <AdminScroller
+                    direction="horizontal"
+                    thumb-size="sm"
+                    class="history-chips-scroller"
+                    content-class="history-chips-container"
+                >
                     <button
                         v-for="apt in sortedHistory"
                         :key="apt.id"
@@ -892,12 +1199,15 @@ function queueStatusSeverity(
                             <i v-if="apt.status?.toLowerCase() === 'complete'" class="pi pi-check-circle history-chip__completed-icon ml-1"></i>
                         </span>
                     </button>
-                </div>
+                </AdminScroller>
             </div>
 
             <Divider />
 
-            <div class="booking-modal-workspace">
+            <div
+                class="booking-modal-workspace"
+                :class="{ 'has-medicine-history': medicineHistoryOpen }"
+            >
                 <aside class="booking-modal-sidebar">
                     <button
                         v-for="(section, index) in FORM_SECTIONS"
@@ -908,7 +1218,7 @@ function queueStatusSeverity(
                             'is-active': activeFormSectionIndex === index,
                             'has-error': sectionHasError(section),
                         }"
-                        @click="activeFormSectionIndex = index"
+                        @click="selectFormSection(index)"
                     >
                         <i :class="sectionHasError(section) ? 'pi pi-exclamation-circle' : section.icon"></i>
                         <span class="booking-modal-tab__label">{{ section.title }}</span>
@@ -926,30 +1236,31 @@ function queueStatusSeverity(
                     </button>
                 </aside>
 
-                <div class="booking-modal-form-pane">
+                <AdminScroller
+                    ref="formScrollerRef"
+                    class="booking-modal-form-pane"
+                >
                     <form class="booking-modal-form" @submit.prevent="submitForm(true)">
                         <div
-                            v-for="(section, index) in FORM_SECTIONS"
-                            :key="section.title"
-                            v-show="activeFormSectionIndex === index"
+                            :key="activeFormSection.title"
                             class="booking-form-card"
                         >
                             <header class="booking-form-card__header">
-                                <h4>{{ section.title }}</h4>
+                                <h4>{{ activeFormSection.title }}</h4>
                                 <span
-                                    v-if="sectionHasError(section)"
+                                    v-if="sectionHasError(activeFormSection)"
                                     class="booking-form-card__error-pill"
                                 >
                                     <i class="pi pi-exclamation-triangle"></i>
-                                    {{ sectionErrorCount(section) }}
-                                    {{ sectionErrorCount(section) === 1 ? 'field needs' : 'fields need' }}
+                                    {{ sectionErrorCount(activeFormSection) }}
+                                    {{ sectionErrorCount(activeFormSection) === 1 ? 'field needs' : 'fields need' }}
                                     attention
                                 </span>
                             </header>
 
                             <div class="booking-form-grid">
                                 <div
-                                    v-for="field in section.fields"
+                                    v-for="field in activeFormSection.fields"
                                     :key="field.key"
                                     class="booking-field"
                                     :class="{
@@ -972,6 +1283,73 @@ function queueStatusSeverity(
                                         :placeholder="field.label"
                                         @update:model-value="clearFieldError(field.key)"
                                     />
+                                    <div
+                                        v-else-if="
+                                            field.type === 'medical-history'
+                                        "
+                                        class="modal-med-history-checklist"
+                                    >
+                                        <div class="modal-med-history-grid">
+                                            <button
+                                                v-for="condition in MEDICAL_HISTORY_OPTIONS"
+                                                :key="condition"
+                                                type="button"
+                                                class="modal-med-history-chip"
+                                                :class="{
+                                                    'is-selected':
+                                                        isMedicalHistoryChecked(
+                                                            condition,
+                                                        ),
+                                                }"
+                                                :aria-pressed="
+                                                    isMedicalHistoryChecked(
+                                                        condition,
+                                                    )
+                                                "
+                                                @click="
+                                                    toggleMedicalHistoryCondition(
+                                                        condition,
+                                                    )
+                                                "
+                                            >
+                                                <span
+                                                    class="modal-med-history-chip__box"
+                                                >
+                                                    <i
+                                                        v-if="
+                                                            isMedicalHistoryChecked(
+                                                                condition,
+                                                            )
+                                                        "
+                                                        class="pi pi-check"
+                                                    ></i>
+                                                </span>
+                                                <span>{{ condition }}</span>
+                                            </button>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                isMedicalHistoryChecked(
+                                                    'Others',
+                                                )
+                                            "
+                                            class="modal-med-history-other"
+                                        >
+                                            <InputText
+                                                id="field-medical_history_other"
+                                                v-model="
+                                                    form.medical_history_other as string
+                                                "
+                                                placeholder="Specify other medical history..."
+                                                @update:model-value="
+                                                    clearFieldError(
+                                                        'medical_history_other',
+                                                    )
+                                                "
+                                            />
+                                        </div>
+                                    </div>
                                     <AutoComplete
                                         v-else-if="field.type === 'chips'"
                                         :id="`field-${field.key}`"
@@ -1038,7 +1416,290 @@ function queueStatusSeverity(
                             </div>
                         </div>
                     </form>
-                </div>
+                </AdminScroller>
+
+                <aside
+                    v-if="medicineHistoryOpen"
+                    class="medicine-history-panel"
+                    aria-label="Patient medicine history"
+                >
+                    <header class="medicine-history-panel__header">
+                        <div class="medicine-history-panel__title-row">
+                            <span class="medicine-history-panel__title">
+                                <i class="pi pi-history"></i>
+                                <span>All Medicine History</span>
+                            </span>
+                            <span class="medicine-history-panel__count">
+                                {{ filteredMedicineHistory.length }}
+                            </span>
+                        </div>
+                        <div class="medicine-history-panel__header-actions">
+                            <button
+                                v-if="props.appointment?.patientId"
+                                type="button"
+                                class="medicine-history-panel__icon-btn"
+                                title="Refresh medicine history"
+                                :disabled="medicineHistoryLoading"
+                                @click="
+                                    fetchMedicineHistory(
+                                        props.appointment.patientId,
+                                    )
+                                "
+                            >
+                                <i
+                                    class="pi pi-refresh"
+                                    :class="{
+                                        'pi-spin': medicineHistoryLoading,
+                                    }"
+                                ></i>
+                            </button>
+                            <button
+                                type="button"
+                                class="medicine-history-panel__icon-btn"
+                                title="Collapse medicine history"
+                                @click="medicineHistoryOpen = false"
+                            >
+                                <i class="pi pi-times"></i>
+                            </button>
+                        </div>
+                    </header>
+
+                    <div class="medicine-history-panel__controls">
+                        <div class="medicine-history-search">
+                            <i class="pi pi-search"></i>
+                            <input
+                                v-model="medicineHistorySearch"
+                                type="text"
+                                placeholder="Filter medicine, note, date..."
+                                class="medicine-history-search__input"
+                            />
+                            <button
+                                v-if="medicineHistorySearch"
+                                type="button"
+                                class="medicine-history-search__clear"
+                                aria-label="Clear search"
+                                @click="medicineHistorySearch = ''"
+                            >
+                                <i class="pi pi-times"></i>
+                            </button>
+                        </div>
+
+                        <div class="medicine-history-filters">
+                            <button
+                                type="button"
+                                class="medicine-history-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        medicineHistoryFilter === 'all',
+                                }"
+                                @click="medicineHistoryFilter = 'all'"
+                            >
+                                All ({{ medicineHistoryCounts.all }})
+                            </button>
+                            <button
+                                type="button"
+                                class="medicine-history-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        medicineHistoryFilter === 'appointment',
+                                }"
+                                @click="medicineHistoryFilter = 'appointment'"
+                            >
+                                Visits ({{ medicineHistoryCounts.appointment }})
+                            </button>
+                            <button
+                                type="button"
+                                class="medicine-history-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        medicineHistoryFilter === 'parcel',
+                                }"
+                                @click="medicineHistoryFilter = 'parcel'"
+                            >
+                                Parcels ({{ medicineHistoryCounts.parcel }})
+                            </button>
+                        </div>
+                    </div>
+
+                    <AdminScroller
+                        class="medicine-history-panel__scroller"
+                        content-class="medicine-history-panel__list"
+                    >
+                        <div
+                            v-if="medicineHistoryLoading"
+                            class="med-history-skeleton-list"
+                        >
+                            <div
+                                v-for="n in 3"
+                                :key="n"
+                                class="med-history-skeleton"
+                            >
+                                <div class="med-history-skeleton__bar med-history-skeleton__bar--short"></div>
+                                <div class="med-history-skeleton__bar"></div>
+                                <div class="med-history-skeleton__bar med-history-skeleton__bar--med"></div>
+                            </div>
+                        </div>
+
+                        <div
+                            v-else-if="medicineHistoryError"
+                            class="med-history-empty"
+                        >
+                            <i class="pi pi-exclamation-circle"></i>
+                            <p>{{ medicineHistoryError }}</p>
+                            <Button
+                                v-if="props.appointment?.patientId"
+                                type="button"
+                                label="Retry"
+                                icon="pi pi-refresh"
+                                size="small"
+                                severity="secondary"
+                                outlined
+                                @click="
+                                    fetchMedicineHistory(
+                                        props.appointment.patientId,
+                                    )
+                                "
+                            />
+                        </div>
+
+                        <div
+                            v-else-if="filteredMedicineHistory.length === 0"
+                            class="med-history-empty"
+                        >
+                            <i class="pi pi-inbox"></i>
+                            <p>
+                                {{
+                                    medicineHistoryEntries.length === 0
+                                        ? 'No past medicine history recorded for this patient yet.'
+                                        : 'No entries match your filter.'
+                                }}
+                            </p>
+                        </div>
+
+                        <article
+                            v-for="entry in filteredMedicineHistory"
+                            :key="entry.key"
+                            class="med-history-card"
+                            :class="{
+                                'is-parcel': entry.source === 'parcel',
+                                'is-current':
+                                    entry.source === 'appointment' &&
+                                    entry.sourceId === props.appointment?.id,
+                            }"
+                        >
+                            <div class="med-history-card__top">
+                                <div class="med-history-card__date-group">
+                                    <span class="med-history-card__date">
+                                        {{ entry.dateLabel }}
+                                    </span>
+                                    <span
+                                        v-if="
+                                            entry.source === 'appointment' &&
+                                            entry.sourceId ===
+                                                props.appointment?.id
+                                        "
+                                        class="med-history-card__current-tag"
+                                    >
+                                        Current
+                                    </span>
+                                </div>
+                                <span
+                                    class="med-history-card__source"
+                                    :class="
+                                        entry.source === 'parcel'
+                                            ? 'is-parcel'
+                                            : 'is-appointment'
+                                    "
+                                >
+                                    <i
+                                        :class="
+                                            entry.source === 'parcel'
+                                                ? 'pi pi-box'
+                                                : 'pi pi-calendar'
+                                        "
+                                    ></i>
+                                    {{
+                                        entry.source === 'parcel'
+                                            ? 'Parcel'
+                                            : 'Visit'
+                                    }}
+                                </span>
+                            </div>
+
+                            <div class="med-history-card__subrow">
+                                <span class="med-history-card__badge">
+                                    {{ entry.badge }}
+                                </span>
+                                <span
+                                    v-if="entry.daysPrescription"
+                                    class="med-history-card__days"
+                                >
+                                    {{ entry.daysPrescription }}d
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="entry.medicines.length > 0"
+                                class="med-history-card__medicines"
+                            >
+                                <span
+                                    v-for="med in entry.medicines"
+                                    :key="`${entry.key}-${med.id}`"
+                                    class="med-history-chip"
+                                >
+                                    {{ med.label }}
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="
+                                    entry.instructions ||
+                                    entry.diagnosis ||
+                                    entry.complaints ||
+                                    entry.treatment
+                                "
+                                class="med-history-card__notes"
+                            >
+                                <p v-if="entry.instructions">
+                                    <strong>Instructions:</strong>
+                                    {{ entry.instructions }}
+                                </p>
+                                <p v-if="entry.diagnosis">
+                                    <strong>Diagnosis:</strong>
+                                    {{ entry.diagnosis }}
+                                </p>
+                                <p v-else-if="entry.complaints">
+                                    <strong>Complaint:</strong>
+                                    {{ entry.complaints }}
+                                </p>
+                                <p v-if="entry.treatment">
+                                    <strong>
+                                        {{
+                                            entry.source === 'parcel'
+                                                ? 'Notes:'
+                                                : 'Treatment:'
+                                        }}
+                                    </strong>
+                                    {{ entry.treatment }}
+                                </p>
+                            </div>
+
+                            <div
+                                v-if="entry.medicines.length > 0"
+                                class="med-history-card__footer"
+                            >
+                                <button
+                                    type="button"
+                                    class="med-history-repeat-btn"
+                                    @click="repeatPrescription(entry)"
+                                >
+                                    <i class="pi pi-copy"></i>
+                                    <span>Repeat Rx</span>
+                                </button>
+                            </div>
+                        </article>
+                    </AdminScroller>
+                </aside>
             </div>
         </template>
 
@@ -1096,16 +1757,32 @@ function queueStatusSeverity(
     </Dialog>
 </template>
 
-<style scoped>
+<style>
+/* Teleport-safe layout shell for PrimeVue Dialog */
+.booking-detail-dialog.p-dialog {
+    display: flex;
+    flex-direction: column;
+}
 
-.booking-detail-dialog :deep(.p-dialog-content) {
+.booking-detail-dialog .p-dialog-header {
+    flex-shrink: 0;
+}
+
+.booking-detail-dialog .p-dialog-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
-    overflow: hidden !important;
-    padding-bottom: 0.5rem;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 0.75rem;
 }
 
+.booking-detail-dialog .p-dialog-footer {
+    flex-shrink: 0;
+}
+</style>
+
+<style scoped>
 .booking-detail-identity {
     display: flex;
     align-items: flex-start;
@@ -1149,16 +1826,58 @@ function queueStatusSeverity(
     flex-shrink: 0 !important;
 }
 
-.booking-detail-identity__meta {
+.booking-detail-identity__actions {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
+    flex-shrink: 0;
 }
 
-.booking-detail-identity__meta :deep(.p-button) {
-    width: auto !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
+.med-history-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 999px;
+    background: var(--surface-50);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.med-history-toggle-btn:hover {
+    border-color: var(--p-primary-400);
+    color: var(--p-primary-700);
+}
+
+.med-history-toggle-btn.is-active {
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 11%,
+        var(--surface-card)
+    );
+    border-color: var(--p-primary-400);
+    color: var(--p-primary-700);
+}
+
+.med-history-toggle-btn__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--p-primary-500);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
 }
 
 .booking-patient-summary {
@@ -1171,6 +1890,7 @@ function queueStatusSeverity(
     background: var(--surface-card);
     border-radius: 8px;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+    flex-shrink: 0;
 }
 
 .booking-patient-summary__item {
@@ -1222,6 +1942,7 @@ function queueStatusSeverity(
     flex-direction: column;
     gap: 0.5rem;
     margin-top: 1rem;
+    flex-shrink: 0;
 }
 
 .history-section-header {
@@ -1248,9 +1969,14 @@ function queueStatusSeverity(
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 600;
-    background: color-mix(in srgb, var(--p-primary-500) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 12%,
+        var(--surface-card)
+    );
     color: var(--p-primary-700);
-    border: 1px solid color-mix(in srgb, var(--p-primary-500) 30%, transparent);
+    border: 1px solid
+        color-mix(in srgb, var(--p-primary-500) 30%, transparent);
 }
 
 .history-chip__today-badge {
@@ -1265,11 +1991,14 @@ function queueStatusSeverity(
     color: #059669;
 }
 
-.history-chips-container {
+.history-chips-scroller {
+    width: 100%;
+}
+
+.history-chips-scroller :deep(.history-chips-container) {
     display: flex;
-    overflow-x: auto;
     gap: 0.5rem;
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.25rem;
 }
 
 .history-chip {
@@ -1328,18 +2057,24 @@ function queueStatusSeverity(
 /* Modal Split Navigation Workspace */
 .booking-modal-workspace {
     display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr);
-    gap: 1.5rem;
-    margin-top: 1.25rem;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    gap: 1.25rem;
+    margin-top: 0.5rem;
     align-items: stretch;
+    flex-shrink: 0;
 }
 
+.booking-modal-workspace.has-medicine-history {
+    grid-template-columns: 14.5rem minmax(0, 1fr) 23rem;
+}
+
+/* Left Clinical Section Sidebar */
 .booking-modal-sidebar {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
     border-right: 1px solid var(--surface-border);
-    padding-right: 1.25rem;
+    padding-right: 1rem;
 }
 
 .booking-modal-tab {
@@ -1363,25 +2098,28 @@ function queueStatusSeverity(
 
 .booking-modal-tab:hover {
     background: var(--surface-hover);
-    color: var(--p-primary-500);
-    padding-left: 1.15rem;
+    color: var(--p-primary-600);
 }
 
 .booking-modal-tab.is-active {
     background: color-mix(
         in srgb,
-        var(--p-primary-500) 8%,
+        var(--p-primary-500) 10%,
         var(--surface-card)
     );
-    border-color: var(--surface-border);
-    border-left: 4px solid var(--p-primary-500);
+    border-color: color-mix(
+        in srgb,
+        var(--p-primary-500) 28%,
+        var(--surface-border)
+    );
+    border-left: 3.5px solid var(--p-primary-500);
     color: var(--p-primary-700);
-    padding-left: 1.25rem;
 }
 
 .booking-modal-tab i {
-    font-size: 1.1rem;
+    font-size: 0.96rem;
     color: var(--text-color-secondary);
+    flex-shrink: 0;
 }
 
 .booking-modal-tab.is-active i {
@@ -1433,7 +2171,7 @@ function queueStatusSeverity(
         var(--p-red-500) 45%,
         var(--surface-border)
     );
-    border-left: 4px solid var(--p-red-500);
+    border-left: 3.5px solid var(--p-red-500);
     color: var(--p-red-700);
 }
 
@@ -1445,17 +2183,16 @@ function queueStatusSeverity(
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.3rem;
-    height: 1.3rem;
-    padding: 0 0.38rem;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
     border-radius: 999px;
     background: var(--p-red-500);
     color: #ffffff;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     line-height: 1;
     flex-shrink: 0;
-    box-shadow: 0 1px 4px rgba(239, 68, 68, 0.35);
 }
 
 .booking-modal-tab__indicator {
@@ -1466,16 +2203,15 @@ function queueStatusSeverity(
     flex-shrink: 0;
 }
 
+/* Center Clinical Form Pane */
 .booking-modal-form-pane {
-    flex: 1;
     min-width: 0;
-    padding-left: 0.5rem;
+    padding: 0 0.35rem 0 0.15rem;
 }
 
 .booking-modal-form-pane .booking-form-card {
-    height: 100%;
     border: none;
-    padding: 0;
+    padding: 0 0 1rem;
     background: transparent;
 }
 
@@ -1486,34 +2222,34 @@ function queueStatusSeverity(
     gap: 0.75rem;
     flex-wrap: wrap;
     border-bottom: 1px solid var(--surface-border);
-    padding-bottom: 0.75rem;
-    margin-bottom: 1.25rem;
+    padding-bottom: 0.6rem;
+    margin-bottom: 1rem;
 }
 
 .booking-modal-form-pane .booking-form-card__header h4 {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: 1.08rem;
     font-weight: 700;
+    color: var(--text-color);
 }
 
 .booking-form-card__error-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.25rem 0.65rem;
+    padding: 0.22rem 0.6rem;
     border-radius: 999px;
     background: color-mix(in srgb, var(--p-red-500) 12%, var(--surface-card));
     border: 1px solid color-mix(in srgb, var(--p-red-500) 30%, transparent);
     color: var(--p-red-600);
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 700;
 }
 
 .booking-form-card__error-pill i {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
 }
 
-/* Form inputs inside the dialog */
 .booking-field {
     display: grid;
     gap: 0.35rem;
@@ -1526,7 +2262,7 @@ function queueStatusSeverity(
 
 .booking-field label {
     color: var(--text-color);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     font-weight: 600;
 }
 
@@ -1536,7 +2272,7 @@ function queueStatusSeverity(
 
 .booking-form-grid {
     display: grid;
-    gap: 1rem;
+    gap: 0.9rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -1551,19 +2287,564 @@ function queueStatusSeverity(
     resize: vertical;
 }
 
+.modal-med-history-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.modal-med-history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: 0.45rem;
+}
+
+.modal-med-history-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-50);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.modal-med-history-chip:hover {
+    border-color: var(--p-primary-400);
+    background: var(--surface-card);
+}
+
+.modal-med-history-chip.is-selected {
+    border-color: var(--p-primary-500);
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 11%,
+        var(--surface-card)
+    );
+    color: var(--p-primary-700);
+}
+
+.modal-med-history-chip__box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 4px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    color: #ffffff;
+    font-size: 0.6rem;
+    flex-shrink: 0;
+}
+
+.modal-med-history-chip.is-selected .modal-med-history-chip__box {
+    border-color: var(--p-primary-500);
+    background: var(--p-primary-500);
+}
+
+.modal-med-history-other {
+    padding-top: 0.25rem;
+}
+
 .booking-field__error {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
     color: var(--p-red-500);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
 }
 
 .booking-field__error i {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
 }
 
+/* Right-Side Full-Height Scrollable Medicine History Panel */
+.medicine-history-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface-50) 75%, var(--surface-card));
+    padding: 0.85rem;
+    gap: 0.65rem;
+}
+
+.medicine-history-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid
+        color-mix(in srgb, var(--surface-border) 75%, transparent);
+}
+
+.medicine-history-panel__title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.medicine-history-panel__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.medicine-history-panel__title i {
+    color: var(--p-primary-600);
+    font-size: 0.95rem;
+}
+
+.medicine-history-panel__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 14%,
+        var(--surface-card)
+    );
+    color: var(--p-primary-700);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.medicine-history-panel__header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-shrink: 0;
+}
+
+.medicine-history-panel__icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.medicine-history-panel__icon-btn:hover:not(:disabled) {
+    background: var(--surface-card);
+    border-color: var(--surface-border);
+    color: var(--text-color);
+}
+
+.medicine-history-panel__icon-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.medicine-history-panel__controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+.medicine-history-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.medicine-history-search > i {
+    position: absolute;
+    left: 0.7rem;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+    pointer-events: none;
+}
+
+.medicine-history-search__input {
+    width: 100%;
+    padding: 0.46rem 1.85rem 0.46rem 2rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.medicine-history-search__input:focus {
+    border-color: var(--p-primary-500);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--p-primary-500) 15%, transparent);
+}
+
+.medicine-history-search__clear {
+    position: absolute;
+    right: 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+}
+
+.medicine-history-search__clear:hover {
+    background: var(--surface-hover);
+    color: var(--text-color);
+}
+
+.medicine-history-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+    padding: 0.2rem;
+    border-radius: 8px;
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+}
+
+.medicine-history-filter-pill {
+    padding: 0.28rem 0.4rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.medicine-history-filter-pill:hover {
+    color: var(--text-color);
+    background: var(--surface-50);
+}
+
+.medicine-history-filter-pill.is-active {
+    background: var(--p-primary-500);
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 118, 110, 0.22);
+}
+
+.medicine-history-panel__scroller {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.medicine-history-panel__scroller :deep(.medicine-history-panel__list) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.1rem 0 0.25rem;
+}
+
+.med-history-skeleton-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.med-history-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+}
+
+.med-history-skeleton__bar {
+    height: 0.72rem;
+    border-radius: 4px;
+    background: color-mix(
+        in srgb,
+        var(--surface-border) 70%,
+        var(--surface-card)
+    );
+    animation: medHistoryPulse 1.4s ease-in-out infinite;
+}
+
+.med-history-skeleton__bar--short {
+    width: 45%;
+}
+
+.med-history-skeleton__bar--med {
+    width: 75%;
+}
+
+@keyframes medHistoryPulse {
+    0%,
+    100% {
+        opacity: 0.45;
+    }
+    50% {
+        opacity: 0.9;
+    }
+}
+
+.med-history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 2.25rem 1rem;
+    text-align: center;
+    color: var(--text-color-secondary);
+    border: 1px dashed var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+}
+
+.med-history-empty i {
+    font-size: 1.5rem;
+    opacity: 0.65;
+}
+
+.med-history-empty p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.med-history-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.8rem 0.85rem;
+    border: 1px solid var(--surface-border);
+    border-left: 3px solid var(--p-primary-500);
+    border-radius: 10px;
+    background: var(--surface-card);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    flex-shrink: 0;
+}
+
+.med-history-card:hover {
+    border-color: color-mix(
+        in srgb,
+        var(--p-primary-400) 60%,
+        var(--surface-border)
+    );
+    border-left-color: var(--p-primary-500);
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+
+.med-history-card.is-current {
+    border-color: var(--p-primary-400);
+    border-left-color: var(--p-primary-600);
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 4%,
+        var(--surface-card)
+    );
+}
+
+.med-history-card.is-parcel {
+    border-left: 3px solid #f59e0b;
+}
+
+.med-history-card.is-parcel:hover {
+    border-left-color: #d97706;
+}
+
+.med-history-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.med-history-card__date-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.med-history-card__date {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+.med-history-card__current-tag {
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: var(--p-primary-500);
+    color: #ffffff;
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.med-history-card__source {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.med-history-card__source.is-appointment {
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 12%,
+        var(--surface-card)
+    );
+    color: var(--p-primary-700);
+}
+
+.med-history-card__source.is-parcel {
+    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card));
+    color: #b45309;
+}
+
+.med-history-card__subrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.74rem;
+    color: var(--text-color-secondary);
+}
+
+.med-history-card__badge {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.med-history-card__days {
+    padding: 0.12rem 0.45rem;
+    border-radius: 6px;
+    background: var(--surface-100);
+    color: var(--text-color);
+    font-weight: 700;
+    font-size: 0.7rem;
+    flex-shrink: 0;
+}
+
+.med-history-card__medicines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.med-history-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.24rem 0.55rem;
+    border-radius: 6px;
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 9%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--p-primary-500) 24%, var(--surface-border));
+    color: var(--text-color);
+    font-size: 0.73rem;
+    font-weight: 700;
+    line-height: 1.28;
+    word-break: break-word;
+}
+
+.med-history-card__notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.42rem 0.55rem;
+    border-radius: 7px;
+    background: var(--surface-50);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-color-secondary);
+}
+
+.med-history-card__notes p {
+    margin: 0;
+    word-break: break-word;
+}
+
+.med-history-card__notes strong {
+    color: var(--text-color);
+    font-weight: 600;
+}
+
+.med-history-card__footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.15rem;
+}
+
+.med-history-repeat-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--p-primary-400);
+    border-radius: 7px;
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 8%,
+        var(--surface-card)
+    );
+    color: var(--p-primary-700);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.med-history-repeat-btn:hover {
+    background: var(--p-primary-500);
+    border-color: var(--p-primary-500);
+    color: #ffffff;
+}
+
+/* Modal Footer */
 .booking-form-footer {
     display: flex;
     align-items: center;
@@ -1584,13 +2865,13 @@ function queueStatusSeverity(
     align-items: center;
     gap: 0.4rem;
     color: var(--p-red-600);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 700;
 }
 
 .booking-form-footer__hint {
     color: var(--p-orange-600);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 600;
 }
 
@@ -1628,32 +2909,66 @@ function queueStatusSeverity(
     margin: 0;
 }
 
-@media (max-width: 1024px) {
+/* Fixed-height scrollable workspace on Desktop */
+@media (min-width: 1025px) {
     .booking-modal-workspace {
+        height: 34rem !important;
+        min-height: 34rem !important;
+        grid-template-rows: minmax(0, 1fr) !important;
+        overflow: hidden !important;
+    }
+
+    .booking-modal-sidebar {
+        overflow-y: auto !important;
+        height: 100% !important;
+        min-height: 0 !important;
+    }
+
+    .booking-modal-form-pane {
+        height: 100% !important;
+        min-height: 0 !important;
+    }
+
+    .medicine-history-panel {
+        height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
+}
+
+@media (max-width: 1024px) {
+    .booking-modal-workspace,
+    .booking-modal-workspace.has-medicine-history {
         grid-template-columns: 1fr;
         height: auto;
         max-height: none;
         min-height: auto;
     }
-    
+
+    .medicine-history-panel {
+        height: 28rem;
+        max-height: 28rem;
+        margin-top: 0.25rem;
+    }
+
     .booking-modal-sidebar {
         flex-direction: row;
         overflow-x: auto;
         border-right: none;
         border-bottom: 1px solid var(--surface-border);
         padding-right: 0;
-        padding-bottom: 0.75rem;
-        gap: 0.5rem;
+        padding-bottom: 0.65rem;
+        gap: 0.45rem;
         white-space: nowrap;
     }
-    
+
     .booking-modal-tab {
         width: auto;
-        padding: 0.6rem 0.9rem;
+        padding: 0.55rem 0.85rem;
     }
-    
+
     .booking-modal-tab.is-active {
-        border-right: none;
+        border-left-width: 1px;
         border-bottom: 3px solid var(--p-primary-500);
     }
 
@@ -1678,17 +2993,22 @@ function queueStatusSeverity(
         align-items: stretch;
     }
 
+    .booking-detail-identity__actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+
     .booking-form-footer__actions {
         gap: 0.5rem;
     }
-    
+
     .booking-form-footer__actions :deep(.p-button) {
         width: 100% !important;
     }
-    
-    .booking-detail-identity__profile {
+
+    .history-ribbon {
         flex-direction: column;
-        align-items: flex-start;
+        align-items: stretch;
     }
 }
 
@@ -1707,25 +3027,5 @@ function queueStatusSeverity(
 
 .booking-form-footer__actions :deep(.p-button-outlined:not(:disabled)):hover {
     box-shadow: 0 4px 12px rgba(15, 118, 110, 0.08);
-}
-
-/* Scroll confinement inside Details Modal on Desktop */
-@media (min-width: 1025px) {
-    .booking-modal-workspace {
-        flex: 1 1 auto !important;
-        min-height: 0 !important;
-        overflow: hidden !important;
-    }
-
-    .booking-modal-sidebar {
-        overflow-y: auto !important;
-        height: 100% !important;
-    }
-
-    .booking-modal-form-pane {
-        overflow-y: auto !important;
-        height: 100% !important;
-        padding-right: 0.75rem !important;
-    }
 }
 </style>

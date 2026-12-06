@@ -9,6 +9,7 @@ import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminScroller from '@/components/AdminScroller.vue';
 import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
@@ -644,9 +645,11 @@ function submitForm(): void {
                     </div>
                 </div>
 
-                <div
+                <AdminScroller
                     v-if="filteredDispatchQueue.length > 0"
-                    class="queue-directory-list split-scroll-list"
+                    class="queue-directory-list"
+                    content-class="split-scroll-content"
+                    thumb-size="sm"
                 >
                     <button
                         v-for="apt in filteredDispatchQueue"
@@ -698,7 +701,7 @@ function submitForm(): void {
                             </span>
                         </div>
                     </button>
-                </div>
+                </AdminScroller>
 
                 <div v-else class="admin-empty-state admin-empty-state--soft">
                     <i
@@ -1579,10 +1582,7 @@ function submitForm(): void {
 }
 
 .queue-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 18rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 

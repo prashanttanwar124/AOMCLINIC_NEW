@@ -12,6 +12,7 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
+import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
@@ -116,6 +117,7 @@ type AppointmentCard = {
     patientNumber: string | null;
     patientId?: number | null;
     gender: string | null;
+    maritalStatus?: string | null;
     age: number | null;
     dateOfBirth?: string | null;
     address?: string | null;
@@ -144,6 +146,8 @@ type PatientCard = {
     countryCallingCode?: string | null;
     gender: string | null;
     genderValue?: string | null;
+    maritalStatus?: string | null;
+    maritalStatusValue?: string | null;
     age: number | null;
     city: string | null;
     dateOfBirth: string | null;
@@ -159,6 +163,9 @@ type PatientCard = {
         countryCallingCode?: string | null;
         city?: string | null;
         address?: string | null;
+        gender?: string | null;
+        maritalStatus?: string | null;
+        age?: number | null;
     }[];
     parent?: {
         id: number;
@@ -576,12 +583,18 @@ function submitUnlink(): void {
 const patientDialogVisible = ref(false);
 const isEditingPatient = ref(false);
 const editingPatientId = ref<number | null>(null);
+const editingPatientDependentCount = ref(0);
 
 const genderOptions = [
     { label: 'Male', value: 'male' },
     { label: 'Female', value: 'female' },
     { label: 'Other', value: 'other' },
     { label: 'Prefer not to say', value: 'prefer_not_to_say' },
+];
+
+const maritalStatusOptions = [
+    { label: 'Single', value: 'single' },
+    { label: 'Married', value: 'married' },
 ];
 
 const patientForm = useForm({
@@ -592,6 +605,7 @@ const patientForm = useForm({
     email: '',
     password: '',
     gender: '' as string | null,
+    marital_status: '' as string | null,
     date_of_birth: '',
     city: '',
     address: '',
@@ -644,6 +658,7 @@ watch(selectedParentForDependent, (val) => {
 function openCreatePatientDialog(): void {
     isEditingPatient.value = false;
     editingPatientId.value = null;
+    editingPatientDependentCount.value = 0;
     creatingDependentForParent.value = null;
     isAddingAsDependent.value = false;
     selectedParentForDependent.value = null;
@@ -656,6 +671,7 @@ function openCreatePatientDialog(): void {
 function openCreateDependentDialog(parent: PatientCard): void {
     isEditingPatient.value = false;
     editingPatientId.value = null;
+    editingPatientDependentCount.value = 0;
     creatingDependentForParent.value = parent;
     isAddingAsDependent.value = true;
     selectedParentForDependent.value = {
@@ -675,6 +691,7 @@ function openCreateDependentDialog(parent: PatientCard): void {
 function openEditPatientDialog(patient: PatientCard): void {
     isEditingPatient.value = true;
     editingPatientId.value = patient.id;
+    editingPatientDependentCount.value = patient.children?.length ?? 0;
     creatingDependentForParent.value = null;
     isAddingAsDependent.value = Boolean(patient.parent?.id);
     selectedParentForDependent.value = patient.parent
@@ -698,6 +715,9 @@ function openEditPatientDialog(patient: PatientCard): void {
     patientForm.gender =
         patient.genderValue ??
         (patient.gender ? patient.gender.toLowerCase().replace(/\s+/g, '_') : null);
+    patientForm.marital_status =
+        patient.maritalStatusValue ??
+        (patient.maritalStatus ? patient.maritalStatus.toLowerCase() : null);
     patientForm.date_of_birth = patient.dateOfBirth ?? '';
     patientForm.city = patient.city ?? '';
     patientForm.address = patient.address ?? '';
@@ -834,9 +854,11 @@ function submitPatientForm(): void {
                     </div>
                 </div>
 
-                <div
+                <AdminScroller
                     v-if="filteredPatients.length"
-                    class="patient-directory-list split-scroll-list"
+                    class="patient-directory-list"
+                    content-class="split-scroll-content"
+                    thumb-size="sm"
                 >
                     <div
                         v-for="patient in filteredPatients"
@@ -892,7 +914,7 @@ function submitPatientForm(): void {
                             <i class="pi pi-chevron-right patient-directory-item__chevron"></i>
                         </div>
                     </div>
-                </div>
+                </AdminScroller>
 
                 <div v-else class="admin-empty-state admin-empty-state--soft">
                     <i class="pi pi-users"></i>
@@ -1004,6 +1026,9 @@ function submitPatientForm(): void {
                                     </span>
                                     <span v-if="selectedPatient.gender">
                                         {{ selectedPatient.gender }}
+                                    </span>
+                                    <span v-if="selectedPatient.maritalStatus">
+                                        {{ selectedPatient.maritalStatus }}
                                     </span>
                                     <span v-if="selectedPatient.phone">
                                         <i class="pi pi-phone"></i>
@@ -1132,6 +1157,29 @@ function submitPatientForm(): void {
                                 >
                                     {{
                                         selectedPatient.gender ?? 'Not provided'
+                                    }}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="patient-info-tile">
+                            <span class="patient-info-tile__icon">
+                                <i class="pi pi-heart"></i>
+                            </span>
+                            <div class="patient-info-tile__body">
+                                <span class="patient-info-tile__label">
+                                    Marital Status
+                                </span>
+                                <strong
+                                    class="patient-info-tile__value"
+                                    :class="{
+                                        'is-empty':
+                                            !selectedPatient.maritalStatus,
+                                    }"
+                                >
+                                    {{
+                                        selectedPatient.maritalStatus ??
+                                        'Not provided'
                                     }}
                                 </strong>
                             </div>
@@ -1314,6 +1362,13 @@ function submitPatientForm(): void {
                                         #{{ child.id }}
                                     </span>
                                     <Tag value="Dependent" severity="success" outlined class="patient-family-tag" />
+                                    <Tag
+                                        v-if="child.maritalStatus"
+                                        :value="child.maritalStatus"
+                                        severity="secondary"
+                                        outlined
+                                        class="patient-family-tag"
+                                    />
                                 </div>
                                 <div class="patient-family-member__meta">
                                     <i class="pi pi-envelope"></i>
@@ -1633,6 +1688,25 @@ function submitPatientForm(): void {
                     </div>
                 </div>
 
+                <div class="field">
+                    <label for="patient_marital_status" class="form-label">
+                        Marital Status
+                    </label>
+                    <Select
+                        id="patient_marital_status"
+                        v-model="patientForm.marital_status"
+                        :options="maritalStatusOptions"
+                        option-label="label"
+                        option-value="value"
+                        placeholder="Select marital status"
+                        show-clear
+                        checkmark
+                        fluid
+                        :invalid="!!patientForm.errors.marital_status"
+                    />
+                    <InputError :message="patientForm.errors.marital_status" />
+                </div>
+
                 <template v-if="!isAddingAsDependent">
                     <div class="form-row">
                         <div class="field">
@@ -1699,6 +1773,22 @@ function submitPatientForm(): void {
                             :invalid="!!patientForm.errors.address"
                         />
                         <InputError :message="patientForm.errors.address" />
+                        <p
+                            v-if="
+                                isEditingPatient &&
+                                editingPatientDependentCount > 0
+                            "
+                            class="dependent-parent-box__hint"
+                        >
+                            <i class="pi pi-info-circle"></i>
+                            Updating city or address will automatically sync to
+                            {{ editingPatientDependentCount }} linked
+                            {{
+                                editingPatientDependentCount === 1
+                                    ? 'dependent'
+                                    : 'dependents'
+                            }}.
+                        </p>
                     </div>
                 </template>
 
@@ -1982,10 +2072,7 @@ function submitPatientForm(): void {
 }
 
 .patient-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 21rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 

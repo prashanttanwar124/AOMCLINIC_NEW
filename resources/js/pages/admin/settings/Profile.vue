@@ -31,6 +31,7 @@ const toast = useToast();
 const form = reactive({
     name: user.value.name,
     email: user.value.email,
+    phone: user.value.phone ?? '',
     errors: {} as Record<string, string>,
     processing: false,
 });
@@ -43,6 +44,7 @@ const submit = async (): Promise<void> => {
         const { data } = await http.patch(ProfileController.update.url(), {
             name: form.name,
             email: form.email,
+            phone: form.phone,
         });
 
         pushToast(toast, data.toast);
@@ -62,7 +64,7 @@ const submit = async (): Promise<void> => {
         <Heading
             variant="small"
             title="Profile"
-            description="Update your name and email address"
+            description="Update your name, email address, and mobile number"
         />
 
         <form class="page-card auth-form" @submit.prevent="submit">
@@ -93,6 +95,36 @@ const submit = async (): Promise<void> => {
                     fluid
                 />
                 <InputError :message="form.errors.email" />
+            </div>
+
+            <div class="field">
+                <label for="phone"
+                    >Mobile number (for SMS OTP password recovery)</label
+                >
+                <InputText
+                    id="phone"
+                    v-model="form.phone"
+                    type="tel"
+                    name="phone"
+                    autocomplete="tel"
+                    placeholder="e.g. 9876543210"
+                    fluid
+                />
+                <InputError :message="form.errors.phone" />
+            </div>
+
+            <div class="field">
+                <label for="phone">Mobile number (for SMS OTP password recovery)</label>
+                <InputText
+                    id="phone"
+                    v-model="form.phone"
+                    type="tel"
+                    name="phone"
+                    autocomplete="tel"
+                    placeholder="e.g. 9876543210"
+                    fluid
+                />
+                <InputError :message="form.errors.phone" />
             </div>
 
             <div v-if="page.props.mustVerifyEmail && !user.email_verified_at">

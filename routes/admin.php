@@ -41,6 +41,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
 
         Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');
         Route::get('patients/{patient}/history', [PatientController::class, 'history'])->name('admin.patients.history');
+        Route::get('patients/{patient}/medicine-history', [PatientController::class, 'medicineHistory'])->name('admin.patients.medicine-history');
         Route::post('patients/{patient}/join', [PatientController::class, 'join'])->name('admin.patients.join');
         Route::post('patients/{patient}/unlink', [PatientController::class, 'unlink'])->name('admin.patients.unlink');
         Route::get('patients', [PatientController::class, 'index'])->name('admin.patients');

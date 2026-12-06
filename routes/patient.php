@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Patient\Auth\AuthenticatedPatientSessionController;
+use App\Http\Controllers\Patient\Auth\PatientOtpPasswordResetController;
 use App\Http\Controllers\Patient\PatientAppointmentController;
 use App\Http\Controllers\Patient\PatientDashboardController;
 use App\Http\Controllers\Patient\PatientLiveStatusController;
@@ -12,6 +13,20 @@ Route::prefix('patient')->name('patient.')->group(function () {
         Route::post('login', [AuthenticatedPatientSessionController::class, 'store'])
             ->middleware('throttle:patient-login')
             ->name('login.store');
+
+        Route::get('forgot-password', [PatientOtpPasswordResetController::class, 'create'])->name('password.request');
+        Route::prefix('forgot-password/otp')->name('password.otp.')->group(function () {
+            Route::post('send', [PatientOtpPasswordResetController::class, 'sendOtp'])
+                ->middleware('throttle:otp-send')
+                ->name('send');
+            Route::post('verify', [PatientOtpPasswordResetController::class, 'verifyOtp'])
+                ->middleware('throttle:otp-verify')
+                ->name('verify');
+            Route::post('reset', [PatientOtpPasswordResetController::class, 'resetPassword'])
+                ->name('reset');
+            Route::post('cancel', [PatientOtpPasswordResetController::class, 'cancel'])
+                ->name('cancel');
+        });
     });
 
     Route::middleware('auth.patient:patient,web')->group(function () {

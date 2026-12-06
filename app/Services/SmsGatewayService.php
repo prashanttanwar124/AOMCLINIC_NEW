@@ -165,11 +165,34 @@ class SmsGatewayService
     }
 
     /**
+     * Build the DLT-registered password reset OTP SMS text.
+     */
+    public function buildPasswordResetOtpMessage(string $otp): string
+    {
+        return 'Your Password for AOM CLINIC is '.trim($otp).' Regards Dr. Appasaheb Waghmare.';
+    }
+
+    /**
+     * Send a password reset OTP SMS to a normalized mobile number.
+     *
+     * @return array{success: bool, error: string|null, transaction_id: string|null}
+     */
+    public function sendPasswordResetOtp(string $mobile, string $otp): array
+    {
+        return $this->sendSms(
+            mobile: $mobile,
+            message: $this->buildPasswordResetOtpMessage($otp),
+            dltTemplateId: (string) config('services.sms_gateway.otp_template_id'),
+            duplicateCheck: false,
+        );
+    }
+
+    /**
      * Send a text SMS via SMS Gateway Center.
      *
      * @return array{success: bool, error: string|null, transaction_id: string|null}
      */
-    public function sendSms(string $mobile, string $message, ?string $dltTemplateId = null): array
+    public function sendSms(string $mobile, string $message, ?string $dltTemplateId = null, bool $duplicateCheck = true): array
     {
         if (! $this->isConfigured()) {
             return [
@@ -189,7 +212,7 @@ class SmsGatewayService
                 'senderid' => $this->senderId(),
                 'msgType' => 'text',
                 'dltEntityId' => (string) config('services.sms_gateway.dlt_entity_id'),
-                'duplicatecheck' => 'true',
+                'duplicatecheck' => $duplicateCheck ? 'true' : 'false',
                 'output' => 'json',
             ];
 

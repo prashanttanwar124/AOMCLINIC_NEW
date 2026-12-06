@@ -21,6 +21,7 @@ use Illuminate\Notifications\Notifiable;
     'country_calling_code',
     'date_of_birth',
     'gender',
+    'marital_status',
     'address',
     'city',
     'password',

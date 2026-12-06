@@ -331,3 +331,27 @@ test('admin can delete an appointment and broadcasts queue update', function () 
     expect(Appointment::find($appointment->id))->toBeNull();
     Event::assertDispatched(QueueUpdated::class, fn (QueueUpdated $event) => $event->session === 'Morning');
 });
+
+test('admin booking never exposes token zero when session capacity is zero and no appointments are booked', function () {
+    $user = User::factory()->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 0,
+        'evening_slot_capacity' => 5,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.appointments.book'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookAppointment')
+            ->where('dateOptions.0.sessions.0.value', 'morning')
+            ->where('dateOptions.0.sessions.0.availableTokens', [1])
+            ->where('dateOptions.0.sessions.0.remaining', 1)
+            ->where('dateOptions.0.sessions.1.value', 'evening')
+            ->where('dateOptions.0.sessions.1.availableTokens', [1, 2, 3, 4, 5])
+            ->where('dateOptions.0.sessions.1.remaining', 5)
+        );
+});

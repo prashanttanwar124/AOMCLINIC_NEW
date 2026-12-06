@@ -19,6 +19,7 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminScroller from '@/components/AdminScroller.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import { dashboard } from '@/routes';
@@ -1230,9 +1231,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         </div>
                     </div>
 
-                    <div
+                    <AdminScroller
                         v-if="filteredMedicinesList.length"
-                        class="medicine-directory-list split-scroll-list"
+                        class="medicine-directory-list"
+                        content-class="split-scroll-content"
+                        thumb-size="sm"
                     >
                         <div
                             v-for="data in filteredMedicinesList"
@@ -1399,7 +1402,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                 </span>
                             </div>
                         </div>
-                    </div>
+                    </AdminScroller>
 
                     <div
                         v-else
@@ -3034,10 +3037,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 
 /* Flush Left Directory List */
 .medicine-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 22rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 

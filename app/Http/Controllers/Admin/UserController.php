@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\SmsGatewayService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -25,7 +26,8 @@ class UserController extends Controller
         $usersQuery = User::query()
             ->when(filled($search), function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
             });
 
         $users = $usersQuery->orderBy('name')
@@ -38,6 +40,7 @@ class UserController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
                 'roles' => $user->getRoleNames()->all(),
                 'created_at' => $user->created_at?->toDateString(),
             ];
@@ -57,15 +60,24 @@ class UserController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SmsGatewayService $smsGateway): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', Password::default()],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
+
+        $normalizedPhone = $this->normalizeOptionalPhone($validated['phone'] ?? null, $smsGateway);
+
+        if (filled($validated['phone'] ?? null) && $normalizedPhone === null) {
+            return redirect()->back()
+                ->withErrors(['phone' => 'Please enter a valid 10-digit mobile number.'])
+                ->withInput();
+        }
 
         if (in_array('admin', $validated['roles'], true) && ! $request->user()?->hasRole('admin')) {
             abort(403, 'Only administrators can assign the admin role.');
@@ -74,6 +86,7 @@ class UserController extends Controller
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
+            'phone' => $normalizedPhone,
             'password' => Hash::make($validated['password']),
         ]);
 
@@ -88,15 +101,24 @@ class UserController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, User $user): RedirectResponse
+    public function update(Request $request, User $user, SmsGatewayService $smsGateway): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', Password::default()],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
+
+        $normalizedPhone = $this->normalizeOptionalPhone($validated['phone'] ?? null, $smsGateway);
+
+        if (filled($validated['phone'] ?? null) && $normalizedPhone === null) {
+            return redirect()->back()
+                ->withErrors(['phone' => 'Please enter a valid 10-digit mobile number.'])
+                ->withInput();
+        }
 
         $actorIsAdmin = (bool) $request->user()?->hasRole('admin');
         $targetIsAdmin = $user->hasRole('admin');
@@ -118,6 +140,7 @@ class UserController extends Controller
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
+            'phone' => $normalizedPhone,
         ]);
 
         if ($request->filled('password')) {
@@ -132,6 +155,18 @@ class UserController extends Controller
             'type' => 'success',
             'message' => "User {$user->name} updated successfully.",
         ]);
+    }
+
+    /**
+     * Normalize an optional staff mobile number for SMS OTP delivery.
+     */
+    private function normalizeOptionalPhone(?string $phone, SmsGatewayService $smsGateway): ?string
+    {
+        if (! filled($phone)) {
+            return null;
+        }
+
+        return $smsGateway->normalizeMobile($phone);
     }
 
     /**

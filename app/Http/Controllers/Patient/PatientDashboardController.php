@@ -21,6 +21,7 @@ class PatientDashboardController extends Controller
     public function __invoke(Request $request): Response
     {
         $patient = $request->user('patient');
+        $patient->loadMissing('parent');
 
         if ($patient->parent_id !== null) {
             $visiblePatientIds = [$patient->id];
@@ -171,6 +172,12 @@ class PatientDashboardController extends Controller
 
         return Inertia::render('patient/Dashboard', [
             'bookingEnabled' => (bool) $settings->booking_enabled,
+            'patientProfile' => [
+                'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+                'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
+                'age' => $patient->date_of_birth?->age,
+                'city' => $patient->effectiveCity(),
+            ],
             'appointments' => $upcomingAppointments,
             'pastAppointments' => $pastAppointments,
             'latestPrescription' => $latestPrescription,

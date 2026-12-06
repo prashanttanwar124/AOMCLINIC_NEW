@@ -127,6 +127,7 @@ type AppointmentCard = {
     patientId?: number | null;
     familyGroupId?: number | null;
     gender: string | null;
+    maritalStatus?: string | null;
     age: number | null;
     dateOfBirth?: string | null;
     address?: string | null;

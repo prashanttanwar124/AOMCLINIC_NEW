@@ -1,61 +1,415 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, router, setLayoutProps } from '@inertiajs/vue3';
 import Button from 'primevue/button';
+import InputOtp from 'primevue/inputotp';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+    watchEffect,
+} from 'vue';
 import InputError from '@/components/InputError.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
 import { login } from '@/routes';
-import { email } from '@/routes/password';
+import {
+    cancel as cancelOtp,
+    reset as resetOtpPassword,
+    send as sendOtp,
+    verify as verifyOtp,
+} from '@/routes/admin/password/otp';
 
-defineOptions({
-    layout: {
-        title: 'Forgot password',
-        description: 'Enter your email to receive a password reset link',
+type ResetStep = 'request' | 'verify' | 'reset';
+
+const props = withDefaults(
+    defineProps<{
+        step?: ResetStep;
+        maskedMobile?: string | null;
+        resendAvailableAt?: number | null;
+        status?: string | null;
+    }>(),
+    {
+        step: 'request',
+        maskedMobile: null,
+        resendAvailableAt: null,
+        status: null,
     },
+);
+
+const otp = ref('');
+const resending = ref(false);
+const nowUnix = ref(Math.floor(Date.now() / 1000));
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+const cooldownSeconds = computed<number>(() => {
+    if (!props.resendAvailableAt) {
+        return 0;
+    }
+
+    return Math.max(0, props.resendAvailableAt - nowUnix.value);
 });
 
-defineProps<{
-    status?: string;
-}>();
+const stepIndex = computed<number>(() => {
+    if (props.step === 'verify') {
+        return 2;
+    }
+
+    if (props.step === 'reset') {
+        return 3;
+    }
+
+    return 1;
+});
+
+watch(
+    () => props.step,
+    (nextStep) => {
+        if (nextStep !== 'verify') {
+            otp.value = '';
+        }
+    },
+);
+
+watchEffect(() => {
+    if (props.step === 'verify') {
+        setLayoutProps({
+            title: 'Verify OTP',
+            description: props.maskedMobile
+                ? `Enter the 6-digit SMS code sent to ${props.maskedMobile}`
+                : 'Enter the 6-digit SMS code sent to your registered mobile number',
+        });
+
+        return;
+    }
+
+    if (props.step === 'reset') {
+        setLayoutProps({
+            title: 'Create new password',
+            description: 'Choose a strong new password for your staff account',
+        });
+
+        return;
+    }
+
+    setLayoutProps({
+        title: 'Forgot password',
+        description:
+            'Enter your registered mobile number or staff email to receive an SMS OTP',
+    });
+});
+
+onMounted(() => {
+    countdownTimer = setInterval(() => {
+        nowUnix.value = Math.floor(Date.now() / 1000);
+    }, 1000);
+});
+
+onBeforeUnmount(() => {
+    if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+    }
+});
+
+function handleResend(): void {
+    if (resending.value || cooldownSeconds.value > 0) {
+        return;
+    }
+
+    resending.value = true;
+    router.post(
+        sendOtp.url(),
+        { resend: true },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                resending.value = false;
+            },
+        },
+    );
+}
+
+function handleStartOver(): void {
+    otp.value = '';
+    router.post(cancelOtp.url(), {}, { preserveScroll: true });
+}
 </script>
 
 <template>
-    <Head title="Forgot password" />
+    <div class="otp-reset">
+        <Head title="Forgot password" />
 
-    <Message v-if="status" severity="success">{{ status }}</Message>
+        <div class="otp-stepper" aria-label="Password reset steps">
+            <div
+                class="otp-step"
+                :class="{
+                    'is-active': stepIndex === 1,
+                    'is-done': stepIndex > 1,
+                }"
+            >
+                <span class="otp-step__num">1</span>
+                <span class="otp-step__label">Account</span>
+            </div>
+            <span class="otp-step__line" />
+            <div
+                class="otp-step"
+                :class="{
+                    'is-active': stepIndex === 2,
+                    'is-done': stepIndex > 2,
+                }"
+            >
+                <span class="otp-step__num">2</span>
+                <span class="otp-step__label">OTP</span>
+            </div>
+            <span class="otp-step__line" />
+            <div class="otp-step" :class="{ 'is-active': stepIndex === 3 }">
+                <span class="otp-step__num">3</span>
+                <span class="otp-step__label">Password</span>
+            </div>
+        </div>
 
-    <div class="section-stack">
+        <Message v-if="status" severity="success" :closable="false">
+            {{ status }}
+        </Message>
+
         <Form
-            v-bind="email.form()"
+            v-if="step === 'request'"
+            v-bind="sendOtp.form()"
             v-slot="{ errors, processing }"
             class="auth-form"
         >
             <div class="field">
-                <label for="email">Email address</label>
+                <label for="identifier">Mobile Number or Staff Email</label>
                 <InputText
-                    id="email"
-                    type="email"
-                    name="email"
-                    autocomplete="off"
+                    id="identifier"
+                    type="text"
+                    name="identifier"
+                    required
                     autofocus
-                    placeholder="email@example.com"
+                    autocomplete="username"
+                    placeholder="9876543210 or staff@clinic.com"
                     fluid
+                    :invalid="!!errors.identifier"
                 />
-                <InputError :message="errors.email" />
+                <InputError :message="errors.identifier" />
             </div>
 
             <Button
-                label="Email password reset link"
+                type="submit"
+                label="Send OTP via SMS"
+                icon="pi pi-mobile"
                 :loading="processing"
                 fluid
-                data-test="email-password-reset-link-button"
+                data-test="admin-send-otp-button"
+            />
+        </Form>
+
+        <Form
+            v-else-if="step === 'verify'"
+            v-bind="verifyOtp.form()"
+            :transform="(data) => ({ ...data, otp })"
+            @error="otp = ''"
+            v-slot="{ errors, processing }"
+            class="auth-form"
+        >
+            <input type="hidden" name="otp" :value="otp" />
+
+            <div class="field">
+                <label for="admin-otp">6-Digit SMS OTP</label>
+                <div class="otp-input-wrap">
+                    <InputOtp
+                        id="admin-otp"
+                        v-model="otp"
+                        :length="6"
+                        integer-only
+                        fluid
+                    />
+                </div>
+                <InputError :message="errors.otp" />
+            </div>
+
+            <Button
+                type="submit"
+                label="Verify OTP"
+                icon="pi pi-check"
+                :loading="processing"
+                :disabled="otp.length < 6"
+                fluid
+                data-test="admin-verify-otp-button"
+            />
+
+            <div class="otp-secondary-actions">
+                <button
+                    type="button"
+                    class="otp-link-btn"
+                    :disabled="resending || cooldownSeconds > 0"
+                    data-test="admin-resend-otp-button"
+                    @click="handleResend"
+                >
+                    <template v-if="cooldownSeconds > 0">
+                        Resend OTP in {{ cooldownSeconds }}s
+                    </template>
+                    <template v-else>
+                        {{ resending ? 'Sending...' : 'Resend OTP' }}
+                    </template>
+                </button>
+
+                <button
+                    type="button"
+                    class="otp-link-btn"
+                    @click="handleStartOver"
+                >
+                    Use a different account
+                </button>
+            </div>
+        </Form>
+
+        <Form
+            v-else
+            v-bind="resetOtpPassword.form()"
+            :reset-on-success="['password', 'password_confirmation']"
+            v-slot="{ errors, processing }"
+            class="auth-form"
+        >
+            <div class="field">
+                <label for="password">New Password</label>
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    required
+                    autofocus
+                    autocomplete="new-password"
+                    placeholder="Enter new password"
+                    :invalid="!!errors.password"
+                />
+                <InputError :message="errors.password" />
+            </div>
+
+            <div class="field">
+                <label for="password_confirmation">Confirm New Password</label>
+                <PasswordInput
+                    id="password_confirmation"
+                    name="password_confirmation"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Re-enter new password"
+                    :invalid="!!errors.password_confirmation"
+                />
+                <InputError :message="errors.password_confirmation" />
+            </div>
+
+            <Button
+                type="submit"
+                label="Update Password"
+                icon="pi pi-lock"
+                :loading="processing"
+                fluid
+                data-test="admin-reset-password-button"
             />
         </Form>
 
         <div class="form-footer">
-            Or, return to
-            <TextLink :href="login()">log in</TextLink>
+            Remember your password?
+            <TextLink :href="login()">Back to sign in</TextLink>
         </div>
     </div>
 </template>
+
+<style scoped>
+.otp-reset {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.otp-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+}
+
+.otp-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary-color);
+}
+
+.otp-step__num {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.otp-step.is-active {
+    color: var(--primary-color);
+}
+
+.otp-step.is-active .otp-step__num {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: #ffffff;
+}
+
+.otp-step.is-done {
+    color: #059669;
+}
+
+.otp-step.is-done .otp-step__num {
+    border-color: #10b981;
+    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
+    color: #059669;
+}
+
+.otp-step__line {
+    flex: 1;
+    height: 1px;
+    background: var(--surface-border);
+}
+
+.otp-input-wrap {
+    padding: 0.25rem 0;
+}
+
+.otp-secondary-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.otp-link-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--primary-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.otp-link-btn:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.otp-link-btn:disabled {
+    color: var(--text-secondary-color);
+    cursor: not-allowed;
+    opacity: 0.75;
+}
+</style>

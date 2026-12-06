@@ -12,14 +12,14 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
-import { roles as rolesRoute, users } from '@/routes/admin';
+import { roles as rolesRoute, users as usersRoute } from '@/routes/admin';
 
 defineOptions({
     inheritAttrs: false,
     layout: {
         breadcrumbs: [
             { title: 'Dashboard', href: dashboard() },
-            { title: 'User Management', href: users().url },
+            { title: 'User Management', href: usersRoute().url },
         ],
     },
 });
@@ -28,6 +28,7 @@ type UserItem = {
     id: number;
     name: string;
     email: string;
+    phone: string | null;
     roles: string[];
     created_at: string;
 };
@@ -69,6 +70,7 @@ const editingUserId = ref<number | null>(null);
 const form = useForm({
     name: '',
     email: '',
+    phone: '',
     password: '',
     roles: [] as string[],
 });
@@ -79,14 +81,17 @@ const filteredUsers = computed(() => {
     if (roleFilter.value === 'all') {
         return props.users.data;
     }
+
     if (roleFilter.value === 'unassigned') {
         return props.users.data.filter((u) => !u.roles || u.roles.length === 0);
     }
+
     return props.users.data.filter((u) => u.roles.includes(roleFilter.value));
 });
 
 const summaryStats = computed(() => {
     const rows = props.users.data;
+
     return {
         total: props.users.total,
         admins: rows.filter((u) => u.roles.includes('admin')).length,
@@ -120,6 +125,7 @@ function openEditModal(user: UserItem): void {
     form.clearErrors();
     form.name = user.name;
     form.email = user.email;
+    form.phone = user.phone ?? '';
     form.password = '';
     form.roles = [...user.roles];
     userDialog.value = true;
@@ -139,7 +145,7 @@ function handleSearch(): void {
     }
 
     router.get(
-        users().url,
+        usersRoute().url,
         { search: searchQuery.value.trim() || undefined },
         {
             preserveState: true,
@@ -153,9 +159,11 @@ watch(searchQuery, (val) => {
     if (val.trim() === (props.filters.search ?? '').trim()) {
         return;
     }
+
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchDebounceTimer = setTimeout(() => {
         handleSearch();
     }, 300);
@@ -177,6 +185,7 @@ function goToPage(url: string | null): void {
     if (!url) {
         return;
     }
+
     router.get(
         url,
         {},
@@ -189,7 +198,7 @@ function goToPage(url: string | null): void {
 
 function submitForm(): void {
     if (isEditMode.value && editingUserId.value) {
-        form.patch(`${users().url}/${editingUserId.value}`, {
+        form.patch(`${usersRoute().url}/${editingUserId.value}`, {
             preserveScroll: true,
             onSuccess: () => {
                 userDialog.value = false;
@@ -197,7 +206,7 @@ function submitForm(): void {
             },
         });
     } else {
-        form.post(users().url, {
+        form.post(usersRoute().url, {
             preserveScroll: true,
             onSuccess: () => {
                 userDialog.value = false;
@@ -209,7 +218,7 @@ function submitForm(): void {
 
 function confirmDelete(): void {
     if (userToDelete.value) {
-        form.delete(`${users().url}/${userToDelete.value.id}`, {
+        form.delete(`${usersRoute().url}/${userToDelete.value.id}`, {
             preserveScroll: true,
             onSuccess: () => {
                 deleteUserDialog.value = false;
@@ -225,9 +234,11 @@ function getRoleSeverity(
     if (role === 'admin') {
         return 'danger';
     }
+
     if (role === 'staff') {
         return 'info';
     }
+
     return 'secondary';
 }
 </script>
@@ -295,9 +306,7 @@ function getRoleSeverity(
                     <strong class="summary-card__value">{{
                         summaryStats.admins
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Full system clearance</span
-                    >
+                    <span class="summary-card__sub">Full system clearance</span>
                 </div>
             </button>
 
@@ -334,9 +343,7 @@ function getRoleSeverity(
                     <strong class="summary-card__value">{{
                         summaryStats.rolesDefined
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Manage permissions →</span
-                    >
+                    <span class="summary-card__sub">Manage permissions →</span>
                 </div>
             </button>
         </section>
@@ -345,7 +352,11 @@ function getRoleSeverity(
         <section class="page-card admin-table-card">
             <!-- Top Segment Filter & Actions Bar -->
             <div class="workspace-header">
-                <div class="status-segments" role="group" aria-label="Role filter">
+                <div
+                    class="status-segments"
+                    role="group"
+                    aria-label="Role filter"
+                >
                     <button
                         type="button"
                         class="segment-pill"
@@ -387,7 +398,7 @@ function getRoleSeverity(
                     <i class="pi pi-search filter-bar__search-icon"></i>
                     <InputText
                         v-model="searchQuery"
-                        placeholder="Search staff by name or email address..."
+                        placeholder="Search staff by name, email, or phone..."
                         class="filter-bar__search-input"
                         @keyup.enter="handleSearch"
                     />
@@ -459,15 +470,21 @@ function getRoleSeverity(
 
                 <Column
                     field="email"
-                    header="Email Address"
+                    header="Contact Details"
                     sortable
                     style="min-width: 14rem"
                 >
                     <template #body="{ data }">
-                        <span class="email-cell">
-                            <i class="pi pi-envelope"></i>
-                            {{ data.email }}
-                        </span>
+                        <div class="contact-cell">
+                            <span class="email-cell">
+                                <i class="pi pi-envelope"></i>
+                                {{ data.email }}
+                            </span>
+                            <span v-if="data.phone" class="email-cell">
+                                <i class="pi pi-phone"></i>
+                                {{ data.phone }}
+                            </span>
+                        </div>
                     </template>
                 </Column>
 
@@ -543,7 +560,9 @@ function getRoleSeverity(
             <div v-else class="admin-empty-state admin-empty-state--soft">
                 <i class="pi pi-users"></i>
                 <h3>No staff accounts found</h3>
-                <p>No user accounts match your current search or role filter.</p>
+                <p>
+                    No user accounts match your current search or role filter.
+                </p>
                 <div class="empty-state__actions">
                     <Button
                         v-if="searchQuery || roleFilter !== 'all'"
@@ -640,6 +659,24 @@ function getRoleSeverity(
                 </div>
 
                 <div class="field">
+                    <label for="phone" class="form-label">
+                        Mobile Number
+                        <span class="form-label__hint">
+                            (Used for SMS OTP password recovery)
+                        </span>
+                    </label>
+                    <InputText
+                        id="phone"
+                        v-model="form.phone"
+                        type="tel"
+                        fluid
+                        placeholder="e.g., 9876543210"
+                        :invalid="!!form.errors.phone"
+                    />
+                    <InputError :message="form.errors.phone" />
+                </div>
+
+                <div class="field">
                     <label for="password" class="form-label">
                         Password
                         <span v-if="!isEditMode" class="required">*</span>
@@ -719,8 +756,8 @@ function getRoleSeverity(
                         <strong>Delete {{ userToDelete?.name }}?</strong>
                         <p>
                             This will permanently remove the account for
-                            <strong>{{ userToDelete?.name }}</strong>. This
-                            action cannot be undone.
+                            <strong>{{ userToDelete?.name }}</strong
+                            >. This action cannot be undone.
                         </p>
                     </div>
                 </div>
@@ -809,13 +846,18 @@ function getRoleSeverity(
 }
 
 .summary-card:hover {
-    border-color: color-mix(in srgb, var(--primary-color) 50%, var(--surface-border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 50%,
+        var(--surface-border)
+    );
     transform: translateY(-1px);
 }
 
 .summary-card.is-active {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 18%, transparent);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
 .summary-card__icon {
@@ -911,7 +953,11 @@ function getRoleSeverity(
 
 .segment-pill:hover {
     color: var(--text-color);
-    border-color: color-mix(in srgb, var(--primary-color) 40%, var(--surface-border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 40%,
+        var(--surface-border)
+    );
 }
 
 .segment-pill.is-selected {
@@ -990,6 +1036,12 @@ function getRoleSeverity(
 .user-identity__email {
     font-size: 0.76rem;
     color: var(--text-secondary-color);
+}
+
+.contact-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
 }
 
 .email-cell,
@@ -1105,7 +1157,11 @@ function getRoleSeverity(
 
 .role-checkbox-tile.is-checked {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 8%,
+        var(--surface-card)
+    );
 }
 
 .dialog-footer {

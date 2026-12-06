@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AdminOtpPasswordResetController;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,19 @@ Route::get('/', function () {
         ],
     ]);
 })->name('home');
+
+Route::middleware('guest')->prefix('forgot-password/otp')->name('admin.password.otp.')->group(function () {
+    Route::post('send', [AdminOtpPasswordResetController::class, 'sendOtp'])
+        ->middleware('throttle:otp-send')
+        ->name('send');
+    Route::post('verify', [AdminOtpPasswordResetController::class, 'verifyOtp'])
+        ->middleware('throttle:otp-verify')
+        ->name('verify');
+    Route::post('reset', [AdminOtpPasswordResetController::class, 'resetPassword'])
+        ->name('reset');
+    Route::post('cancel', [AdminOtpPasswordResetController::class, 'cancel'])
+        ->name('cancel');
+});
 
 require __DIR__.'/admin.php';
 require __DIR__.'/patient.php';

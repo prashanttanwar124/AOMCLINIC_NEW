@@ -7,8 +7,8 @@ import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import Textarea from 'primevue/textarea';
 import InputError from '@/components/InputError.vue';
+import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import { isIstSessionCutoffPassed } from '@/lib/ist';
 import {
     create as bookAppointment,
@@ -883,15 +883,15 @@ function formatToken(token: string | number | null): string {
                 <div class="field">
                     <label for="edit_reason" class="field-label">
                         Reason for Visit
+                        <span class="optional-label">(Optional)</span>
                     </label>
-                    <Textarea
-                        id="edit_reason"
+                    <QuickVisitReasons
                         v-model="editForm.reason_for_visit"
-                        rows="2"
-                        auto-resize
-                        fluid
-                        placeholder="Optional symptoms or reason for visit..."
+                        input-id="edit_reason"
+                        variant="patient"
+                        compact
                         :invalid="!!editForm.errors.reason_for_visit"
+                        placeholder="Optional symptoms or reason for visit..."
                     />
                     <InputError :message="editForm.errors.reason_for_visit" />
                 </div>
@@ -1272,6 +1272,13 @@ function formatToken(token: string | number | null): string {
     font-size: 0.96rem;
     font-weight: 700;
     color: #13221e;
+}
+
+.optional-label {
+    margin-left: 0.3rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #5b716a;
 }
 
 .required {

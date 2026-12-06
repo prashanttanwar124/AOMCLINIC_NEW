@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import { computed, ref } from 'vue';
+import AdminScroller from '@/components/AdminScroller.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import ClinicIntercom from '@/components/ClinicIntercom.vue';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
@@ -343,40 +344,46 @@ const closeMobileMenu = (): void => {
         </div>
 
         <aside class="layout-sidebar admin-sidebar-surface">
-            <ul class="layout-menu admin-sidebar-menu">
-                <li
-                    v-for="group in menuItems"
-                    :key="group.label"
-                    class="layout-root-menuitem"
-                >
-                    <div
-                        class="layout-menuitem-root-text admin-sidebar-menu__group-label"
+            <AdminScroller
+                class="admin-sidebar-scroller"
+                thumb-size="sm"
+                :always-visible="false"
+            >
+                <ul class="layout-menu admin-sidebar-menu">
+                    <li
+                        v-for="group in menuItems"
+                        :key="group.label"
+                        class="layout-root-menuitem"
                     >
-                        {{ group.label }}
-                    </div>
-                    <ul class="admin-sidebar-menu__list">
-                        <li v-for="item in group.items" :key="item.href">
-                            <Link
-                                :href="item.href"
-                                class="admin-sidebar-menu__link"
-                                :class="{
-                                    'active-route admin-sidebar-menu__link--active':
-                                        isActiveRoute(item.href),
-                                }"
-                                @click="closeMobileMenu"
-                            >
-                                <i
-                                    class="layout-menuitem-icon admin-sidebar-menu__icon"
-                                    :class="item.icon"
-                                ></i>
-                                <span class="admin-sidebar-menu__label">{{
-                                    item.label
-                                }}</span>
-                            </Link>
-                        </li>
-                    </ul>
-                </li>
-            </ul>
+                        <div
+                            class="layout-menuitem-root-text admin-sidebar-menu__group-label"
+                        >
+                            {{ group.label }}
+                        </div>
+                        <ul class="admin-sidebar-menu__list">
+                            <li v-for="item in group.items" :key="item.href">
+                                <Link
+                                    :href="item.href"
+                                    class="admin-sidebar-menu__link"
+                                    :class="{
+                                        'active-route admin-sidebar-menu__link--active':
+                                            isActiveRoute(item.href),
+                                    }"
+                                    @click="closeMobileMenu"
+                                >
+                                    <i
+                                        class="layout-menuitem-icon admin-sidebar-menu__icon"
+                                        :class="item.icon"
+                                    ></i>
+                                    <span class="admin-sidebar-menu__label">{{
+                                        item.label
+                                    }}</span>
+                                </Link>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </AdminScroller>
         </aside>
 
         <div class="layout-main-container">

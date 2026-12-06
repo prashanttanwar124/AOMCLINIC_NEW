@@ -1,0 +1,623 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+
+type Props = {
+    direction?: 'vertical' | 'horizontal';
+    height?: string;
+    maxHeight?: string;
+    contentClass?: string;
+    alwaysVisible?: boolean;
+    fadeEdges?: boolean;
+    thumbSize?: 'sm' | 'md';
+};
+
+const props = withDefaults(defineProps<Props>(), {
+    direction: 'vertical',
+    height: undefined,
+    maxHeight: undefined,
+    contentClass: undefined,
+    alwaysVisible: true,
+    fadeEdges: false,
+    thumbSize: 'md',
+});
+
+const viewportRef = ref<HTMLElement | null>(null);
+const contentRef = ref<HTMLElement | null>(null);
+const trackRef = ref<HTMLElement | null>(null);
+
+const isScrollable = ref(false);
+const isScrolling = ref(false);
+const isDragging = ref(false);
+const thumbSizePx = ref(36);
+const thumbOffsetPx = ref(0);
+const scrollProgress = ref(0);
+const showStartFade = ref(false);
+const showEndFade = ref(false);
+
+let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let rafId: number | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let mutationObserver: MutationObserver | null = null;
+
+let dragStartPointer = 0;
+let dragStartScroll = 0;
+
+const MIN_THUMB_SIZE = 32;
+
+const rootStyle = computed(() => {
+    const style: Record<string, string> = {};
+
+    if (props.height) {
+        style.height = props.height;
+    }
+
+    if (props.maxHeight) {
+        style.maxHeight = props.maxHeight;
+    }
+
+    return style;
+});
+
+const thumbStyle = computed(() => {
+    if (props.direction === 'horizontal') {
+        return {
+            width: `${thumbSizePx.value}px`,
+            transform: `translate3d(${thumbOffsetPx.value}px, 0, 0)`,
+        };
+    }
+
+    return {
+        height: `${thumbSizePx.value}px`,
+        transform: `translate3d(0, ${thumbOffsetPx.value}px, 0)`,
+    };
+});
+
+function updateMetrics(): void {
+    const viewport = viewportRef.value;
+
+    if (!viewport) {
+        return;
+    }
+
+    const isHorizontal = props.direction === 'horizontal';
+    const clientSize = isHorizontal
+        ? viewport.clientWidth
+        : viewport.clientHeight;
+    const scrollSize = isHorizontal
+        ? viewport.scrollWidth
+        : viewport.scrollHeight;
+    const scrollPos = isHorizontal ? viewport.scrollLeft : viewport.scrollTop;
+    const maxScroll = Math.max(0, scrollSize - clientSize);
+
+    if (maxScroll <= 2 || clientSize <= 0) {
+        isScrollable.value = false;
+        showStartFade.value = false;
+        showEndFade.value = false;
+        scrollProgress.value = 0;
+        thumbOffsetPx.value = 0;
+
+        return;
+    }
+
+    isScrollable.value = true;
+    showStartFade.value = scrollPos > 4;
+    showEndFade.value = scrollPos < maxScroll - 4;
+    scrollProgress.value = Math.min(1, Math.max(0, scrollPos / maxScroll));
+
+    const track = trackRef.value;
+    const trackLength = track
+        ? isHorizontal
+            ? track.clientWidth
+            : track.clientHeight
+        : Math.max(0, clientSize - 12);
+
+    const ratio = clientSize / scrollSize;
+    const computedThumb = Math.max(
+        MIN_THUMB_SIZE,
+        Math.min(trackLength, Math.round(trackLength * ratio)),
+    );
+    const maxThumbOffset = Math.max(0, trackLength - computedThumb);
+
+    thumbSizePx.value = computedThumb;
+    thumbOffsetPx.value = Math.round(scrollProgress.value * maxThumbOffset);
+}
+
+function scheduleUpdate(): void {
+    if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+    }
+
+    rafId = requestAnimationFrame(() => {
+        rafId = null;
+        updateMetrics();
+    });
+}
+
+function handleScroll(): void {
+    isScrolling.value = true;
+
+    if (scrollIdleTimer !== null) {
+        clearTimeout(scrollIdleTimer);
+    }
+
+    scrollIdleTimer = setTimeout(() => {
+        isScrolling.value = false;
+        scrollIdleTimer = null;
+    }, 900);
+
+    scheduleUpdate();
+}
+
+function handleTrackPointerDown(event: PointerEvent): void {
+    const viewport = viewportRef.value;
+    const track = trackRef.value;
+
+    if (!viewport || !track) {
+        return;
+    }
+
+    event.preventDefault();
+
+    const isHorizontal = props.direction === 'horizontal';
+    const rect = track.getBoundingClientRect();
+    const clickPos = isHorizontal
+        ? event.clientX - rect.left
+        : event.clientY - rect.top;
+    const trackLength = isHorizontal ? rect.width : rect.height;
+    const maxThumbOffset = Math.max(1, trackLength - thumbSizePx.value);
+    const targetThumbOffset = Math.min(
+        maxThumbOffset,
+        Math.max(0, clickPos - thumbSizePx.value / 2),
+    );
+    const ratio = targetThumbOffset / maxThumbOffset;
+    const maxScroll = isHorizontal
+        ? viewport.scrollWidth - viewport.clientWidth
+        : viewport.scrollHeight - viewport.clientHeight;
+
+    viewport.scrollTo({
+        [isHorizontal ? 'left' : 'top']: ratio * maxScroll,
+        behavior: 'smooth',
+    });
+}
+
+function handleThumbPointerDown(event: PointerEvent): void {
+    const viewport = viewportRef.value;
+
+    if (!viewport) {
+        return;
+    }
+
+    event.preventDefault();
+    isDragging.value = true;
+
+    const isHorizontal = props.direction === 'horizontal';
+    dragStartPointer = isHorizontal ? event.clientX : event.clientY;
+    dragStartScroll = isHorizontal ? viewport.scrollLeft : viewport.scrollTop;
+
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+}
+
+function handlePointerMove(event: PointerEvent): void {
+    const viewport = viewportRef.value;
+    const track = trackRef.value;
+
+    if (!isDragging.value || !viewport || !track) {
+        return;
+    }
+
+    const isHorizontal = props.direction === 'horizontal';
+    const currentPointer = isHorizontal ? event.clientX : event.clientY;
+    const deltaPointer = currentPointer - dragStartPointer;
+    const trackLength = isHorizontal ? track.clientWidth : track.clientHeight;
+    const maxThumbOffset = Math.max(1, trackLength - thumbSizePx.value);
+    const maxScroll = isHorizontal
+        ? viewport.scrollWidth - viewport.clientWidth
+        : viewport.scrollHeight - viewport.clientHeight;
+
+    const nextScroll =
+        dragStartScroll + (deltaPointer / maxThumbOffset) * maxScroll;
+
+    if (isHorizontal) {
+        viewport.scrollLeft = nextScroll;
+    } else {
+        viewport.scrollTop = nextScroll;
+    }
+
+    updateMetrics();
+}
+
+function handlePointerUp(): void {
+    if (!isDragging.value) {
+        return;
+    }
+
+    isDragging.value = false;
+    document.body.style.userSelect = '';
+    window.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('pointerup', handlePointerUp);
+    window.removeEventListener('pointercancel', handlePointerUp);
+}
+
+function scrollToTop(smooth = true): void {
+    viewportRef.value?.scrollTo({
+        top: 0,
+        left: 0,
+        behavior: smooth ? 'smooth' : 'auto',
+    });
+}
+
+function scrollToBottom(smooth = true): void {
+    const viewport = viewportRef.value;
+
+    if (!viewport) {
+        return;
+    }
+
+    viewport.scrollTo({
+        top: viewport.scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto',
+    });
+}
+
+defineExpose({
+    update: updateMetrics,
+    scrollToTop,
+    scrollToBottom,
+    viewportRef,
+});
+
+onMounted(() => {
+    void nextTick(() => {
+        updateMetrics();
+
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => {
+                scheduleUpdate();
+            });
+
+            if (viewportRef.value) {
+                resizeObserver.observe(viewportRef.value);
+            }
+
+            if (contentRef.value) {
+                resizeObserver.observe(contentRef.value);
+            }
+        }
+
+        if (typeof MutationObserver !== 'undefined' && contentRef.value) {
+            mutationObserver = new MutationObserver(() => {
+                scheduleUpdate();
+            });
+
+            mutationObserver.observe(contentRef.value, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['style', 'class'],
+            });
+        }
+    });
+});
+
+onBeforeUnmount(() => {
+    handlePointerUp();
+
+    if (scrollIdleTimer !== null) {
+        clearTimeout(scrollIdleTimer);
+    }
+
+    if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+    }
+
+    resizeObserver?.disconnect();
+    mutationObserver?.disconnect();
+});
+</script>
+
+<template>
+    <div
+        class="admin-scroller"
+        :class="[
+            `admin-scroller--${direction}`,
+            `admin-scroller--${thumbSize}`,
+            {
+                'is-scrollable': isScrollable,
+                'is-scrolling': isScrolling,
+                'is-dragging': isDragging,
+                'is-always-visible': alwaysVisible,
+                'has-start-fade': fadeEdges && showStartFade,
+                'has-end-fade': fadeEdges && showEndFade,
+            },
+        ]"
+        :style="rootStyle"
+    >
+        <div
+            ref="viewportRef"
+            class="admin-scroller__viewport"
+            @scroll.passive="handleScroll"
+        >
+            <div
+                ref="contentRef"
+                class="admin-scroller__content"
+                :class="contentClass"
+            >
+                <slot />
+            </div>
+        </div>
+
+        <div
+            v-if="fadeEdges && isScrollable"
+            class="admin-scroller__fade admin-scroller__fade--start"
+            aria-hidden="true"
+        />
+        <div
+            v-if="fadeEdges && isScrollable"
+            class="admin-scroller__fade admin-scroller__fade--end"
+            aria-hidden="true"
+        />
+
+        <div
+            v-if="isScrollable"
+            ref="trackRef"
+            class="admin-scroller__track"
+            role="scrollbar"
+            :aria-orientation="direction"
+            :aria-valuenow="Math.round(scrollProgress * 100)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            @pointerdown="handleTrackPointerDown"
+        >
+            <div
+                class="admin-scroller__thumb"
+                :style="thumbStyle"
+                @pointerdown.stop="handleThumbPointerDown"
+            />
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.admin-scroller {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.admin-scroller__viewport {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
+    overscroll-behavior: contain;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none;
+}
+
+.admin-scroller__viewport::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.admin-scroller--vertical .admin-scroller__viewport {
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.admin-scroller--vertical.is-scrollable .admin-scroller__viewport {
+    padding-right: 10px;
+}
+
+.admin-scroller--horizontal .admin-scroller__viewport {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.admin-scroller--horizontal.is-scrollable .admin-scroller__viewport {
+    padding-bottom: 9px;
+}
+
+.admin-scroller__content {
+    min-width: 0;
+}
+
+.admin-scroller--horizontal .admin-scroller__content {
+    width: max-content;
+    min-width: 100%;
+}
+
+/* Minimal Floating Pill Track & Draggable Thumb (No permanent rail line) */
+.admin-scroller__track {
+    position: absolute;
+    z-index: 4;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        opacity 0.2s ease,
+        background-color 0.2s ease,
+        width 0.16s ease,
+        height 0.16s ease;
+}
+
+.admin-scroller.is-always-visible .admin-scroller__track,
+.admin-scroller:hover .admin-scroller__track,
+.admin-scroller.is-scrolling .admin-scroller__track,
+.admin-scroller.is-dragging .admin-scroller__track {
+    opacity: 1;
+}
+
+.admin-scroller--vertical .admin-scroller__track {
+    top: 4px;
+    bottom: 4px;
+    right: 2px;
+    width: 5px;
+}
+
+.admin-scroller--vertical.admin-scroller--sm .admin-scroller__track {
+    width: 4px;
+}
+
+.admin-scroller--vertical .admin-scroller__track:hover,
+.admin-scroller--vertical.is-dragging .admin-scroller__track {
+    width: 7px;
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500, #0f766e) 8%,
+        transparent
+    );
+}
+
+.admin-scroller--horizontal .admin-scroller__track {
+    left: 4px;
+    right: 4px;
+    bottom: 2px;
+    height: 5px;
+}
+
+.admin-scroller--horizontal.admin-scroller--sm .admin-scroller__track {
+    height: 4px;
+}
+
+.admin-scroller--horizontal .admin-scroller__track:hover,
+.admin-scroller--horizontal.is-dragging .admin-scroller__track {
+    height: 7px;
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500, #0f766e) 8%,
+        transparent
+    );
+}
+
+.admin-scroller__thumb {
+    position: absolute;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        var(--text-color-secondary, #64748b) 34%,
+        transparent
+    );
+    cursor: grab;
+    transition:
+        background 0.18s ease,
+        box-shadow 0.18s ease,
+        opacity 0.18s ease;
+    will-change: transform;
+}
+
+.admin-scroller--vertical .admin-scroller__thumb {
+    top: 0;
+    left: 0;
+    right: 0;
+}
+
+.admin-scroller--horizontal .admin-scroller__thumb {
+    top: 0;
+    bottom: 0;
+    left: 0;
+}
+
+.admin-scroller:hover .admin-scroller__thumb {
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500, #0f766e) 55%,
+        var(--text-color-secondary, #64748b)
+    );
+}
+
+.admin-scroller__track:hover .admin-scroller__thumb,
+.admin-scroller.is-scrolling .admin-scroller__thumb,
+.admin-scroller.is-dragging .admin-scroller__thumb {
+    background: linear-gradient(
+        180deg,
+        var(--p-primary-400, #14b8a6),
+        var(--p-primary-600, #0f766e)
+    );
+    box-shadow: 0 1px 4px
+        color-mix(in srgb, var(--p-primary-500, #0f766e) 28%, transparent);
+}
+
+.admin-scroller--horizontal .admin-scroller__track:hover .admin-scroller__thumb,
+.admin-scroller--horizontal.is-scrolling .admin-scroller__thumb,
+.admin-scroller--horizontal.is-dragging .admin-scroller__thumb {
+    background: linear-gradient(
+        90deg,
+        var(--p-primary-400, #14b8a6),
+        var(--p-primary-600, #0f766e)
+    );
+}
+
+.admin-scroller.is-dragging .admin-scroller__thumb {
+    cursor: grabbing;
+}
+
+/* Subtle Scroll Edge Fades */
+.admin-scroller__fade {
+    position: absolute;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.admin-scroller--vertical .admin-scroller__fade {
+    left: 0;
+    right: 12px;
+    height: 18px;
+}
+
+.admin-scroller--vertical .admin-scroller__fade--start {
+    top: 0;
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--surface-card, #ffffff) 88%, transparent) 0%,
+        transparent 100%
+    );
+}
+
+.admin-scroller--vertical .admin-scroller__fade--end {
+    bottom: 0;
+    background: linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--surface-card, #ffffff) 88%, transparent) 0%,
+        transparent 100%
+    );
+}
+
+.admin-scroller--horizontal .admin-scroller__fade {
+    top: 0;
+    bottom: 11px;
+    width: 22px;
+}
+
+.admin-scroller--horizontal .admin-scroller__fade--start {
+    left: 0;
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--surface-card, #ffffff) 88%, transparent) 0%,
+        transparent 100%
+    );
+}
+
+.admin-scroller--horizontal .admin-scroller__fade--end {
+    right: 0;
+    background: linear-gradient(
+        270deg,
+        color-mix(in srgb, var(--surface-card, #ffffff) 88%, transparent) 0%,
+        transparent 100%
+    );
+}
+
+.admin-scroller.has-start-fade .admin-scroller__fade--start,
+.admin-scroller.has-end-fade .admin-scroller__fade--end {
+    opacity: 1;
+}
+</style>

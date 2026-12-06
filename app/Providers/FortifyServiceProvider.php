@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\Auth\AdminOtpPasswordResetController;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -59,9 +60,10 @@ class FortifyServiceProvider extends ServiceProvider
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]));
 
-        Fortify::requestPasswordResetLinkView(fn (Request $request) => Inertia::render('auth/ForgotPassword', [
-            'status' => $request->session()->get('status'),
-        ]));
+        Fortify::requestPasswordResetLinkView(fn (Request $request) => Inertia::render(
+            'auth/ForgotPassword',
+            AdminOtpPasswordResetController::viewProps($request),
+        ));
 
         Fortify::verifyEmailView(fn (Request $request) => Inertia::render('auth/VerifyEmail', [
             'status' => $request->session()->get('status'),
@@ -97,6 +99,20 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by(
                 ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
             );
+        });
+
+        RateLimiter::for('otp-send', function (Request $request) {
+            $scope = $request->is('patient/*') ? 'patient' : 'admin';
+            $identifier = Str::lower(trim((string) $request->input('identifier', '')));
+            $key = $identifier !== '' ? $identifier : (string) $request->session()->getId();
+
+            return Limit::perMinutes(10, 5)->by("{$scope}|{$key}|{$request->ip()}");
+        });
+
+        RateLimiter::for('otp-verify', function (Request $request) {
+            $scope = $request->is('patient/*') ? 'patient' : 'admin';
+
+            return Limit::perMinute(10)->by("{$scope}|{$request->ip()}");
         });
     }
 }

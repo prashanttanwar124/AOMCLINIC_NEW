@@ -218,6 +218,13 @@ a {
         gap: 1rem;
         background: var(--surface-card);
         border-right-color: var(--panel-border) !important;
+        overflow: hidden;
+    }
+
+    .admin-sidebar-scroller {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: 100%;
     }
 
     .layout-menu {
@@ -2125,40 +2132,49 @@ select,
     overflow: hidden !important;
 }
 
-/* Custom Scrollbar Styling (Premium & Theme-Aware) */
+/* Custom Admin Scrollbar Styling (Clean Floating Pill, No Track Line) */
 ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 7px;
+    height: 7px;
 }
 
 ::-webkit-scrollbar-track {
     background: transparent;
-    margin: 3px;
 }
 
 ::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--text-color, #64748b) 20%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--text-color-secondary, #64748b) 32%,
+        transparent
+    );
     border-radius: 9999px;
-    border: 2.5px solid transparent;
+    border: 1.5px solid transparent;
     background-clip: padding-box;
-    transition: background 0.15s ease;
+    transition: background-color 0.15s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: var(--primary-color, #3b82f6);
+    background: var(--primary-color, #0f766e);
     background-clip: padding-box;
-    border: 2.5px solid transparent;
+    border: 1px solid transparent;
 }
 
-/* Firefox Support */
-* {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(
-            in srgb,
-            var(--text-color, #64748b) 20%,
-            transparent
-        )
-        transparent;
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* Firefox fallback only (avoids disabling ::-webkit-scrollbar in Chrome 121+) */
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(
+                in srgb,
+                var(--text-color-secondary, #64748b) 35%,
+                transparent
+            )
+            transparent;
+    }
 }
 
 /* Rebrand & Premium Header UI/UX Styles */
@@ -2974,8 +2990,24 @@ select,
 }
 
 .split-scroll-list {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--text-secondary-color) 28%, transparent) transparent;
+    min-height: 0;
+}
+
+.split-scroll-content {
+    display: flex;
+    flex-direction: column;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    .split-scroll-list {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(
+                in srgb,
+                var(--primary-color, #0f766e) 48%,
+                transparent
+            )
+            transparent;
+    }
 }
 
 .split-scroll-list::-webkit-scrollbar {
@@ -2987,12 +3019,16 @@ select,
 }
 
 .split-scroll-list::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--text-secondary-color) 28%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--text-secondary-color) 32%,
+        transparent
+    );
     border-radius: 999px;
 }
 
 .split-scroll-list::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--text-secondary-color) 48%, transparent);
+    background: var(--primary-color, #0f766e);
 }
 
 .split-mobile-back-btn {

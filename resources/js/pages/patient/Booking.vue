@@ -5,7 +5,6 @@ import Button from 'primevue/button';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
@@ -13,6 +12,7 @@ import {
     store,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import InputError from '@/components/InputError.vue';
+import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
 import { isIstSessionCutoffPassed } from '@/lib/ist';
 import { dashboard } from '@/routes/patient';
@@ -76,7 +76,6 @@ defineOptions({
 });
 
 const toast = useToast();
-const showMobileNote = ref(false);
 const nowMs = ref(Date.now());
 let istTimer: ReturnType<typeof setInterval> | null = null;
 let isPageActive = true;
@@ -142,13 +141,6 @@ const effectiveDateOptions = computed<DateOption[]>(() => {
         };
     });
 });
-
-const quickReasons = [
-    'Routine Follow-up',
-    'New Consultation',
-    'Medicine Refill',
-    'Report Review',
-];
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
     if (!isPageActive) {
@@ -368,20 +360,6 @@ const chooseSession = (session: SessionOption): void => {
 
 const chooseTokenGroup = (tokenGroup: TokenGroupOption): void => {
     form.appointment_number = tokenGroup.token;
-};
-
-const toggleQuickReason = (reason: string): void => {
-    if (!props.bookingEnabled) {
-        return;
-    }
-
-    if (form.reason_for_visit.trim() === reason) {
-        form.reason_for_visit = '';
-
-        return;
-    }
-
-    form.reason_for_visit = reason;
 };
 
 function getInitials(name: string): string {
@@ -886,9 +864,9 @@ const submit = async (): Promise<void> => {
                     <InputError :message="form.errors.appointment_number" />
                 </div>
 
-                <!-- Step 4: Optional Note (collapsible on phone to keep screen zero-scroll) -->
+                <!-- Step 4: Reason for Visit (Optional, always clearly visible) -->
                 <div class="booking-step booking-step--last booking-step--note">
-                    <div class="step-heading step-heading--desktop-note">
+                    <div class="step-heading">
                         <span class="step-badge">{{
                             hasMultiplePatients ? 4 : 3
                         }}</span>
@@ -898,71 +876,18 @@ const submit = async (): Promise<void> => {
                                 <span class="optional-tag">Optional</span>
                             </h3>
                             <p class="step-sub">
-                                Tap a quick reason or write a brief note for the
-                                doctor
+                                Select one or more symptom groups, or write a
+                                brief note for the doctor
                             </p>
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        class="mobile-note-toggle"
-                        :class="{ 'has-value': Boolean(form.reason_for_visit.trim()) }"
-                        :aria-expanded="showMobileNote"
-                        @click="showMobileNote = !showMobileNote"
-                    >
-                        <span class="mobile-note-toggle__left">
-                            <i class="pi pi-comment"></i>
-                            <span>
-                                {{
-                                    form.reason_for_visit.trim()
-                                        ? form.reason_for_visit.trim()
-                                        : 'Add note for doctor (optional)'
-                                }}
-                            </span>
-                        </span>
-                        <span class="mobile-note-toggle__cta">
-                            {{ showMobileNote ? 'Done' : form.reason_for_visit.trim() ? 'Edit' : 'Add' }}
-                            <i
-                                class="pi"
-                                :class="
-                                    showMobileNote
-                                        ? 'pi-chevron-up'
-                                        : 'pi-chevron-down'
-                                "
-                            ></i>
-                        </span>
-                    </button>
-
-                    <div
-                        class="note-body"
-                        :class="{ 'is-open': showMobileNote }"
-                    >
-                        <div class="quick-reason-chips">
-                            <button
-                                v-for="reason in quickReasons"
-                                :key="reason"
-                                type="button"
-                                class="quick-reason-chip"
-                                :class="{
-                                    'is-active':
-                                        form.reason_for_visit.trim() === reason,
-                                }"
-                                :disabled="!bookingEnabled"
-                                @click="toggleQuickReason(reason)"
-                            >
-                                {{ reason }}
-                            </button>
-                        </div>
-
-                        <Textarea
-                            id="reason_for_visit"
+                    <div class="note-body">
+                        <QuickVisitReasons
                             v-model="form.reason_for_visit"
-                            rows="2"
-                            placeholder="Share symptoms or reason for your visit (optional)..."
+                            variant="patient"
                             :disabled="!bookingEnabled"
-                            auto-resize
-                            fluid
+                            placeholder="Share extra symptoms or reason for your visit (optional)..."
                         />
                         <InputError :message="form.errors.reason_for_visit" />
                     </div>
@@ -1763,45 +1688,10 @@ const submit = async (): Promise<void> => {
 }
 
 /* Note Section */
-.mobile-note-toggle {
-    display: none;
-}
-
 .note-body {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-}
-
-.quick-reason-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.quick-reason-chip {
-    padding: 0.45rem 0.9rem;
-    border-radius: 999px;
-    border: 1.5px solid #d4e6de;
-    background: #f2f8f5;
-    color: #13221e;
-    font-size: 0.92rem;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: inherit;
-    transition: all 0.15s ease;
-}
-
-.quick-reason-chip:hover:not(:disabled):not(.is-active) {
-    border-color: #0f766e;
-    color: #0f766e;
-}
-
-.quick-reason-chip.is-active,
-.quick-reason-chip.is-active:hover:not(:disabled) {
-    background: #0f766e;
-    border-color: #0f766e;
-    color: #ffffff;
 }
 
 /* Desktop Sticky Summary Ticket */
@@ -1991,7 +1881,6 @@ const submit = async (): Promise<void> => {
     .booking-progress-card,
     .booking-summary-column,
     .step-sub,
-    .step-heading--desktop-note,
     .session-card-btn__tag {
         display: none;
     }
@@ -2144,61 +2033,12 @@ const submit = async (): Promise<void> => {
         height: 5px;
     }
 
-    /* Collapsible Note Toggle on Phone */
+    /* Reason for Visit always clearly visible on phone */
     .booking-step--note {
-        padding: 0.72rem 0.9rem;
-    }
-
-    .mobile-note-toggle {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        width: 100%;
-        border: none;
-        background: transparent;
-        padding: 0.18rem 0;
-        color: #435751;
-        font-family: inherit;
-        font-size: 0.94rem;
-        font-weight: 700;
-        cursor: pointer;
-        text-align: left;
-    }
-
-    .mobile-note-toggle.has-value {
-        color: #0f766e;
-    }
-
-    .mobile-note-toggle__left {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.48rem;
-        min-width: 0;
-    }
-
-    .mobile-note-toggle__left span {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .mobile-note-toggle__cta {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
-        font-size: 0.88rem;
-        font-weight: 800;
-        color: #0f766e;
-        flex-shrink: 0;
+        padding: 0.85rem 0.9rem;
     }
 
     .note-body {
-        display: none;
-        padding-top: 0.35rem;
-    }
-
-    .note-body.is-open {
         display: flex;
     }
 

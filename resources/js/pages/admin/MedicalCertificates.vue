@@ -15,6 +15,7 @@ import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
+import AdminScroller from '@/components/AdminScroller.vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -1266,9 +1267,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                 </div>
 
                 <!-- Flush Directory List -->
-                <div
+                <AdminScroller
                     v-if="props.certificates.data.length > 0"
-                    class="cert-directory-list split-scroll-list"
+                    class="cert-directory-list"
+                    content-class="split-scroll-content"
+                    thumb-size="sm"
                 >
                     <button
                         v-for="cert in props.certificates.data"
@@ -1323,7 +1326,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                             </span>
                         </div>
                     </button>
-                </div>
+                </AdminScroller>
 
                 <!-- Empty State -->
                 <div v-else class="empty-state">
@@ -2887,10 +2890,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
 /* Flush Left Directory List */
 .cert-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 22rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 

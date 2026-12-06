@@ -146,16 +146,21 @@ class AppointmentBookingController extends Controller
                         $bookedTokens = $bookedSlots->get($key, collect())
                             ->pluck('appointment_order')
                             ->map(fn (mixed $sequence): int => (int) $sequence)
-                            ->all();
-
-                        $maxBooked = count($bookedTokens) > 0 ? max($bookedTokens) : 0;
-
-                        $availableTokens = collect(range(1, max($capacity, $maxBooked)))
-                            ->reject(fn (int $token): bool => in_array($token, $bookedTokens, true))
+                            ->filter(fn (int $sequence): bool => $sequence > 0)
                             ->values()
                             ->all();
 
-                        if (empty($availableTokens)) {
+                        $maxBooked = $bookedTokens !== [] ? max($bookedTokens) : 0;
+                        $upperBound = max($capacity, $maxBooked);
+
+                        $availableTokens = $upperBound >= 1
+                            ? collect(range(1, $upperBound))
+                                ->reject(fn (int $token): bool => in_array($token, $bookedTokens, true))
+                                ->values()
+                                ->all()
+                            : [];
+
+                        if ($availableTokens === []) {
                             $availableTokens[] = $maxBooked + 1;
                         }
 

@@ -43,6 +43,7 @@ return [
         'sender_id' => env('SMS_GATEWAY_SENDER_ID', 'AOMCLI'),
         'dlt_entity_id' => env('SMS_GATEWAY_DLT_ENTITY_ID', '1201159306998467057'),
         'followup_template_id' => env('SMS_GATEWAY_FOLLOWUP_TEMPLATE_ID', '1207161815896327624'),
+        'otp_template_id' => env('SMS_GATEWAY_OTP_TEMPLATE_ID', '1207161962266223542'),
         'timeout' => (int) env('SMS_GATEWAY_TIMEOUT', 15),
     ],
 

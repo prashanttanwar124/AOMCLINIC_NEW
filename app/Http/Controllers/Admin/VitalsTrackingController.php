@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentVital;
 use App\Models\BookingSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -89,6 +91,8 @@ class VitalsTrackingController extends Controller
                     'blood_pressure' => $selectedAppointment->vital->blood_pressure,
                     'pulse_rate' => $selectedAppointment->vital->pulse_rate,
                     'spo2' => $selectedAppointment->vital->spo2,
+                    'medical_history' => $selectedAppointment->vital->medical_history ?? [],
+                    'medical_history_other' => $selectedAppointment->vital->medical_history_other ?? '',
                     'notes' => $selectedAppointment->vital->notes,
                 ] : [
                     'temperature' => '',
@@ -96,6 +100,8 @@ class VitalsTrackingController extends Controller
                     'blood_pressure' => '',
                     'pulse_rate' => '',
                     'spo2' => '',
+                    'medical_history' => [],
+                    'medical_history_other' => '',
                     'notes' => '',
                 ],
             ];
@@ -105,6 +111,7 @@ class VitalsTrackingController extends Controller
             'appointments' => $transformedAppointments,
             'selectedId' => $selectedId ? (int) $selectedId : null,
             'selectedAppointment' => $transformedSelected,
+            'medicalHistoryOptions' => AppointmentVital::MEDICAL_HISTORY_OPTIONS,
         ]);
     }
 
@@ -119,8 +126,17 @@ class VitalsTrackingController extends Controller
             'blood_pressure' => ['nullable', 'string', 'max:50'],
             'pulse_rate' => ['nullable', 'string', 'max:50'],
             'spo2' => ['nullable', 'string', 'max:50'],
+            'medical_history' => ['nullable', 'array'],
+            'medical_history.*' => ['string', Rule::in(AppointmentVital::MEDICAL_HISTORY_OPTIONS)],
+            'medical_history_other' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
+
+        $medicalHistory = array_values(array_unique($validated['medical_history'] ?? []));
+        $validated['medical_history'] = $medicalHistory !== [] ? $medicalHistory : null;
+        $validated['medical_history_other'] = in_array('Others', $medicalHistory, true) && filled($validated['medical_history_other'] ?? null)
+            ? trim((string) $validated['medical_history_other'])
+            : null;
 
         $appointment->vital()->updateOrCreate([], $validated);
 

@@ -132,9 +132,11 @@ class AppointmentController extends Controller
         }
 
         $paginated = $query->with([
-            'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
+            'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
             'patient.parent:id,phone,country_calling_code,city,address',
             'patient.appointments',
+            'patient.appointments.vital',
+            'vital',
         ])
             ->orderByDesc('appointment_date')
             ->orderByRaw("CASE slot WHEN 'M' THEN 0 WHEN 'E' THEN 1 ELSE 2 END")
@@ -209,6 +211,14 @@ class AppointmentController extends Controller
                     'days_prescription' => $apt->days_prescription,
                     'amount' => $apt->amount,
                     'medicines' => $apt->parsedMedicines(),
+                    'temperature' => $apt->vital?->temperature ?? '',
+                    'weight' => $apt->vital?->weight ?? '',
+                    'blood_pressure' => $apt->vital?->blood_pressure ?? '',
+                    'pulse_rate' => $apt->vital?->pulse_rate ?? '',
+                    'spo2' => $apt->vital?->spo2 ?? '',
+                    'medical_history' => $apt->vital?->medical_history ?? [],
+                    'medical_history_other' => $apt->vital?->medical_history_other ?? '',
+                    'notes' => $apt->vital?->notes ?? '',
                 ],
             ])->all();
 
@@ -229,6 +239,7 @@ class AppointmentController extends Controller
                 'patientNumber' => null,
                 'patientId' => $patient?->id,
                 'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
+                'maritalStatus' => $patient?->marital_status ? str($patient->marital_status)->headline()->toString() : null,
                 'age' => $age,
                 'phone' => $phone,
                 'email' => $patient?->email,
@@ -309,6 +320,14 @@ class AppointmentController extends Controller
                     'days_prescription' => $appointment->days_prescription,
                     'amount' => $appointment->amount,
                     'medicines' => $appointment->parsedMedicines(),
+                    'temperature' => $appointment->vital?->temperature ?? '',
+                    'weight' => $appointment->vital?->weight ?? '',
+                    'blood_pressure' => $appointment->vital?->blood_pressure ?? '',
+                    'pulse_rate' => $appointment->vital?->pulse_rate ?? '',
+                    'spo2' => $appointment->vital?->spo2 ?? '',
+                    'medical_history' => $appointment->vital?->medical_history ?? [],
+                    'medical_history_other' => $appointment->vital?->medical_history_other ?? '',
+                    'notes' => $appointment->vital?->notes ?? '',
                 ],
             ];
         });

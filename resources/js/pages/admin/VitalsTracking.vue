@@ -7,6 +7,7 @@ import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminScroller from '@/components/AdminScroller.vue';
 import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
@@ -37,15 +38,42 @@ type SelectedAppointmentDetails = AppointmentListItem & {
         blood_pressure: string;
         pulse_rate: string;
         spo2: string;
+        medical_history?: string[];
+        medical_history_other?: string;
         notes: string;
     };
 };
+
+const DEFAULT_MEDICAL_HISTORY_OPTIONS = [
+    'Hypertension',
+    'Diabetes mellitus',
+    'Rheumatism/Arthritis',
+    'IBS',
+    'Gastric/Acidity',
+    'Cholesterol',
+    'Kidney disease',
+    'Liver disease',
+    'Prostate',
+    'Gout',
+    'Paralysis',
+    'Thyroid',
+    'Piles/Fissure/Fistula',
+    'Skin allergy',
+    'Lungs disease',
+    'PCOD/Hormonal disorder',
+    'Others',
+] as const;
 
 const props = defineProps<{
     appointments: AppointmentListItem[];
     selectedId: number | null;
     selectedAppointment: SelectedAppointmentDetails | null;
+    medicalHistoryOptions?: string[];
 }>();
+
+const medicalHistoryList = computed(
+    () => props.medicalHistoryOptions ?? [...DEFAULT_MEDICAL_HISTORY_OPTIONS],
+);
 
 defineOptions({
     layout: {
@@ -126,8 +154,37 @@ const form = useForm({
     blood_pressure: '',
     pulse_rate: '',
     spo2: '',
+    medical_history: [] as string[],
+    medical_history_other: '',
     notes: '',
 });
+
+const hasOtherMedicalHistory = computed(() =>
+    form.medical_history.includes('Others'),
+);
+
+function isMedicalHistorySelected(condition: string): boolean {
+    return form.medical_history.includes(condition);
+}
+
+function toggleMedicalHistory(condition: string): void {
+    if (form.medical_history.includes(condition)) {
+        form.medical_history = form.medical_history.filter(
+            (item) => item !== condition,
+        );
+
+        if (condition === 'Others') {
+            form.medical_history_other = '';
+        }
+    } else {
+        form.medical_history = [...form.medical_history, condition];
+    }
+}
+
+function clearMedicalHistory(): void {
+    form.medical_history = [];
+    form.medical_history_other = '';
+}
 
 const selectedHasVitals = computed(() => {
     if (!props.selectedAppointment) {
@@ -150,6 +207,7 @@ const selectedHasVitals = computed(() => {
             v.blood_pressure ||
             v.pulse_rate ||
             v.spo2 ||
+            (v.medical_history && v.medical_history.length > 0) ||
             v.notes,
     );
 });
@@ -189,6 +247,10 @@ const vitalsSummaryChips = computed(() => {
         items.push(`SpO2 ${form.spo2.trim()}%`);
     }
 
+    if (form.medical_history.length > 0) {
+        items.push(`History: ${form.medical_history.length}`);
+    }
+
     return items;
 });
 
@@ -202,6 +264,11 @@ watch(
                 blood_pressure: appointment.vitals.blood_pressure || '',
                 pulse_rate: appointment.vitals.pulse_rate || '',
                 spo2: appointment.vitals.spo2 || '',
+                medical_history: Array.isArray(appointment.vitals.medical_history)
+                    ? [...appointment.vitals.medical_history]
+                    : [],
+                medical_history_other:
+                    appointment.vitals.medical_history_other || '',
                 notes: appointment.vitals.notes || '',
             };
 
@@ -220,6 +287,8 @@ watch(
                 blood_pressure: '',
                 pulse_rate: '',
                 spo2: '',
+                medical_history: [],
+                medical_history_other: '',
                 notes: '',
             });
             form.reset();
@@ -392,9 +461,11 @@ function submitForm(): void {
                     </div>
                 </div>
 
-                <div
+                <AdminScroller
                     v-if="filteredAppointments.length > 0"
-                    class="queue-directory-list split-scroll-list"
+                    class="queue-directory-list"
+                    content-class="split-scroll-content"
+                    thumb-size="sm"
                 >
                     <button
                         v-for="apt in filteredAppointments"
@@ -441,7 +512,7 @@ function submitForm(): void {
                             </span>
                         </div>
                     </button>
-                </div>
+                </AdminScroller>
 
                 <div v-else class="admin-empty-state admin-empty-state--soft">
                     <i
@@ -733,7 +804,107 @@ function submitForm(): void {
                             </div>
                         </article>
 
-                        <!-- Card 3: Vitals Notes & Save Action -->
+                        <!-- Card 3: Quick Medical History Checklist -->
+                        <article class="page-card medical-history-card">
+                            <div class="vitals-card__header">
+                                <div class="vitals-card__title-group">
+                                    <span
+                                        class="vitals-card__icon vital-icon--history"
+                                    >
+                                        <i class="pi pi-list-check"></i>
+                                    </span>
+                                    <div>
+                                        <h3 class="vitals-card__title">
+                                            Medical History
+                                        </h3>
+                                        <p class="vitals-card__subtitle">
+                                            Quickly select any known conditions
+                                            before consultation
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="medical-history-header-actions">
+                                    <span
+                                        class="vitals-progress-pill"
+                                        :class="{
+                                            'is-highlighted':
+                                                form.medical_history.length > 0,
+                                        }"
+                                    >
+                                        {{
+                                            form.medical_history.length === 0
+                                                ? 'None selected'
+                                                : `${form.medical_history.length} selected`
+                                        }}
+                                    </span>
+                                    <button
+                                        v-if="form.medical_history.length > 0"
+                                        type="button"
+                                        class="medical-history-clear-btn"
+                                        @click="clearMedicalHistory"
+                                    >
+                                        Clear
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="medical-history-grid">
+                                <button
+                                    v-for="condition in medicalHistoryList"
+                                    :key="condition"
+                                    type="button"
+                                    class="medical-history-chip"
+                                    :class="{
+                                        'is-selected':
+                                            isMedicalHistorySelected(condition),
+                                    }"
+                                    :aria-pressed="
+                                        isMedicalHistorySelected(condition)
+                                    "
+                                    @click="toggleMedicalHistory(condition)"
+                                >
+                                    <span class="medical-history-chip__box">
+                                        <i
+                                            v-if="
+                                                isMedicalHistorySelected(
+                                                    condition,
+                                                )
+                                            "
+                                            class="pi pi-check"
+                                        ></i>
+                                    </span>
+                                    <span class="medical-history-chip__label">
+                                        {{ condition }}
+                                    </span>
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="hasOtherMedicalHistory"
+                                class="medical-history-other-field"
+                            >
+                                <label
+                                    for="vital-medical-history-other"
+                                    class="medical-history-other-label"
+                                >
+                                    Specify Other Medical History
+                                </label>
+                                <InputText
+                                    id="vital-medical-history-other"
+                                    v-model="form.medical_history_other"
+                                    placeholder="e.g. Migraine, Surgery history, Cardiac stent..."
+                                    fluid
+                                />
+                                <InputError
+                                    :message="form.errors.medical_history_other"
+                                />
+                            </div>
+
+                            <InputError :message="form.errors.medical_history" />
+                        </article>
+
+                        <!-- Card 4: Vitals Notes & Save Action -->
                         <article class="page-card notes-card">
                             <div class="vitals-card__header">
                                 <div class="vitals-card__title-group">
@@ -945,10 +1116,7 @@ function submitForm(): void {
 }
 
 .queue-directory-list {
-    display: flex;
-    flex-direction: column;
     max-height: calc(100vh - 18rem);
-    overflow-y: auto;
     background: var(--surface-card);
 }
 
@@ -1306,6 +1474,124 @@ function submitForm(): void {
 .vital-icon--notes {
     color: var(--primary-color);
     background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+}
+
+.vital-icon--history {
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+}
+
+.medical-history-card {
+    display: grid;
+    gap: 1rem;
+}
+
+.medical-history-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.vitals-progress-pill.is-highlighted {
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--primary-color) 35%, transparent);
+    color: var(--primary-color);
+}
+
+.medical-history-clear-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.25rem 0.45rem;
+    border-radius: 6px;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.medical-history-clear-btn:hover {
+    color: #dc2626;
+    background: color-mix(in srgb, #dc2626 8%, transparent);
+}
+
+.medical-history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    gap: 0.55rem;
+}
+
+.medical-history-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.58rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid var(--surface-border);
+    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.medical-history-chip:hover {
+    border-color: color-mix(in srgb, var(--primary-color) 50%, var(--surface-border));
+    background: var(--surface-card);
+}
+
+.medical-history-chip.is-selected {
+    border-color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 11%, var(--surface-card));
+    color: var(--primary-color);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.medical-history-chip__box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 4px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-card);
+    color: #ffffff;
+    font-size: 0.65rem;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.medical-history-chip.is-selected .medical-history-chip__box {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+}
+
+.medical-history-chip__label {
+    line-height: 1.25;
+}
+
+.medical-history-other-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--surface-border);
+}
+
+.medical-history-other-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-color);
 }
 
 .vital-input-shell {
