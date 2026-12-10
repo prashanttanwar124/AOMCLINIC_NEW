@@ -48,7 +48,7 @@ const backHref = computed(() => {
 
 const backLabel = computed(() => {
     if (page.props.auth?.patient) {
-        return 'Patient Portal';
+        return 'My Care Space';
     }
 
     if (page.props.auth?.staff) {

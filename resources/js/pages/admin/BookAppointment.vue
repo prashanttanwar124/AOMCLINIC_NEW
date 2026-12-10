@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
@@ -1025,20 +1025,12 @@ const submit = (): void => {
                     <i class="pi pi-shield"></i>
                     <span>
                         By registering, the patient accepts the clinic's
-                        <a
-                            :href="termsRoute().url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
+                        <Link :href="termsRoute()">
                             Terms &amp; Conditions
-                        </a>
+                        </Link>
                         and
-                        <a
-                            :href="privacyRoute().url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            Privacy Policy</a
+                        <Link :href="privacyRoute()">
+                            Privacy Policy</Link
                         >.
                     </span>
                 </p>

@@ -122,8 +122,8 @@ function printDocument(): void {
                         ></i>
                         <span>{{
                             $page.props.auth.patient
-                                ? 'Patient Portal'
-                                : 'Patient Login'
+                                ? 'My Care Space'
+                                : 'Sign In'
                         }}</span>
                     </Link>
                     <Button
@@ -145,6 +145,7 @@ function printDocument(): void {
                     <div class="legal-switcher" role="tablist">
                         <Link
                             :href="termsRoute()"
+                            prefetch
                             role="tab"
                             :aria-selected="isTerms"
                             class="legal-switcher__tab"
@@ -155,6 +156,7 @@ function printDocument(): void {
                         </Link>
                         <Link
                             :href="privacyRoute()"
+                            prefetch
                             role="tab"
                             :aria-selected="!isTerms"
                             class="legal-switcher__tab"
@@ -173,7 +175,7 @@ function printDocument(): void {
 
                 <div class="legal-hero">
                     <span class="legal-hero__eyebrow">
-                        {{ clinic.name }} · Patient Portal Policy
+                        {{ clinic.name }} · Care Policy
                     </span>
                     <h1 class="legal-hero__title">{{ pageTitle }}</h1>
                     <p class="legal-hero__sub">
@@ -228,8 +230,8 @@ function printDocument(): void {
                     >
                         <span>{{
                             $page.props.auth.patient
-                                ? 'Go to Patient Portal'
-                                : 'Continue to Patient Login'
+                                ? 'Go to My Care Space'
+                                : 'Continue to Sign In'
                         }}</span>
                         <i class="pi pi-arrow-right"></i>
                     </Link>

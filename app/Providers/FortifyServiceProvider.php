@@ -102,7 +102,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('otp-send', function (Request $request) {
-            $scope = $request->is('patient/*') ? 'patient' : 'admin';
+            $scope = ($request->routeIs('patient.*') || $request->is('care/*')) ? 'patient' : 'admin';
             $identifier = Str::lower(trim((string) $request->input('identifier', '')));
             $key = $identifier !== '' ? $identifier : (string) $request->session()->getId();
 
@@ -110,7 +110,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('otp-verify', function (Request $request) {
-            $scope = $request->is('patient/*') ? 'patient' : 'admin';
+            $scope = ($request->routeIs('patient.*') || $request->is('care/*')) ? 'patient' : 'admin';
 
             return Limit::perMinute(10)->by("{$scope}|{$request->ip()}");
         });

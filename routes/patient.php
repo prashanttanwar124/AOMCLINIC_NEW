@@ -8,7 +8,7 @@ use App\Http\Controllers\Patient\PatientLiveStatusController;
 use App\Http\Controllers\Patient\PatientMedicineBookingController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('patient')->name('patient.')->group(function () {
+Route::prefix('care')->name('patient.')->group(function () {
     Route::middleware('guest:patient')->group(function () {
         Route::get('login', [AuthenticatedPatientSessionController::class, 'create'])->name('login');
         Route::post('login', [AuthenticatedPatientSessionController::class, 'store'])

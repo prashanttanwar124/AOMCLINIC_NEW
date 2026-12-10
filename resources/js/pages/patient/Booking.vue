@@ -220,7 +220,7 @@ const selectedPatient = computed(
 );
 
 const selectedPatientName = computed(
-    () => selectedPatient.value?.name ?? 'Selected Patient',
+    () => selectedPatient.value?.name ?? 'Selected Member',
 );
 
 const selectedDate = computed(() => {
@@ -410,7 +410,7 @@ const progressSteps = computed(() => {
 
     if (hasMultiplePatients.value) {
         steps.push({
-            label: 'Patient',
+            label: 'Booking For',
             done:
                 Boolean(form.patient_id) &&
                 !selectedPatientActiveAppointment.value,
@@ -581,7 +581,7 @@ const submit = async (): Promise<void> => {
                     <div class="step-heading">
                         <span class="step-badge">1</span>
                         <div class="step-heading__copy">
-                            <h3 class="step-title">Patient</h3>
+                            <h3 class="step-title">Booking For</h3>
                             <p class="step-sub">
                                 Choose who this visit is being booked for
                             </p>
@@ -593,13 +593,13 @@ const submit = async (): Promise<void> => {
                         :options="bookablePatients"
                         option-label="name"
                         option-value="id"
-                        placeholder="Select patient"
+                        placeholder="Select family member"
                         :disabled="!bookingEnabled"
                         :invalid="Boolean(form.errors.patient_id)"
                         append-to="self"
                         fluid
                         class="patient-select"
-                        aria-label="Select patient"
+                        aria-label="Select family member"
                     >
                         <template #value>
                             <div
@@ -628,7 +628,7 @@ const submit = async (): Promise<void> => {
                                 </span>
                             </div>
                             <span v-else class="patient-select-placeholder">
-                                Select patient
+                                Select family member
                             </span>
                         </template>
 
@@ -927,7 +927,7 @@ const submit = async (): Promise<void> => {
                     <div class="ticket-details-list">
                         <div class="ticket-detail-row">
                             <span class="ticket-detail-row__label">
-                                <i class="pi pi-user" /> Patient
+                                <i class="pi pi-user" /> Member
                             </span>
                             <strong class="ticket-detail-row__value">
                                 {{ selectedPatientName }}

@@ -118,13 +118,9 @@ function resetActiveLegalPolicy(): void {
     }
 }
 
-function openLegalPreview(): void {
-    const url =
-        activeLegalTab.value === 'terms'
-            ? termsRoute().url
-            : privacyRoute().url;
-    window.open(url, '_blank', 'noopener,noreferrer');
-}
+const activeLegalPreviewRoute = computed(() =>
+    activeLegalTab.value === 'terms' ? termsRoute() : privacyRoute(),
+);
 
 function handleFileChange(event: Event): void {
     const target = event.target as HTMLInputElement;
@@ -368,16 +364,13 @@ function submitSettings(): void {
                                 class="legal-inline-btn"
                                 @click="resetActiveLegalPolicy"
                             />
-                            <Button
-                                type="button"
-                                label="Preview"
-                                icon="pi pi-external-link"
-                                severity="secondary"
-                                outlined
-                                size="small"
-                                class="legal-inline-btn"
-                                @click="openLegalPreview"
-                            />
+                            <Link
+                                :href="activeLegalPreviewRoute"
+                                class="legal-preview-link"
+                            >
+                                <i class="pi pi-eye"></i>
+                                <span>Preview</span>
+                            </Link>
                         </div>
                     </div>
 
@@ -776,6 +769,29 @@ function submitSettings(): void {
 .legal-inline-btn {
     width: auto !important;
     white-space: nowrap;
+}
+
+.legal-preview-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.8rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+        border-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.legal-preview-link:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
 }
 
 .legal-textarea {

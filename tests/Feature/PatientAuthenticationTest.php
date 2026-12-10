@@ -3,14 +3,27 @@
 use App\Models\Patient;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('patient login screen can be rendered', function () {
+test('patient login screen can be rendered on care url', function () {
+    expect(route('patient.login', absolute: false))->toBe('/care/login')
+        ->and(route('patient.dashboard', absolute: false))->toBe('/care/dashboard');
+
+    $this->get('/patient/login')->assertNotFound();
+
     $response = $this->get(route('patient.login'));
 
     $response->assertOk();
 });
 
 test('patient registration routes are disabled', function () {
+    $this->get('/care/register')->assertNotFound();
     $this->get('/patient/register')->assertNotFound();
+    $this->post('/care/register', [
+        'name' => 'Patient User',
+        'email' => 'patient@example.com',
+        'phone' => '9876543210',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertNotFound();
     $this->post('/patient/register', [
         'name' => 'Patient User',
         'email' => 'patient@example.com',

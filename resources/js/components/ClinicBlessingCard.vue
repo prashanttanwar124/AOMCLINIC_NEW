@@ -15,6 +15,17 @@ withDefaults(
         :class="`clinic-blessing--${variant}`"
         aria-label="Clinic wellness blessing: Sarve Bhavantu Sukhinah, Sarve Santu Niramayah — May everyone be happy, May everyone be free from illness"
     >
+        <img
+            src="/images/clinic-blessing-bg.webp"
+            alt=""
+            aria-hidden="true"
+            width="960"
+            height="720"
+            loading="eager"
+            decoding="async"
+            class="clinic-blessing__bg"
+        />
+        <div class="clinic-blessing__scrim" aria-hidden="true"></div>
         <div class="clinic-blessing__frame" aria-hidden="true"></div>
 
         <div class="clinic-blessing__inner">
@@ -66,10 +77,15 @@ withDefaults(
                     <circle cx="32" cy="25.2" r="1.4" fill="currentColor" />
                 </svg>
 
-                <blockquote class="clinic-blessing__sanskrit" lang="sa">
-                    <span>॥ सर्वे भवन्तु सुखिनः</span>
-                    <span>सर्वे सन्तु निरामयाः ॥</span>
-                </blockquote>
+                <img
+                    src="/images/clinic-blessing-shloka.webp"
+                    alt="॥ सर्वे भवन्तु सुखिनः सर्वे सन्तु निरामयाः ॥"
+                    width="960"
+                    height="388"
+                    loading="eager"
+                    decoding="async"
+                    class="clinic-blessing__calligraphy"
+                />
 
                 <div class="clinic-blessing__divider" aria-hidden="true">
                     <span></span>
@@ -97,15 +113,6 @@ withDefaults(
     border-radius: 18px;
     overflow: hidden;
     background-color: #0d5b55;
-    background-image:
-        radial-gradient(
-            ellipse at 50% 48%,
-            rgba(8, 56, 52, 0.4) 0%,
-            rgba(6, 44, 41, 0.56) 100%
-        ),
-        url('/images/clinic-blessing-bg.webp');
-    background-size: cover;
-    background-position: center;
     border: 1px solid rgba(246, 227, 178, 0.34);
     box-shadow:
         0 16px 34px -18px rgba(4, 32, 30, 0.6),
@@ -114,6 +121,44 @@ withDefaults(
     align-items: stretch;
     justify-content: center;
     text-align: center;
+}
+
+.clinic-blessing__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+}
+
+.clinic-blessing__scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+        ellipse at 50% 48%,
+        rgba(8, 56, 52, 0.32) 0%,
+        rgba(6, 44, 41, 0.5) 100%
+    );
+    pointer-events: none;
+    z-index: 0;
+}
+
+.clinic-blessing--hero {
+    border-radius: 24px;
+    border: 1px solid rgba(246, 227, 178, 0.42);
+    box-shadow:
+        0 26px 52px -22px rgba(10, 62, 56, 0.42),
+        0 6px 18px -6px rgba(10, 62, 56, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.clinic-blessing--hero .clinic-blessing__frame {
+    inset: 0.7rem;
+    border-radius: 17px;
 }
 
 .clinic-blessing--showcase {
@@ -129,6 +174,7 @@ withDefaults(
     border-radius: 13px;
     border: 1px solid rgba(246, 227, 178, 0.24);
     pointer-events: none;
+    z-index: 1;
 }
 
 .clinic-blessing--showcase .clinic-blessing__frame {
@@ -148,17 +194,17 @@ withDefaults(
 
 .clinic-blessing--hero .clinic-blessing__inner {
     justify-content: center;
-    padding: 1.7rem 1.4rem;
+    padding: 1.85rem 1.65rem;
 }
 
 .clinic-blessing--showcase .clinic-blessing__inner {
-    padding: 2rem 1.85rem;
+    padding: 2.15rem 1.85rem;
     gap: 1.5rem;
 }
 
 .clinic-blessing--compact .clinic-blessing__inner {
     justify-content: center;
-    padding: 1.15rem 1.05rem;
+    padding: 1.25rem 1.15rem;
 }
 
 .clinic-blessing__slot-top,
@@ -175,63 +221,53 @@ withDefaults(
 }
 
 .clinic-blessing--hero .clinic-blessing__content {
-    gap: 0.68rem;
+    gap: 0.78rem;
 }
 
 .clinic-blessing--showcase .clinic-blessing__content {
-    gap: 0.82rem;
+    gap: 0.92rem;
     margin: auto 0;
 }
 
 .clinic-blessing--compact .clinic-blessing__content {
-    gap: 0.48rem;
+    gap: 0.56rem;
 }
 
 .clinic-blessing__lotus {
-    width: 3rem;
+    width: 2.9rem;
     height: auto;
     color: #f6e0a8;
     filter: drop-shadow(0 2px 6px rgba(6, 38, 35, 0.35));
 }
 
 .clinic-blessing--showcase .clinic-blessing__lotus {
-    width: 3.35rem;
+    width: 3.2rem;
 }
 
 .clinic-blessing--compact .clinic-blessing__lotus {
-    width: 2.3rem;
+    width: 2.25rem;
 }
 
-.clinic-blessing__sanskrit {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-family:
-        'Noto Serif Devanagari',
-        'Kohinoor Devanagari',
-        'Devanagari Sangam MN',
-        'Nirmala UI',
-        serif;
-    font-weight: 700;
-    color: #ffffff;
-    line-height: 1.44;
-    letter-spacing: 0.01em;
-    text-shadow:
-        0 2px 10px rgba(4, 34, 31, 0.58),
-        0 1px 1px rgba(4, 34, 31, 0.45);
+.clinic-blessing__calligraphy {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+    user-select: none;
+    filter: drop-shadow(0 3px 10px rgba(4, 34, 31, 0.56))
+        drop-shadow(0 1px 2px rgba(4, 34, 31, 0.45));
 }
 
-.clinic-blessing--hero .clinic-blessing__sanskrit {
-    font-size: clamp(1.36rem, 2.05vw, 1.72rem);
+.clinic-blessing--hero .clinic-blessing__calligraphy {
+    max-width: 24.5rem;
 }
 
-.clinic-blessing--showcase .clinic-blessing__sanskrit {
-    font-size: clamp(1.55rem, 2.25vw, 1.92rem);
+.clinic-blessing--showcase .clinic-blessing__calligraphy {
+    max-width: 25.5rem;
 }
 
-.clinic-blessing--compact .clinic-blessing__sanskrit {
-    font-size: clamp(1.16rem, 4.3vw, 1.38rem);
+.clinic-blessing--compact .clinic-blessing__calligraphy {
+    max-width: 19.5rem;
 }
 
 .clinic-blessing__divider {
@@ -240,7 +276,7 @@ withDefaults(
     justify-content: center;
     gap: 0.45rem;
     width: min(100%, 11.5rem);
-    margin: 0.08rem 0;
+    margin: 0.05rem 0;
 }
 
 .clinic-blessing__divider span {
@@ -268,12 +304,12 @@ withDefaults(
     gap: 0.14rem;
     color: #ecfdf5;
     font-weight: 600;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.015em;
     text-shadow: 0 1px 6px rgba(4, 34, 31, 0.5);
 }
 
 .clinic-blessing--hero .clinic-blessing__translation {
-    font-size: 0.89rem;
+    font-size: 0.9rem;
     line-height: 1.48;
 }
 
@@ -283,7 +319,7 @@ withDefaults(
 }
 
 .clinic-blessing--compact .clinic-blessing__translation {
-    font-size: 0.81rem;
+    font-size: 0.82rem;
     line-height: 1.42;
 }
 </style>

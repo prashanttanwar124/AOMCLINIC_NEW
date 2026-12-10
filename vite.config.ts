@@ -58,9 +58,6 @@ export default defineConfig({
                 bunny('Plus Jakarta Sans', {
                     weights: [400, 500, 600, 700, 800],
                 }),
-                bunny('Noto Serif Devanagari', {
-                    weights: [600, 700],
-                }),
             ],
         }),
         inertia(),

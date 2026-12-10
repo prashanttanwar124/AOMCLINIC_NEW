@@ -111,8 +111,8 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     if (
-        targetPathname === '/patient/appointments' &&
-        currentPathname.startsWith('/patient/appointments/create')
+        targetPathname === myAppointments().url &&
+        currentPathname.startsWith(bookAppointment().url)
     ) {
         return false;
     }

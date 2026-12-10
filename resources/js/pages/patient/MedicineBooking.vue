@@ -1124,7 +1124,7 @@ const stepNumber = (base: number): number =>
                         <div class="ticket-details-list">
                             <div class="ticket-detail-row">
                                 <span class="ticket-detail-row__label">
-                                    <i class="pi pi-user"></i> Patient
+                                    <i class="pi pi-user"></i> Member
                                 </span>
                                 <strong class="ticket-detail-row__value">
                                     {{ selectedPatient?.shortName || 'Self' }}

@@ -145,7 +145,7 @@ function handleStartOver(): void {
 
         <div class="care-reset__badge">
             <i class="pi pi-shield"></i>
-            <span>Patient Password Recovery</span>
+            <span>Account Password Recovery</span>
         </div>
 
         <div class="care-stepper" aria-label="Password reset steps">

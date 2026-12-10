@@ -7,6 +7,10 @@ test('patient-side dependents management routes are disabled because admin manag
     $dependent = Patient::factory()->create(['parent_id' => $parent->id]);
 
     $this->actingAs($parent, 'patient')
+        ->get('/care/dependents')
+        ->assertNotFound();
+
+    $this->actingAs($parent, 'patient')
         ->get('/patient/dependents')
         ->assertNotFound();
 

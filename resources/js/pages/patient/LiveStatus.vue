@@ -967,14 +967,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                                 {{
                                     activeQueue.length > 0
                                         ? 'All Tokens Completed'
-                                        : 'Waiting for First Patient'
+                                        : 'Waiting for First Check-In'
                                 }}
                             </div>
                             <p class="now-serving-hero__hint">
                                 {{
                                     activeQueue.length > 0
                                         ? 'Every scheduled token for this session has been seen.'
-                                        : 'The queue is open and will update live as patients check in.'
+                                        : 'The queue is open and will update live as tokens check in.'
                                 }}
                             </p>
                         </template>

@@ -16,9 +16,9 @@ import { request as forgotPassword } from '@/routes/patient/password';
 
 defineOptions({
     layout: {
-        title: 'Welcome back',
+        title: 'Wishing you good health',
         description:
-            'Sign in with your phone number or email to book & manage your visits',
+            'Sign in with your phone number or email to manage visits, tokens & medicines',
         showBlessing: true,
     },
 });
@@ -34,7 +34,7 @@ defineProps<{
 
         <div class="care-login__badge">
             <i class="pi pi-heart-fill"></i>
-            <span>Patient Portal</span>
+            <span>Care Space</span>
         </div>
 
         <Message v-if="status" severity="success" :closable="false">
@@ -104,7 +104,7 @@ defineProps<{
                 />
 
                 <p class="care-login__legal">
-                    By logging in or registering as a patient, you accept our
+                    By signing in or registering with the clinic, you accept our
                     <Link
                         :href="termsRoute()"
                         class="care-login__legal-link"

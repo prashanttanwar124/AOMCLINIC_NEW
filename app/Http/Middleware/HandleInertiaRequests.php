@@ -40,7 +40,7 @@ class HandleInertiaRequests extends Middleware
     {
         $staffUser = $request->user('web');
         $patientUser = $request->user('patient');
-        $isPatientRoute = $request->is('patient', 'patient/*');
+        $isPatientRoute = $request->routeIs('patient.*') || $request->is('care', 'care/*');
 
         $activeGuard = $isPatientRoute
             ? ($patientUser !== null ? 'patient' : ($staffUser !== null ? 'web' : null))

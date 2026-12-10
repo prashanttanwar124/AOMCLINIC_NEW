@@ -8,16 +8,16 @@ import { login } from '@/routes/patient';
 
 defineOptions({
     layout: {
-        title: 'Patient Registration',
+        title: 'Clinic Registration',
         description:
-            'Patient portal accounts are registered by the clinic reception.',
+            'Care space accounts are registered by the clinic reception.',
     },
 });
 </script>
 
 <template>
     <div class="section-stack">
-        <Head title="Patient Registration" />
+        <Head title="Clinic Registration" />
 
         <p
             style="
@@ -26,13 +26,14 @@ defineOptions({
                 line-height: 1.6;
             "
         >
-            New patient profiles are added directly by the clinic team at
+            New member profiles are added directly by the clinic team at
             reception. Once registered, you can sign in using your phone number
             or email and password.
         </p>
 
         <p class="legal-consent-note">
-            By registering as a patient and using the portal, you accept our
+            By registering with the clinic and using our care space, you accept
+            our
             <Link :href="termsRoute()" class="legal-consent-link">
                 Terms &amp; Conditions
             </Link>
@@ -43,7 +44,7 @@ defineOptions({
         </p>
 
         <Link :href="login()" class="link-button link-button--primary">
-            Return to Patient Login
+            Return to Sign In
         </Link>
     </div>
 </template>
