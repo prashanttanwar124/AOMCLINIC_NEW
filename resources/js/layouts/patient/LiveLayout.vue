@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { dashboard as adminDashboard } from '@/routes';
 import { dashboard as patientDashboard } from '@/routes/patient';
 
@@ -140,6 +141,7 @@ onUnmounted(() => {
         <footer class="live-footer">
             <div class="live-footer__inner">
                 <span>© {{ new Date().getFullYear() }} {{ clinicName }}</span>
+                <ClinicConnectCredit variant="inline" />
                 <span v-if="clinic.phone" class="live-footer__phone">
                     <i class="pi pi-phone"></i>
                     {{ clinic.phone }}

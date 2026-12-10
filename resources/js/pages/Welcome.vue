@@ -2,6 +2,7 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import ClinicBlessingCard from '@/components/ClinicBlessingCard.vue';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import {
     privacy as privacyRoute,
     terms as termsRoute,
@@ -593,6 +594,9 @@ function formatTime(timeStr?: string | null): string {
                     <span aria-hidden="true">·</span>
                     <Link :href="privacyRoute()">Privacy Policy</Link>
                 </nav>
+            </div>
+            <div class="home-footer__credit">
+                <ClinicConnectCredit />
             </div>
         </footer>
     </div>
@@ -1419,6 +1423,12 @@ function formatTime(timeStr?: string | null): string {
 .home-footer__links a:hover {
     text-decoration: underline;
     text-underline-offset: 2px;
+}
+
+.home-footer__credit {
+    border-top: 1px solid #e9f1ec;
+    padding: 0.6rem 1.25rem;
+    text-align: center;
 }
 
 /* Responsive */

@@ -5,6 +5,7 @@ import Toast from 'primevue/toast';
 import { computed, ref } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import ClinicIntercom from '@/components/ClinicIntercom.vue';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { booking, dashboard, logout } from '@/routes';
@@ -390,6 +391,7 @@ const closeMobileMenu = (): void => {
                     </li>
                 </ul>
             </AdminScroller>
+            <ClinicConnectCredit variant="sidebar" />
         </aside>
 
         <div class="layout-main-container">

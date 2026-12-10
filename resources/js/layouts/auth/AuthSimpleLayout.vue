@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import ClinicBlessingCard from '@/components/ClinicBlessingCard.vue';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { home } from '@/routes';
 
 withDefaults(
@@ -200,6 +201,10 @@ watch(clinicLogoUrl, () => {
                 </div>
 
                 <slot />
+            </div>
+
+            <div class="auth-credit-row">
+                <ClinicConnectCredit />
             </div>
         </div>
     </div>
@@ -426,5 +431,10 @@ watch(clinicLogoUrl, () => {
 .auth-clean-card--patient .auth-header-copy p {
     font-size: 0.95rem;
     color: #435751;
+}
+
+.auth-credit-row {
+    margin-top: 1rem;
+    text-align: center;
 }
 </style>

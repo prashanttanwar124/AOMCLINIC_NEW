@@ -6,6 +6,7 @@ import {
     create as bookAppointment,
     index as myAppointments,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { dashboard, liveStatus, logout } from '@/routes/patient';
 import { index as bookMedicine } from '@/routes/patient/medicines';
@@ -190,6 +191,10 @@ const isActiveRoute = (href: string): boolean => {
         <main class="care-main">
             <div class="care-main__container">
                 <slot />
+
+                <footer class="care-credit-footer">
+                    <ClinicConnectCredit />
+                </footer>
             </div>
         </main>
 
@@ -429,6 +434,13 @@ const isActiveRoute = (href: string): boolean => {
     margin: 0 auto;
     width: 100%;
     min-width: 0;
+}
+
+.care-credit-footer {
+    margin-top: 2.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e2ece7;
+    text-align: center;
 }
 
 /* Mobile Bottom Nav */

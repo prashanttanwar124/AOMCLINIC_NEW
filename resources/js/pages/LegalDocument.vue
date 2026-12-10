@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import { computed, onMounted, ref, watch } from 'vue';
+import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { parseLegalDocument } from '@/lib/legalDocument';
 import { home } from '@/routes';
 import {
@@ -237,6 +238,10 @@ function printDocument(): void {
                     </Link>
                 </footer>
             </main>
+
+            <div class="legal-credit-row">
+                <ClinicConnectCredit />
+            </div>
         </div>
     </div>
 </template>
@@ -526,7 +531,8 @@ function printDocument(): void {
 @media print {
     .legal-topbar__actions,
     .legal-switcher,
-    .legal-card__footer {
+    .legal-card__footer,
+    .legal-credit-row {
         display: none !important;
     }
 
