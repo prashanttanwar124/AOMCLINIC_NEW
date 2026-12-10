@@ -204,12 +204,16 @@ function parseLocalDate(dateStr: string | null | undefined): Date | null {
     if (!dateStr) {
         return null;
     }
+
     const clean = dateStr.split('T')[0];
     const parts = clean.split('-').map(Number);
+
     if (parts.length === 3 && !parts.some(Number.isNaN)) {
         return new Date(parts[0], parts[1] - 1, parts[2]);
     }
+
     const fallback = new Date(dateStr);
+
     return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
@@ -217,9 +221,11 @@ function toDateString(date: Date | null | undefined): string | null {
     if (!date) {
         return null;
     }
+
     const year = date.getFullYear();
     const month = `${date.getMonth() + 1}`.padStart(2, '0');
     const day = `${date.getDate()}`.padStart(2, '0');
+
     return `${year}-${month}-${day}`;
 }
 
@@ -266,9 +272,10 @@ const visitTypeOptions = [
 
 const paymentTypeOptions = [
     { label: 'Cash', value: 'Cash' },
-    { label: 'Card', value: 'Card' },
     { label: 'UPI', value: 'UPI' },
-    { label: 'Cheque', value: 'Cheque' },
+    { label: 'Net Banking', value: 'Net Banking' },
+    { label: 'Not Applicable', value: 'Not Applicable' },
+    { label: 'Balance', value: 'Balance' },
     { label: 'Unbilled / Unpaid', value: 'unpaid' },
 ];
 
@@ -291,7 +298,9 @@ const computedSummary = computed<AppointmentsSummary>(() => {
     if (props.summary) {
         return props.summary;
     }
+
     const rows = props.appointments.data;
+
     return {
         total: props.appointments.total,
         today: rows.filter((a) => a.appointmentDate === todayIso).length,
@@ -449,9 +458,11 @@ watch(searchQuery, (val) => {
     if (val.trim() === (props.filters?.search ?? '').trim()) {
         return;
     }
+
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchDebounceTimer = setTimeout(() => {
         applyFilters();
     }, 320);
@@ -469,6 +480,7 @@ function selectDatePreset(preset: string | null): void {
     } else {
         datePresetFilter.value = preset;
     }
+
     dateFromFilter.value = null;
     dateToFilter.value = null;
     applyFilters();
@@ -476,6 +488,7 @@ function selectDatePreset(preset: string | null): void {
 
 function onCustomDateChange(): void {
     datePresetFilter.value = null;
+
     if (
         dateFromFilter.value &&
         dateToFilter.value &&
@@ -483,6 +496,7 @@ function onCustomDateChange(): void {
     ) {
         dateToFilter.value = new Date(dateFromFilter.value.getTime());
     }
+
     applyFilters();
 }
 
@@ -494,6 +508,7 @@ function toggleStatusFilter(
     } else {
         statusFilter.value = status;
     }
+
     applyFilters();
 }
 
@@ -538,6 +553,7 @@ function viewPatientHistory(patientId: number | null | undefined): void {
     if (!patientId) {
         return;
     }
+
     historyPatientId.value = patientId;
     showHistorySidebar.value = true;
 }
@@ -579,6 +595,7 @@ function onDialogSaved(): void {
 
 function formatDate(dateStr: string): string {
     const parsed = parseLocalDate(dateStr);
+
     if (!parsed) {
         return dateStr;
     }
@@ -592,6 +609,7 @@ function formatDate(dateStr: string): string {
 
 function formatFullWeekdayDate(dateStr: string): string {
     const parsed = parseLocalDate(dateStr);
+
     if (!parsed) {
         return dateStr;
     }
@@ -608,6 +626,7 @@ function getDateGroupStats(dateStr: string) {
     const rows = props.appointments.data.filter(
         (r) => r.appointmentDate === dateStr,
     );
+
     return {
         date: dateStr,
         total: rows.length,
@@ -620,6 +639,7 @@ function getDateGroupStats(dateStr: string) {
 
 function formatCurrency(amount: number | string | null | undefined): string {
     const num = Number(amount ?? 0);
+
     return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',

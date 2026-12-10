@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\CourierParcel;
+use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use Illuminate\Http\JsonResponse;
@@ -208,7 +209,18 @@ class PatientController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $allMedicineBookings = $patient->medicineBookings()
+            ->whereIn('status', [
+                MedicineBooking::STATUS_READY,
+                MedicineBooking::STATUS_DISPATCHED,
+                MedicineBooking::STATUS_COMPLETED,
+            ])
+            ->orderByDesc('fulfilled_at')
+            ->orderByDesc('id')
+            ->get();
+
         $needsStockLookup = $allParcels->contains(fn (CourierParcel $parcel): bool => ! empty($parcel->medicines))
+            || $allMedicineBookings->contains(fn (MedicineBooking $booking): bool => ! empty($booking->medicines))
             || $allAppointments->contains(function (Appointment $apt): bool {
                 foreach ($apt->medicines ?? [] as $med) {
                     if (is_string($med) && trim($med) !== '') {
@@ -381,11 +393,53 @@ class PatientController extends Controller
             ->filter()
             ->values();
 
+        $medicineBookingEntries = $allMedicineBookings
+            ->map(function (MedicineBooking $booking) use ($normalizeMedicines): ?array {
+                $medicines = $normalizeMedicines($booking->parsedMedicines());
+                $daysPrescription = $booking->days_prescription !== null && (int) $booking->days_prescription > 0
+                    ? (int) $booking->days_prescription
+                    : null;
+                $hasContent = ! empty($medicines)
+                    || filled($booking->medication_instructions)
+                    || filled($booking->staff_notes)
+                    || $daysPrescription !== null;
+
+                if (! $hasContent) {
+                    return null;
+                }
+
+                $entryDate = $booking->fulfilled_at ?? $booking->created_at;
+
+                return [
+                    'key' => "medicine-booking-{$booking->id}",
+                    'source' => 'medicine_booking',
+                    'sourceId' => $booking->id,
+                    'date' => $entryDate?->toDateString(),
+                    'dateLabel' => $entryDate?->format('d M Y') ?? 'No date',
+                    'badge' => "Medicine · {$booking->fulfillmentTypeLabel()}",
+                    'status' => $booking->status,
+                    'appointmentNumber' => null,
+                    'medicines' => $medicines,
+                    'daysPrescription' => $daysPrescription,
+                    'instructions' => $booking->medication_instructions,
+                    'diagnosis' => null,
+                    'complaints' => $booking->complaints,
+                    'treatment' => $booking->staff_notes,
+                ];
+            })
+            ->filter()
+            ->values();
+
         $entries = $appointmentEntries
+            ->concat($medicineBookingEntries)
             ->concat($parcelEntries)
             ->sortByDesc(fn (array $entry): array => [
                 $entry['date'] ?? '',
-                $entry['source'] === 'appointment' ? 1 : 0,
+                match ($entry['source']) {
+                    'appointment' => 2,
+                    'medicine_booking' => 1,
+                    default => 0,
+                },
                 $entry['sourceId'],
             ])
             ->values();
@@ -573,6 +627,9 @@ class PatientController extends Controller
                 return $apt;
             })->all();
 
+            $normalizedGender = $this->normalizeGender($patient->gender);
+            $normalizedMaritalStatus = $this->normalizeMaritalStatus($patient->marital_status);
+
             return [
                 'id' => $patient->id,
                 'patientNumber' => null,
@@ -583,10 +640,10 @@ class PatientController extends Controller
                 'ownPhone' => $patient->phone,
                 'countryCode' => $patient->country_code ?? $patient->parent?->country_code ?? 'IN',
                 'countryCallingCode' => $patient->country_calling_code ?? $patient->parent?->country_calling_code ?? '91',
-                'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
-                'genderValue' => $patient->gender,
-                'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
-                'maritalStatusValue' => $patient->marital_status,
+                'gender' => $normalizedGender ? str($normalizedGender)->headline()->toString() : null,
+                'genderValue' => $normalizedGender,
+                'maritalStatus' => $normalizedMaritalStatus ? str($normalizedMaritalStatus)->headline()->toString() : null,
+                'maritalStatusValue' => $normalizedMaritalStatus,
                 'age' => $age,
                 'city' => $effectiveCity,
                 'dateOfBirth' => $patient->date_of_birth?->toDateString(),
@@ -633,6 +690,11 @@ class PatientController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $isDependent = filled($request->input('parent_id'));
+
+        $request->merge([
+            'gender' => $this->normalizeGender($request->input('gender')),
+            'marital_status' => $this->normalizeMaritalStatus($request->input('marital_status')),
+        ]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
@@ -733,6 +795,11 @@ class PatientController extends Controller
         if ($isDependent) {
             $patient->loadMissing('parent');
         }
+
+        $request->merge([
+            'gender' => $this->normalizeGender($request->input('gender')),
+            'marital_status' => $this->normalizeMaritalStatus($request->input('marital_status')),
+        ]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
@@ -1018,5 +1085,49 @@ class PatientController extends Controller
                 'phone' => "This phone number is already registered to {$duplicate->name}. If this is a family member, add them as a dependent instead.",
             ]);
         }
+    }
+
+    /**
+     * Normalize legacy or case-variant gender strings (e.g. "Female", "M", "") to canonical option values.
+     */
+    private function normalizeGender(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $normalized = Str::of($value)
+            ->trim()
+            ->lower()
+            ->replace(['-', ' '], '_')
+            ->replaceMatches('/_+/', '_')
+            ->toString();
+
+        if ($normalized === '') {
+            return null;
+        }
+
+        return match ($normalized) {
+            'm' => 'male',
+            'f' => 'female',
+            default => $normalized,
+        };
+    }
+
+    /**
+     * Normalize case-variant or empty marital status strings to canonical option values.
+     */
+    private function normalizeMaritalStatus(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $normalized = Str::of($value)
+            ->trim()
+            ->lower()
+            ->toString();
+
+        return $normalized === '' ? null : $normalized;
     }
 }

@@ -13,6 +13,10 @@ import {
     clinicSettings as clinicSettingsRoute,
     followUpReminders as followUpRemindersRoute,
 } from '@/routes/admin';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 
 type SmsBalance = {
     configured: boolean;
@@ -37,6 +41,11 @@ type Props = {
         phone: string | null;
         email: string | null;
         logo_url: string | null;
+        terms_and_conditions: string;
+        privacy_policy: string;
+        default_terms_and_conditions: string;
+        default_privacy_policy: string;
+        legal_updated_at_label: string | null;
     };
     smsBalance?: SmsBalance;
 };
@@ -47,6 +56,7 @@ const canTeleportActions = useAdminHeaderTeleport();
 const logoPreview = ref<string | null>(props.settings.logo_url);
 const logoFileInput = ref<HTMLInputElement | null>(null);
 const refreshingBalance = ref(false);
+const activeLegalTab = ref<'terms' | 'privacy'>('terms');
 
 const smsStatusTag = computed(() => {
     if (!props.smsBalance) {
@@ -96,7 +106,25 @@ const form = useForm({
     phone: props.settings.phone ?? '',
     email: props.settings.email ?? '',
     logo: null as File | null,
+    terms_and_conditions: props.settings.terms_and_conditions ?? '',
+    privacy_policy: props.settings.privacy_policy ?? '',
 });
+
+function resetActiveLegalPolicy(): void {
+    if (activeLegalTab.value === 'terms') {
+        form.terms_and_conditions = props.settings.default_terms_and_conditions;
+    } else {
+        form.privacy_policy = props.settings.default_privacy_policy;
+    }
+}
+
+function openLegalPreview(): void {
+    const url =
+        activeLegalTab.value === 'terms'
+            ? termsRoute().url
+            : privacyRoute().url;
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
 
 function handleFileChange(event: Event): void {
     const target = event.target as HTMLInputElement;
@@ -276,6 +304,133 @@ function submitSettings(): void {
                                 <InputError :message="form.errors.clinic_registration_no" />
                             </div>
                         </div>
+                    </div>
+                </article>
+
+                <article class="page-card form-section-card mt-4 legal-editor-card">
+                    <div class="legal-editor__header">
+                        <div>
+                            <h3 class="card-title">
+                                Legal Policies (Terms &amp; Privacy)
+                            </h3>
+                            <p class="card-subtitle">
+                                Shown to patients on login &amp; registration.
+                                Use <code>## Heading</code> for section titles
+                                and <code>- Item</code> for bullet points.
+                            </p>
+                        </div>
+                        <Tag
+                            v-if="settings.legal_updated_at_label"
+                            :value="`Updated ${settings.legal_updated_at_label}`"
+                            severity="secondary"
+                        />
+                    </div>
+                    <Divider class="my-3" />
+
+                    <div class="legal-editor__toolbar">
+                        <div class="legal-tabs" role="tablist">
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeLegalTab === 'terms'"
+                                class="legal-tab"
+                                :class="{
+                                    'is-active': activeLegalTab === 'terms',
+                                }"
+                                @click="activeLegalTab = 'terms'"
+                            >
+                                <i class="pi pi-file-check"></i>
+                                <span>Terms &amp; Conditions</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeLegalTab === 'privacy'"
+                                class="legal-tab"
+                                :class="{
+                                    'is-active': activeLegalTab === 'privacy',
+                                }"
+                                @click="activeLegalTab = 'privacy'"
+                            >
+                                <i class="pi pi-shield"></i>
+                                <span>Privacy Policy</span>
+                            </button>
+                        </div>
+
+                        <div class="legal-editor__actions">
+                            <Button
+                                type="button"
+                                label="Reset Default"
+                                icon="pi pi-replay"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="legal-inline-btn"
+                                @click="resetActiveLegalPolicy"
+                            />
+                            <Button
+                                type="button"
+                                label="Preview"
+                                icon="pi pi-external-link"
+                                severity="secondary"
+                                outlined
+                                size="small"
+                                class="legal-inline-btn"
+                                @click="openLegalPreview"
+                            />
+                        </div>
+                    </div>
+
+                    <div v-if="activeLegalTab === 'terms'" class="field mt-3">
+                        <label
+                            for="terms_and_conditions"
+                            class="field-label"
+                        >
+                            Terms &amp; Conditions Content
+                        </label>
+                        <Textarea
+                            id="terms_and_conditions"
+                            v-model="form.terms_and_conditions"
+                            rows="14"
+                            class="legal-textarea w-full"
+                            fluid
+                            placeholder="Write your clinic Terms & Conditions..."
+                        />
+                        <InputError
+                            :message="form.errors.terms_and_conditions"
+                        />
+                    </div>
+
+                    <div v-else class="field mt-3">
+                        <label for="privacy_policy" class="field-label">
+                            Privacy Policy Content
+                        </label>
+                        <Textarea
+                            id="privacy_policy"
+                            v-model="form.privacy_policy"
+                            rows="14"
+                            class="legal-textarea w-full"
+                            fluid
+                            placeholder="Write your clinic Privacy Policy..."
+                        />
+                        <InputError :message="form.errors.privacy_policy" />
+                    </div>
+
+                    <div class="legal-editor__footer">
+                        <span class="field-hint">
+                            Remember to click <strong>Save Details</strong> to
+                            publish your edits immediately to the Patient
+                            Portal.
+                        </span>
+                        <Button
+                            type="button"
+                            label="Save Legal Policies"
+                            icon="pi pi-check"
+                            size="small"
+                            :loading="form.processing"
+                            class="legal-inline-btn"
+                            @click="submitSettings"
+                        />
                     </div>
                 </article>
             </div>
@@ -557,6 +712,85 @@ function submitSettings(): void {
 
 .hidden-file-input {
     display: none;
+}
+
+.legal-editor__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.legal-editor__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.legal-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+}
+
+.legal-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.44rem 0.85rem;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.legal-tab:hover {
+    color: var(--text-color);
+}
+
+.legal-tab.is-active {
+    background: var(--surface-card);
+    color: var(--primary-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.legal-editor__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.legal-inline-btn {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+.legal-textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.84rem;
+    line-height: 1.55;
+}
+
+.legal-editor__footer {
+    margin-top: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
 }
 
 @media (max-width: 991px) {

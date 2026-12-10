@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AdminOtpPasswordResetController;
+use App\Http\Controllers\LegalPolicyController;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +34,10 @@ Route::get('/', function () {
         ],
     ]);
 })->name('home');
+
+Route::get('terms-and-conditions', [LegalPolicyController::class, 'terms'])->name('legal.terms');
+Route::get('privacy-policy', [LegalPolicyController::class, 'privacy'])->name('legal.privacy');
+Route::get('legal-policies', [LegalPolicyController::class, 'show'])->name('legal.show');
 
 Route::middleware('guest')->prefix('forgot-password/otp')->name('admin.password.otp.')->group(function () {
     Route::post('send', [AdminOtpPasswordResetController::class, 'sendOtp'])

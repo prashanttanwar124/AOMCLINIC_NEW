@@ -1,21 +1,45 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 import { login } from '@/routes/patient';
 
 defineOptions({
     layout: {
-        title: 'Registration Disabled',
-        description: 'Patient portal accounts are registered by the clinic reception.',
+        title: 'Patient Registration',
+        description:
+            'Patient portal accounts are registered by the clinic reception.',
     },
 });
 </script>
 
 <template>
-    <Head title="Registration Disabled" />
-
     <div class="section-stack">
-        <p style="margin: 0; color: var(--text-secondary-color); line-height: 1.6">
-            New patient profiles are added directly by the clinic team at reception. Once registered, you can sign in using your email and password.
+        <Head title="Patient Registration" />
+
+        <p
+            style="
+                margin: 0;
+                color: var(--text-secondary-color);
+                line-height: 1.6;
+            "
+        >
+            New patient profiles are added directly by the clinic team at
+            reception. Once registered, you can sign in using your phone number
+            or email and password.
+        </p>
+
+        <p class="legal-consent-note">
+            By registering as a patient and using the portal, you accept our
+            <Link :href="termsRoute()" class="legal-consent-link">
+                Terms &amp; Conditions
+            </Link>
+            and
+            <Link :href="privacyRoute()" class="legal-consent-link">
+                Privacy Policy</Link
+            >.
         </p>
 
         <Link :href="login()" class="link-button link-button--primary">
@@ -23,3 +47,26 @@ defineOptions({
         </Link>
     </div>
 </template>
+
+<style scoped>
+.legal-consent-note {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: #4b615a;
+}
+
+.legal-consent-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #0f766e;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+</style>

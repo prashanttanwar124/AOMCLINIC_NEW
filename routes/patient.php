@@ -5,6 +5,7 @@ use App\Http\Controllers\Patient\Auth\PatientOtpPasswordResetController;
 use App\Http\Controllers\Patient\PatientAppointmentController;
 use App\Http\Controllers\Patient\PatientDashboardController;
 use App\Http\Controllers\Patient\PatientLiveStatusController;
+use App\Http\Controllers\Patient\PatientMedicineBookingController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('patient')->name('patient.')->group(function () {
@@ -44,6 +45,13 @@ Route::prefix('patient')->name('patient.')->group(function () {
             ->name('appointments.update');
         Route::delete('appointments/{appointment}', [PatientAppointmentController::class, 'destroy'])
             ->name('appointments.destroy');
+
+        Route::get('medicines', [PatientMedicineBookingController::class, 'index'])->name('medicines.index');
+        Route::post('medicines', [PatientMedicineBookingController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('medicines.store');
+        Route::delete('medicines/{medicineBooking}', [PatientMedicineBookingController::class, 'destroy'])
+            ->name('medicines.destroy');
 
         Route::post('logout', [AuthenticatedPatientSessionController::class, 'destroy'])->name('logout');
     });

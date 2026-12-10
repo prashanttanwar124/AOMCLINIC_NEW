@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
@@ -9,6 +9,10 @@ import InputError from '@/components/InputError.vue';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 import { request } from '@/routes/password';
 
 defineOptions({
@@ -25,7 +29,8 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Staff Login" />
+    <div class="staff-login">
+        <Head title="Staff Login" />
 
     <div v-if="status" class="inline-status">
         <Message severity="success" :closable="false">{{ status }}</Message>
@@ -89,6 +94,18 @@ defineProps<{
     </Form>
 
     <PasskeyVerify />
+
+    <p class="staff-login__legal">
+        By signing in, you agree to the clinic's
+        <Link :href="termsRoute()" class="staff-login__legal-link">
+            Terms &amp; Conditions
+        </Link>
+        and
+        <Link :href="privacyRoute()" class="staff-login__legal-link">
+            Privacy Policy</Link
+        >.
+    </p>
+    </div>
 </template>
 
 <style scoped>
@@ -103,5 +120,29 @@ defineProps<{
 .remember-row label {
     cursor: pointer;
     user-select: none;
+}
+
+.staff-login__legal {
+    margin: 1rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--surface-border);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--text-secondary-color);
+    text-align: center;
+}
+
+.staff-login__legal-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--primary-color);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
 }
 </style>

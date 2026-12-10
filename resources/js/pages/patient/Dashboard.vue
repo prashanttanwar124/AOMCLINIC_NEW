@@ -12,6 +12,7 @@ import {
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import { getIstHour } from '@/lib/ist';
 import { liveStatus } from '@/routes/patient';
+import { index as bookMedicine } from '@/routes/patient/medicines';
 
 type AppointmentCard = {
     id: number;
@@ -59,6 +60,7 @@ type PatientProfile = {
 const props = defineProps<{
     appointments: AppointmentCard[];
     bookingEnabled: boolean;
+    activeMedicineBookingsCount?: number;
     patientProfile?: PatientProfile;
     pastAppointments: PastAppointment[];
     latestPrescription: Prescription | null;
@@ -344,6 +346,38 @@ function formatToken(token: string | null): string {
                             appointments.length > 0
                                 ? `${appointments.length} upcoming`
                                 : `${pastAppointments.length} past`
+                        }}
+                    </small>
+                </button>
+
+                <button
+                    type="button"
+                    class="quick-tile"
+                    @click="
+                        router.visit(
+                            bookMedicine(
+                                (activeMedicineBookingsCount ?? 0) > 0
+                                    ? { query: { tab: 'bookings' } }
+                                    : undefined,
+                            ).url,
+                        )
+                    "
+                >
+                    <span class="quick-tile__icon quick-tile__icon--violet">
+                        <i class="pi pi-box"></i>
+                        <span
+                            v-if="(activeMedicineBookingsCount ?? 0) > 0"
+                            class="quick-tile__badge"
+                        >
+                            {{ activeMedicineBookingsCount }}
+                        </span>
+                    </span>
+                    <strong class="quick-tile__label">Medicines</strong>
+                    <small class="quick-tile__hint">
+                        {{
+                            (activeMedicineBookingsCount ?? 0) > 0
+                                ? `${activeMedicineBookingsCount} active`
+                                : 'Book / Track'
                         }}
                     </small>
                 </button>
@@ -844,10 +878,10 @@ function formatToken(token: string | null): string {
     max-width: 17rem;
 }
 
-/* 3-Tile Quick Actions */
+/* 4-Tile Quick Actions (2x2 clean grid) */
 .quick-tiles {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
 }
 
@@ -904,6 +938,11 @@ function formatToken(token: string | null): string {
 .quick-tile__icon--blue {
     background: #e0f2fe;
     color: #0284c7;
+}
+
+.quick-tile__icon--violet {
+    background: #ede9fe;
+    color: #7c3aed;
 }
 
 .quick-tile__badge {

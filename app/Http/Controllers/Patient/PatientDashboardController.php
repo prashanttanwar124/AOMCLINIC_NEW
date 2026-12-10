@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\CourierParcel;
 use App\Models\MedicalCertificate;
+use App\Models\MedicineBooking;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -170,8 +171,14 @@ class PatientDashboardController extends Controller
             ];
         }
 
+        $activeMedicineBookingsCount = MedicineBooking::query()
+            ->whereIn('patient_id', $visiblePatientIds)
+            ->whereIn('status', MedicineBooking::ACTIVE_STATUSES)
+            ->count();
+
         return Inertia::render('patient/Dashboard', [
             'bookingEnabled' => (bool) $settings->booking_enabled,
+            'activeMedicineBookingsCount' => $activeMedicineBookingsCount,
             'patientProfile' => [
                 'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
                 'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,

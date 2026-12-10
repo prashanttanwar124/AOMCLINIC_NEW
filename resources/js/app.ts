@@ -103,7 +103,11 @@ createInertiaApp({
         switch (true) {
             case name === 'Welcome':
                 return null;
+            case name === 'LegalDocument':
+                return null;
             case name === 'admin/appointments/Receipt':
+                return null;
+            case name === 'admin/medicine-bookings/Receipt':
                 return null;
             case name === 'admin/medical-certificates/Print':
                 return null;

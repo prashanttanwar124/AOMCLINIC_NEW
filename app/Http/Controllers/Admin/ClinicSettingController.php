@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use App\Services\SmsGatewayService;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,13 @@ class ClinicSettingController extends Controller
                 'phone' => $settings->phone,
                 'email' => $settings->email,
                 'logo_url' => $settings->logoUrl(),
+                'terms_and_conditions' => $settings->resolvedTermsAndConditions(),
+                'privacy_policy' => $settings->resolvedPrivacyPolicy(),
+                'default_terms_and_conditions' => $settings->defaultTermsAndConditions(),
+                'default_privacy_policy' => $settings->defaultPrivacyPolicy(),
+                'legal_updated_at_label' => $settings->legal_updated_at
+                    ? $settings->legal_updated_at->timezone(BookingSetting::CLINIC_TIMEZONE)->format('d M Y, g:i A')
+                    : null,
             ],
             'smsBalance' => Inertia::defer(fn (): array => $smsGateway->fetchBalance()),
         ]);
@@ -58,6 +66,8 @@ class ClinicSettingController extends Controller
             'phone' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'logo' => ['nullable', 'file', 'mimes:jpeg,png,jpg,gif,svg', 'max:2048'], // 2MB max
+            'terms_and_conditions' => ['nullable', 'string', 'max:50000'],
+            'privacy_policy' => ['nullable', 'string', 'max:50000'],
         ]);
 
         $settings = ClinicSetting::current();
@@ -75,7 +85,26 @@ class ClinicSettingController extends Controller
             $settings->logo_path = $logoFile->store('clinic', 'public');
         }
 
-        $settings->fill(Arr::except($validated, ['logo']));
+        $payload = Arr::except($validated, ['logo']);
+
+        if (array_key_exists('terms_and_conditions', $payload)) {
+            $payload['terms_and_conditions'] = filled($payload['terms_and_conditions'])
+                ? trim((string) $payload['terms_and_conditions'])
+                : null;
+        }
+
+        if (array_key_exists('privacy_policy', $payload)) {
+            $payload['privacy_policy'] = filled($payload['privacy_policy'])
+                ? trim((string) $payload['privacy_policy'])
+                : null;
+        }
+
+        $settings->fill($payload);
+
+        if ($settings->isDirty(['terms_and_conditions', 'privacy_policy'])) {
+            $settings->legal_updated_at = now();
+        }
+
         $settings->save();
 
         return redirect()->back()->with('toast', [

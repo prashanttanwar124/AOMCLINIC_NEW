@@ -460,7 +460,7 @@ function patientMetaLine(appointment: AppointmentCard): string {
     return [
         appointment.age !== null ? `${appointment.age}y` : null,
         appointment.gender,
-        appointment.phone,
+        appointment.maritalStatus,
     ]
         .filter(Boolean)
         .join(' · ');

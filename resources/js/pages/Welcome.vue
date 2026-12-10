@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { dashboard } from '@/routes';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 import {
     dashboard as patientDashboard,
     liveStatus as patientLiveStatus,
     login as patientLogin,
 } from '@/routes/patient';
+import {
+    create as patientAppointmentsCreate,
+    index as patientAppointmentsIndex,
+} from '@/routes/patient/appointments';
+import { index as patientMedicinesIndex } from '@/routes/patient/medicines';
+import { request as patientForgotPassword } from '@/routes/patient/password';
 
 type ClinicInfo = {
     name: string;
@@ -58,6 +68,85 @@ const props = withDefaults(
     },
 );
 
+const page = usePage();
+const isPatientAuthenticated = computed(() => Boolean(page.props.auth.patient));
+
+const doctorSubtitle = computed(() =>
+    [props.clinic.doctorQualifications, props.clinic.doctorTitle]
+        .filter(Boolean)
+        .join(' · '),
+);
+
+const phoneHref = computed(() => {
+    const raw = props.clinic.phone?.trim();
+
+    if (!raw) {
+        return null;
+    }
+
+    return `tel:${raw.replace(/[^+\d]/g, '') || raw}`;
+});
+
+const patientServices = computed(() => [
+    {
+        title: 'Book Appointment',
+        description:
+            'Reserve a morning or evening token for yourself or family members.',
+        icon: 'pi pi-calendar-plus',
+        tone: 'teal',
+        href: patientAppointmentsCreate(),
+        badge: props.schedule.bookingEnabled ? 'Open' : 'Paused',
+    },
+    {
+        title: 'Book & Track Medicine',
+        description:
+            'Request repeat homeopathic medicines and track preparation or courier dispatch.',
+        icon: 'pi pi-box',
+        tone: 'emerald',
+        href: patientMedicinesIndex(),
+        badge: 'Refills',
+    },
+    {
+        title: 'Live Queue Status',
+        description:
+            'Check which token number is currently in consultation in real time.',
+        icon: 'pi pi-bolt',
+        tone: 'amber',
+        href: patientLiveStatus(),
+        badge: 'Real-Time',
+    },
+    {
+        title: 'My Visits & History',
+        description:
+            'Review upcoming tokens, past visits, and prescribed treatments anytime.',
+        icon: 'pi pi-history',
+        tone: 'sky',
+        href: patientAppointmentsIndex(),
+        badge: 'Records',
+    },
+]);
+
+const onboardingSteps = [
+    {
+        number: '01',
+        title: 'Register at Reception',
+        description:
+            'Share your mobile number and details with our clinic desk on your first visit.',
+    },
+    {
+        number: '02',
+        title: 'Sign In Anytime',
+        description:
+            'Access your patient portal with your phone number or email—reset easily via SMS OTP.',
+    },
+    {
+        number: '03',
+        title: 'Arrive Right on Time',
+        description:
+            'Book tokens online, request repeat medicines, and watch live queue updates from home.',
+    },
+];
+
 function formatTime(timeStr?: string | null): string {
     if (!timeStr) {
         return '';
@@ -79,12 +168,12 @@ function formatTime(timeStr?: string | null): string {
 </script>
 
 <template>
-    <Head :title="props.clinic.name" />
+    <div class="welcome-page">
+        <Head :title="props.clinic.name" />
 
-    <div class="auth-page welcome-page">
-        <div class="welcome-shell">
-            <!-- Top Navigation Bar -->
-            <header class="welcome-topbar">
+        <!-- Sticky Frosted Top Navigation -->
+        <header class="welcome-topbar">
+            <div class="welcome-topbar__inner">
                 <div class="welcome-brand">
                     <img
                         v-if="props.clinic.logoUrl"
@@ -92,9 +181,13 @@ function formatTime(timeStr?: string | null): string {
                         :alt="props.clinic.name"
                         class="welcome-brand__logo"
                     />
-                    <div v-else class="welcome-brand__icon">
+                    <span
+                        v-else
+                        class="welcome-brand__mark"
+                        aria-hidden="true"
+                    >
                         <i class="pi pi-heart-fill"></i>
-                    </div>
+                    </span>
                     <div class="welcome-brand__copy">
                         <strong class="welcome-brand__name">{{
                             props.clinic.name
@@ -105,174 +198,342 @@ function formatTime(timeStr?: string | null): string {
                             "
                             class="welcome-brand__sub"
                         >
-                            {{ props.clinic.tagline || props.clinic.doctorName }}
+                            {{
+                                props.clinic.tagline || props.clinic.doctorName
+                            }}
                         </span>
                     </div>
                 </div>
 
-                <nav class="welcome-nav">
-                    <Link
-                        v-if="$page.props.auth.patient || $page.props.auth.staff"
-                        :href="patientLiveStatus()"
-                        class="link-button"
+                <nav class="welcome-topbar__actions" aria-label="Patient portal">
+                    <a
+                        v-if="phoneHref && props.clinic.phone"
+                        :href="phoneHref"
+                        class="welcome-call-pill"
                     >
-                        <i class="pi pi-bolt"></i>
-                        <span>Live Queue</span>
-                    </Link>
+                        <i class="pi pi-phone"></i>
+                        <span class="welcome-call-pill__text">{{
+                            props.clinic.phone
+                        }}</span>
+                    </a>
 
                     <Link
-                        v-if="$page.props.auth.staff"
-                        :href="dashboard()"
-                        class="link-button link-button--primary"
+                        :href="
+                            isPatientAuthenticated
+                                ? patientDashboard()
+                                : patientLogin()
+                        "
+                        class="welcome-portal-btn"
+                        data-test="welcome-patient-cta"
                     >
-                        <i class="pi pi-th-large"></i>
-                        <span>Staff Workspace</span>
+                        <i
+                            :class="
+                                isPatientAuthenticated
+                                    ? 'pi pi-user'
+                                    : 'pi pi-sign-in'
+                            "
+                        ></i>
+                        <span>{{
+                            isPatientAuthenticated
+                                ? 'My Patient Portal'
+                                : 'Patient Sign In'
+                        }}</span>
                     </Link>
-                    <Link
-                        v-else-if="$page.props.auth.patient"
-                        :href="patientDashboard()"
-                        class="link-button link-button--primary"
-                    >
-                        <i class="pi pi-user"></i>
-                        <span>Patient Portal</span>
-                    </Link>
-                    <template v-else>
-                        <Link
-                            :href="patientLogin()"
-                            class="link-button link-button--primary"
-                        >
-                            <i class="pi pi-sign-in"></i>
-                            <span>Patient Login</span>
-                        </Link>
-                    </template>
                 </nav>
-            </header>
+            </div>
+        </header>
 
-            <!-- Clinic Notice Banner (if enabled in Booking Settings) -->
+        <div class="welcome-shell">
+            <!-- Active Clinic Announcement -->
             <div
                 v-if="props.schedule.noticeEnabled && props.schedule.noticeText"
-                class="welcome-notice-banner"
+                class="welcome-notice"
+                role="status"
             >
-                <i class="pi pi-megaphone"></i>
-                <span>{{ props.schedule.noticeText }}</span>
+                <span class="welcome-notice__icon" aria-hidden="true">
+                    <i class="pi pi-megaphone"></i>
+                </span>
+                <p class="welcome-notice__text">
+                    {{ props.schedule.noticeText }}
+                </p>
             </div>
 
-            <!-- Main Portal Cards Grid -->
-            <main class="welcome-main-grid">
-                <!-- Left: Patient Actions & Services -->
-                <section class="page-card welcome-hero-card">
-                    <span class="welcome-kicker">
-                        <span class="welcome-kicker__dot"></span>
-                        Online Patient &amp; Clinic Portal
-                    </span>
+            <!-- Calm Emerald Patient Hero -->
+            <section class="welcome-hero">
+                <div class="welcome-hero__content">
+                    <div class="welcome-hero__badges">
+                        <span
+                            class="welcome-status-pill"
+                            :class="{
+                                'is-closed': !props.schedule.bookingEnabled,
+                            }"
+                        >
+                            <span class="welcome-status-pill__dot"></span>
+                            {{
+                                props.schedule.bookingEnabled
+                                    ? 'Online Booking Open'
+                                    : 'Online Booking Paused'
+                            }}
+                        </span>
 
-                    <h1 class="welcome-title">
-                        Check live token numbers, book appointments &amp; track
-                        your care.
+                        <span
+                            v-if="props.clinic.doctorName"
+                            class="welcome-doctor-pill"
+                        >
+                            <i class="pi pi-verified"></i>
+                            <span>{{ props.clinic.doctorName }}</span>
+                        </span>
+                    </div>
+
+                    <h1 class="welcome-hero__title">
+                        Compassionate homeopathic care, simplified for you &amp;
+                        your family.
                     </h1>
 
-                    <p class="welcome-description">
-                        Welcome to <strong>{{ props.clinic.name }}</strong>.
-                        Check the real-time consultation queue from home, sign
-                        in to your patient portal to book tokens for yourself or
-                        family members, and track prescribed courier medicines.
+                    <p class="welcome-hero__subtitle">
+                        Welcome to <strong>{{ props.clinic.name }}</strong
+                        >. Book morning or evening tokens, track the live
+                        consultation queue from home, and request repeat
+                        medicines directly from your patient portal.
                     </p>
 
-                    <!-- Primary Action Cards -->
-                    <div class="welcome-action-cards">
+                    <div class="welcome-hero__actions">
                         <Link
-                            v-if="$page.props.auth.patient || $page.props.auth.staff"
-                            :href="patientLiveStatus()"
-                            class="welcome-action-tile welcome-action-tile--highlight"
+                            :href="
+                                isPatientAuthenticated
+                                    ? patientDashboard()
+                                    : patientLogin()
+                            "
+                            class="welcome-hero-btn welcome-hero-btn--primary"
                         >
-                            <div class="welcome-action-tile__icon">
-                                <i class="pi pi-clock"></i>
-                            </div>
-                            <div class="welcome-action-tile__body">
-                                <strong>Check Live Token Queue</strong>
-                                <p>
-                                    See which appointment token is currently
-                                    running in the clinic in real time.
-                                </p>
-                            </div>
-                            <i
-                                class="pi pi-arrow-right welcome-action-tile__arrow"
-                            ></i>
+                            <span>{{
+                                isPatientAuthenticated
+                                    ? 'Open My Dashboard'
+                                    : 'Sign In to Patient Portal'
+                            }}</span>
+                            <i class="pi pi-arrow-right"></i>
                         </Link>
 
                         <Link
                             :href="
-                                $page.props.auth.patient
-                                    ? patientDashboard()
-                                    : patientLogin()
+                                props.schedule.bookingEnabled
+                                    ? patientAppointmentsCreate()
+                                    : patientLiveStatus()
                             "
-                            class="welcome-action-tile"
+                            class="welcome-hero-btn welcome-hero-btn--ghost"
                         >
-                            <div class="welcome-action-tile__icon">
-                                <i class="pi pi-calendar-plus"></i>
-                            </div>
-                            <div class="welcome-action-tile__body">
-                                <strong>
-                                    {{
-                                        $page.props.auth.patient
-                                            ? 'Open Patient Portal'
-                                            : 'Patient Portal Login'
-                                    }}
-                                </strong>
-                                <p>
-                                    Book morning or evening consultation tokens
-                                    and view your visit history.
-                                </p>
-                            </div>
                             <i
-                                class="pi pi-arrow-right welcome-action-tile__arrow"
+                                :class="
+                                    props.schedule.bookingEnabled
+                                        ? 'pi pi-calendar-plus'
+                                        : 'pi pi-bolt'
+                                "
                             ></i>
-                        </Link>
-
-                        <Link
-                            v-if="$page.props.auth.staff"
-                            :href="dashboard()"
-                            class="welcome-action-tile"
-                        >
-                            <div class="welcome-action-tile__icon">
-                                <i class="pi pi-briefcase"></i>
-                            </div>
-                            <div class="welcome-action-tile__body">
-                                <strong>Enter Staff Dashboard</strong>
-                                <p>
-                                    Manage daily consultations, patient records,
-                                    vitals, medicine inventory, and courier
-                                    dispatches.
-                                </p>
-                            </div>
-                            <i
-                                class="pi pi-arrow-right welcome-action-tile__arrow"
-                            ></i>
+                            <span>{{
+                                props.schedule.bookingEnabled
+                                    ? 'Book a Visit'
+                                    : 'Check Live Queue'
+                            }}</span>
                         </Link>
                     </div>
-                </section>
+                </div>
 
-                <!-- Right: Clinic Hours, Doctor & Contact Info -->
+                <!-- Above-the-Fold Session Glance Bar -->
+                <div class="welcome-hero__glance">
+                    <div class="welcome-glance-item">
+                        <span class="welcome-glance-item__icon is-morning">
+                            <i class="pi pi-sun"></i>
+                        </span>
+                        <div>
+                            <small>Morning Session</small>
+                            <strong>
+                                {{ formatTime(props.schedule.morningOpening) }}
+                                –
+                                {{ formatTime(props.schedule.morningClosing) }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <div class="welcome-glance-item">
+                        <span class="welcome-glance-item__icon is-evening">
+                            <i class="pi pi-moon"></i>
+                        </span>
+                        <div>
+                            <small>Evening Session</small>
+                            <strong>
+                                {{ formatTime(props.schedule.eveningOpening) }}
+                                –
+                                {{ formatTime(props.schedule.eveningClosing) }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <a
+                        v-if="phoneHref && props.clinic.phone"
+                        :href="phoneHref"
+                        class="welcome-glance-item welcome-glance-item--link"
+                    >
+                        <span class="welcome-glance-item__icon is-phone">
+                            <i class="pi pi-phone"></i>
+                        </span>
+                        <div>
+                            <small>Reception Desk</small>
+                            <strong>{{ props.clinic.phone }}</strong>
+                        </div>
+                    </a>
+                </div>
+            </section>
+
+            <!-- Main Content Grid -->
+            <main class="welcome-grid">
+                <!-- Left Column: Patient Helpful Links + Onboarding Guide -->
+                <div class="welcome-main-col">
+                    <section class="welcome-card">
+                        <div class="welcome-section-head">
+                            <div>
+                                <span class="welcome-eyebrow"
+                                    >Patient Portal</span
+                                >
+                                <h2>Quick Services &amp; Helpful Links</h2>
+                            </div>
+                            <p>
+                                Choose what you need—if you are not signed in
+                                yet, we will take you straight there after
+                                login.
+                            </p>
+                        </div>
+
+                        <div class="welcome-services-grid">
+                            <Link
+                                v-for="service in patientServices"
+                                :key="service.title"
+                                :href="service.href"
+                                class="welcome-service-tile"
+                            >
+                                <div class="welcome-service-tile__top">
+                                    <span
+                                        class="welcome-service-tile__icon"
+                                        :class="`is-${service.tone}`"
+                                    >
+                                        <i :class="service.icon"></i>
+                                    </span>
+                                    <span class="welcome-service-tile__badge">
+                                        {{ service.badge }}
+                                    </span>
+                                </div>
+
+                                <div class="welcome-service-tile__body">
+                                    <h3>{{ service.title }}</h3>
+                                    <p>{{ service.description }}</p>
+                                </div>
+
+                                <span class="welcome-service-tile__cta">
+                                    <span>Open</span>
+                                    <i class="pi pi-arrow-right"></i>
+                                </span>
+                            </Link>
+                        </div>
+
+                        <!-- Secondary Helpful Patient Links -->
+                        <div class="welcome-shortcut-strip">
+                            <Link
+                                v-if="!isPatientAuthenticated"
+                                :href="patientForgotPassword()"
+                                class="welcome-shortcut-chip"
+                            >
+                                <i class="pi pi-key"></i>
+                                <span>Forgot Password (SMS OTP)</span>
+                            </Link>
+                            <Link
+                                v-else
+                                :href="patientDashboard()"
+                                class="welcome-shortcut-chip"
+                            >
+                                <i class="pi pi-home"></i>
+                                <span>Go to My Dashboard</span>
+                            </Link>
+
+                            <Link
+                                :href="termsRoute()"
+                                class="welcome-shortcut-chip"
+                            >
+                                <i class="pi pi-file-check"></i>
+                                <span>Terms &amp; Conditions</span>
+                            </Link>
+
+                            <Link
+                                :href="privacyRoute()"
+                                class="welcome-shortcut-chip"
+                            >
+                                <i class="pi pi-shield"></i>
+                                <span>Privacy Policy</span>
+                            </Link>
+                        </div>
+                    </section>
+
+                    <!-- How New Patients Get Started -->
+                    <section class="welcome-card welcome-guide-card">
+                        <div class="welcome-section-head">
+                            <div>
+                                <span class="welcome-eyebrow">New Patient</span>
+                                <h2>How to Get Started</h2>
+                            </div>
+                        </div>
+
+                        <div class="welcome-steps-grid">
+                            <article
+                                v-for="step in onboardingSteps"
+                                :key="step.number"
+                                class="welcome-step"
+                            >
+                                <span class="welcome-step__num">{{
+                                    step.number
+                                }}</span>
+                                <h3>{{ step.title }}</h3>
+                                <p>{{ step.description }}</p>
+                            </article>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right Sidebar: Timings & Clinic Contact -->
                 <aside class="welcome-sidebar">
-                    <!-- Consultation Timings Card -->
-                    <section class="page-card welcome-info-card">
-                        <div class="welcome-info-card__header">
-                            <i class="pi pi-clock"></i>
-                            <h2>Consultation Hours</h2>
+                    <section class="welcome-card">
+                        <div class="welcome-card__head">
+                            <div class="welcome-card__title">
+                                <span class="welcome-card__icon">
+                                    <i class="pi pi-clock"></i>
+                                </span>
+                                <h2>Consultation Hours</h2>
+                            </div>
+                            <span
+                                class="welcome-pill-status"
+                                :class="{
+                                    'is-closed': !props.schedule.bookingEnabled,
+                                }"
+                            >
+                                {{
+                                    props.schedule.bookingEnabled
+                                        ? 'Open'
+                                        : 'Paused'
+                                }}
+                            </span>
                         </div>
 
                         <div class="welcome-timings-list">
                             <div class="welcome-timing-row">
-                                <div class="welcome-timing-row__session">
-                                    <i
-                                        class="pi pi-sun welcome-session-icon--morning"
-                                    ></i>
+                                <div class="welcome-timing-row__left">
+                                    <span
+                                        class="welcome-session-badge is-morning"
+                                    >
+                                        <i class="pi pi-sun"></i>
+                                    </span>
                                     <div>
                                         <strong>Morning Session</strong>
                                         <span>Daily consultation tokens</span>
                                     </div>
                                 </div>
-                                <span class="welcome-timing-badge">
+                                <span class="welcome-time-pill">
                                     {{
                                         formatTime(
                                             props.schedule.morningOpening,
@@ -288,16 +549,18 @@ function formatTime(timeStr?: string | null): string {
                             </div>
 
                             <div class="welcome-timing-row">
-                                <div class="welcome-timing-row__session">
-                                    <i
-                                        class="pi pi-moon welcome-session-icon--evening"
-                                    ></i>
+                                <div class="welcome-timing-row__left">
+                                    <span
+                                        class="welcome-session-badge is-evening"
+                                    >
+                                        <i class="pi pi-moon"></i>
+                                    </span>
                                     <div>
                                         <strong>Evening Session</strong>
                                         <span>Daily consultation tokens</span>
                                     </div>
                                 </div>
-                                <span class="welcome-timing-badge">
+                                <span class="welcome-time-pill">
                                     {{
                                         formatTime(
                                             props.schedule.eveningOpening,
@@ -312,84 +575,94 @@ function formatTime(timeStr?: string | null): string {
                                 </span>
                             </div>
                         </div>
+
+                        <div class="welcome-tip-box">
+                            <i class="pi pi-info-circle"></i>
+                            <span>
+                                Check the live queue before heading to the
+                                clinic to keep your waiting time short.
+                            </span>
+                        </div>
                     </section>
 
-                    <!-- Clinic Contact & Location Card -->
-                    <section class="page-card welcome-info-card">
-                        <div class="welcome-info-card__header">
-                            <i class="pi pi-map-marker"></i>
-                            <h2>Clinic Information</h2>
+                    <section class="welcome-card">
+                        <div class="welcome-card__head">
+                            <div class="welcome-card__title">
+                                <span class="welcome-card__icon">
+                                    <i class="pi pi-map-marker"></i>
+                                </span>
+                                <h2>Clinic &amp; Contact</h2>
+                            </div>
                         </div>
 
                         <div class="welcome-contact-list">
                             <div
                                 v-if="props.clinic.doctorName"
-                                class="welcome-contact-item"
+                                class="welcome-doctor-box"
                             >
-                                <i class="pi pi-user"></i>
-                                <div>
-                                    <span>Consulting Physician</span>
+                                <span class="welcome-doctor-box__avatar">
+                                    <i class="pi pi-user"></i>
+                                </span>
+                                <div class="welcome-doctor-box__copy">
+                                    <small>Consulting Physician</small>
                                     <strong>{{
                                         props.clinic.doctorName
                                     }}</strong>
-                                    <small
-                                        v-if="
-                                            props.clinic.doctorQualifications ||
-                                            props.clinic.doctorTitle
-                                        "
-                                    >
-                                        {{
-                                            [
-                                                props.clinic
-                                                    .doctorQualifications,
-                                                props.clinic.doctorTitle,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' · ')
-                                        }}
-                                    </small>
+                                    <span v-if="doctorSubtitle">
+                                        {{ doctorSubtitle }}
+                                    </span>
                                 </div>
                             </div>
 
                             <div
                                 v-if="props.clinic.address"
-                                class="welcome-contact-item"
+                                class="welcome-contact-row"
                             >
-                                <i class="pi pi-building"></i>
+                                <span class="welcome-contact-row__icon">
+                                    <i class="pi pi-building"></i>
+                                </span>
                                 <div>
-                                    <span>Clinic Address</span>
+                                    <small>Clinic Address</small>
                                     <strong>{{ props.clinic.address }}</strong>
                                 </div>
                             </div>
 
-                            <div
-                                v-if="props.clinic.phone"
-                                class="welcome-contact-item"
+                            <a
+                                v-if="phoneHref && props.clinic.phone"
+                                :href="phoneHref"
+                                class="welcome-contact-row welcome-contact-row--interactive"
                             >
-                                <i class="pi pi-phone"></i>
+                                <span class="welcome-contact-row__icon">
+                                    <i class="pi pi-phone"></i>
+                                </span>
                                 <div>
-                                    <span>Reception Desk</span>
-                                    <a :href="`tel:${props.clinic.phone}`">
-                                        {{ props.clinic.phone }}
-                                    </a>
+                                    <small>Reception Desk</small>
+                                    <strong>{{ props.clinic.phone }}</strong>
                                 </div>
-                            </div>
+                                <i
+                                    class="pi pi-arrow-up-right welcome-contact-row__ext"
+                                ></i>
+                            </a>
 
-                            <div
+                            <a
                                 v-if="props.clinic.email"
-                                class="welcome-contact-item"
+                                :href="`mailto:${props.clinic.email}`"
+                                class="welcome-contact-row welcome-contact-row--interactive"
                             >
-                                <i class="pi pi-envelope"></i>
+                                <span class="welcome-contact-row__icon">
+                                    <i class="pi pi-envelope"></i>
+                                </span>
                                 <div>
-                                    <span>Email</span>
-                                    <a :href="`mailto:${props.clinic.email}`">
-                                        {{ props.clinic.email }}
-                                    </a>
+                                    <small>Email</small>
+                                    <strong>{{ props.clinic.email }}</strong>
                                 </div>
-                            </div>
+                                <i
+                                    class="pi pi-arrow-up-right welcome-contact-row__ext"
+                                ></i>
+                            </a>
 
-                            <div class="welcome-reception-note">
-                                <i class="pi pi-info-circle"></i>
+                            <div class="welcome-tip-box">
+                                <i class="pi pi-id-card"></i>
                                 <span>
                                     New patient portal accounts are registered
                                     directly at the clinic reception desk.
@@ -399,278 +672,754 @@ function formatTime(timeStr?: string | null): string {
                     </section>
                 </aside>
             </main>
+
+            <!-- Clean Patient Footer -->
+            <footer class="welcome-footer">
+                <div class="welcome-footer__copy">
+                    <strong
+                        >&copy; {{ new Date().getFullYear() }}
+                        {{ props.clinic.name }}</strong
+                    >
+                    <span v-if="props.clinic.tagline">{{
+                        props.clinic.tagline
+                    }}</span>
+                </div>
+
+                <nav class="welcome-footer__links" aria-label="Footer links">
+                    <Link
+                        :href="
+                            isPatientAuthenticated
+                                ? patientDashboard()
+                                : patientLogin()
+                        "
+                    >
+                        {{
+                            isPatientAuthenticated
+                                ? 'Patient Portal'
+                                : 'Patient Sign In'
+                        }}
+                    </Link>
+                    <span aria-hidden="true">·</span>
+                    <Link :href="termsRoute()">Terms &amp; Conditions</Link>
+                    <span aria-hidden="true">·</span>
+                    <Link :href="privacyRoute()">Privacy Policy</Link>
+                </nav>
+            </footer>
         </div>
     </div>
 </template>
 
 <style scoped>
 .welcome-page {
-    align-items: start;
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-}
-
-.welcome-shell {
-    width: min(100%, 74rem);
-    margin: 0 auto;
+    --w-bg-top: #fafaf7;
+    --w-bg-bottom: #eff6f2;
+    --w-surface: #ffffff;
+    --w-surface-soft: #f5faf7;
+    --w-border: #dce8e2;
+    --w-ink: #13221e;
+    --w-muted: #465b55;
+    --w-teal: #0f766e;
+    --w-teal-dark: #115e59;
+    min-height: 100vh;
+    background: linear-gradient(
+        180deg,
+        var(--w-bg-top) 0%,
+        var(--w-bg-bottom) 100%
+    );
+    color: var(--w-ink);
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    overflow-x: clip;
 }
 
+/* Sticky Frosted Topbar */
 .welcome-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--w-border);
+    box-shadow: 0 2px 14px rgba(15, 45, 38, 0.04);
+}
+
+.welcome-topbar__inner {
+    width: min(100%, 74rem);
+    margin: 0 auto;
+    padding: 0.78rem 1.25rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    padding: 1rem 1.35rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow);
 }
 
 .welcome-brand {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 0.8rem;
+    min-width: 0;
 }
 
 .welcome-brand__logo {
     width: 2.75rem;
     height: 2.75rem;
-    object-fit: contain;
-    border-radius: 8px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--w-border);
+    background: #ffffff;
+    flex-shrink: 0;
 }
 
-.welcome-brand__icon {
+.welcome-brand__mark {
     width: 2.65rem;
     height: 2.65rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    color: var(--primary-color);
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    color: #ffffff;
     display: grid;
     place-items: center;
-    font-size: 1.15rem;
+    font-size: 1.08rem;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
+    flex-shrink: 0;
 }
 
 .welcome-brand__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.08rem;
+    min-width: 0;
 }
 
 .welcome-brand__name {
-    font-size: 1.15rem;
+    font-size: 1.12rem;
     font-weight: 800;
-    color: var(--text-color);
     letter-spacing: -0.02em;
+    color: var(--w-ink);
+    line-height: 1.2;
 }
 
 .welcome-brand__sub {
-    font-size: 0.88rem;
-    color: #0f766e;
+    font-size: 0.84rem;
     font-weight: 600;
+    color: var(--w-teal);
+    line-height: 1.2;
 }
 
-.welcome-nav {
+.welcome-topbar__actions {
     display: flex;
     align-items: center;
     gap: 0.65rem;
     flex-wrap: wrap;
 }
 
-.welcome-notice-banner {
-    display: flex;
+.welcome-call-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.9rem 1.25rem;
-    border-radius: 10px;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    color: #b45309;
-    font-weight: 600;
-    font-size: 0.9rem;
+    gap: 0.45rem;
+    padding: 0.54rem 0.9rem;
+    border-radius: 999px;
+    background: var(--w-surface-soft);
+    border: 1px solid var(--w-border);
+    color: var(--w-ink);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.16s ease;
 }
 
-.welcome-main-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(21rem, 0.95fr);
-    gap: 1.25rem;
-    align-items: start;
+.welcome-call-pill i {
+    color: var(--w-teal);
+    font-size: 0.85rem;
 }
 
-@media (max-width: 960px) {
-    .welcome-main-grid {
-        grid-template-columns: 1fr;
-    }
+.welcome-call-pill:hover {
+    border-color: #99cfc2;
+    background: #e9f5f0;
 }
 
-.welcome-hero-card {
-    padding: 2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-}
-
-.welcome-kicker {
+.welcome-portal-btn {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    align-self: flex-start;
-    padding: 0.35rem 0.75rem;
+    padding: 0.58rem 1.1rem;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
-    color: var(--primary-color);
-    font-size: 0.75rem;
+    background: var(--w-teal);
+    color: #ffffff;
+    font-size: 0.88rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
+    transition:
+        background-color 0.16s ease,
+        transform 0.16s ease;
 }
 
-.welcome-kicker__dot {
-    width: 0.45rem;
-    height: 0.45rem;
-    border-radius: 50%;
-    background: var(--primary-color);
+.welcome-portal-btn:hover {
+    background: var(--w-teal-dark);
+    transform: translateY(-1px);
 }
 
-.welcome-title {
-    margin: 0;
-    font-size: clamp(1.75rem, 3vw, 2.45rem);
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-    color: var(--text-color);
-}
-
-.welcome-description {
-    margin: 0;
-    font-size: 0.96rem;
-    line-height: 1.65;
-    color: var(--text-secondary-color);
-}
-
-.welcome-action-cards {
+/* Main Shell */
+.welcome-shell {
+    width: min(100%, 74rem);
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem 3rem;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    margin-top: 0.35rem;
+    gap: 1.35rem;
+    flex: 1;
 }
 
-.welcome-action-tile {
+/* Clinic Announcement Banner */
+.welcome-notice {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 1.15rem 1.25rem;
+    gap: 0.85rem;
+    padding: 0.9rem 1.15rem;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fcd34d;
+    color: #92400e;
+}
+
+.welcome-notice__icon {
+    width: 2.15rem;
+    height: 2.15rem;
     border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground, #f8fafc);
-    text-decoration: none;
-    transition: all 0.18s ease;
-}
-
-.welcome-action-tile:hover {
-    border-color: var(--primary-color);
-    background: var(--surface-card);
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.08);
-}
-
-.welcome-action-tile--highlight {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 6%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
-}
-
-.welcome-action-tile__icon {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    color: var(--primary-color);
+    background: rgba(217, 119, 6, 0.15);
+    color: #b45309;
     display: grid;
     place-items: center;
-    font-size: 1.15rem;
+    font-size: 0.95rem;
     flex-shrink: 0;
 }
 
-.welcome-action-tile__body {
-    flex: 1;
-    min-width: 0;
-}
-
-.welcome-action-tile__body strong {
-    display: block;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--text-color);
-    margin-bottom: 0.2rem;
-}
-
-.welcome-action-tile__body p {
+.welcome-notice__text {
     margin: 0;
-    font-size: 0.84rem;
-    line-height: 1.45;
-    color: var(--text-secondary-color);
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.5;
 }
 
-.welcome-action-tile__arrow {
-    color: var(--text-secondary-color);
-    font-size: 0.9rem;
-    transition: transform 0.18s ease, color 0.18s ease;
+/* Calm Emerald Hero */
+.welcome-hero {
+    position: relative;
+    border-radius: 24px;
+    background:
+        radial-gradient(
+            circle at 88% 14%,
+            rgba(94, 234, 212, 0.22),
+            transparent 44%
+        ),
+        radial-gradient(
+            circle at 10% 90%,
+            rgba(20, 184, 166, 0.2),
+            transparent 48%
+        ),
+        linear-gradient(135deg, #0d5c56 0%, #0f766e 54%, #138a7f 100%);
+    color: #ffffff;
+    box-shadow: 0 18px 40px -18px rgba(13, 92, 86, 0.48);
+    overflow: hidden;
 }
 
-.welcome-action-tile:hover .welcome-action-tile__arrow {
-    transform: translateX(3px);
-    color: var(--primary-color);
-}
-
-.welcome-sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-}
-
-.welcome-info-card {
-    padding: 1.5rem;
+.welcome-hero__content {
+    padding: 2.25rem 2.35rem 1.85rem;
     display: flex;
     flex-direction: column;
     gap: 1.1rem;
+    max-width: 50rem;
 }
 
-.welcome-info-card__header {
+.welcome-hero__badges {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
+    flex-wrap: wrap;
 }
 
-.welcome-info-card__header i {
-    color: var(--primary-color);
-    font-size: 1.05rem;
+.welcome-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.34rem 0.8rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
 }
 
-.welcome-info-card__header h2 {
+.welcome-status-pill__dot {
+    width: 0.48rem;
+    height: 0.48rem;
+    border-radius: 50%;
+    background: #6ee7b7;
+    box-shadow: 0 0 0 4px rgba(110, 231, 183, 0.25);
+}
+
+.welcome-status-pill.is-closed .welcome-status-pill__dot {
+    background: #fcd34d;
+    box-shadow: 0 0 0 4px rgba(252, 211, 77, 0.25);
+}
+
+.welcome-doctor-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.34rem 0.8rem;
+    border-radius: 999px;
+    background: rgba(19, 34, 30, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #e6fffa;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.welcome-hero__title {
+    margin: 0;
+    font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    color: #ffffff;
+}
+
+.welcome-hero__subtitle {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.65;
+    color: rgba(240, 253, 250, 0.9);
+    max-width: 44rem;
+}
+
+.welcome-hero__subtitle strong {
+    color: #ffffff;
+}
+
+.welcome-hero__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    margin-top: 0.35rem;
+}
+
+.welcome-hero-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.82rem 1.35rem;
+    border-radius: 13px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition:
+        transform 0.16s ease,
+        box-shadow 0.16s ease,
+        background-color 0.16s ease;
+}
+
+.welcome-hero-btn--primary {
+    background: #ffffff;
+    color: #0d5c56;
+    box-shadow: 0 8px 20px -6px rgba(10, 44, 40, 0.38);
+}
+
+.welcome-hero-btn--primary:hover {
+    background: #f0fdfa;
+    transform: translateY(-1px);
+}
+
+.welcome-hero-btn--ghost {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.welcome-hero-btn--ghost:hover {
+    background: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+}
+
+/* Glance Strip Inside Hero */
+.welcome-hero__glance {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+    gap: 0.75rem;
+    padding: 1rem 2.35rem 1.25rem;
+    background: rgba(9, 44, 41, 0.24);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.welcome-glance-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: #ffffff;
+    text-decoration: none;
+}
+
+.welcome-glance-item--link:hover strong {
+    text-decoration: underline;
+}
+
+.welcome-glance-item__icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.welcome-glance-item__icon i {
+    display: block;
+    line-height: 1;
+}
+
+.welcome-glance-item__icon.is-morning {
+    background: rgba(251, 191, 36, 0.22);
+    color: #fde68a;
+}
+
+.welcome-glance-item__icon.is-evening {
+    background: rgba(165, 180, 252, 0.22);
+    color: #e0e7ff;
+}
+
+.welcome-glance-item__icon.is-phone {
+    background: rgba(110, 231, 183, 0.22);
+    color: #a7f3d0;
+}
+
+.welcome-glance-item small {
+    display: block;
+    font-size: 0.73rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(204, 251, 241, 0.82);
+}
+
+.welcome-glance-item strong {
+    display: block;
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+}
+
+/* Main 2-Column Layout */
+.welcome-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(19.5rem, 0.85fr);
+    gap: 1.35rem;
+    align-items: start;
+}
+
+.welcome-main-col,
+.welcome-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+}
+
+.welcome-card {
+    background: var(--w-surface);
+    border: 1px solid var(--w-border);
+    border-radius: 20px;
+    padding: 1.55rem;
+    box-shadow: 0 4px 18px rgba(15, 45, 38, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+.welcome-section-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.welcome-eyebrow {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--w-teal);
+    margin-bottom: 0.15rem;
+}
+
+.welcome-section-head h2 {
+    margin: 0;
+    font-size: 1.28rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--w-ink);
+}
+
+.welcome-section-head p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--w-muted);
+    line-height: 1.5;
+}
+
+/* 2x2 Patient Service Tiles */
+.welcome-services-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.welcome-service-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding: 1.15rem;
+    border-radius: 16px;
+    background: var(--w-surface-soft);
+    border: 1px solid var(--w-border);
+    text-decoration: none;
+    transition:
+        border-color 0.18s ease,
+        background-color 0.18s ease,
+        transform 0.18s ease,
+        box-shadow 0.18s ease;
+}
+
+.welcome-service-tile:hover {
+    border-color: #79beb0;
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -12px rgba(15, 118, 110, 0.25);
+}
+
+.welcome-service-tile__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.welcome-service-tile__icon {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.08rem;
+}
+
+.welcome-service-tile__icon.is-teal {
+    background: #e1f5f1;
+    color: #0f766e;
+}
+
+.welcome-service-tile__icon.is-emerald {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.welcome-service-tile__icon.is-amber {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.welcome-service-tile__icon.is-sky {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+
+.welcome-service-tile__badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid var(--w-border);
+    color: var(--w-muted);
+}
+
+.welcome-service-tile__body {
+    flex: 1;
+}
+
+.welcome-service-tile__body h3 {
+    margin: 0 0 0.28rem;
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--w-ink);
+}
+
+.welcome-service-tile__body p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.48;
+    color: var(--w-muted);
+}
+
+.welcome-service-tile__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: var(--w-teal);
+}
+
+.welcome-service-tile__cta i {
+    font-size: 0.76rem;
+    transition: transform 0.16s ease;
+}
+
+.welcome-service-tile:hover .welcome-service-tile__cta i {
+    transform: translateX(3px);
+}
+
+/* Helpful Account & Policy Shortcuts */
+.welcome-shortcut-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    padding-top: 0.25rem;
+    border-top: 1px solid #edf4f0;
+}
+
+.welcome-shortcut-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 999px;
+    background: #f5faf7;
+    border: 1px solid var(--w-border);
+    color: var(--w-ink);
+    font-size: 0.83rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+
+.welcome-shortcut-chip i {
+    color: var(--w-teal);
+    font-size: 0.82rem;
+}
+
+.welcome-shortcut-chip:hover {
+    background: #e6f4ef;
+    border-color: #99cfc2;
+    color: var(--w-teal-dark);
+}
+
+/* 3-Step New Patient Guide */
+.welcome-steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.welcome-step {
+    padding: 1rem;
+    border-radius: 14px;
+    background: var(--w-surface-soft);
+    border: 1px solid #e6f0eb;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.welcome-step__num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    background: #e1f5f1;
+    color: var(--w-teal);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+.welcome-step h3 {
+    margin: 0.15rem 0 0;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--w-ink);
+}
+
+.welcome-step p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--w-muted);
+}
+
+/* Sidebar Cards */
+.welcome-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid #edf4f0;
+}
+
+.welcome-card__title {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.welcome-card__icon {
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 10px;
+    background: #e8f6f2;
+    color: var(--w-teal);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+}
+
+.welcome-card__title h2 {
     margin: 0;
     font-size: 1.05rem;
     font-weight: 800;
-    color: var(--text-color);
+    color: var(--w-ink);
 }
 
+.welcome-pill-status {
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    background: #dcfce7;
+    color: #166534;
+}
+
+.welcome-pill-status.is-closed {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* Consultation Hours Rows */
 .welcome-timings-list {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.75rem;
 }
 
 .welcome-timing-row {
@@ -679,117 +1428,294 @@ function formatTime(timeStr?: string | null): string {
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    padding: 0.85rem 1rem;
-    border-radius: 8px;
-    background: var(--surface-ground, #f8fafc);
-    border: 1px solid var(--surface-border);
+    padding: 0.85rem 0.95rem;
+    border-radius: 14px;
+    background: var(--w-surface-soft);
+    border: 1px solid #e5efe9;
 }
 
-.welcome-timing-row__session {
+.welcome-timing-row__left {
     display: flex;
     align-items: center;
     gap: 0.7rem;
 }
 
-.welcome-timing-row__session strong {
-    display: block;
-    font-size: 0.9rem;
-    color: var(--text-color);
-}
-
-.welcome-timing-row__session span {
-    display: block;
-    font-size: 0.76rem;
-    color: var(--text-secondary-color);
-}
-
-.welcome-session-icon--morning {
-    color: #d97706;
-    font-size: 1.1rem;
-}
-
-.welcome-session-icon--evening {
-    color: #4f46e5;
-    font-size: 1.1rem;
-}
-
-.welcome-timing-badge {
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
-    padding: 0.3rem 0.65rem;
-    border-radius: 6px;
-    white-space: nowrap;
-}
-
-.welcome-contact-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-}
-
-.welcome-contact-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-
-.welcome-contact-item > i {
-    color: var(--primary-color);
-    font-size: 0.95rem;
-    margin-top: 0.2rem;
+.welcome-session-badge {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-size: 0.98rem;
     flex-shrink: 0;
 }
 
-.welcome-contact-item div {
+.welcome-session-badge i {
+    display: block;
+    line-height: 1;
+}
+
+.welcome-session-badge.is-morning {
+    background: #fef3c7;
+    color: #d97706;
+}
+
+.welcome-session-badge.is-evening {
+    background: #e0e7ff;
+    color: #4f46e5;
+}
+
+.welcome-timing-row__left > div strong {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--w-ink);
+}
+
+.welcome-timing-row__left > div span {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--w-muted);
+}
+
+.welcome-time-pill {
+    font-size: 0.8rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--w-teal-dark);
+    background: #e1f5f1;
+    padding: 0.34rem 0.68rem;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+/* Doctor & Contact List */
+.welcome-contact-list {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.75rem;
 }
 
-.welcome-contact-item span {
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary-color);
+.welcome-doctor-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding: 0.95rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #f0faf6 0%, #e7f6f1 100%);
+    border: 1px solid #cce5dc;
 }
 
-.welcome-contact-item strong,
-.welcome-contact-item a {
-    font-size: 0.9rem;
+.welcome-doctor-box__avatar {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 12px;
+    background: var(--w-teal);
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.welcome-doctor-box__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+}
+
+.welcome-doctor-box__copy small {
+    font-size: 0.72rem;
     font-weight: 700;
-    color: var(--text-color);
-    text-decoration: none;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--w-teal);
+}
+
+.welcome-doctor-box__copy strong {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--w-ink);
+}
+
+.welcome-doctor-box__copy span {
+    font-size: 0.82rem;
+    color: var(--w-muted);
     line-height: 1.4;
 }
 
-.welcome-contact-item a:hover {
-    color: var(--primary-color);
-}
-
-.welcome-contact-item small {
-    font-size: 0.8rem;
-    color: var(--text-secondary-color);
-}
-
-.welcome-reception-note {
+.welcome-contact-row {
     display: flex;
     align-items: flex-start;
-    gap: 0.6rem;
-    padding: 0.75rem 0.9rem;
-    border-radius: 8px;
-    background: var(--surface-ground, #f8fafc);
-    border: 1px solid var(--surface-border);
-    font-size: 0.8rem;
-    color: var(--text-secondary-color);
-    line-height: 1.45;
+    gap: 0.75rem;
+    padding: 0.78rem 0.88rem;
+    border-radius: 12px;
+    background: var(--w-surface-soft);
+    border: 1px solid #e6f0eb;
+    text-decoration: none;
+    color: inherit;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.welcome-contact-row--interactive:hover {
+    border-color: #8cc9bc;
+    background: #eef8f4;
+}
+
+.welcome-contact-row__icon {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    background: #ffffff;
+    border: 1px solid var(--w-border);
+    color: var(--w-teal);
+    display: grid;
+    place-items: center;
+    font-size: 0.88rem;
+    flex-shrink: 0;
+}
+
+.welcome-contact-row > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+}
+
+.welcome-contact-row small {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--w-muted);
+}
+
+.welcome-contact-row strong {
+    font-size: 0.89rem;
+    font-weight: 700;
+    color: var(--w-ink);
+    line-height: 1.42;
+    word-break: break-word;
+}
+
+.welcome-contact-row__ext {
+    color: var(--w-teal);
+    font-size: 0.82rem;
     margin-top: 0.25rem;
 }
 
-.welcome-reception-note i {
-    color: var(--primary-color);
-    margin-top: 0.15rem;
+.welcome-tip-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.78rem 0.9rem;
+    border-radius: 12px;
+    background: #f4f9f7;
+    border: 1px dashed #c6dfd6;
+    font-size: 0.81rem;
+    line-height: 1.48;
+    color: var(--w-muted);
+}
+
+.welcome-tip-box i {
+    color: var(--w-teal);
+    margin-top: 0.12rem;
+    flex-shrink: 0;
+}
+
+/* Footer */
+.welcome-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    padding: 1.1rem 0.25rem 0.25rem;
+    border-top: 1px solid var(--w-border);
+    font-size: 0.84rem;
+    color: var(--w-muted);
+}
+
+.welcome-footer__copy {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.welcome-footer__copy strong {
+    color: var(--w-ink);
+    font-weight: 700;
+}
+
+.welcome-footer__links {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.welcome-footer__links a {
+    color: var(--w-teal);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.welcome-footer__links a:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* Responsive Adjustments */
+@media (max-width: 960px) {
+    .welcome-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    .welcome-shell {
+        padding: 1.1rem 0.95rem 2.25rem;
+    }
+
+    .welcome-hero__content {
+        padding: 1.55rem 1.35rem 1.35rem;
+    }
+
+    .welcome-hero__glance {
+        padding: 0.9rem 1.35rem 1.05rem;
+    }
+
+    .welcome-services-grid,
+    .welcome-steps-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .welcome-card {
+        padding: 1.25rem;
+    }
+
+    .welcome-call-pill__text {
+        display: none;
+    }
+
+    .welcome-call-pill {
+        padding: 0.58rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .welcome-hero__actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .welcome-hero-btn {
+        width: 100%;
+    }
 }
 </style>

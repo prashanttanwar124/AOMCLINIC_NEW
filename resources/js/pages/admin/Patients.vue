@@ -21,6 +21,10 @@ import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
 import { dashboard } from '@/routes';
 import { patients as patientsRoute } from '@/routes/admin';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 
 type Session = 'Morning' | 'Evening';
 
@@ -274,6 +278,7 @@ function selectPatient(patient: PatientCard): void {
 
 function selectFamilyMember(child: { id: number; name: string }): void {
     const inCurrentList = props.patients.data.find((p) => p.id === child.id);
+
     if (inCurrentList) {
         selectedPatientId.value = child.id;
         scrollToDetailsOnMobile();
@@ -492,6 +497,7 @@ const searchDependents = async (event: { query: string }) => {
 function submitJoin(): void {
     if (!selectedDependentPatient.value || typeof selectedDependentPatient.value !== 'object' || !selectedDependentPatient.value.id) {
         joinError.value = 'Please select a valid dependent patient.';
+
         return;
     }
 
@@ -648,6 +654,7 @@ watch(selectedParentForDependent, (val) => {
     if (!isAddingAsDependent.value) {
         return;
     }
+
     if (val && typeof val === 'object' && 'id' in val) {
         patientForm.parent_id = val.id;
     } else {
@@ -688,6 +695,33 @@ function openCreateDependentDialog(parent: PatientCard): void {
     patientDialogVisible.value = true;
 }
 
+function normalizeGenderValue(raw?: string | null): string | null {
+    const cleaned = (raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+
+    if (!cleaned) {
+        return null;
+    }
+
+    if (cleaned === 'm') {
+        return 'male';
+    }
+
+    if (cleaned === 'f') {
+        return 'female';
+    }
+
+    return cleaned;
+}
+
+function normalizeMaritalStatusValue(raw?: string | null): string | null {
+    const cleaned = (raw ?? '').trim().toLowerCase();
+
+    return cleaned || null;
+}
+
 function openEditPatientDialog(patient: PatientCard): void {
     isEditingPatient.value = true;
     editingPatientId.value = patient.id;
@@ -712,12 +746,12 @@ function openEditPatientDialog(patient: PatientCard): void {
     patientForm.country_calling_code = patient.countryCallingCode ?? '91';
     patientForm.email = patient.email ?? '';
     patientForm.password = '';
-    patientForm.gender =
-        patient.genderValue ??
-        (patient.gender ? patient.gender.toLowerCase().replace(/\s+/g, '_') : null);
-    patientForm.marital_status =
-        patient.maritalStatusValue ??
-        (patient.maritalStatus ? patient.maritalStatus.toLowerCase() : null);
+    patientForm.gender = normalizeGenderValue(
+        patient.genderValue || patient.gender,
+    );
+    patientForm.marital_status = normalizeMaritalStatusValue(
+        patient.maritalStatusValue || patient.maritalStatus,
+    );
     patientForm.date_of_birth = patient.dateOfBirth ?? '';
     patientForm.city = patient.city ?? '';
     patientForm.address = patient.address ?? '';
@@ -727,6 +761,7 @@ function openEditPatientDialog(patient: PatientCard): void {
 function submitPatientForm(): void {
     if (!isEditingPatient.value && isAddingAsDependent.value && !patientForm.parent_id) {
         patientForm.setError('parent_id', 'Please select a primary account holder for this dependent.');
+
         return;
     }
 
@@ -1791,6 +1826,28 @@ function submitPatientForm(): void {
                         </p>
                     </div>
                 </template>
+
+                <p v-if="!isEditingPatient" class="registration-legal-note">
+                    <i class="pi pi-shield"></i>
+                    <span>
+                        By registering, the patient accepts the clinic's
+                        <a
+                            :href="termsRoute().url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Terms &amp; Conditions
+                        </a>
+                        and
+                        <a
+                            :href="privacyRoute().url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Privacy Policy</a
+                        >.
+                    </span>
+                </p>
 
                 <div class="dialog-footer">
                     <Button
@@ -2895,5 +2952,32 @@ function submitPatientForm(): void {
 
 .form-row--single {
     grid-template-columns: 1fr !important;
+}
+
+.registration-legal-note {
+    margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 7px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--text-secondary-color);
+}
+
+.registration-legal-note i {
+    color: var(--primary-color);
+    margin-top: 0.14rem;
+    flex-shrink: 0;
+}
+
+.registration-legal-note a {
+    color: var(--primary-color);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 </style>

@@ -149,9 +149,11 @@ function formatNumber(num: number): string {
     if (num >= 100000) {
         return (num / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
     }
+
     if (num >= 1000) {
         return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
     }
+
     return num.toString();
 }
 
@@ -356,7 +358,10 @@ const paymentChartData = computed(() => {
             ? props.paymentBreakdown
             : [
                   { method: 'Cash', amount: 0, count: 0 },
-                  { method: 'Online', amount: 0, count: 0 },
+                  { method: 'UPI', amount: 0, count: 0 },
+                  { method: 'Net Banking', amount: 0, count: 0 },
+                  { method: 'Not Applicable', amount: 0, count: 0 },
+                  { method: 'Balance', amount: 0, count: 0 },
               ];
 
     return {
@@ -365,7 +370,13 @@ const paymentChartData = computed(() => {
             {
                 label: 'Revenue (₹)',
                 data: rows.map((r) => r.amount),
-                backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6'],
+                backgroundColor: [
+                    '#10b981',
+                    '#3b82f6',
+                    '#8b5cf6',
+                    '#64748b',
+                    '#f59e0b',
+                ],
                 borderRadius: 6,
                 barThickness: 26,
             },

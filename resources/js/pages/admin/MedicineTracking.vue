@@ -119,7 +119,13 @@ const quickAddMedicine = ref<QuickFillOption | string | null>(null);
 const quickFillSelected = ref<Array<QuickFillOption | null>>([]);
 const quickFillSuggestions = ref<QuickFillOption[]>([]);
 
-const basePaymentTypes = ['Cash', 'Card', 'UPI', 'Cheque'];
+const basePaymentTypes = [
+    'Cash',
+    'UPI',
+    'Net Banking',
+    'Not Applicable',
+    'Balance',
+];
 
 const form = useForm({
     medicines: [] as PrescribedMedicine[],
@@ -211,12 +217,14 @@ function paymentIcon(type: string): string {
     switch (type) {
         case 'Cash':
             return 'pi pi-wallet';
-        case 'Card':
-            return 'pi pi-credit-card';
         case 'UPI':
             return 'pi pi-qrcode';
-        case 'Cheque':
-            return 'pi pi-file-edit';
+        case 'Net Banking':
+            return 'pi pi-building-columns';
+        case 'Not Applicable':
+            return 'pi pi-ban';
+        case 'Balance':
+            return 'pi pi-clock';
         default:
             return 'pi pi-indian-rupee';
     }
@@ -1326,7 +1334,7 @@ function submitForm(): void {
                             </div>
 
                             <div class="billing-grid">
-                                <div class="billing-field">
+                                <div class="billing-field billing-field--amount">
                                     <label for="payment-amount">
                                         Amount Due (₹)
                                         <span class="required">*</span>
@@ -2244,14 +2252,18 @@ function submitForm(): void {
 
 .billing-grid {
     display: grid;
-    grid-template-columns: minmax(11rem, 0.72fr) minmax(0, 1.28fr);
-    gap: 1rem;
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
     align-items: start;
 }
 
-@media (max-width: 820px) {
-    .billing-grid {
-        grid-template-columns: 1fr;
+.billing-field--amount {
+    max-width: 18rem;
+}
+
+@media (max-width: 640px) {
+    .billing-field--amount {
+        max-width: none;
     }
 }
 
@@ -2274,8 +2286,15 @@ function submitForm(): void {
 
 .payment-method-pills {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.45rem;
+    width: 100%;
+}
+
+@media (max-width: 900px) {
+    .payment-method-pills {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 520px) {
@@ -2289,14 +2308,16 @@ function submitForm(): void {
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
+    width: 100%;
+    min-width: 0;
     min-height: 2.55rem;
-    padding: 0.45rem 0.55rem;
+    padding: 0.45rem 0.5rem;
     border-radius: 6px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-secondary-color);
     font-family: inherit;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -2304,8 +2325,14 @@ function submitForm(): void {
 }
 
 .payment-method-pill i {
-    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    font-size: 0.85rem;
     line-height: 1;
+    flex-shrink: 0;
 }
 
 .payment-method-pill:hover {

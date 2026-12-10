@@ -252,18 +252,33 @@ class Appointment extends Model
      */
     public function parsedMedicines(): array
     {
-        return collect($this->medicines ?? [])->map(function ($med): array {
-            if (is_array($med) && isset($med['id'])) {
-                $id = explode('|', (string) $med['id']);
-                $id = array_map('trim', $id);
-                if (count($id) === 3) {
-                    $med['medicine_id'] = $id[0];
-                    $med['category_id'] = $id[1];
-                    $med['size_id'] = $id[2];
-                }
-            }
+        return collect($this->medicines ?? [])
+            ->map(function (mixed $med): ?array {
+                if (is_string($med)) {
+                    $trimmed = trim($med);
 
-            return $med;
-        })->all();
+                    return $trimmed !== ''
+                        ? ['id' => $trimmed, 'label' => $trimmed]
+                        : null;
+                }
+
+                if (! is_array($med)) {
+                    return null;
+                }
+
+                if (isset($med['id'])) {
+                    $id = array_map('trim', explode('|', (string) $med['id']));
+                    if (count($id) === 3) {
+                        $med['medicine_id'] = $id[0];
+                        $med['category_id'] = $id[1];
+                        $med['size_id'] = $id[2];
+                    }
+                }
+
+                return $med;
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 }

@@ -13,6 +13,7 @@ import {
     medicines,
     patients,
     medicineTracking,
+    medicineBookings,
     vitalsTracking,
     courierParcels,
     medicalCertificates,
@@ -102,6 +103,11 @@ const menuItems = computed(() => [
                 label: 'Medicine Tracking',
                 icon: 'pi pi-check-square',
                 href: medicineTracking().url,
+            },
+            {
+                label: 'Medicine Bookings',
+                icon: 'pi pi-shopping-bag',
+                href: medicineBookings().url,
             },
             {
                 label: 'Courier Parcels',

@@ -17,6 +17,10 @@ import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import http, { extractErrors } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
 import { appointments as appointmentsRoute } from '@/routes/admin';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 
 type ActiveAppointmentNotice = {
     id: number;
@@ -174,8 +178,10 @@ watch(
             const preferred = options.find(
                 (option) => option.value === props.currentSession && !option.disabled,
             );
+
             if (preferred) {
                 form.appointment_session = preferred.value;
+
                 return;
             }
         }
@@ -323,6 +329,7 @@ watch(selectedParentForDependent, (val) => {
     if (!isNewPatientDependent.value) {
         return;
     }
+
     if (val && typeof val === 'object' && 'id' in val) {
         newPatientForm.parent_id = val.id;
     } else {
@@ -350,6 +357,7 @@ const submitNewPatient = async (): Promise<void> => {
         createPatientErrors.value = {
             parent_id: 'Please select a primary account holder for this dependent.',
         };
+
         return;
     }
 
@@ -360,10 +368,12 @@ const submitNewPatient = async (): Promise<void> => {
         const { data } = await http.post(PatientController.store().url, {
             ...newPatientForm,
         });
+
         if (data?.patient) {
             selectedPatient.value = data.patient;
             form.patient_id = data.patient.id;
         }
+
         createPatientDialogVisible.value = false;
         toast.add({
             severity: 'success',
@@ -1011,6 +1021,27 @@ const submit = (): void => {
                         <InputError :message="createPatientErrors.address" />
                     </div>
                 </div>
+                <p class="registration-legal-note">
+                    <i class="pi pi-shield"></i>
+                    <span>
+                        By registering, the patient accepts the clinic's
+                        <a
+                            :href="termsRoute().url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Terms &amp; Conditions
+                        </a>
+                        and
+                        <a
+                            :href="privacyRoute().url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Privacy Policy</a
+                        >.
+                    </span>
+                </p>
                 <div class="quick-patient-actions">
                     <Button
                         type="button"
@@ -1777,5 +1808,32 @@ const submit = (): void => {
     .quick-patient-actions :deep(.p-button) {
         width: 100%;
     }
+}
+
+.registration-legal-note {
+    margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 7px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--text-secondary-color);
+}
+
+.registration-legal-note i {
+    color: var(--primary-color);
+    margin-top: 0.14rem;
+    flex-shrink: 0;
+}
+
+.registration-legal-note a {
+    color: var(--primary-color);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 </style>

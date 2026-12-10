@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FollowUpReminderController;
 use App\Http\Controllers\Admin\IntercomMessageController;
 use App\Http\Controllers\Admin\MedicalCertificateController;
+use App\Http\Controllers\Admin\MedicineBookingController;
 use App\Http\Controllers\Admin\MedicineController;
 use App\Http\Controllers\Admin\MedicineTrackingController;
 use App\Http\Controllers\Admin\PatientController;
@@ -50,6 +51,13 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
 
         Route::get('medicine-tracking', [MedicineTrackingController::class, 'index'])->name('admin.medicine-tracking');
         Route::patch('medicine-tracking/{appointment}', [MedicineTrackingController::class, 'update'])->name('admin.medicine-tracking.update');
+
+        Route::get('medicine-bookings', [MedicineBookingController::class, 'index'])->name('admin.medicine-bookings');
+        Route::post('medicine-bookings', [MedicineBookingController::class, 'store'])->name('admin.medicine-bookings.store');
+        Route::patch('medicine-bookings/{medicineBooking}', [MedicineBookingController::class, 'update'])->name('admin.medicine-bookings.update');
+        Route::post('medicine-bookings/{medicineBooking}/send-to-courier', [MedicineBookingController::class, 'sendToCourier'])->name('admin.medicine-bookings.send-to-courier');
+        Route::get('medicine-bookings/{medicineBooking}/receipt', [MedicineBookingController::class, 'receipt'])->name('admin.medicine-bookings.receipt');
+        Route::delete('medicine-bookings/{medicineBooking}', [MedicineBookingController::class, 'destroy'])->name('admin.medicine-bookings.destroy');
 
         Route::get('vitals-tracking', [VitalsTrackingController::class, 'index'])->name('admin.vitals-tracking');
         Route::patch('vitals-tracking/{appointment}', [VitalsTrackingController::class, 'update'])->name('admin.vitals-tracking.update');

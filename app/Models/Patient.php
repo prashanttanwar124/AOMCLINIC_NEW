@@ -129,6 +129,14 @@ class Patient extends Authenticatable
     }
 
     /**
+     * Get medicine bookings for the patient.
+     */
+    public function medicineBookings(): HasMany
+    {
+        return $this->hasMany(MedicineBooking::class);
+    }
+
+    /**
      * Resolve the patient's effective formatted phone number, falling back to their parent.
      */
     public function effectivePhone(): ?string

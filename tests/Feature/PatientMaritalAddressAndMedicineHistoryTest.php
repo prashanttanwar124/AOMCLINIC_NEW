@@ -92,6 +92,40 @@ test('marital status validation rejects unsupported values and allows updating o
     expect($patient->fresh()->marital_status)->toBeNull();
 });
 
+test('admin patients registry normalizes legacy capitalized gender values on load and edit', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create([
+        'name' => 'Kavita Sharma',
+        'phone' => '9876544444',
+        'gender' => 'Female',
+        'city' => 'Pune',
+        'address' => '18 FC Road',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.patients', ['id' => $patient->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Patients')
+            ->where('patients.data.0.id', $patient->id)
+            ->where('patients.data.0.gender', 'Female')
+            ->where('patients.data.0.genderValue', 'female')
+        );
+
+    $this->actingAs($user)
+        ->patch(route('admin.patients.update', $patient), [
+            'name' => 'Kavita Sharma',
+            'phone' => '9876544444',
+            'gender' => 'Female',
+            'city' => 'Pune',
+            'address' => '18 FC Road',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($patient->fresh()->gender)->toBe('female');
+});
+
 test('marital status is exposed in admin patients, booking desk, all appointments, and patient portal dashboard', function () {
     $user = User::factory()->create();
     $today = BookingSetting::clinicToday()->toDateString();

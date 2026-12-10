@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
@@ -8,6 +8,10 @@ import { store } from '@/actions/App/Http/Controllers/Patient/Auth/Authenticated
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
+import {
+    privacy as privacyRoute,
+    terms as termsRoute,
+} from '@/routes/legal';
 import { request as forgotPassword } from '@/routes/patient/password';
 
 defineOptions({
@@ -97,6 +101,25 @@ defineProps<{
                     class="care-login__submit"
                     data-test="patient-login-button"
                 />
+
+                <p class="care-login__legal">
+                    By logging in or registering as a patient, you accept our
+                    <Link
+                        :href="termsRoute()"
+                        class="care-login__legal-link"
+                        data-test="patient-login-terms-link"
+                    >
+                        Terms &amp; Conditions
+                    </Link>
+                    and
+                    <Link
+                        :href="privacyRoute()"
+                        class="care-login__legal-link"
+                        data-test="patient-login-privacy-link"
+                    >
+                        Privacy Policy</Link
+                    >.
+                </p>
             </div>
         </Form>
     </div>
@@ -160,5 +183,33 @@ defineProps<{
 .remember-row label {
     cursor: pointer;
     user-select: none;
+}
+
+.care-login__legal {
+    margin: 0.15rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e7f0ec;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: #4b615a;
+    text-align: center;
+}
+
+.care-login__legal-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #0f766e;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+.care-login__legal-link:hover {
+    color: #115e59;
 }
 </style>

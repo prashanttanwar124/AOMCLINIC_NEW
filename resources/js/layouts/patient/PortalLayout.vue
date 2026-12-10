@@ -8,6 +8,7 @@ import {
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { dashboard, liveStatus, logout } from '@/routes/patient';
+import { index as bookMedicine } from '@/routes/patient/medicines';
 
 defineProps<{
     title?: string;
@@ -80,6 +81,13 @@ const navItems = computed(() => [
         icon: 'pi pi-plus-circle',
         href: bookAppointment().url,
         accent: true,
+    },
+    {
+        label: 'Medicines',
+        shortLabel: 'Medicine',
+        icon: 'pi pi-box',
+        href: bookMedicine().url,
+        accent: false,
     },
     {
         label: 'Live Queue',
@@ -459,7 +467,7 @@ const isActiveRoute = (href: string): boolean => {
 
     .care-bottom-nav {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
         position: fixed;
         left: 0;
         right: 0;
@@ -470,7 +478,7 @@ const isActiveRoute = (href: string): boolean => {
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         border-top: 1px solid var(--care-border);
-        padding: 0.5rem 0.45rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+        padding: 0.45rem 0.25rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
         box-shadow: 0 -6px 22px rgba(15, 45, 38, 0.08);
     }
 
@@ -479,9 +487,9 @@ const isActiveRoute = (href: string): boolean => {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.28rem;
-        padding: 0.25rem 0.15rem;
-        border-radius: 16px;
+        gap: 0.24rem;
+        padding: 0.2rem 0.1rem;
+        border-radius: 14px;
         text-decoration: none;
         color: var(--care-muted);
         transition: all 0.16s ease;
@@ -489,8 +497,8 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     .care-bottom-nav__icon {
-        width: 3.45rem;
-        height: 2.3rem;
+        width: 2.95rem;
+        height: 2.15rem;
         border-radius: 999px;
         display: grid;
         place-items: center;
@@ -498,11 +506,11 @@ const isActiveRoute = (href: string): boolean => {
     }
 
     .care-bottom-nav__icon i {
-        font-size: 1.48rem;
+        font-size: 1.32rem;
     }
 
     .care-bottom-nav__label {
-        font-size: 0.86rem;
+        font-size: 0.78rem;
         font-weight: 800;
         letter-spacing: -0.01em;
     }

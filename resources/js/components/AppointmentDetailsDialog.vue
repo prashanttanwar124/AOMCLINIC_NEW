@@ -123,7 +123,7 @@ type MedicineHistoryItem = {
 
 type MedicineHistoryEntry = {
     key: string;
-    source: 'appointment' | 'parcel';
+    source: 'appointment' | 'medicine_booking' | 'parcel';
     sourceId: number;
     date: string | null;
     dateLabel: string;
@@ -815,7 +815,9 @@ const medicineHistoryEntries = ref<MedicineHistoryEntry[]>([]);
 const medicineHistoryLoading = ref(false);
 const medicineHistoryError = ref<string | null>(null);
 const medicineHistorySearch = ref('');
-const medicineHistoryFilter = ref<'all' | 'appointment' | 'parcel'>('all');
+const medicineHistoryFilter = ref<
+    'all' | 'appointment' | 'medicine_booking' | 'parcel'
+>('all');
 let medicineHistoryRequestToken = 0;
 
 const EXAMINATION_SECTION_INDEX = FORM_SECTIONS.findIndex(
@@ -824,11 +826,14 @@ const EXAMINATION_SECTION_INDEX = FORM_SECTIONS.findIndex(
 
 const medicineHistoryCounts = computed(() => {
     let appointments = 0;
+    let medicineBookings = 0;
     let parcels = 0;
 
     for (const entry of medicineHistoryEntries.value) {
         if (entry.source === 'appointment') {
             appointments++;
+        } else if (entry.source === 'medicine_booking') {
+            medicineBookings++;
         } else {
             parcels++;
         }
@@ -837,6 +842,7 @@ const medicineHistoryCounts = computed(() => {
     return {
         all: medicineHistoryEntries.value.length,
         appointment: appointments,
+        medicine_booking: medicineBookings,
         parcel: parcels,
     };
 });
@@ -1506,6 +1512,23 @@ function queueStatusSeverity(
                                 @click="medicineHistoryFilter = 'appointment'"
                             >
                                 Visits ({{ medicineHistoryCounts.appointment }})
+                            </button>
+                            <button
+                                v-if="medicineHistoryCounts.medicine_booking > 0"
+                                type="button"
+                                class="medicine-history-filter-pill"
+                                :class="{
+                                    'is-active':
+                                        medicineHistoryFilter ===
+                                        'medicine_booking',
+                                }"
+                                @click="
+                                    medicineHistoryFilter = 'medicine_booking'
+                                "
+                            >
+                                Orders ({{
+                                    medicineHistoryCounts.medicine_booking
+                                }})
                             </button>
                             <button
                                 type="button"
