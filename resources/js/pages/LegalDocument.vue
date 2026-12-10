@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { parseLegalDocument } from '@/lib/legalDocument';
 import { home } from '@/routes';
 import {
@@ -30,17 +30,33 @@ const props = defineProps<{
 }>();
 
 const isTerms = computed(() => props.activeDocument === 'terms');
-const isCompactLogo = ref(false);
+const logoImgRef = ref<HTMLImageElement | null>(null);
+const isWideLogo = ref(false);
 
-function handleLogoLoad(event: Event): void {
-    const img = event.target as HTMLImageElement | null;
-
+function detectLogoAspect(img: HTMLImageElement | null): void {
     if (!img || !img.naturalHeight) {
         return;
     }
 
-    isCompactLogo.value = img.naturalWidth / img.naturalHeight <= 1.5;
+    isWideLogo.value = img.naturalWidth / img.naturalHeight >= 2;
 }
+
+function handleLogoLoad(event: Event): void {
+    detectLogoAspect(event.target as HTMLImageElement | null);
+}
+
+onMounted(() => {
+    if (logoImgRef.value?.complete) {
+        detectLogoAspect(logoImgRef.value);
+    }
+});
+
+watch(
+    () => props.clinic.logoUrl,
+    () => {
+        isWideLogo.value = false;
+    },
+);
 
 const pageTitle = computed(() =>
     isTerms.value ? 'Terms & Conditions' : 'Privacy Policy',
@@ -69,17 +85,18 @@ function printDocument(): void {
                 <Link :href="home()" class="legal-brand">
                     <img
                         v-if="clinic.logoUrl"
+                        ref="logoImgRef"
                         :src="clinic.logoUrl"
                         :alt="clinic.name"
                         class="legal-brand__logo"
-                        :class="{ 'is-square': isCompactLogo }"
+                        :class="{ 'is-wide': isWideLogo }"
                         @load="handleLogoLoad"
                     />
                     <span v-else class="legal-brand__mark" aria-hidden="true">
                         <i class="pi pi-heart-fill"></i>
                     </span>
                     <span
-                        v-if="!clinic.logoUrl || isCompactLogo"
+                        v-if="!clinic.logoUrl || !isWideLogo"
                         class="legal-brand__text"
                     >
                         <strong>{{ clinic.name }}</strong>
@@ -259,20 +276,24 @@ function printDocument(): void {
 
 .legal-brand__logo {
     display: block;
-    height: 2.75rem;
-    width: auto;
-    max-width: 13rem;
-    object-fit: contain;
-    flex-shrink: 0;
-}
-
-.legal-brand__logo.is-square {
     width: 2.5rem;
     height: 2.5rem;
     padding: 0.18rem;
     border-radius: 11px;
     border: 1px solid #dce8e2;
     background: #ffffff;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.legal-brand__logo.is-wide {
+    width: auto;
+    height: 2.75rem;
+    max-width: 13rem;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 .legal-brand__mark {

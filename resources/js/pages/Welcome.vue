@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import ClinicBlessingCard from '@/components/ClinicBlessingCard.vue';
 import {
     privacy as privacyRoute,
@@ -71,17 +71,33 @@ const props = withDefaults(
 
 const page = usePage();
 const isPatientAuthenticated = computed(() => Boolean(page.props.auth.patient));
-const isCompactLogo = ref(false);
+const logoImgRef = ref<HTMLImageElement | null>(null);
+const isWideLogo = ref(false);
 
-function handleLogoLoad(event: Event): void {
-    const img = event.target as HTMLImageElement | null;
-
+function detectLogoAspect(img: HTMLImageElement | null): void {
     if (!img || !img.naturalHeight) {
         return;
     }
 
-    isCompactLogo.value = img.naturalWidth / img.naturalHeight <= 1.5;
+    isWideLogo.value = img.naturalWidth / img.naturalHeight >= 2;
 }
+
+function handleLogoLoad(event: Event): void {
+    detectLogoAspect(event.target as HTMLImageElement | null);
+}
+
+onMounted(() => {
+    if (logoImgRef.value?.complete) {
+        detectLogoAspect(logoImgRef.value);
+    }
+});
+
+watch(
+    () => props.clinic.logoUrl,
+    () => {
+        isWideLogo.value = false;
+    },
+);
 
 const doctorSubtitle = computed(() =>
     [props.clinic.doctorQualifications, props.clinic.doctorTitle]
@@ -189,10 +205,11 @@ function formatTime(timeStr?: string | null): string {
                 <div class="welcome-brand">
                     <img
                         v-if="props.clinic.logoUrl"
+                        ref="logoImgRef"
                         :src="props.clinic.logoUrl"
                         :alt="props.clinic.name"
                         class="welcome-brand__logo"
-                        :class="{ 'is-square': isCompactLogo }"
+                        :class="{ 'is-wide': isWideLogo }"
                         @load="handleLogoLoad"
                     />
                     <span
@@ -203,7 +220,7 @@ function formatTime(timeStr?: string | null): string {
                         <i class="pi pi-heart-fill"></i>
                     </span>
                     <div
-                        v-if="!props.clinic.logoUrl || isCompactLogo"
+                        v-if="!props.clinic.logoUrl || !isWideLogo"
                         class="welcome-brand__copy"
                     >
                         <strong class="welcome-brand__name">{{
@@ -788,20 +805,24 @@ function formatTime(timeStr?: string | null): string {
 
 .welcome-brand__logo {
     display: block;
-    height: 2.9rem;
-    width: auto;
-    max-width: 13.5rem;
-    object-fit: contain;
-    flex-shrink: 0;
-}
-
-.welcome-brand__logo.is-square {
     width: 2.75rem;
     height: 2.75rem;
     padding: 0.2rem;
     border-radius: 12px;
     border: 1px solid var(--w-border);
     background: #ffffff;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.welcome-brand__logo.is-wide {
+    width: auto;
+    height: 2.9rem;
+    max-width: 13.5rem;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 .welcome-brand__mark {

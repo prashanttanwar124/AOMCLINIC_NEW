@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import ClinicBlessingCard from '@/components/ClinicBlessingCard.vue';
 import { home } from '@/routes';
 
@@ -40,17 +40,31 @@ const clinicTagline = computed(
     () => clinic.value.tagline || 'Healing Consciously',
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
-const isCompactLogo = ref(false);
 
-function handleLogoLoad(event: Event): void {
-    const img = event.target as HTMLImageElement | null;
+const logoImgRef = ref<HTMLImageElement | null>(null);
+const isWideLogo = ref(false);
 
+function detectLogoAspect(img: HTMLImageElement | null): void {
     if (!img || !img.naturalHeight) {
         return;
     }
 
-    isCompactLogo.value = img.naturalWidth / img.naturalHeight <= 1.5;
+    isWideLogo.value = img.naturalWidth / img.naturalHeight >= 2;
 }
+
+function handleLogoLoad(event: Event): void {
+    detectLogoAspect(event.target as HTMLImageElement | null);
+}
+
+onMounted(() => {
+    if (logoImgRef.value?.complete) {
+        detectLogoAspect(logoImgRef.value);
+    }
+});
+
+watch(clinicLogoUrl, () => {
+    isWideLogo.value = false;
+});
 </script>
 
 <template>
@@ -70,56 +84,6 @@ function handleLogoLoad(event: Event): void {
             <div v-if="showBlessing" class="auth-split-card">
                 <aside class="auth-split-card__showcase">
                     <ClinicBlessingCard variant="showcase">
-                        <template #top>
-                            <div class="auth-showcase-brand-wrap">
-                                <Link
-                                    :href="home()"
-                                    class="auth-showcase-brand"
-                                    :class="{
-                                        'auth-showcase-brand--logo':
-                                            clinicLogoUrl && !isCompactLogo,
-                                    }"
-                                >
-                                    <img
-                                        v-if="clinicLogoUrl"
-                                        :src="clinicLogoUrl"
-                                        :alt="clinicName"
-                                        class="auth-showcase-brand__logo"
-                                        :class="{
-                                            'is-square': isCompactLogo,
-                                        }"
-                                        @load="handleLogoLoad"
-                                    />
-                                    <span
-                                        v-else
-                                        class="auth-showcase-brand__mark"
-                                        aria-hidden="true"
-                                    >
-                                        <i class="pi pi-heart-fill"></i>
-                                    </span>
-                                    <span
-                                        v-if="!clinicLogoUrl || isCompactLogo"
-                                        class="auth-showcase-brand__text"
-                                    >
-                                        <strong>{{ clinicName }}</strong>
-                                        <small v-if="clinicTagline">{{
-                                            clinicTagline
-                                        }}</small>
-                                    </span>
-                                </Link>
-                                <span
-                                    v-if="
-                                        clinicLogoUrl &&
-                                        !isCompactLogo &&
-                                        clinicTagline
-                                    "
-                                    class="auth-showcase-tagline"
-                                >
-                                    {{ clinicTagline }}
-                                </span>
-                            </div>
-                        </template>
-
                         <template #bottom>
                             <div class="auth-showcase-pills">
                                 <span>
@@ -140,33 +104,34 @@ function handleLogoLoad(event: Event): void {
                 </aside>
 
                 <div class="auth-split-card__form auth-clean-card--patient">
-                    <div class="auth-topbar auth-topbar--mobile-only">
-                        <Link :href="home()" class="auth-brand">
+                    <div class="auth-clinic-topbar">
+                        <Link :href="home()" class="auth-clinic-brand">
                             <img
                                 v-if="clinicLogoUrl"
+                                ref="logoImgRef"
                                 :src="clinicLogoUrl"
                                 :alt="clinicName"
-                                class="auth-brand__logo"
-                                :class="{ 'is-square': isCompactLogo }"
+                                class="auth-clinic-brand__logo"
+                                :class="{ 'is-wide': isWideLogo }"
                                 @load="handleLogoLoad"
                             />
                             <span
                                 v-else
-                                class="auth-brand__mark"
+                                class="auth-clinic-brand__mark"
                                 aria-hidden="true"
                             >
                                 <i class="pi pi-heart-fill"></i>
                             </span>
                             <span
-                                v-if="!clinicLogoUrl || isCompactLogo"
-                                class="auth-brand__text"
+                                v-if="!clinicLogoUrl || !isWideLogo"
+                                class="auth-clinic-brand__text"
                             >
-                                <strong class="auth-brand__name">{{
+                                <strong class="auth-clinic-brand__name">{{
                                     clinicName
                                 }}</strong>
                                 <small
                                     v-if="clinicTagline"
-                                    class="auth-brand__tagline"
+                                    class="auth-clinic-brand__tagline"
                                 >
                                     {{ clinicTagline }}
                                 </small>
@@ -194,33 +159,34 @@ function handleLogoLoad(event: Event): void {
                 class="auth-clean-card"
                 :class="{ 'auth-clean-card--patient': portal === 'patient' }"
             >
-                <div class="auth-topbar">
-                    <Link :href="home()" class="auth-brand">
+                <div class="auth-clinic-topbar">
+                    <Link :href="home()" class="auth-clinic-brand">
                         <img
                             v-if="clinicLogoUrl"
+                            ref="logoImgRef"
                             :src="clinicLogoUrl"
                             :alt="clinicName"
-                            class="auth-brand__logo"
-                            :class="{ 'is-square': isCompactLogo }"
+                            class="auth-clinic-brand__logo"
+                            :class="{ 'is-wide': isWideLogo }"
                             @load="handleLogoLoad"
                         />
                         <span
                             v-else
-                            class="auth-brand__mark"
+                            class="auth-clinic-brand__mark"
                             aria-hidden="true"
                         >
                             <i class="pi pi-heart-fill"></i>
                         </span>
                         <span
-                            v-if="!clinicLogoUrl || isCompactLogo"
-                            class="auth-brand__text"
+                            v-if="!clinicLogoUrl || !isWideLogo"
+                            class="auth-clinic-brand__text"
                         >
-                            <strong class="auth-brand__name">{{
+                            <strong class="auth-clinic-brand__name">{{
                                 clinicName
                             }}</strong>
                             <small
                                 v-if="clinicTagline"
-                                class="auth-brand__tagline"
+                                class="auth-clinic-brand__tagline"
                             >
                                 {{ clinicTagline }}
                             </small>
@@ -255,7 +221,7 @@ function handleLogoLoad(event: Event): void {
 
 .auth-split-card {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
     background: #ffffff;
     border: 1px solid #dce8e2;
     border-radius: 22px;
@@ -269,110 +235,10 @@ function handleLogoLoad(event: Event): void {
 }
 
 .auth-split-card__form {
-    padding: 2.35rem 2.4rem;
+    padding: 2.15rem 2.35rem;
     display: flex;
     flex-direction: column;
     justify-content: center;
-}
-
-.auth-showcase-brand-wrap {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.45rem;
-}
-
-.auth-showcase-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.72rem;
-    padding: 0.45rem 0.78rem 0.45rem 0.48rem;
-    border-radius: 14px;
-    background: rgba(8, 48, 44, 0.36);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    text-decoration: none;
-    color: #ffffff;
-    text-align: left;
-    transition:
-        background-color 0.16s ease,
-        transform 0.16s ease;
-}
-
-.auth-showcase-brand:hover {
-    background: rgba(8, 48, 44, 0.52);
-}
-
-.auth-showcase-brand--logo {
-    padding: 0.6rem 1.15rem;
-    background: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 10px 26px -10px rgba(4, 32, 30, 0.5);
-}
-
-.auth-showcase-brand--logo:hover {
-    background: #ffffff;
-    transform: translateY(-1px);
-}
-
-.auth-showcase-brand__logo {
-    display: block;
-    height: 2.85rem;
-    width: auto;
-    max-width: 14.5rem;
-    object-fit: contain;
-    flex-shrink: 0;
-}
-
-.auth-showcase-brand__logo.is-square {
-    width: 2.6rem;
-    height: 2.6rem;
-    padding: 0.2rem;
-    border-radius: 10px;
-    background: #ffffff;
-}
-
-.auth-showcase-tagline {
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #d1fae5;
-    text-shadow: 0 1px 4px rgba(4, 34, 31, 0.45);
-}
-
-.auth-showcase-brand__mark {
-    width: 2.45rem;
-    height: 2.45rem;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    color: #ffffff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1rem;
-    flex-shrink: 0;
-}
-
-.auth-showcase-brand__text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.08rem;
-    line-height: 1.2;
-}
-
-.auth-showcase-brand__text strong {
-    font-size: 1rem;
-    font-weight: 800;
-    color: #ffffff;
-    letter-spacing: -0.01em;
-}
-
-.auth-showcase-brand__text small {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #ccfbf1;
 }
 
 .auth-showcase-pills {
@@ -401,7 +267,6 @@ function handleLogoLoad(event: Event): void {
     color: #f6e0a8;
 }
 
-.auth-topbar--mobile-only,
 .auth-mobile-blessing {
     display: none;
 }
@@ -421,18 +286,12 @@ function handleLogoLoad(event: Event): void {
     }
 
     .auth-split-card__form {
-        padding: 1.65rem 1.5rem;
-    }
-
-    .auth-topbar--mobile-only {
-        display: flex;
-        margin-bottom: 1.1rem;
-        padding-bottom: 1rem;
+        padding: 1.6rem 1.5rem;
     }
 
     .auth-mobile-blessing {
         display: flex;
-        margin-bottom: 1.25rem;
+        margin-bottom: 1.2rem;
     }
 }
 
@@ -441,7 +300,7 @@ function handleLogoLoad(event: Event): void {
     border: 1px solid var(--surface-border);
     border-radius: 14px;
     box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08);
-    padding: 2.25rem;
+    padding: 2.15rem;
 }
 
 @media (max-width: 480px) {
@@ -450,43 +309,50 @@ function handleLogoLoad(event: Event): void {
     }
 }
 
-.auth-topbar {
+.auth-clinic-topbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding-bottom: 1.25rem;
-    margin-bottom: 1.5rem;
+    justify-content: flex-start;
+    padding-bottom: 1.15rem;
+    margin-bottom: 1.35rem;
     border-bottom: 1px solid var(--surface-border);
 }
 
-.auth-brand {
+.auth-clinic-brand {
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
+    justify-content: flex-start;
     gap: 0.75rem;
+    margin: 0;
     text-decoration: none;
+    text-align: left;
     min-width: 0;
 }
 
-.auth-brand__logo {
+.auth-clinic-brand__logo {
     display: block;
-    height: 3.1rem;
-    width: auto;
-    max-width: min(100%, 15.5rem);
+    width: 2.85rem;
+    height: 2.85rem;
+    padding: 0.22rem;
+    border-radius: 12px;
     object-fit: contain;
+    border: 1px solid var(--surface-border);
+    background: #ffffff;
     flex-shrink: 0;
 }
 
-.auth-brand__logo.is-square {
-    width: 2.85rem;
+.auth-clinic-brand__logo.is-wide {
+    width: auto;
     height: 2.85rem;
-    padding: 0.2rem;
-    border-radius: 12px;
-    border: 1px solid var(--surface-border);
-    background: #ffffff;
+    max-width: min(100%, 15rem);
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
-.auth-brand__mark {
+.auth-clinic-brand__mark {
     width: 2.6rem;
     height: 2.6rem;
     border-radius: 12px;
@@ -500,29 +366,29 @@ function handleLogoLoad(event: Event): void {
     flex-shrink: 0;
 }
 
-.auth-brand__text {
+.auth-clinic-brand__text {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.12rem;
     line-height: 1.2;
     min-width: 0;
 }
 
-.auth-brand__name {
-    font-size: 1.25rem;
+.auth-clinic-brand__name {
+    font-size: 1.22rem;
     font-weight: 800;
     color: var(--text-color);
     letter-spacing: -0.02em;
 }
 
-.auth-brand__tagline {
-    font-size: 0.92rem;
+.auth-clinic-brand__tagline {
+    font-size: 0.88rem;
     font-weight: 600;
     color: #0f766e;
 }
 
 .auth-header-copy {
-    margin-bottom: 1.35rem;
+    margin-bottom: 1.3rem;
 }
 
 .auth-header-copy h1 {
@@ -541,24 +407,24 @@ function handleLogoLoad(event: Event): void {
     line-height: 1.45;
 }
 
-.auth-clean-card--patient .auth-brand__name {
-    font-size: 1.32rem;
+.auth-clean-card--patient .auth-clinic-brand__name {
+    font-size: 1.28rem;
     color: #13221e;
 }
 
-.auth-clean-card--patient .auth-brand__tagline {
-    font-size: 0.98rem;
+.auth-clean-card--patient .auth-clinic-brand__tagline {
+    font-size: 0.92rem;
     font-weight: 700;
     color: #0f766e;
 }
 
 .auth-clean-card--patient .auth-header-copy h1 {
-    font-size: 1.65rem;
+    font-size: 1.6rem;
     color: #13221e;
 }
 
 .auth-clean-card--patient .auth-header-copy p {
-    font-size: 0.96rem;
+    font-size: 0.95rem;
     color: #435751;
 }
 </style>
