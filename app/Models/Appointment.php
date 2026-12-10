@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
@@ -243,6 +244,16 @@ class Appointment extends Model
     public function vital(): HasOne
     {
         return $this->hasOne(AppointmentVital::class);
+    }
+
+    /**
+     * Get the rubric chart images attached to the appointment.
+     */
+    public function rubricCharts(): HasMany
+    {
+        return $this->hasMany(AppointmentRubricChart::class)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     /**

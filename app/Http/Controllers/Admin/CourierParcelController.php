@@ -52,9 +52,7 @@ class CourierParcelController extends Controller
 
         $paginated->getCollection()->transform(function (CourierParcel $parcel): array {
             $patient = $parcel->patient;
-            $effectivePhone = $patient?->phone
-                ? "+{$patient->country_calling_code} {$patient->phone}"
-                : ($patient?->parent?->phone ? "+{$patient->parent->country_calling_code} {$patient->parent->phone}" : null);
+            $effectivePhone = $patient?->effectivePhone();
 
             $fallbackAddress = collect([
                 $patient?->address ?: $patient?->parent?->address,
@@ -141,7 +139,7 @@ class CourierParcelController extends Controller
         }
 
         if (blank($validated['address'] ?? null)) {
-            $patient = \App\Models\Patient::with('parent')->find($validated['patient_id']);
+            $patient = Patient::with('parent')->find($validated['patient_id']);
             if ($patient) {
                 $autoAddress = collect([
                     $patient->address ?: $patient->parent?->address,

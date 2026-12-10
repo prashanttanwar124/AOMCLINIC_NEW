@@ -17,6 +17,7 @@ import {
     update as updateAction,
 } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
 import { search as searchMedicinesAction } from '@/routes/admin/medicines';
 import { receipt } from '@/routes/admin/appointments';
 import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
@@ -110,6 +111,7 @@ type AppointmentHistoryItem = {
     appointmentType: string;
     session: string;
     status: string;
+    rubricChartsCount?: number;
     editable: EditableAppointment;
 };
 
@@ -140,6 +142,7 @@ type MedicineHistoryEntry = {
 
 type AppointmentCard = {
     id: number;
+    rubricChartsCount?: number;
     history: AppointmentHistoryItem[];
     appointmentDate: string;
     appointmentNumber: string | null;
@@ -223,6 +226,7 @@ type FormField = {
 type FormSection = {
     title: string;
     icon: string;
+    kind?: 'form' | 'rubric-chart';
     fields: FormField[];
 };
 
@@ -410,6 +414,12 @@ const FORM_SECTIONS: FormSection[] = [
             },
         ],
     },
+    {
+        title: 'Rubric Chart',
+        icon: 'pi pi-images',
+        kind: 'rubric-chart',
+        fields: [],
+    },
 ];
 
 function emptyEditable(): EditableAppointment {
@@ -582,6 +592,10 @@ const errorSectionCount = computed(() =>
 );
 
 function sectionHasData(section: FormSection): boolean {
+    if (section.kind === 'rubric-chart') {
+        return activeRubricChartsCount.value > 0;
+    }
+
     return section.fields.some((field) => {
         const val = form[field.key];
         if (Array.isArray(val)) {
@@ -645,6 +659,53 @@ const activeHistoryAppointment = computed<AppointmentHistoryItem | null>(() => {
         ) ?? null
     );
 });
+
+const rubricChartCounts = reactive<Record<number, number>>({});
+
+const activeRubricAppointmentId = computed<number>(
+    () => activeHistoryAppointmentId.value ?? props.appointment?.id ?? 0,
+);
+
+const activeRubricDateLabel = computed<string | null>(() => {
+    if (activeHistoryAppointment.value?.appointmentDateLabel) {
+        return activeHistoryAppointment.value.appointmentDateLabel;
+    }
+
+    return props.appointment?.appointmentDate
+        ? formatDate(props.appointment.appointmentDate)
+        : null;
+});
+
+const activeRubricChartsCount = computed<number>(() => {
+    const id = activeRubricAppointmentId.value;
+    if (!id) {
+        return 0;
+    }
+    if (id in rubricChartCounts) {
+        return rubricChartCounts[id];
+    }
+    if (activeHistoryAppointment.value?.rubricChartsCount !== undefined) {
+        return activeHistoryAppointment.value.rubricChartsCount;
+    }
+    if (
+        props.appointment?.id === id &&
+        props.appointment.rubricChartsCount !== undefined
+    ) {
+        return props.appointment.rubricChartsCount;
+    }
+
+    return 0;
+});
+
+function onRubricChartCountChange(payload: {
+    appointmentId: number;
+    count: number;
+}): void {
+    rubricChartCounts[payload.appointmentId] = payload.count;
+    void nextTick(() => {
+        formScrollerRef.value?.update();
+    });
+}
 
 watch(
     () => props.appointment,
@@ -1236,6 +1297,16 @@ function queueStatusSeverity(
                             {{ sectionErrorCount(section) }}
                         </span>
                         <span
+                            v-else-if="
+                                section.kind === 'rubric-chart' &&
+                                activeRubricChartsCount > 0
+                            "
+                            class="booking-modal-tab__count-badge"
+                            :title="`${activeRubricChartsCount} rubric ${activeRubricChartsCount === 1 ? 'chart' : 'charts'}`"
+                        >
+                            {{ activeRubricChartsCount }}
+                        </span>
+                        <span
                             v-else-if="sectionHasData(section)"
                             class="booking-modal-tab__indicator"
                         ></span>
@@ -1246,7 +1317,23 @@ function queueStatusSeverity(
                     ref="formScrollerRef"
                     class="booking-modal-form-pane"
                 >
-                    <form class="booking-modal-form" @submit.prevent="submitForm(true)">
+                    <AppointmentRubricChartTab
+                        v-if="dialogVisible && activeRubricAppointmentId"
+                        v-show="activeFormSection.kind === 'rubric-chart'"
+                        :appointment-id="activeRubricAppointmentId"
+                        :appointment-date-label="activeRubricDateLabel"
+                        :is-active="
+                            dialogVisible &&
+                            activeFormSection.kind === 'rubric-chart'
+                        "
+                        @count-change="onRubricChartCountChange"
+                    />
+
+                    <form
+                        v-show="activeFormSection.kind !== 'rubric-chart'"
+                        class="booking-modal-form"
+                        @submit.prevent="submitForm(true)"
+                    >
                         <div
                             :key="activeFormSection.title"
                             class="booking-form-card"
@@ -2216,6 +2303,27 @@ function queueStatusSeverity(
     font-weight: 700;
     line-height: 1;
     flex-shrink: 0;
+}
+
+.booking-modal-tab__count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--p-primary-500) 16%, var(--surface-card));
+    color: var(--p-primary-700);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.booking-modal-tab.is-active .booking-modal-tab__count-badge {
+    background: var(--p-primary-500);
+    color: #ffffff;
 }
 
 .booking-modal-tab__indicator {

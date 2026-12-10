@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
+import Column from 'primevue/column';
+import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Divider from 'primevue/divider';
+import IconField from 'primevue/iconfield';
+import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
+import InputText from 'primevue/inputtext';
+import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
+import { useToast } from 'primevue/usetoast';
 import { ref, computed, watch } from 'vue';
+import {
+    destroyClosureHistory,
+    update as updateBookingSettings,
+} from '@/actions/App/Http/Controllers/Admin/BookingSettingController';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
-import { bookingSettings } from '@/routes/admin';
 
 const canTeleportActions = useAdminHeaderTeleport();
+const toast = useToast();
 
 defineOptions({
     inheritAttrs: false,
@@ -27,6 +38,24 @@ defineOptions({
 type ClosureItem = {
     date: string;
     slot: string[];
+    reason?: string | null;
+};
+
+type ClosureHistoryItem = {
+    id: number;
+    closure_date: string;
+    date_label: string;
+    day_name: string;
+    year: number | null;
+    slots: string[];
+    is_full_day: boolean;
+    closure_type: 'scheduled_date' | 'booking_paused' | string;
+    status: string;
+    effective_status: 'upcoming' | 'active_today' | 'completed' | 'cancelled';
+    reason: string | null;
+    recorded_by: string | null;
+    recorded_at_label: string | null;
+    cancelled_at_label: string | null;
 };
 
 type SettingsData = {
@@ -44,9 +73,17 @@ type SettingsData = {
     notice_text: string | null;
 };
 
-const props = defineProps<{
-    settings: SettingsData;
-}>();
+const props = withDefaults(
+    defineProps<{
+        today?: string;
+        settings: SettingsData;
+        closureHistory?: ClosureHistoryItem[];
+    }>(),
+    {
+        today: '',
+        closureHistory: () => [],
+    },
+);
 
 const form = useForm<SettingsData>({
     morning_slot_capacity: props.settings.morning_slot_capacity,
@@ -96,7 +133,7 @@ const bookingRangeSummary = computed(() => {
     return `Active booking range: Today + next ${days - 1} days (${days} days total).`;
 });
 
-function handleBookingDaysInput(event: { value: string | number | null }): void {
+function handleBookingDaysInput(event: { value: string | number | string[] | null | undefined }): void {
     const parsed = Number(event.value);
 
     if (!Number.isNaN(parsed) && parsed >= 1) {
@@ -106,7 +143,7 @@ function handleBookingDaysInput(event: { value: string | number | null }): void 
 
 function handleCapacityInput(
     field: 'morning_slot_capacity' | 'evening_slot_capacity',
-    event: { value: string | number | null },
+    event: { value: string | number | string[] | null | undefined },
 ): void {
     const parsed = Number(event.value);
 
@@ -135,8 +172,158 @@ function toggleClosedDay(dayValue: number) {
     }
 }
 
-const newClosureDate = ref<Date | string | null>(null);
+const newClosureDate = ref<Date | null>(null);
 const newClosureSlots = ref<string[]>(['Morning', 'Evening']);
+const newClosureReason = ref('');
+
+// Closure history filters & safe inline delete state
+const historySearch = ref('');
+const historyStatusFilter = ref<'all' | 'upcoming' | 'completed' | 'cancelled'>('all');
+const historyYearFilter = ref<number | 'all'>('all');
+const confirmingHistoryDeleteId = ref<number | null>(null);
+const deletingHistoryId = ref<number | null>(null);
+
+const todayStr = computed(() => props.today || toDateString(new Date()));
+
+const currentYear = computed(() => {
+    const parsed = Number(todayStr.value.slice(0, 4));
+
+    return Number.isNaN(parsed) ? new Date().getFullYear() : parsed;
+});
+
+const historyYearOptions = computed(() => {
+    const years = Array.from(
+        new Set(
+            props.closureHistory
+                .map((item) => item.year)
+                .filter((year): year is number => year !== null),
+        ),
+    ).sort((a, b) => b - a);
+
+    return [
+        { label: 'All Years', value: 'all' as const },
+        ...years.map((year) => ({ label: String(year), value: year })),
+    ];
+});
+
+const historySummary = computed(() => {
+    const nonCancelled = props.closureHistory.filter(
+        (item) => item.effective_status !== 'cancelled',
+    );
+
+    return {
+        total: nonCancelled.length,
+        thisYear: nonCancelled.filter((item) => item.year === currentYear.value).length,
+        upcoming: nonCancelled.filter(
+            (item) =>
+                item.effective_status === 'upcoming' ||
+                item.effective_status === 'active_today',
+        ).length,
+        fullDay: nonCancelled.filter((item) => item.is_full_day).length,
+    };
+});
+
+const filteredClosureHistory = computed(() => {
+    const query = historySearch.value.trim().toLowerCase();
+
+    return props.closureHistory.filter((item) => {
+        if (historyStatusFilter.value === 'upcoming') {
+            if (
+                item.effective_status !== 'upcoming' &&
+                item.effective_status !== 'active_today'
+            ) {
+                return false;
+            }
+        } else if (
+            historyStatusFilter.value !== 'all' &&
+            item.effective_status !== historyStatusFilter.value
+        ) {
+            return false;
+        }
+
+        if (
+            historyYearFilter.value !== 'all' &&
+            item.year !== historyYearFilter.value
+        ) {
+            return false;
+        }
+
+        if (!query) {
+            return true;
+        }
+
+        const haystack = [
+            item.closure_date,
+            item.date_label,
+            item.day_name,
+            item.reason ?? '',
+            item.recorded_by ?? '',
+            ...item.slots,
+        ]
+            .join(' ')
+            .toLowerCase();
+
+        return haystack.includes(query);
+    });
+});
+
+function formatClosureDateLabel(dateStr: string): string {
+    const parts = dateStr.split('-').map(Number);
+
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+        return dateStr;
+    }
+
+    return new Intl.DateTimeFormat('en-GB', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    }).format(new Date(parts[0], parts[1] - 1, parts[2]));
+}
+
+function historyStatusLabel(status: ClosureHistoryItem['effective_status']): string {
+    switch (status) {
+        case 'active_today':
+            return 'Closed Today';
+        case 'upcoming':
+            return 'Upcoming';
+        case 'completed':
+            return 'Closed (Past)';
+        case 'cancelled':
+            return 'Reopened';
+    }
+}
+
+function historyStatusSeverity(
+    status: ClosureHistoryItem['effective_status'],
+): 'danger' | 'warn' | 'secondary' | 'info' {
+    switch (status) {
+        case 'active_today':
+            return 'danger';
+        case 'upcoming':
+            return 'warn';
+        case 'completed':
+            return 'secondary';
+        case 'cancelled':
+            return 'info';
+    }
+}
+
+function deleteClosureHistoryEntry(id: number): void {
+    if (deletingHistoryId.value !== null) {
+        return;
+    }
+
+    deletingHistoryId.value = id;
+    router.delete(destroyClosureHistory(id).url, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingHistoryId.value = null;
+            confirmingHistoryDeleteId.value = null;
+        },
+    });
+}
 
 function parseTimeToDate(timeStr: string | null): Date | null {
     if (!timeStr) {
@@ -219,40 +406,72 @@ function toggleNewClosureSlot(slotName: string) {
     }
 }
 
-function addClosure() {
-    if (!newClosureDate.value) {
-        return;
+function normalizeClosureDateInput(value: Date | string | null): string | null {
+    if (!value) {
+        return null;
     }
 
-    if (newClosureSlots.value.length === 0) {
-        return;
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return toDateString(value);
     }
 
-    const dateStr = newClosureDate.value instanceof Date
-        ? toDateString(newClosureDate.value)
-        : String(newClosureDate.value);
+    const raw = String(value).trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return raw;
+    }
+
+    const parsed = new Date(raw);
+
+    if (!Number.isNaN(parsed.getTime())) {
+        return toDateString(parsed);
+    }
+
+    return null;
+}
+
+function appendDraftClosureToForm(): boolean {
+    if (!newClosureDate.value || newClosureSlots.value.length === 0) {
+        return false;
+    }
+
+    const dateStr = normalizeClosureDateInput(newClosureDate.value);
+
+    if (!dateStr) {
+        toast.add({
+            severity: 'error',
+            summary: 'Invalid Date',
+            detail: 'Please choose a valid closure date from the calendar.',
+            life: 3500,
+        });
+
+        return false;
+    }
 
     const existingIndex = form.clinic_closures.findIndex(
-        (c) => c.date === dateStr
+        (c) => c.date === dateStr,
     );
 
     const closures = [...form.clinic_closures];
+    const trimmedReason = newClosureReason.value.trim() || null;
 
     if (existingIndex > -1) {
         const merged = Array.from(
             new Set([
                 ...closures[existingIndex].slot,
                 ...newClosureSlots.value,
-            ])
+            ]),
         );
         closures[existingIndex] = {
             ...closures[existingIndex],
             slot: merged,
+            reason: trimmedReason ?? closures[existingIndex].reason ?? null,
         };
     } else {
         closures.push({
             date: dateStr,
             slot: [...newClosureSlots.value],
+            reason: trimmedReason,
         });
     }
 
@@ -261,13 +480,12 @@ function addClosure() {
 
     newClosureDate.value = null;
     newClosureSlots.value = ['Morning', 'Evening'];
+    newClosureReason.value = '';
+
+    return true;
 }
 
-function removeClosure(index: number) {
-    form.clinic_closures = form.clinic_closures.filter((_, i) => i !== index);
-}
-
-function submitSettings() {
+function persistSettings(previousClosures?: ClosureItem[]): void {
     if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
     }
@@ -285,17 +503,59 @@ function submitSettings() {
         Math.trunc(Number(form.evening_slot_capacity) || 0),
     );
 
+    form.patch(updateBookingSettings().url, {
+        preserveScroll: true,
+        onError: (errors) => {
+            if (previousClosures) {
+                form.clinic_closures = previousClosures;
+            }
+
+            const firstError = Object.values(errors)[0];
+            toast.add({
+                severity: 'error',
+                summary: 'Could Not Save',
+                detail:
+                    typeof firstError === 'string' && firstError
+                        ? firstError
+                        : 'Please check the highlighted booking settings fields.',
+                life: 4000,
+            });
+        },
+    });
+}
+
+function addClosure(): void {
+    const previousClosures = form.clinic_closures.map((c) => ({
+        ...c,
+        slot: [...c.slot],
+    }));
+
+    if (!appendDraftClosureToForm()) {
+        return;
+    }
+
+    persistSettings(previousClosures);
+}
+
+function removeClosure(index: number): void {
+    const previousClosures = form.clinic_closures.map((c) => ({
+        ...c,
+        slot: [...c.slot],
+    }));
+    form.clinic_closures = form.clinic_closures.filter((_, i) => i !== index);
+    persistSettings(previousClosures);
+}
+
+function submitSettings(): void {
     if (newClosureDate.value) {
         if (newClosureSlots.value.length === 0) {
             newClosureSlots.value = ['Morning', 'Evening'];
         }
 
-        addClosure();
+        appendDraftClosureToForm();
     }
 
-    form.patch(bookingSettings().url, {
-        preserveScroll: true,
-    });
+    persistSettings();
 }
 </script>
 
@@ -615,13 +875,27 @@ function submitSettings() {
                                 </div>
                             </div>
 
+                            <div class="flex flex-col gap-1.5">
+                                <label for="closure_reason" class="text-xs font-bold text-color">
+                                    Reason / Note <span class="text-secondary-color font-normal">(Optional)</span>
+                                </label>
+                                <InputText
+                                    id="closure_reason"
+                                    v-model="newClosureReason"
+                                    placeholder="e.g., Diwali holiday, doctor out of town"
+                                    maxlength="255"
+                                    fluid
+                                />
+                            </div>
+
                             <Button
                                 label="Add Closure Rule"
                                 icon="pi pi-plus"
                                 size="small"
                                 severity="secondary"
                                 class="mt-2 w-full font-semibold"
-                                :disabled="!newClosureDate || newClosureSlots.length === 0"
+                                :loading="form.processing"
+                                :disabled="!newClosureDate || newClosureSlots.length === 0 || form.processing"
                                 @click="addClosure"
                             />
                         </div>
@@ -640,14 +914,26 @@ function submitSettings() {
                                 :key="closure.date"
                                 class="closure-item"
                             >
-                                <div class="flex flex-col gap-0.5">
-                                    <span class="font-bold text-sm text-color">{{ closure.date }}</span>
+                                <div class="flex flex-col gap-0.5 min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-sm text-color">{{ formatClosureDateLabel(closure.date) }}</span>
+                                        <Tag
+                                            v-if="closure.date < todayStr"
+                                            value="Past"
+                                            severity="secondary"
+                                            rounded
+                                            class="text-xxs px-2 py-0.5 font-bold"
+                                        />
+                                    </div>
+                                    <span v-if="closure.reason" class="text-xs text-secondary-color">
+                                        {{ closure.reason }}
+                                    </span>
                                     <div class="flex gap-1 mt-1">
                                         <Tag
                                             v-for="s in closure.slot"
                                             :key="s"
                                             :value="s"
-                                            :severity="s === 'Morning' ? 'warning' : 'info'"
+                                            :severity="s === 'Morning' ? 'warn' : 'info'"
                                             rounded
                                             class="text-xxs px-2 py-0.5 font-bold"
                                         />
@@ -655,6 +941,7 @@ function submitSettings() {
                                     <!-- Nested Validation Error Display -->
                                     <InputError :message="form.errors[`clinic_closures.${index}.date`]" />
                                     <InputError :message="form.errors[`clinic_closures.${index}.slot`]" />
+                                    <InputError :message="form.errors[`clinic_closures.${index}.reason`]" />
                                 </div>
                                 <Button
                                     icon="pi pi-trash"
@@ -662,6 +949,7 @@ function submitSettings() {
                                     text
                                     rounded
                                     size="small"
+                                    title="Remove active rule (kept in Closure History below)"
                                     @click="removeClosure(index)"
                                 />
                             </li>
@@ -679,8 +967,11 @@ function submitSettings() {
             </div>
         </div>
 
-        <!-- Submit Bar -->
-        <section class="page-card flex justify-end gap-3 mt-4">
+        <!-- Submit Bar for Settings Above -->
+        <section class="page-card settings-save-bar">
+            <span class="text-xs text-secondary-color">
+                Saving updates scheduling rules, session timings, and logs closure changes in history below.
+            </span>
             <Button
                 label="Save Settings"
                 icon="pi pi-save"
@@ -690,6 +981,235 @@ function submitSettings() {
                 @click="submitSettings"
             />
         </section>
+
+        <!-- Clinic Closure History (Permanent Log for Future Reference) -->
+        <article class="page-card closure-history-card">
+            <div class="closure-history-header">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="card-title">Clinic Closure History</h3>
+                        <Tag
+                            :value="`${props.closureHistory.length} records`"
+                            severity="secondary"
+                            rounded
+                            class="text-xxs px-2 py-0.5 font-bold"
+                        />
+                    </div>
+                    <p class="card-subtitle">
+                        Saved log of past, active, and reopened clinic closures for future reference.
+                    </p>
+                </div>
+
+                <div class="closure-history-stats">
+                    <div class="closure-stat-chip">
+                        <span>Total Closed</span>
+                        <strong>{{ historySummary.total }}</strong>
+                    </div>
+                    <div class="closure-stat-chip">
+                        <span>{{ currentYear }}</span>
+                        <strong>{{ historySummary.thisYear }}</strong>
+                    </div>
+                    <div class="closure-stat-chip">
+                        <span>Upcoming</span>
+                        <strong>{{ historySummary.upcoming }}</strong>
+                    </div>
+                    <div class="closure-stat-chip">
+                        <span>Full Day</span>
+                        <strong>{{ historySummary.fullDay }}</strong>
+                    </div>
+                </div>
+            </div>
+
+            <Divider class="my-3" />
+
+            <div class="closure-history-toolbar">
+                <div class="closure-history-pills">
+                    <button
+                        type="button"
+                        class="closure-filter-pill"
+                        :class="{ 'is-active': historyStatusFilter === 'all' }"
+                        @click="historyStatusFilter = 'all'"
+                    >
+                        All
+                    </button>
+                    <button
+                        type="button"
+                        class="closure-filter-pill"
+                        :class="{ 'is-active': historyStatusFilter === 'upcoming' }"
+                        @click="historyStatusFilter = 'upcoming'"
+                    >
+                        Upcoming &amp; Today
+                    </button>
+                    <button
+                        type="button"
+                        class="closure-filter-pill"
+                        :class="{ 'is-active': historyStatusFilter === 'completed' }"
+                        @click="historyStatusFilter = 'completed'"
+                    >
+                        Past / Closed
+                    </button>
+                    <button
+                        type="button"
+                        class="closure-filter-pill"
+                        :class="{ 'is-active': historyStatusFilter === 'cancelled' }"
+                        @click="historyStatusFilter = 'cancelled'"
+                    >
+                        Reopened
+                    </button>
+                </div>
+
+                <div class="closure-history-search-group">
+                    <Select
+                        v-model="historyYearFilter"
+                        :options="historyYearOptions"
+                        option-label="label"
+                        option-value="value"
+                        class="closure-year-select"
+                    />
+                    <IconField class="closure-search-field">
+                        <InputIcon class="pi pi-search" />
+                        <InputText
+                            v-model="historySearch"
+                            placeholder="Search date or reason..."
+                            class="closure-search-input"
+                        />
+                    </IconField>
+                </div>
+            </div>
+
+            <DataTable
+                v-if="filteredClosureHistory.length > 0"
+                :value="filteredClosureHistory"
+                data-key="id"
+                :paginator="filteredClosureHistory.length > 10"
+                :rows="10"
+                striped-rows
+                responsive-layout="scroll"
+                class="closure-history-datatable"
+            >
+                <Column header="Closure Date" style="min-width: 10rem">
+                    <template #body="{ data }">
+                        <div class="closure-cell-date">
+                            <strong>{{ data.date_label }}</strong>
+                            <span>{{ data.day_name }}</span>
+                        </div>
+                    </template>
+                </Column>
+
+                <Column header="Sessions Closed" style="min-width: 9rem">
+                    <template #body="{ data }">
+                        <div class="flex flex-wrap gap-1">
+                            <Tag
+                                v-if="data.is_full_day"
+                                value="Full Day"
+                                severity="danger"
+                                rounded
+                                class="text-xxs px-2 py-0.5 font-bold"
+                            />
+                            <template v-else>
+                                <Tag
+                                    v-for="slot in data.slots"
+                                    :key="slot"
+                                    :value="slot"
+                                    :severity="slot === 'Morning' ? 'warn' : 'info'"
+                                    rounded
+                                    class="text-xxs px-2 py-0.5 font-bold"
+                                />
+                            </template>
+                        </div>
+                    </template>
+                </Column>
+
+                <Column header="Reason & Type" style="min-width: 14rem">
+                    <template #body="{ data }">
+                        <div class="closure-cell-reason">
+                            <span class="closure-type-label">
+                                {{
+                                    data.closure_type === 'booking_paused'
+                                        ? 'Booking Paused'
+                                        : 'Scheduled Closure'
+                                }}
+                            </span>
+                            <p v-if="data.reason">{{ data.reason }}</p>
+                            <p v-else class="is-muted">No note added</p>
+                        </div>
+                    </template>
+                </Column>
+
+                <Column header="Status" style="min-width: 8.5rem">
+                    <template #body="{ data }">
+                        <Tag
+                            :value="historyStatusLabel(data.effective_status)"
+                            :severity="historyStatusSeverity(data.effective_status)"
+                            rounded
+                            class="text-xxs px-2 py-0.5 font-bold"
+                        />
+                    </template>
+                </Column>
+
+                <Column header="Recorded" style="min-width: 11rem">
+                    <template #body="{ data }">
+                        <div class="closure-cell-audit">
+                            <span>{{ data.recorded_by || 'System' }}</span>
+                            <small v-if="data.recorded_at_label">{{
+                                data.recorded_at_label
+                            }}</small>
+                        </div>
+                    </template>
+                </Column>
+
+                <Column header="Action" style="width: 7.5rem; text-align: right">
+                    <template #body="{ data }">
+                        <div
+                            v-if="confirmingHistoryDeleteId === data.id"
+                            class="closure-inline-confirm"
+                        >
+                            <span>Delete?</span>
+                            <button
+                                type="button"
+                                class="closure-inline-confirm__yes"
+                                :disabled="deletingHistoryId === data.id"
+                                @click="deleteClosureHistoryEntry(data.id)"
+                            >
+                                {{ deletingHistoryId === data.id ? '…' : 'Yes' }}
+                            </button>
+                            <button
+                                type="button"
+                                class="closure-inline-confirm__no"
+                                :disabled="deletingHistoryId === data.id"
+                                @click="confirmingHistoryDeleteId = null"
+                            >
+                                No
+                            </button>
+                        </div>
+                        <Button
+                            v-else
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            rounded
+                            size="small"
+                            title="Delete from history"
+                            @click="confirmingHistoryDeleteId = data.id"
+                        />
+                    </template>
+                </Column>
+            </DataTable>
+
+            <div v-else class="closures-empty mt-2">
+                <i class="pi pi-history text-4xl text-secondary-color opacity-50 mb-2"></i>
+                <p class="text-sm text-secondary-color italic font-medium">
+                    {{
+                        props.closureHistory.length === 0
+                            ? 'No clinic closure history recorded yet'
+                            : 'No closure records match your filter'
+                    }}
+                </p>
+                <p class="text-xxs text-secondary-color opacity-70 mt-1 max-w-xs">
+                    Whenever you schedule a closure date or pause online booking and save settings, it is stored here automatically.
+                </p>
+            </div>
+        </article>
     </div>
 </template>
 
@@ -1174,6 +1694,286 @@ function submitSettings() {
     background: var(--primary-color) !important;
     border-color: var(--primary-color) !important;
     color: #fff !important;
+}
+
+/* Clinic Closure History Card */
+.settings-save-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.closure-history-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.closure-history-datatable :deep(.p-datatable-table-container) {
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+}
+
+.closure-search-field {
+    width: 14rem;
+}
+
+.closure-search-field :deep(.p-inputtext) {
+    width: 100%;
+}
+
+.closure-history-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.closure-history-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary-color) 14%, var(--surface-card));
+    color: var(--primary-color);
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.closure-history-stats {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.closure-stat-chip {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 5.5rem;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-hover);
+}
+
+.closure-stat-chip span {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary-color);
+}
+
+.closure-stat-chip strong {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.closure-history-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.closure-history-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.closure-filter-pill {
+    padding: 0.38rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.closure-filter-pill:hover {
+    border-color: var(--primary-color);
+    color: var(--text-color);
+}
+
+.closure-filter-pill.is-active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.closure-history-search-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.closure-year-select {
+    width: 8.5rem;
+}
+
+.closure-search-input {
+    width: 14rem;
+}
+
+.closure-history-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+}
+
+.closure-history-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+}
+
+.closure-history-table th {
+    text-align: left;
+    padding: 0.7rem 0.9rem;
+    background: var(--surface-hover);
+    border-bottom: 1px solid var(--surface-border);
+    color: var(--text-secondary-color);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.closure-history-table td {
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--surface-border) 65%, transparent);
+    vertical-align: middle;
+}
+
+.closure-history-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.closure-history-table tbody tr.is-cancelled {
+    opacity: 0.72;
+}
+
+.closure-cell-date {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    white-space: nowrap;
+}
+
+.closure-cell-date strong {
+    color: var(--text-color);
+    font-weight: 700;
+}
+
+.closure-cell-date span {
+    font-size: 0.74rem;
+    color: var(--text-secondary-color);
+}
+
+.closure-cell-reason {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 11rem;
+}
+
+.closure-type-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary-color);
+}
+
+.closure-cell-reason p {
+    margin: 0;
+    color: var(--text-color);
+    font-size: 0.82rem;
+}
+
+.closure-cell-reason p.is-muted {
+    color: var(--text-secondary-color);
+    font-style: italic;
+}
+
+.closure-cell-audit {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    white-space: nowrap;
+}
+
+.closure-cell-audit span {
+    font-weight: 600;
+    color: var(--text-color);
+    font-size: 0.8rem;
+}
+
+.closure-cell-audit small {
+    color: var(--text-secondary-color);
+    font-size: 0.72rem;
+}
+
+.closure-inline-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--p-red-600);
+}
+
+.closure-inline-confirm__yes,
+.closure-inline-confirm__no {
+    border: none;
+    border-radius: 5px;
+    padding: 0.22rem 0.5rem;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.closure-inline-confirm__yes {
+    background: var(--p-red-500);
+    color: #ffffff;
+}
+
+.closure-inline-confirm__no {
+    background: var(--surface-hover);
+    color: var(--text-color);
+}
+
+.text-right {
+    text-align: right;
+}
+
+.min-w-0 {
+    min-width: 0;
+}
+
+.font-normal {
+    font-weight: 400;
 }
 
 </style>

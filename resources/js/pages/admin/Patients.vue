@@ -16,6 +16,7 @@ import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import PhoneNumberInput from '@/components/PhoneNumberInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
@@ -1676,15 +1677,24 @@ function submitPatientForm(): void {
                         <label for="patient_phone" class="form-label">
                             Phone Number <span class="required">*</span>
                         </label>
-                        <InputText
+                        <PhoneNumberInput
                             id="patient_phone"
-                            v-model="patientForm.phone"
+                            v-model:phone="patientForm.phone"
+                            v-model:country-code="patientForm.country_code"
+                            v-model:calling-code="patientForm.country_calling_code"
                             required
-                            fluid
                             placeholder="9876543210"
-                            :invalid="!!patientForm.errors.phone"
+                            :invalid="
+                                !!patientForm.errors.phone ||
+                                !!patientForm.errors.country_calling_code
+                            "
                         />
-                        <InputError :message="patientForm.errors.phone" />
+                        <InputError
+                            :message="
+                                patientForm.errors.phone ||
+                                patientForm.errors.country_calling_code
+                            "
+                        />
                     </div>
                 </div>
 
@@ -1947,16 +1957,26 @@ function submitPatientForm(): void {
                     <label for="unlink_patient_phone" class="dialog-field-label">
                         Own Phone Number <span class="required">*</span>
                     </label>
-                    <InputText
+                    <PhoneNumberInput
                         id="unlink_patient_phone"
-                        v-model="unlinkForm.phone"
+                        v-model:phone="unlinkForm.phone"
+                        v-model:country-code="unlinkForm.country_code"
+                        v-model:calling-code="unlinkForm.country_calling_code"
                         required
                         autofocus
-                        fluid
                         placeholder="9876543210"
-                        :invalid="!!unlinkForm.errors.phone"
+                        :invalid="
+                            !!unlinkForm.errors.phone ||
+                            !!unlinkForm.errors.country_calling_code
+                        "
                     />
-                    <InputError :message="unlinkForm.errors.phone" class="join-error-msg" />
+                    <InputError
+                        :message="
+                            unlinkForm.errors.phone ||
+                            unlinkForm.errors.country_calling_code
+                        "
+                        class="join-error-msg"
+                    />
                 </div>
 
                 <div class="field">

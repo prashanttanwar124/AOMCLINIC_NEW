@@ -59,9 +59,7 @@ class PatientController extends Controller
 
         return response()->json(
             $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient): array {
-                $effectivePhone = $patient->phone
-                    ? "+{$patient->country_calling_code} {$patient->phone}"
-                    : ($patient->parent?->phone ? "+{$patient->parent->country_calling_code} {$patient->parent->phone}" : null);
+                $effectivePhone = $patient->effectivePhone();
 
                 $rawAddress = $patient->address ?: $patient->parent?->address;
                 $rawCity = $patient->city ?: $patient->parent?->city;
@@ -70,9 +68,9 @@ class PatientController extends Controller
                     ->unique()
                     ->implode(', ');
 
-                $compactPhone = $patient->phone
-                    ? "+{$patient->country_calling_code}{$patient->phone}"
-                    : ($patient->parent?->phone ? "+{$patient->parent->country_calling_code}{$patient->parent->phone}" : null);
+                $compactPhone = $effectivePhone !== null
+                    ? preg_replace('/\s+/', '', $effectivePhone)
+                    : null;
 
                 $dependentSuffix = $patient->parent ? " [Dependent of {$patient->parent->name}]" : '';
 
@@ -99,7 +97,7 @@ class PatientController extends Controller
                         return [
                             'id' => $child->id,
                             'name' => $child->name,
-                            'phone' => $child->phone ? "+{$child->country_calling_code} {$child->phone}" : $effectivePhone,
+                            'phone' => $child->setRelation('parent', $patient)->effectivePhone() ?? $effectivePhone,
                             'address' => collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress,
                             'parent_id' => $patient->id,
                             'parent_name' => $patient->name,
@@ -476,16 +474,18 @@ class PatientController extends Controller
             $query->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $id]);
         }
 
-        $paginated = $query->with(['appointments.vital', 'children', 'parent'])
+        $paginated = $query->with([
+            'appointments' => fn ($aptQuery) => $aptQuery->with('vital')->withCount('rubricCharts'),
+            'children',
+            'parent',
+        ])
             ->orderBy('name')
             ->paginate(10)
             ->withQueryString();
 
         $paginated->getCollection()->transform(function (Patient $patient): array {
             $age = $patient->date_of_birth?->age;
-            $phone = $patient->phone
-                ? trim("{$patient->country_calling_code} {$patient->phone}")
-                : ($patient->parent?->phone ? trim("{$patient->parent->country_calling_code} {$patient->parent->phone}") : null);
+            $phone = $patient->effectivePhone();
             $effectiveAddress = $patient->address ?: $patient->parent?->address;
             $effectiveCity = $patient->city ?: $patient->parent?->city;
 
@@ -508,6 +508,7 @@ class PatientController extends Controller
 
                     return [
                         'id' => $appointment->id,
+                        'rubricChartsCount' => (int) ($appointment->rubric_charts_count ?? 0),
                         'appointmentDate' => $appointment->appointment_date?->toDateString(),
                         'appointmentDateLabel' => $appointment->appointment_date?->format('d M Y'),
                         'appointmentNumber' => $appointment->appointment_number,
@@ -520,7 +521,7 @@ class PatientController extends Controller
                         'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
                         'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
                         'age' => $age,
-                        'phone' => $phone ? "+{$phone}" : null,
+                        'phone' => $phone,
                         'email' => $patient->email,
                         'city' => $effectiveCity,
                         'dateOfBirth' => $patient->date_of_birth?->toDateString(),
@@ -618,6 +619,7 @@ class PatientController extends Controller
                 'appointmentType' => $apt['appointmentType'],
                 'session' => $apt['session'],
                 'status' => $apt['status'],
+                'rubricChartsCount' => (int) ($apt['rubricChartsCount'] ?? 0),
                 'editable' => $apt['editable'],
             ])->all();
 
@@ -635,7 +637,7 @@ class PatientController extends Controller
                 'patientNumber' => null,
                 'name' => $patient->name,
                 'email' => $patient->email,
-                'phone' => $phone ? "+{$phone}" : null,
+                'phone' => $phone,
                 'rawPhone' => $patient->phone ?: $patient->parent?->phone,
                 'ownPhone' => $patient->phone,
                 'countryCode' => $patient->country_code ?? $patient->parent?->country_code ?? 'IN',
@@ -653,9 +655,7 @@ class PatientController extends Controller
                     'id' => $child->id,
                     'name' => $child->name,
                     'email' => $child->email,
-                    'phone' => $child->phone
-                        ? trim("+{$child->country_calling_code} {$child->phone}")
-                        : ($phone ? "+{$phone}" : null),
+                    'phone' => $child->setRelation('parent', $patient)->effectivePhone() ?? $phone,
                     'ownPhone' => $child->phone,
                     'countryCode' => $child->country_code ?? $patient->country_code ?? 'IN',
                     'countryCallingCode' => $child->country_calling_code ?? $patient->country_calling_code ?? '91',
@@ -669,7 +669,7 @@ class PatientController extends Controller
                     'id' => $patient->parent->id,
                     'name' => $patient->parent->name,
                     'email' => $patient->parent->email,
-                    'phone' => $patient->parent->phone ? trim("+{$patient->parent->country_calling_code} {$patient->parent->phone}") : null,
+                    'phone' => $patient->parent->effectivePhone(),
                 ] : null,
             ];
         });
@@ -751,9 +751,7 @@ class PatientController extends Controller
         $patient = Patient::create($payload);
 
         if ($request->expectsJson()) {
-            $effectivePhone = $patient->phone
-                ? "+{$patient->country_calling_code} {$patient->phone}"
-                : ($parent?->phone ? "+{$parent->country_calling_code} {$parent->phone}" : null);
+            $effectivePhone = $patient->setRelation('parent', $parent)->effectivePhone();
 
             $deliveryAddress = collect([$patient->address, $patient->city])
                 ->filter(fn ($v) => filled($v))

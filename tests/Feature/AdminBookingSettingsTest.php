@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BookingSetting;
+use App\Models\ClinicClosureHistory;
 use App\Models\Patient;
 use App\Models\User;
 use Carbon\Carbon;
@@ -242,4 +243,102 @@ test('updating booking_open_days immediately controls patient booking date windo
             ->has('dateOptions', 1)
             ->where('dateOptions.0.value', '2026-12-03')
         );
+});
+
+test('booking settings records and preserves clinic closure history for past, cancelled, and paused closures', function () {
+    $this->travelTo(Carbon::parse('2026-12-10 10:00:00', 'Asia/Kolkata'));
+
+    $admin = User::factory()->create(['name' => 'Dr. Admin']);
+    $admin->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+    $admin->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 20,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $basePayload = [
+        'morning_slot_capacity' => 20,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'morning_opening_time' => '09:30',
+        'morning_closing_time' => '13:30',
+        'evening_opening_time' => '17:00',
+        'evening_closing_time' => '20:30',
+        'closed_days' => [],
+        'notice_enabled' => false,
+        'notice_text' => null,
+    ];
+
+    // 1. Add a past closure and an upcoming closure with reasons
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'clinic_closures' => [
+                ['date' => '2026-12-05', 'slot' => ['Morning', 'Evening'], 'reason' => 'Clinic maintenance'],
+                ['date' => '2026-12-25', 'slot' => ['Morning'], 'reason' => 'Christmas morning off'],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(ClinicClosureHistory::query()->count())->toBe(2);
+
+    // 2. Remove both from active list — past stays completed, upcoming is marked cancelled
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'clinic_closures' => [],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $pastEntry = ClinicClosureHistory::query()->whereDate('closure_date', '2026-12-05')->first();
+    $futureEntry = ClinicClosureHistory::query()->whereDate('closure_date', '2026-12-25')->first();
+
+    expect($pastEntry)->not->toBeNull()
+        ->and($pastEntry->status)->toBe(ClinicClosureHistory::STATUS_COMPLETED)
+        ->and($pastEntry->reason)->toBe('Clinic maintenance')
+        ->and($futureEntry)->not->toBeNull()
+        ->and($futureEntry->status)->toBe(ClinicClosureHistory::STATUS_CANCELLED)
+        ->and($futureEntry->cancelled_at)->not->toBeNull();
+
+    // 3. Pause online booking globally -> logged in closure history
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'booking_enabled' => false,
+            'notice_enabled' => true,
+            'notice_text' => 'Emergency doctor leave',
+            'clinic_closures' => [],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $pauseEntry = ClinicClosureHistory::query()
+        ->where('closure_type', ClinicClosureHistory::TYPE_BOOKING_PAUSED)
+        ->first();
+
+    expect($pauseEntry)->not->toBeNull()
+        ->and($pauseEntry->status)->toBe(ClinicClosureHistory::STATUS_ACTIVE)
+        ->and($pauseEntry->reason)->toBe('Emergency doctor leave');
+
+    // 4. Booking settings index exposes all 3 closureHistory records
+    $this->actingAs($admin)
+        ->get(route('admin.booking-settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookingSettings')
+            ->has('closureHistory', 3));
+
+    // 5. Admin can remove an individual closure history record
+    $this->actingAs($admin)
+        ->delete(route('admin.booking-settings.closure-history.destroy', $futureEntry))
+        ->assertRedirect();
+
+    expect(ClinicClosureHistory::query()->find($futureEntry->id))->toBeNull()
+        ->and(ClinicClosureHistory::query()->count())->toBe(2);
 });

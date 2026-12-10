@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AppointmentBookingController;
 use App\Http\Controllers\Admin\AppointmentController;
+use App\Http\Controllers\Admin\AppointmentRubricChartController;
 use App\Http\Controllers\Admin\BookingSettingController;
 use App\Http\Controllers\Admin\CertificateTypeController;
 use App\Http\Controllers\Admin\ClinicSettingController;
@@ -37,6 +38,11 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
         Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
         Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
+        Route::get('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'index'])->name('admin.appointments.rubric-charts.index');
+        Route::post('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'store'])->name('admin.appointments.rubric-charts.store');
+        Route::get('appointments/{appointment}/rubric-charts/{rubricChart}', [AppointmentRubricChartController::class, 'show'])->name('admin.appointments.rubric-charts.show');
+        Route::patch('appointments/{appointment}/rubric-charts/{rubricChart}', [AppointmentRubricChartController::class, 'update'])->name('admin.appointments.rubric-charts.update');
+        Route::delete('appointments/{appointment}/rubric-charts/{rubricChart}', [AppointmentRubricChartController::class, 'destroy'])->name('admin.appointments.rubric-charts.destroy');
         Route::delete('appointments/{appointment}', [AppointmentController::class, 'destroy'])->name('admin.appointments.destroy');
         Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
 
@@ -108,6 +114,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
 
         Route::get('booking-settings', [BookingSettingController::class, 'index'])->name('admin.booking-settings');
         Route::patch('booking-settings', [BookingSettingController::class, 'update'])->name('admin.booking-settings.update');
+        Route::delete('booking-settings/closure-history/{clinicClosureHistory}', [BookingSettingController::class, 'destroyClosureHistory'])->name('admin.booking-settings.closure-history.destroy');
 
         Route::get('clinic-settings', [ClinicSettingController::class, 'index'])->name('admin.clinic-settings');
         Route::post('clinic-settings', [ClinicSettingController::class, 'update'])->name('admin.clinic-settings.update');

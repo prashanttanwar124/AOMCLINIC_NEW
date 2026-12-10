@@ -2005,9 +2005,16 @@ select,
     color: #dc2626;
 }
 
+/* PrimeVue 4 stacked InputNumber renders buttons inside the input (1px inset), so keep all 4 input corners matching --p-form-field-border-radius */
 .p-inputnumber-stacked .p-inputnumber-input {
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
+    border-radius: var(--p-form-field-border-radius, 6px);
+}
+
+.p-inputnumber-stacked .p-inputnumber-button-group {
+    border-left: 1px solid var(--p-surface-200, var(--surface-border));
+    border-start-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px);
+    border-end-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px);
+    overflow: hidden;
 }
 
 .p-inputnumber-button {
@@ -2033,11 +2040,30 @@ select,
 }
 
 .p-inputnumber-stacked .p-inputnumber-increment-button {
-    border-start-end-radius: var(--p-form-field-border-radius, 6px) !important;
+    border-start-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px) !important;
+    border-bottom: 1px solid var(--p-surface-200, var(--surface-border)) !important;
 }
 
 .p-inputnumber-stacked .p-inputnumber-decrement-button {
-    border-end-end-radius: var(--p-form-field-border-radius, 6px) !important;
+    border-end-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px) !important;
+}
+
+.p-inputnumber-horizontal .p-inputnumber-input {
+    border-radius: 0;
+}
+
+.p-inputnumber-horizontal .p-inputnumber-decrement-button {
+    border-start-start-radius: var(--p-form-field-border-radius, 6px);
+    border-end-start-radius: var(--p-form-field-border-radius, 6px);
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.p-inputnumber-horizontal .p-inputnumber-increment-button {
+    border-start-end-radius: var(--p-form-field-border-radius, 6px);
+    border-end-end-radius: var(--p-form-field-border-radius, 6px);
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
 }
 
 .p-select-dropdown,

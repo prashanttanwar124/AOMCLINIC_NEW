@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AppointmentBookingController from '@/actions/App/Http/Controllers/Admin/AppointmentBookingController';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import InputError from '@/components/InputError.vue';
+import PhoneNumberInput from '@/components/PhoneNumberInput.vue';
 import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import http, { extractErrors } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
@@ -282,6 +283,8 @@ const parentPatientSuggestions = ref<any[]>([]);
 const newPatientForm = reactive({
     name: '',
     phone: '',
+    country_code: 'IN',
+    country_calling_code: '91',
     gender: '' as string | null,
     marital_status: '' as string | null,
     date_of_birth: '',
@@ -340,6 +343,8 @@ watch(selectedParentForDependent, (val) => {
 const openCreatePatientModal = (): void => {
     newPatientForm.name = '';
     newPatientForm.phone = '';
+    newPatientForm.country_code = 'IN';
+    newPatientForm.country_calling_code = '91';
     newPatientForm.gender = null;
     newPatientForm.marital_status = null;
     newPatientForm.date_of_birth = '';
@@ -947,14 +952,24 @@ const submit = (): void => {
                     </div>
                     <div v-if="!isNewPatientDependent" class="field">
                         <label for="qp_phone">Phone Number *</label>
-                        <InputText
+                        <PhoneNumberInput
                             id="qp_phone"
-                            v-model="newPatientForm.phone"
+                            v-model:phone="newPatientForm.phone"
+                            v-model:country-code="newPatientForm.country_code"
+                            v-model:calling-code="newPatientForm.country_calling_code"
                             required
-                            fluid
                             placeholder="9876543210"
+                            :invalid="
+                                !!createPatientErrors.phone ||
+                                !!createPatientErrors.country_calling_code
+                            "
                         />
-                        <InputError :message="createPatientErrors.phone" />
+                        <InputError
+                            :message="
+                                createPatientErrors.phone ||
+                                createPatientErrors.country_calling_code
+                            "
+                        />
                     </div>
                 </div>
                 <div class="booking-form-grid">

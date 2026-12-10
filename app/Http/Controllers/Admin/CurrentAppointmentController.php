@@ -35,10 +35,11 @@ class CurrentAppointmentController extends Controller
             ->with([
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
                 'patient.parent:id,phone,country_calling_code,city,address',
-                'patient.appointments',
+                'patient.appointments' => fn ($query) => $query->withCount('rubricCharts'),
                 'patient.appointments.vital',
                 'vital',
             ])
+            ->withCount('rubricCharts')
             ->whereDate('appointment_date', $today->toDateString())
             ->orderByRaw(
                 "CASE slot
@@ -304,6 +305,7 @@ class CurrentAppointmentController extends Controller
             'appointmentType' => $apt->setRelation('patient', $patient)->displayAppointmentType(),
             'session' => Appointment::sessionLabelForSlot($apt->slot),
             'status' => $apt->status,
+            'rubricChartsCount' => (int) ($apt->rubric_charts_count ?? 0),
             'editable' => [
                 'purpose_of_appointment' => $apt->purpose_of_appointment,
                 'chief_complaint' => $apt->chief_complaint,
@@ -362,6 +364,7 @@ class CurrentAppointmentController extends Controller
 
         return [
             'id' => $appointment->id,
+            'rubricChartsCount' => (int) ($appointment->rubric_charts_count ?? 0),
             'history' => $history,
             'appointmentDate' => $appointment->appointment_date?->toDateString(),
             'appointmentNumber' => $appointment->appointment_number,

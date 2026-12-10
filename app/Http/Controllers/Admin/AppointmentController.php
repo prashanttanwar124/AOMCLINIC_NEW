@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -134,10 +136,11 @@ class AppointmentController extends Controller
         $paginated = $query->with([
             'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
             'patient.parent:id,phone,country_calling_code,city,address',
-            'patient.appointments',
+            'patient.appointments' => fn ($query) => $query->withCount('rubricCharts'),
             'patient.appointments.vital',
             'vital',
         ])
+            ->withCount('rubricCharts')
             ->orderByDesc('appointment_date')
             ->orderByRaw("CASE slot WHEN 'M' THEN 0 WHEN 'E' THEN 1 ELSE 2 END")
             ->orderBy('appointment_order')
@@ -176,6 +179,7 @@ class AppointmentController extends Controller
                 'appointmentType' => $apt->setRelation('patient', $patient)->displayAppointmentType(),
                 'session' => Appointment::sessionLabelForSlot($apt->slot),
                 'status' => $apt->status,
+                'rubricChartsCount' => (int) ($apt->rubric_charts_count ?? 0),
                 'editable' => [
                     'purpose_of_appointment' => $apt->purpose_of_appointment,
                     'chief_complaint' => $apt->chief_complaint,
@@ -224,6 +228,7 @@ class AppointmentController extends Controller
 
             return [
                 'id' => $appointment->id,
+                'rubricChartsCount' => (int) ($appointment->rubric_charts_count ?? 0),
                 'history' => $history,
                 'appointmentDate' => $appointment->appointment_date?->toDateString(),
                 'appointmentNumber' => $appointment->appointment_number,
@@ -399,6 +404,13 @@ class AppointmentController extends Controller
         $patientName = $appointment->patient?->name ?? 'Walk-in patient';
         $tokenNumber = $appointment->appointment_number;
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+
+        $disk = Storage::disk(AppointmentRubricChart::STORAGE_DISK);
+        foreach ($appointment->rubricCharts()->get(['id', 'file_path']) as $chart) {
+            if ($disk->exists($chart->file_path)) {
+                $disk->delete($chart->file_path);
+            }
+        }
 
         $appointment->vital()->delete();
         $appointment->delete();
