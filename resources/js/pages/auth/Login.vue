@@ -6,7 +6,6 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import { store } from '@/actions/Laravel/Fortify/Http/Controllers/AuthenticatedSessionController';
 import InputError from '@/components/InputError.vue';
-import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
 import {
@@ -92,8 +91,6 @@ defineProps<{
             />
         </div>
     </Form>
-
-    <PasskeyVerify />
 
     <p class="staff-login__legal">
         By signing in, you agree to the clinic's

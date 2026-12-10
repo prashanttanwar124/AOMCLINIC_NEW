@@ -6,17 +6,13 @@ import { reactive } from 'vue';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
-import ManagePasskeys from '@/components/ManagePasskeys.vue';
 import ManageTwoFactor from '@/components/ManageTwoFactor.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
 import { edit } from '@/routes/security';
-import type { Passkey } from '@/types/auth';
 
 defineProps<{
     passwordRules: string;
-    canManagePasskeys?: boolean;
-    passkeys?: Passkey[];
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
@@ -126,15 +122,10 @@ const submit = async (): Promise<void> => {
         </form>
     </div>
 
-    <ManageTwoFactor
-        :canManageTwoFactor="canManageTwoFactor"
-        :requiresConfirmation="requiresConfirmation"
-        :twoFactorEnabled="twoFactorEnabled"
-    />
-
-        <ManagePasskeys
-            :canManagePasskeys="canManagePasskeys"
-            :passkeys="passkeys"
+        <ManageTwoFactor
+            :canManageTwoFactor="canManageTwoFactor"
+            :requiresConfirmation="requiresConfirmation"
+            :twoFactorEnabled="twoFactorEnabled"
         />
     </div>
 </template>
