@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import { definePreset } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
@@ -62,7 +62,73 @@ if (typeof reverbKey === 'string' && reverbKey.trim() !== '') {
     });
 }
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const platformBrand = 'ClinicConnect';
+
+type PageMetaSnapshot = {
+    component?: string;
+    props?: {
+        name?: string;
+        clinic?: {
+            name?: string | null;
+        };
+    };
+};
+
+let currentPageComponent = '';
+let currentClinicName = '';
+
+function syncPageMeta(snapshot?: PageMetaSnapshot | null): void {
+    if (!snapshot) {
+        return;
+    }
+
+    if (typeof snapshot.component === 'string') {
+        currentPageComponent = snapshot.component;
+    }
+
+    const clinicName =
+        snapshot.props?.clinic?.name?.trim() ||
+        snapshot.props?.name?.trim() ||
+        '';
+
+    if (clinicName) {
+        currentClinicName = clinicName;
+    }
+}
+
+if (typeof document !== 'undefined') {
+    const initialRaw = document
+        .getElementById('app')
+        ?.getAttribute('data-page');
+
+    if (initialRaw) {
+        try {
+            syncPageMeta(JSON.parse(initialRaw) as PageMetaSnapshot);
+        } catch {
+            // Ignore malformed initial payload; router navigate event will sync it.
+        }
+    }
+}
+
+router.on('success', (event) => {
+    syncPageMeta(event.detail.page as PageMetaSnapshot);
+});
+
+router.on('navigate', (event) => {
+    syncPageMeta(event.detail.page as PageMetaSnapshot);
+});
+
+function resolvePageBrand(): string {
+    const isStaffWorkspace =
+        currentPageComponent.startsWith('admin/') ||
+        currentPageComponent.startsWith('auth/');
+
+    if (isStaffWorkspace) {
+        return platformBrand;
+    }
+
+    return currentClinicName || platformBrand;
+}
 
 const MediCare = definePreset(Aura, {
     primitive: {
@@ -98,8 +164,23 @@ const MediCare = definePreset(Aura, {
 });
 
 createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => {
+        const brand = resolvePageBrand();
+        const trimmed = title?.trim() ?? '';
+
+        if (!trimmed) {
+            return brand;
+        }
+
+        if (trimmed.toLowerCase().includes(brand.toLowerCase())) {
+            return trimmed;
+        }
+
+        return `${trimmed} · ${brand}`;
+    },
     layout: (name) => {
+        currentPageComponent = name;
+
         switch (true) {
             case name === 'Welcome':
                 return null;
@@ -128,7 +209,10 @@ createInertiaApp({
         }
     },
     progress: {
-        color: '#4B5563',
+        delay: 60,
+        color: '#0d9488',
+        includeCSS: true,
+        showSpinner: true,
     },
     withApp(app) {
         app.use(PrimeVue, {

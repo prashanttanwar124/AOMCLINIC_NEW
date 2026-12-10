@@ -187,7 +187,13 @@ function formatTime(timeStr?: string | null): string {
 
 <template>
     <div class="home-page">
-        <Head :title="props.clinic.name" />
+        <Head
+            :title="
+                props.clinic.tagline
+                    ? `${props.clinic.name} · ${props.clinic.tagline}`
+                    : props.clinic.name
+            "
+        />
 
         <!-- Clean Frosted Topbar -->
         <header class="home-header">

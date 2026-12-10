@@ -78,7 +78,7 @@ function printDocument(): void {
 
 <template>
     <div class="legal-page">
-        <Head :title="`${pageTitle} - ${clinic.name}`" />
+        <Head :title="pageTitle" />
 
         <div class="legal-shell">
             <!-- Top Brand Bar -->

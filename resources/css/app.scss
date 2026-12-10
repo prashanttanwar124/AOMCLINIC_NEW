@@ -3065,3 +3065,57 @@ select,
         display: inline-flex;
     }
 }
+
+/* High-Visibility Top Navigation Loader (Inertia NProgress) */
+#nprogress {
+    z-index: 99999 !important;
+}
+
+#nprogress .bar {
+    height: 4px !important;
+    background: linear-gradient(
+        90deg,
+        #0f766e 0%,
+        #14b8a6 55%,
+        #2dd4bf 100%
+    ) !important;
+    box-shadow: 0 1px 10px rgba(20, 184, 166, 0.55) !important;
+    z-index: 99999 !important;
+}
+
+#nprogress .peg {
+    width: 120px !important;
+    box-shadow:
+        0 0 14px #14b8a6,
+        0 0 6px #2dd4bf !important;
+}
+
+#nprogress .spinner {
+    top: 12px !important;
+    right: 12px !important;
+    z-index: 99999 !important;
+    padding: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(15, 118, 110, 0.2);
+    box-shadow: 0 4px 12px rgba(15, 45, 38, 0.14);
+    backdrop-filter: blur(8px);
+}
+
+#nprogress .spinner-icon {
+    width: 18px !important;
+    height: 18px !important;
+    border-width: 2.5px !important;
+    border-top-color: #0f766e !important;
+    border-left-color: #14b8a6 !important;
+}
+
+.app-dark #nprogress .spinner {
+    background: rgba(15, 23, 42, 0.92);
+    border-color: rgba(45, 212, 191, 0.3);
+}
+
+.app-dark #nprogress .spinner-icon {
+    border-top-color: #2dd4bf !important;
+    border-left-color: #5eead4 !important;
+}
