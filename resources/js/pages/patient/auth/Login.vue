@@ -19,6 +19,7 @@ defineOptions({
         title: 'Welcome back',
         description:
             'Sign in with your phone number or email to book & manage your visits',
+        showBlessing: true,
     },
 });
 

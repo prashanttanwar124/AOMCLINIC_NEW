@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { parseLegalDocument } from '@/lib/legalDocument';
 import { home } from '@/routes';
 import {
@@ -30,6 +30,17 @@ const props = defineProps<{
 }>();
 
 const isTerms = computed(() => props.activeDocument === 'terms');
+const isCompactLogo = ref(false);
+
+function handleLogoLoad(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+
+    if (!img || !img.naturalHeight) {
+        return;
+    }
+
+    isCompactLogo.value = img.naturalWidth / img.naturalHeight <= 1.5;
+}
 
 const pageTitle = computed(() =>
     isTerms.value ? 'Terms & Conditions' : 'Privacy Policy',
@@ -61,11 +72,16 @@ function printDocument(): void {
                         :src="clinic.logoUrl"
                         :alt="clinic.name"
                         class="legal-brand__logo"
+                        :class="{ 'is-square': isCompactLogo }"
+                        @load="handleLogoLoad"
                     />
                     <span v-else class="legal-brand__mark" aria-hidden="true">
                         <i class="pi pi-heart-fill"></i>
                     </span>
-                    <span class="legal-brand__text">
+                    <span
+                        v-if="!clinic.logoUrl || isCompactLogo"
+                        class="legal-brand__text"
+                    >
                         <strong>{{ clinic.name }}</strong>
                         <small>{{ clinic.tagline }}</small>
                     </span>
@@ -242,10 +258,19 @@ function printDocument(): void {
 }
 
 .legal-brand__logo {
+    display: block;
+    height: 2.75rem;
+    width: auto;
+    max-width: 13rem;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.legal-brand__logo.is-square {
     width: 2.5rem;
     height: 2.5rem;
+    padding: 0.18rem;
     border-radius: 11px;
-    object-fit: cover;
     border: 1px solid #dce8e2;
     background: #ffffff;
 }

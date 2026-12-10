@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import ClinicBlessingCard from '@/components/ClinicBlessingCard.vue';
 import {
     privacy as privacyRoute,
     terms as termsRoute,
@@ -70,6 +71,17 @@ const props = withDefaults(
 
 const page = usePage();
 const isPatientAuthenticated = computed(() => Boolean(page.props.auth.patient));
+const isCompactLogo = ref(false);
+
+function handleLogoLoad(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+
+    if (!img || !img.naturalHeight) {
+        return;
+    }
+
+    isCompactLogo.value = img.naturalWidth / img.naturalHeight <= 1.5;
+}
 
 const doctorSubtitle = computed(() =>
     [props.clinic.doctorQualifications, props.clinic.doctorTitle]
@@ -180,6 +192,8 @@ function formatTime(timeStr?: string | null): string {
                         :src="props.clinic.logoUrl"
                         :alt="props.clinic.name"
                         class="welcome-brand__logo"
+                        :class="{ 'is-square': isCompactLogo }"
+                        @load="handleLogoLoad"
                     />
                     <span
                         v-else
@@ -188,7 +202,10 @@ function formatTime(timeStr?: string | null): string {
                     >
                         <i class="pi pi-heart-fill"></i>
                     </span>
-                    <div class="welcome-brand__copy">
+                    <div
+                        v-if="!props.clinic.logoUrl || isCompactLogo"
+                        class="welcome-brand__copy"
+                    >
                         <strong class="welcome-brand__name">{{
                             props.clinic.name
                         }}</strong>
@@ -260,82 +277,89 @@ function formatTime(timeStr?: string | null): string {
 
             <!-- Calm Emerald Patient Hero -->
             <section class="welcome-hero">
-                <div class="welcome-hero__content">
-                    <div class="welcome-hero__badges">
-                        <span
-                            class="welcome-status-pill"
-                            :class="{
-                                'is-closed': !props.schedule.bookingEnabled,
-                            }"
-                        >
-                            <span class="welcome-status-pill__dot"></span>
-                            {{
-                                props.schedule.bookingEnabled
-                                    ? 'Online Booking Open'
-                                    : 'Online Booking Paused'
-                            }}
-                        </span>
-
-                        <span
-                            v-if="props.clinic.doctorName"
-                            class="welcome-doctor-pill"
-                        >
-                            <i class="pi pi-verified"></i>
-                            <span>{{ props.clinic.doctorName }}</span>
-                        </span>
-                    </div>
-
-                    <h1 class="welcome-hero__title">
-                        Compassionate homeopathic care, simplified for you &amp;
-                        your family.
-                    </h1>
-
-                    <p class="welcome-hero__subtitle">
-                        Welcome to <strong>{{ props.clinic.name }}</strong
-                        >. Book morning or evening tokens, track the live
-                        consultation queue from home, and request repeat
-                        medicines directly from your patient portal.
-                    </p>
-
-                    <div class="welcome-hero__actions">
-                        <Link
-                            :href="
-                                isPatientAuthenticated
-                                    ? patientDashboard()
-                                    : patientLogin()
-                            "
-                            class="welcome-hero-btn welcome-hero-btn--primary"
-                        >
-                            <span>{{
-                                isPatientAuthenticated
-                                    ? 'Open My Dashboard'
-                                    : 'Sign In to Patient Portal'
-                            }}</span>
-                            <i class="pi pi-arrow-right"></i>
-                        </Link>
-
-                        <Link
-                            :href="
-                                props.schedule.bookingEnabled
-                                    ? patientAppointmentsCreate()
-                                    : patientLiveStatus()
-                            "
-                            class="welcome-hero-btn welcome-hero-btn--ghost"
-                        >
-                            <i
-                                :class="
+                <div class="welcome-hero__body">
+                    <div class="welcome-hero__content">
+                        <div class="welcome-hero__badges">
+                            <span
+                                class="welcome-status-pill"
+                                :class="{
+                                    'is-closed': !props.schedule.bookingEnabled,
+                                }"
+                            >
+                                <span class="welcome-status-pill__dot"></span>
+                                {{
                                     props.schedule.bookingEnabled
-                                        ? 'pi pi-calendar-plus'
-                                        : 'pi pi-bolt'
+                                        ? 'Online Booking Open'
+                                        : 'Online Booking Paused'
+                                }}
+                            </span>
+
+                            <span
+                                v-if="props.clinic.doctorName"
+                                class="welcome-doctor-pill"
+                            >
+                                <i class="pi pi-verified"></i>
+                                <span>{{ props.clinic.doctorName }}</span>
+                            </span>
+                        </div>
+
+                        <h1 class="welcome-hero__title">
+                            Compassionate homeopathic care, simplified for you
+                            &amp; your family.
+                        </h1>
+
+                        <p class="welcome-hero__subtitle">
+                            Welcome to <strong>{{ props.clinic.name }}</strong
+                            >. Book morning or evening tokens, track the live
+                            consultation queue from home, and request repeat
+                            medicines directly from your patient portal.
+                        </p>
+
+                        <div class="welcome-hero__actions">
+                            <Link
+                                :href="
+                                    isPatientAuthenticated
+                                        ? patientDashboard()
+                                        : patientLogin()
                                 "
-                            ></i>
-                            <span>{{
-                                props.schedule.bookingEnabled
-                                    ? 'Book a Visit'
-                                    : 'Check Live Queue'
-                            }}</span>
-                        </Link>
+                                class="welcome-hero-btn welcome-hero-btn--primary"
+                            >
+                                <span>{{
+                                    isPatientAuthenticated
+                                        ? 'Open My Dashboard'
+                                        : 'Sign In to Patient Portal'
+                                }}</span>
+                                <i class="pi pi-arrow-right"></i>
+                            </Link>
+
+                            <Link
+                                :href="
+                                    props.schedule.bookingEnabled
+                                        ? patientAppointmentsCreate()
+                                        : patientLiveStatus()
+                                "
+                                class="welcome-hero-btn welcome-hero-btn--ghost"
+                            >
+                                <i
+                                    :class="
+                                        props.schedule.bookingEnabled
+                                            ? 'pi pi-calendar-plus'
+                                            : 'pi pi-bolt'
+                                    "
+                                ></i>
+                                <span>{{
+                                    props.schedule.bookingEnabled
+                                        ? 'Book a Visit'
+                                        : 'Check Live Queue'
+                                }}</span>
+                            </Link>
+                        </div>
                     </div>
+
+                    <ClinicBlessingCard
+                        variant="hero"
+                        class="welcome-hero__blessing"
+                    />
                 </div>
 
                 <!-- Above-the-Fold Session Glance Bar -->
@@ -763,13 +787,21 @@ function formatTime(timeStr?: string | null): string {
 }
 
 .welcome-brand__logo {
+    display: block;
+    height: 2.9rem;
+    width: auto;
+    max-width: 13.5rem;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.welcome-brand__logo.is-square {
     width: 2.75rem;
     height: 2.75rem;
+    padding: 0.2rem;
     border-radius: 12px;
-    object-fit: cover;
     border: 1px solid var(--w-border);
     background: #ffffff;
-    flex-shrink: 0;
 }
 
 .welcome-brand__mark {
@@ -924,12 +956,24 @@ function formatTime(timeStr?: string | null): string {
     overflow: hidden;
 }
 
+.welcome-hero__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(19rem, 0.92fr);
+    gap: 1.65rem;
+    align-items: stretch;
+    padding: 2.15rem 2.25rem 1.85rem;
+}
+
 .welcome-hero__content {
-    padding: 2.25rem 2.35rem 1.85rem;
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
-    max-width: 50rem;
+    justify-content: center;
+    gap: 1.05rem;
+    min-width: 0;
+}
+
+.welcome-hero__blessing {
+    min-height: 15.5rem;
 }
 
 .welcome-hero__badges {
@@ -1672,6 +1716,15 @@ function formatTime(timeStr?: string | null): string {
 
 /* Responsive Adjustments */
 @media (max-width: 960px) {
+    .welcome-hero__body {
+        grid-template-columns: 1fr;
+        gap: 1.35rem;
+    }
+
+    .welcome-hero__blessing {
+        min-height: 12.5rem;
+    }
+
     .welcome-grid {
         grid-template-columns: 1fr;
     }
@@ -1682,12 +1735,13 @@ function formatTime(timeStr?: string | null): string {
         padding: 1.1rem 0.95rem 2.25rem;
     }
 
-    .welcome-hero__content {
-        padding: 1.55rem 1.35rem 1.35rem;
+    .welcome-hero__body {
+        padding: 1.45rem 1.25rem 1.3rem;
+        gap: 1.15rem;
     }
 
     .welcome-hero__glance {
-        padding: 0.9rem 1.35rem 1.05rem;
+        padding: 0.9rem 1.25rem 1.05rem;
     }
 
     .welcome-services-grid,
