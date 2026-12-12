@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
@@ -7,14 +6,15 @@ import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import InputError from '@/components/InputError.vue';
-import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
-import { isIstSessionCutoffPassed } from '@/lib/ist';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
     create as bookAppointment,
     destroy as destroyAppointment,
     update as updateAppointment,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import InputError from '@/components/InputError.vue';
+import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
+import { isIstSessionCutoffPassed } from '@/lib/ist';
 
 type UpcomingAppointment = {
     id: number;
@@ -92,18 +92,23 @@ defineOptions({
 const page = usePage();
 const currentPatientName = computed(() => page.props.auth.patient?.name ?? '');
 const pageError = computed(
-    () => (page.props.errors as Record<string, string> | undefined)?.appointment ?? null,
+    () =>
+        (page.props.errors as Record<string, string> | undefined)
+            ?.appointment ?? null,
 );
 
 const activeTab = ref<'upcoming' | 'past'>('upcoming');
 const selectedMemberId = ref<number | null>(null);
 
-const familyMemberList = computed<FamilyMember[]>(() => props.familyMembers ?? []);
+const familyMemberList = computed<FamilyMember[]>(
+    () => props.familyMembers ?? [],
+);
 
 const selectedMember = computed<FamilyMember | null>(() => {
     if (selectedMemberId.value === null) {
         return null;
     }
+
     return (
         familyMemberList.value.find((m) => m.id === selectedMemberId.value) ??
         null
@@ -114,6 +119,7 @@ const filteredUpcomingAppointments = computed<UpcomingAppointment[]>(() => {
     if (selectedMemberId.value === null) {
         return props.upcomingAppointments;
     }
+
     return props.upcomingAppointments.filter(
         (apt) => apt.patientId === selectedMemberId.value,
     );
@@ -123,6 +129,7 @@ const filteredPastAppointments = computed<PastAppointment[]>(() => {
     if (selectedMemberId.value === null) {
         return props.pastAppointments;
     }
+
     return props.pastAppointments.filter(
         (apt) => apt.patientId === selectedMemberId.value,
     );
@@ -133,9 +140,11 @@ function countForMemberInActiveTab(memberId: number | null): number {
         activeTab.value === 'upcoming'
             ? props.upcomingAppointments
             : props.pastAppointments;
+
     if (memberId === null) {
         return list.length;
     }
+
     return list.filter((apt) => apt.patientId === memberId).length;
 }
 
@@ -186,10 +195,18 @@ type TokenGroupOption = {
     isCurrent: boolean;
 };
 
-const editForm = useForm({
+type EditAppointmentForm = {
+    appointment_date: string;
+    appointment_session: string;
+    appointment_number: number | null;
+    reason_for_visit: string;
+    appointment?: string;
+};
+
+const editForm = useForm<EditAppointmentForm>({
     appointment_date: '',
     appointment_session: '',
-    appointment_number: null as number | null,
+    appointment_number: null,
     reason_for_visit: '',
 });
 
@@ -335,13 +352,16 @@ watch(
         if (!editDialogVisible.value) {
             return;
         }
+
         const currentSessionOpt = editSessionOptions.value.find(
             (s) => s.value === editForm.appointment_session && !s.disabled,
         );
+
         if (!currentSessionOpt) {
             const firstOpen = editSessionOptions.value.find((s) => !s.disabled);
             editForm.appointment_session = firstOpen?.value ?? '';
         }
+
         editForm.appointment_number = null;
     },
 );
@@ -361,17 +381,20 @@ watch(
             const matchingGroup = groups.find(
                 (g) => g.token === editForm.appointment_number,
             );
+
             if (!matchingGroup) {
                 const ownGroup = groups.find((g) => g.isCurrent);
                 editForm.appointment_number =
                     ownGroup?.token ?? groups[0]?.token ?? null;
             }
+
             return;
         }
 
         const stillValid = groups.some(
             (g) => g.token === editForm.appointment_number,
         );
+
         if (!stillValid) {
             editForm.appointment_number = groups[0]?.token ?? null;
         }
@@ -454,10 +477,14 @@ function formatToken(token: string | number | null): string {
         <Head title="My Visits" />
 
         <header class="care-page-header">
-            <span class="care-page-header__eyebrow">Visit History &amp; Schedule</span>
+            <span class="care-page-header__eyebrow">
+                <i class="pi pi-calendar"></i>
+                Visit History &amp; Schedule
+            </span>
             <h1 class="care-page-header__title">My Visits</h1>
             <p class="care-page-header__sub">
-                View upcoming bookings, reschedule before session start, or check past visit notes.
+                View upcoming bookings, reschedule before session start, or
+                check past visit notes.
             </p>
         </header>
 
@@ -553,7 +580,9 @@ function formatToken(token: string | number | null): string {
                     </span>
                     <span class="family-chip__name">
                         {{ member.name }}
-                        <em v-if="member.isSelf" class="family-chip__self">(Self)</em>
+                        <em v-if="member.isSelf" class="family-chip__self"
+                            >(Self)</em
+                        >
                     </span>
                     <span class="family-chip__count">
                         {{ countForMemberInActiveTab(member.id) }}
@@ -568,16 +597,16 @@ function formatToken(token: string | number | null): string {
 
         <!-- Upcoming Tab -->
         <section v-if="activeTab === 'upcoming'" class="page-card appt-panel">
-            <div v-if="filteredUpcomingAppointments.length > 0" class="appt-list">
+            <div
+                v-if="filteredUpcomingAppointments.length > 0"
+                class="appt-list"
+            >
                 <article
                     v-for="visit in filteredUpcomingAppointments"
                     :key="visit.id"
                     class="appt-card"
                 >
-                    <div
-                        class="appt-card__token"
-                        :class="visit.sessionValue"
-                    >
+                    <div class="appt-card__token" :class="visit.sessionValue">
                         <span class="appt-card__token-label">TOKEN</span>
                         <strong>{{ formatToken(visit.number) }}</strong>
                     </div>
@@ -588,7 +617,9 @@ function formatToken(token: string | number | null): string {
                             <Tag
                                 :value="visit.session"
                                 :severity="
-                                    visit.session === 'Morning' ? 'warn' : 'info'
+                                    visit.session === 'Morning'
+                                        ? 'warn'
+                                        : 'info'
                                 "
                                 class="appt-tag"
                             />
@@ -633,9 +664,9 @@ function formatToken(token: string | number | null): string {
                             />
                             <Button
                                 label="Cancel"
-                                icon="pi pi-trash"
+                                icon="pi pi-times"
                                 severity="danger"
-                                text
+                                outlined
                                 size="small"
                                 class="appt-btn"
                                 @click="openCancelDialog(visit)"
@@ -702,7 +733,9 @@ function formatToken(token: string | number | null): string {
                             <Tag
                                 :value="visit.session"
                                 :severity="
-                                    visit.session === 'Morning' ? 'warn' : 'info'
+                                    visit.session === 'Morning'
+                                        ? 'warn'
+                                        : 'info'
                                 "
                                 class="appt-tag"
                             />
@@ -773,6 +806,7 @@ function formatToken(token: string | number | null): string {
         <Dialog
             v-model:visible="editDialogVisible"
             modal
+            dismissable-mask
             header="Edit Appointment"
             :style="{ width: '540px', maxWidth: '95vw' }"
         >
@@ -804,9 +838,13 @@ function formatToken(token: string | number | null): string {
                             placeholder="Select date"
                             fluid
                             :invalid="!!editForm.errors.appointment_date"
-                            @update:model-value="editForm.appointment_number = null"
+                            @update:model-value="
+                                editForm.appointment_number = null
+                            "
                         />
-                        <InputError :message="editForm.errors.appointment_date" />
+                        <InputError
+                            :message="editForm.errors.appointment_date"
+                        />
                     </div>
                 </div>
 
@@ -844,7 +882,9 @@ function formatToken(token: string | number | null): string {
                             </span>
                         </button>
                     </div>
-                    <InputError :message="editForm.errors.appointment_session" />
+                    <InputError
+                        :message="editForm.errors.appointment_session"
+                    />
                 </div>
 
                 <div class="field">
@@ -870,7 +910,8 @@ function formatToken(token: string | number | null): string {
                                 {{ group.label }}
                             </span>
                             <small class="edit-token-pill__meta">
-                                #{{ formatToken(group.token) }}{{ group.isCurrent ? ' (Current)' : '' }}
+                                #{{ formatToken(group.token)
+                                }}{{ group.isCurrent ? ' (Current)' : '' }}
                             </small>
                         </button>
                     </div>
@@ -904,7 +945,6 @@ function formatToken(token: string | number | null): string {
                         label="Cancel"
                         severity="secondary"
                         outlined
-                        size="small"
                         class="appt-btn"
                         :disabled="editForm.processing"
                         @click="editDialogVisible = false"
@@ -914,7 +954,6 @@ function formatToken(token: string | number | null): string {
                         form="edit-patient-appointment-form"
                         label="Save Changes"
                         icon="pi pi-check"
-                        size="small"
                         class="appt-btn"
                         :loading="editForm.processing"
                         :disabled="!editForm.appointment_number"
@@ -927,14 +966,19 @@ function formatToken(token: string | number | null): string {
         <Dialog
             v-model:visible="cancelDialogVisible"
             modal
+            dismissable-mask
             header="Cancel Appointment"
             :style="{ width: '420px', maxWidth: '95vw' }"
         >
             <p class="cancel-text">
                 Are you sure you want to cancel your
                 <strong>{{ cancellingVisit?.session }}</strong> appointment
-                (<strong>Token #{{ formatToken(cancellingVisit?.number ?? null) }}</strong>)
-                on <strong>{{ cancellingVisit?.date }}</strong>?
+                (<strong
+                    >Token #{{
+                        formatToken(cancellingVisit?.number ?? null)
+                    }}</strong
+                >) on <strong>{{ cancellingVisit?.date }}</strong
+                >?
             </p>
 
             <template #footer>
@@ -944,7 +988,6 @@ function formatToken(token: string | number | null): string {
                         label="Keep Appointment"
                         severity="secondary"
                         outlined
-                        size="small"
                         class="appt-btn"
                         :disabled="isCancelling"
                         @click="cancelDialogVisible = false"
@@ -952,9 +995,8 @@ function formatToken(token: string | number | null): string {
                     <Button
                         type="button"
                         label="Yes, Cancel"
-                        icon="pi pi-trash"
+                        icon="pi pi-times"
                         severity="danger"
-                        size="small"
                         class="appt-btn"
                         :loading="isCancelling"
                         @click="confirmCancel"
@@ -1305,7 +1347,11 @@ function formatToken(token: string | number | null): string {
 
 .edit-session-btn.is-active {
     border-color: var(--p-primary-500);
-    background: color-mix(in srgb, var(--p-primary-500) 8%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 8%,
+        var(--surface-card)
+    );
 }
 
 .edit-session-btn:disabled {
@@ -1492,13 +1538,25 @@ function formatToken(token: string | number | null): string {
 }
 
 .family-chip:hover {
-    border-color: color-mix(in srgb, var(--p-primary-500) 45%, var(--surface-border));
-    background: color-mix(in srgb, var(--p-primary-500) 4%, var(--surface-card));
+    border-color: color-mix(
+        in srgb,
+        var(--p-primary-500) 45%,
+        var(--surface-border)
+    );
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 4%,
+        var(--surface-card)
+    );
 }
 
 .family-chip.is-active {
     border-color: var(--p-primary-500);
-    background: color-mix(in srgb, var(--p-primary-500) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 10%,
+        var(--surface-card)
+    );
     color: var(--p-primary-700);
 }
 
@@ -1591,6 +1649,9 @@ function formatToken(token: string | number | null): string {
 }
 
 .care-page-header__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
     font-size: 0.86rem;
     font-weight: 800;
     letter-spacing: 0.07em;

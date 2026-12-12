@@ -12,7 +12,10 @@ import {
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
 import { getIstHour } from '@/lib/ist';
 import { liveStatus } from '@/routes/patient';
-import { index as bookMedicine } from '@/routes/patient/medicines';
+import {
+    bookings as myMedicineBookings,
+    index as bookMedicine,
+} from '@/routes/patient/medicines';
 
 type AppointmentCard = {
     id: number;
@@ -182,10 +185,7 @@ function formatToken(token: string | null): string {
                     <i class="pi pi-heart"></i>
                     {{ patientProfile.maritalStatus }}
                 </span>
-                <span
-                    v-if="patientProfile?.gender"
-                    class="care-profile-pill"
-                >
+                <span v-if="patientProfile?.gender" class="care-profile-pill">
                     <i class="pi pi-user"></i>
                     {{ patientProfile.gender }}
                 </span>
@@ -355,11 +355,9 @@ function formatToken(token: string | null): string {
                     class="quick-tile"
                     @click="
                         router.visit(
-                            bookMedicine(
-                                (activeMedicineBookingsCount ?? 0) > 0
-                                    ? { query: { tab: 'bookings' } }
-                                    : undefined,
-                            ).url,
+                            (activeMedicineBookingsCount ?? 0) > 0
+                                ? myMedicineBookings().url
+                                : bookMedicine().url,
                         )
                     "
                 >
@@ -483,7 +481,7 @@ function formatToken(token: string | null): string {
                                 label="Cancel"
                                 icon="pi pi-times"
                                 severity="danger"
-                                text
+                                outlined
                                 size="small"
                                 class="care-btn"
                                 @click="openCancelDialog(visit, false)"
@@ -554,6 +552,7 @@ function formatToken(token: string | null): string {
         <Dialog
             v-model:visible="cancelDialogVisible"
             modal
+            dismissable-mask
             header="Cancel Visit"
             :style="{ width: '420px', maxWidth: '94vw' }"
         >
@@ -574,17 +573,15 @@ function formatToken(token: string | null): string {
                         label="Keep Visit"
                         severity="secondary"
                         outlined
-                        size="small"
                         class="care-btn"
                         :disabled="isCancelling"
                         @click="cancelDialogVisible = false"
                     />
                     <Button
                         type="button"
-                        label="Cancel Visit"
+                        label="Yes, Cancel"
                         icon="pi pi-times"
                         severity="danger"
-                        size="small"
                         class="care-btn"
                         :loading="isCancelling"
                         @click="confirmCancel"

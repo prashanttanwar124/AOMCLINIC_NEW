@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name'])]
@@ -15,9 +16,11 @@ class Size extends Model
     /**
      * Get the medicines associated with this size.
      */
-    public function medicines(): HasMany
+    public function medicines(): BelongsToMany
     {
-        return $this->hasMany(Medicine::class);
+        return $this->belongsToMany(Medicine::class, 'medicine_stocks')
+            ->withPivot(['quantity', 'quantity_reduction'])
+            ->withTimestamps();
     }
 
     /**

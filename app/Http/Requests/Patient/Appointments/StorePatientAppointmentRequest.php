@@ -41,7 +41,7 @@ class StorePatientAppointmentRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user('patient') !== null;
+        return $this->user('patient') instanceof Patient;
     }
 
     /**
@@ -53,11 +53,11 @@ class StorePatientAppointmentRequest extends FormRequest
     {
         return [
             'patient_id' => ['required', 'integer', 'exists:patients,id'],
-            'appointment_date' => ['required', 'date', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
+            'appointment_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
             'appointment_session' => ['required', 'string', Rule::in(['morning', 'evening'])],
             'appointment_number' => ['required', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(['new', 'follow_up'])],
-            'reason_for_visit' => ['nullable', 'string'],
+            'reason_for_visit' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -69,7 +69,7 @@ class StorePatientAppointmentRequest extends FormRequest
     public function after(): array
     {
         return [
-            function ($validator): void {
+            function (Validator $validator): void {
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
@@ -83,24 +83,16 @@ class StorePatientAppointmentRequest extends FormRequest
                 }
 
                 $selectedPatientId = (int) $this->input('patient_id');
+                /** @var Patient $patient */
                 $patient = $this->user('patient');
-                $ownerId = $patient->parent_id ?? $patient->id;
 
-                // Validate that the selected patient belongs to this account hierarchy
-                $isValid = Patient::where('id', $selectedPatientId)
-                    ->where(function ($query) use ($ownerId) {
-                        $query->where('id', $ownerId)
-                            ->orWhere('parent_id', $ownerId);
-                    })
-                    ->exists();
-
-                if (! $isValid) {
+                if (! in_array($selectedPatientId, $patient->manageablePatientIds(), true)) {
                     $validator->errors()->add('patient_id', 'Invalid patient selected.');
 
                     return;
                 }
 
-                $appointmentDate = CarbonImmutable::parse((string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE);
+                $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE)->startOfDay();
                 $appointmentSession = (string) $this->input('appointment_session');
                 $maxBookableDate = $settings->maxBookableDate();
 
@@ -127,7 +119,7 @@ class StorePatientAppointmentRequest extends FormRequest
 
                 $capacity = $settings->capacityForSession($appointmentSession);
                 $appointmentsForSlot = Appointment::query()
-                    ->whereDate('appointment_date', $appointmentDate)
+                    ->whereDate('appointment_date', $appointmentDate->toDateString())
                     ->where('slot', Appointment::slotForSession($appointmentSession));
                 $selectedToken = (int) $this->input('appointment_number');
                 $bookedWithinCapacity = $capacity > 0

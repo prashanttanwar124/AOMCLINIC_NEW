@@ -7,6 +7,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateAdminMedicineBookingRequest extends FormRequest
 {
@@ -15,17 +16,30 @@ class UpdateAdminMedicineBookingRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $this->merge([
+        $merged = [
             'status' => $this->filled('status') ? Str::lower(trim((string) $this->input('status'))) : MedicineBooking::STATUS_PENDING,
-            'payment_status' => $this->filled('payment_status') ? Str::lower(trim((string) $this->input('payment_status'))) : 'unpaid',
             'days_prescription' => $this->filled('days_prescription') ? (int) $this->input('days_prescription') : null,
-            'amount' => $this->filled('amount') ? $this->input('amount') : null,
             'follow_up_date' => $this->filled('follow_up_date') ? trim((string) $this->input('follow_up_date')) : null,
             'medication_instructions' => $this->filled('medication_instructions') ? trim((string) $this->input('medication_instructions')) : null,
             'staff_notes' => $this->filled('staff_notes') ? trim((string) $this->input('staff_notes')) : null,
             'delivery_address' => $this->filled('delivery_address') ? trim((string) $this->input('delivery_address')) : null,
-            'payment_type' => $this->filled('payment_type') ? trim((string) $this->input('payment_type')) : null,
-        ]);
+        ];
+
+        if ($this->has('amount')) {
+            $merged['amount'] = $this->filled('amount') ? $this->input('amount') : null;
+        }
+
+        if ($this->has('payment_type')) {
+            $merged['payment_type'] = $this->filled('payment_type') ? trim((string) $this->input('payment_type')) : null;
+        }
+
+        if ($this->has('payment_status')) {
+            $merged['payment_status'] = $this->filled('payment_status')
+                ? Str::lower(trim((string) $this->input('payment_status')))
+                : 'unpaid';
+        }
+
+        $this->merge($merged);
     }
 
     /**
@@ -43,6 +57,13 @@ class UpdateAdminMedicineBookingRequest extends FormRequest
      */
     public function rules(): array
     {
+        $status = (string) $this->input('status', MedicineBooking::STATUS_PENDING);
+        $booking = $this->route('medicineBooking');
+        $existingAmount = $booking instanceof MedicineBooking ? $booking->amount : null;
+
+        $requiresAmount = $status !== MedicineBooking::STATUS_CANCELLED
+            && ($this->has('amount') || ($status !== MedicineBooking::STATUS_PENDING && $existingAmount === null));
+
         return [
             'status' => ['required', 'string', Rule::in([
                 MedicineBooking::STATUS_PENDING,
@@ -58,12 +79,54 @@ class UpdateAdminMedicineBookingRequest extends FormRequest
             'medicines.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'days_prescription' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'follow_up_date' => ['nullable', 'date'],
+            'follow_up_reminder_blocked' => ['sometimes', 'boolean'],
             'medication_instructions' => ['nullable', 'string', 'max:2000'],
             'staff_notes' => ['nullable', 'string', 'max:1000'],
             'delivery_address' => ['nullable', 'string', 'max:1000'],
-            'amount' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
-            'payment_type' => ['nullable', 'string', 'max:50'],
-            'payment_status' => ['required', 'string', Rule::in(['paid', 'unpaid'])],
+            'amount' => $requiresAmount
+                ? ['required', 'numeric', 'min:0', 'max:999999.99']
+                : ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'payment_type' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'payment_status' => ['sometimes', 'string', Rule::in(['paid', 'unpaid'])],
+        ];
+    }
+
+    /**
+     * Custom validation error messages.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'amount.required' => 'Please enter the medicine amount.',
+        ];
+    }
+
+    /**
+     * Configure validator after callbacks.
+     *
+     * @return array<int, \Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (
+                    $this->input('status') === MedicineBooking::STATUS_READY
+                    && ! $validator->errors()->has('medicines')
+                ) {
+                    $medicines = collect($this->input('medicines', []))
+                        ->filter(fn ($m): bool => is_array($m) && filled($m['name'] ?? null));
+
+                    if ($medicines->isEmpty()) {
+                        $validator->errors()->add(
+                            'medicines',
+                            'Please add at least one medicine before sending to Medicine Tracking.',
+                        );
+                    }
+                }
+            },
         ];
     }
 }

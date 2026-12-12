@@ -10,6 +10,7 @@ import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { roles as rolesRoute, users as usersRoute } from '@/routes/admin';
@@ -380,7 +381,10 @@ function getRoleSeverity(
                     </button>
                 </div>
 
-                <div class="workspace-header__right">
+                <div
+                    v-if="!canTeleportActions"
+                    class="workspace-header__right"
+                >
                     <Button
                         label="Create User"
                         icon="pi pi-user-plus"
@@ -622,10 +626,15 @@ function getRoleSeverity(
             v-model:visible="userDialog"
             :header="isEditMode ? 'Edit Staff Account' : 'New Staff Account'"
             :modal="true"
+            dismissable-mask
             class="admin-dialog"
             :style="{ width: '30rem', maxWidth: '95vw' }"
         >
-            <form class="dialog-form" @submit.prevent="submitForm">
+            <form
+                id="admin-user-form"
+                class="dialog-form"
+                @submit.prevent="submitForm"
+            >
                 <div class="field">
                     <label for="name" class="form-label">
                         Full Name <span class="required">*</span>
@@ -684,12 +693,10 @@ function getRoleSeverity(
                             (Leave blank to keep current)
                         </span>
                     </label>
-                    <InputText
+                    <PasswordInput
                         id="password"
                         v-model="form.password"
-                        type="password"
                         :required="!isEditMode"
-                        fluid
                         placeholder="••••••••"
                         :invalid="!!form.errors.password"
                     />
@@ -718,7 +725,9 @@ function getRoleSeverity(
                     </div>
                     <InputError :message="form.errors.roles" />
                 </div>
+            </form>
 
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -731,6 +740,7 @@ function getRoleSeverity(
                     />
                     <Button
                         type="submit"
+                        form="admin-user-form"
                         :label="isEditMode ? 'Save Changes' : 'Create Account'"
                         icon="pi pi-check"
                         severity="primary"
@@ -738,7 +748,7 @@ function getRoleSeverity(
                         :loading="form.processing"
                     />
                 </div>
-            </form>
+            </template>
         </Dialog>
 
         <!-- Delete Confirmation Dialog -->
@@ -746,6 +756,7 @@ function getRoleSeverity(
             v-model:visible="deleteUserDialog"
             header="Confirm Account Deletion"
             :modal="true"
+            dismissable-mask
             class="admin-dialog"
             :style="{ width: '26rem', maxWidth: '95vw' }"
         >
@@ -761,6 +772,9 @@ function getRoleSeverity(
                         </p>
                     </div>
                 </div>
+            </div>
+
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -781,7 +795,7 @@ function getRoleSeverity(
                         @click="confirmDelete"
                     />
                 </div>
-            </div>
+            </template>
         </Dialog>
     </div>
 </template>

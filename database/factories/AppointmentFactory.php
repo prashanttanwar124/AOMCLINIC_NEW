@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Appointment;
+use App\Models\AppointmentVital;
 use App\Models\Patient;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -31,6 +32,8 @@ class AppointmentFactory extends Factory
             'purpose_of_appointment' => fake()->sentence(),
             'status' => 'pending',
             'on_hold' => false,
+            'follow_up_message_sent' => false,
+            'follow_up_reminder_blocked' => false,
         ];
     }
 
@@ -40,7 +43,7 @@ class AppointmentFactory extends Factory
     public function withVitals(array $attributes = []): static
     {
         return $this->has(
-            \App\Models\AppointmentVital::factory()->state($attributes),
+            AppointmentVital::factory()->state($attributes),
             'vital'
         );
     }

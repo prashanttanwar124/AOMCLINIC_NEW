@@ -9,6 +9,7 @@ type Props = {
     alwaysVisible?: boolean;
     fadeEdges?: boolean;
     thumbSize?: 'sm' | 'md';
+    containOverscroll?: boolean;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
     alwaysVisible: true,
     fadeEdges: false,
     thumbSize: 'md',
+    containOverscroll: true,
 });
 
 const viewportRef = ref<HTMLElement | null>(null);
@@ -88,8 +90,9 @@ function updateMetrics(): void {
         : viewport.scrollHeight;
     const scrollPos = isHorizontal ? viewport.scrollLeft : viewport.scrollTop;
     const maxScroll = Math.max(0, scrollSize - clientSize);
+    const scrollThreshold = isScrollable.value ? 1 : 3;
 
-    if (maxScroll <= 2 || clientSize <= 0) {
+    if (maxScroll <= scrollThreshold || clientSize <= 0) {
         isScrollable.value = false;
         showStartFade.value = false;
         showEndFade.value = false;
@@ -99,10 +102,17 @@ function updateMetrics(): void {
         return;
     }
 
+    const wasScrollable = isScrollable.value;
     isScrollable.value = true;
     showStartFade.value = scrollPos > 4;
     showEndFade.value = scrollPos < maxScroll - 4;
     scrollProgress.value = Math.min(1, Math.max(0, scrollPos / maxScroll));
+
+    if (!wasScrollable) {
+        void nextTick(() => {
+            updateMetrics();
+        });
+    }
 
     const track = trackRef.value;
     const trackLength = track
@@ -217,8 +227,13 @@ function handlePointerMove(event: PointerEvent): void {
         ? viewport.scrollWidth - viewport.clientWidth
         : viewport.scrollHeight - viewport.clientHeight;
 
-    const nextScroll =
-        dragStartScroll + (deltaPointer / maxThumbOffset) * maxScroll;
+    const nextScroll = Math.min(
+        maxScroll,
+        Math.max(
+            0,
+            dragStartScroll + (deltaPointer / maxThumbOffset) * maxScroll,
+        ),
+    );
 
     if (isHorizontal) {
         viewport.scrollLeft = nextScroll;
@@ -329,6 +344,7 @@ onBeforeUnmount(() => {
                 'is-scrolling': isScrolling,
                 'is-dragging': isDragging,
                 'is-always-visible': alwaysVisible,
+                'has-contain-overscroll': containOverscroll,
                 'has-start-fade': fadeEdges && showStartFade,
                 'has-end-fade': fadeEdges && showEndFade,
             },
@@ -395,9 +411,13 @@ onBeforeUnmount(() => {
     min-height: 0;
     min-width: 0;
     max-height: 100%;
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
     scrollbar-width: none !important;
     -ms-overflow-style: none;
+}
+
+.admin-scroller.has-contain-overscroll .admin-scroller__viewport {
+    overscroll-behavior: contain;
 }
 
 .admin-scroller__viewport::-webkit-scrollbar {
@@ -412,7 +432,7 @@ onBeforeUnmount(() => {
 }
 
 .admin-scroller--vertical.is-scrollable .admin-scroller__viewport {
-    padding-right: 10px;
+    padding-right: 14px;
 }
 
 .admin-scroller--horizontal .admin-scroller__viewport {

@@ -153,6 +153,7 @@ function submitSettings(): void {
             <Button
                 label="Save Details"
                 icon="pi pi-check"
+                size="small"
                 :loading="form.processing"
                 class="p-button-primary flat-btn shadow-sm"
                 @click="submitSettings"
@@ -412,14 +413,12 @@ function submitSettings(): void {
                     <div class="legal-editor__footer">
                         <span class="field-hint">
                             Remember to click <strong>Save Details</strong> to
-                            publish your edits immediately to the Patient
-                            Portal.
+                            publish your edits immediately to Care Space.
                         </span>
                         <Button
                             type="button"
                             label="Save Legal Policies"
                             icon="pi pi-check"
-                            size="small"
                             :loading="form.processing"
                             class="legal-inline-btn"
                             @click="submitSettings"

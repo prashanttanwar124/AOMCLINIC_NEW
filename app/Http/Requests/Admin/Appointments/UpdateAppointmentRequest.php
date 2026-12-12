@@ -52,11 +52,26 @@ class UpdateAppointmentRequest extends FormRequest
     ];
 
     /**
+     * Text columns backed by TEXT in the database schema.
+     *
+     * @var list<string>
+     */
+    private const LONG_TEXT_FIELDS = [
+        'purpose_of_appointment',
+        'chief_complaint',
+        'present_complaint',
+        'associated_complaint',
+        'history_of_vaccination',
+        'diagnosis',
+        'treatment',
+    ];
+
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
     {
-        return $this->user() instanceof User;
+        return $this->user() instanceof User && $this->user()->can('manage patients');
     }
 
     /**
@@ -68,6 +83,7 @@ class UpdateAppointmentRequest extends FormRequest
     {
         $rules = [
             'follow_up_day' => ['nullable', 'date'],
+            'follow_up_reminder_blocked' => ['sometimes', 'boolean'],
             'days_prescription' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'complete' => ['sometimes', 'boolean'],
             'medicines' => ['required', 'array', 'min:1'],
@@ -88,13 +104,14 @@ class UpdateAppointmentRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             'chief_complaint' => ['required', 'string', 'max:5000'],
             'present_complaint' => ['required', 'string', 'max:5000'],
-            'medication_instructions' => ['required', 'string', 'max:5000'],
+            'medication_instructions' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
         ];
 
         foreach (self::EDITABLE_FIELDS as $field) {
             if (! in_array($field, ['chief_complaint', 'present_complaint', 'medication_instructions', 'amount'], true)) {
-                $rules[$field] = ['nullable', 'string', 'max:5000'];
+                $maxRule = in_array($field, self::LONG_TEXT_FIELDS, true) ? 'max:5000' : 'max:255';
+                $rules[$field] = ['nullable', 'string', $maxRule];
             }
         }
 

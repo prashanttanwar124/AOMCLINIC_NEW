@@ -21,6 +21,54 @@ class DashboardController extends Controller
     {
         // 1. Resolve Reference Date (latest date with clinic activity, or today in IST)
         $today = BookingSetting::clinicToday();
+
+        if (! $request->user()?->can('manage patients')) {
+            return Inertia::render('admin/Dashboard', [
+                'referenceDate' => $today->toDateString(),
+                'referenceDateLabel' => $today->format('d M Y'),
+                'stats' => [
+                    'todayAppointments' => 0,
+                    'todayCompleted' => 0,
+                    'frontDeskLoad' => 0,
+                    'ratingScore' => 0.0,
+                    'satisfactionPercentage' => 0,
+                    'referenceDateRevenue' => 0,
+                    'revenueGrowthPercent' => 0.0,
+                    'retentionRate' => 0.0,
+                    'totalPatients' => 0,
+                    'pendingDispense' => 0,
+                ],
+                'chartData' => [],
+                'analyticsSummary' => [
+                    'weeklyRevenueTotal' => 0,
+                    'weeklyAppointmentsTotal' => 0,
+                    'dailyRevenueAverage' => 0,
+                    'dailyAppointmentsAverage' => 0,
+                    'peakRevenue' => 0,
+                    'peakRevenueDay' => '-',
+                    'peakAppointments' => 0,
+                    'peakAppointmentsDay' => '-',
+                ],
+                'sessionSplit' => [
+                    'morning' => 0,
+                    'evening' => 0,
+                ],
+                'visitTypeSplit' => [
+                    'newVisits' => 0,
+                    'followUpVisits' => 0,
+                ],
+                'paymentBreakdown' => [],
+                'queueBreakdown' => [
+                    'pending' => 0,
+                    'onHold' => 0,
+                    'completed' => 0,
+                    'pendingDispense' => 0,
+                ],
+                'lowStockMedicines' => [],
+                'recentAppointments' => [],
+            ]);
+        }
+
         $hasTodayAppointments = Appointment::whereDate('appointment_date', $today)->exists();
 
         if ($hasTodayAppointments) {
@@ -78,7 +126,7 @@ class DashboardController extends Controller
         if ($previousWeekRevenue > 0) {
             $revenueGrowthPercent = round(($revenueDiff / $previousWeekRevenue) * 100, 1);
         } else {
-            $revenueGrowthPercent = 12.4;
+            $revenueGrowthPercent = $referenceDateRevenue > 0 ? 100.0 : 0.0;
         }
 
         // 6. Clinic Analytics Graph (Last 7 active dates)

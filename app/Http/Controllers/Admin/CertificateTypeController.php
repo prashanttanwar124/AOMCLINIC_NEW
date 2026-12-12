@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreCertificateTypeRequest;
 use App\Http\Requests\Admin\UpdateCertificateTypeRequest;
 use App\Models\CertificateType;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CertificateTypeController extends Controller
@@ -51,7 +52,33 @@ class CertificateTypeController extends Controller
     public function destroy(CertificateType $certificateType): RedirectResponse
     {
         $name = $certificateType->name;
-        $certificateType->delete();
+
+        $inUse = DB::transaction(function () use ($certificateType): bool {
+            $locked = CertificateType::query()
+                ->lockForUpdate()
+                ->findOrFail($certificateType->id);
+
+            if ($locked->medicalCertificates()->exists()) {
+                return true;
+            }
+
+            $locked->delete();
+
+            return false;
+        });
+
+        if ($inUse) {
+            $message = "Cannot delete certificate type '{$name}' because issued medical certificates reference it.";
+
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => $message,
+            ]);
+
+            return redirect()->back()->withErrors([
+                'certificate_type' => $message,
+            ]);
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',

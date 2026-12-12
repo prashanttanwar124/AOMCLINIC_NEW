@@ -3,9 +3,14 @@
 use App\Models\PasswordResetOtp;
 use App\Models\Patient;
 use App\Models\User;
+use App\Services\OtpPasswordResetService;
+use App\Services\SmsGatewayService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -480,4 +485,317 @@ test('admin user management and profile settings persist normalized staff mobile
         ->assertSessionHasNoErrors();
 
     expect($createdUser->fresh()->phone)->toBe('9823044557');
+});
+
+test('OTP send rate limiter normalizes phone formatting variants into one bucket and rejects garbage identifiers', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'unify.smsgateway.center/SMSApi/send*' => Http::response([
+            'status' => 'error',
+            'reason' => 'Gateway unavailable',
+        ]),
+    ]);
+
+    Patient::factory()->create([
+        'phone' => '9876543210',
+    ]);
+
+    foreach (['9876543210', '+91-9876543210', '09876543210', '98765 43210'] as $variant) {
+        $this->post(route('patient.password.otp.send'), [
+            'identifier' => $variant,
+        ])->assertRedirect(route('patient.password.request'));
+    }
+
+    // Garbage non-phone, non-email string fails validation AND consumes the 5th slot in the same normalized bucket
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9876543210a',
+    ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('identifier');
+
+    // 6th attempt within 10 minutes must be throttled regardless of phone formatting
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9876543210',
+    ])->assertTooManyRequests();
+});
+
+test('exhausting 5 failed OTP attempts does not bypass the 60-second resend cooldown', function () {
+    $capturedOtp = null;
+    fakeOtpSmsGateway($capturedOtp);
+
+    Patient::factory()->create([
+        'phone' => '9123450001',
+        'password' => 'initialpass',
+    ]);
+
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9123450001',
+    ])->assertSessionHasNoErrors();
+
+    $wrongOtp = $capturedOtp === '111111' ? '222222' : '111111';
+
+    for ($attempt = 1; $attempt <= 5; $attempt++) {
+        $this->post(route('patient.password.otp.verify'), [
+            'otp' => $wrongOtp,
+        ])->assertSessionHasErrors('otp');
+    }
+
+    // Immediate re-request after lockout must still honor the 60-second cooldown
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9123450001',
+    ])
+        ->assertRedirect(route('patient.password.request'))
+        ->assertSessionHasErrors('identifier');
+
+    Http::assertSentCount(1);
+
+    // After 61 seconds, requesting a new OTP succeeds
+    $this->travel(61)->seconds();
+
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9123450001',
+    ])->assertSessionHasNoErrors();
+
+    Http::assertSentCount(2);
+});
+
+test('OTP issued for one target account cannot verify or consume a reset session for a different account on the same mobile', function () {
+    $capturedOtp = null;
+    fakeOtpSmsGateway($capturedOtp);
+
+    $parent = Patient::factory()->create([
+        'phone' => '9911220001',
+        'email' => 'parent@family.test',
+        'password' => 'parentold',
+    ]);
+
+    $childA = Patient::factory()->create([
+        'parent_id' => $parent->id,
+        'phone' => null,
+        'email' => 'child-a@family.test',
+        'password' => 'childaold',
+    ]);
+
+    $childB = Patient::factory()->create([
+        'parent_id' => $parent->id,
+        'phone' => null,
+        'email' => 'child-b@family.test',
+        'password' => 'childbold',
+    ]);
+
+    // Session starts OTP reset for childA
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => 'child-a@family.test',
+    ])->assertSessionHasNoErrors();
+
+    $otpService = app(OtpPasswordResetService::class);
+    $childATargetHash = $otpService->buildTargetHash(PasswordResetOtp::SCOPE_PATIENT, [$childA->id]);
+    $childBTargetHash = $otpService->buildTargetHash(PasswordResetOtp::SCOPE_PATIENT, [$childB->id]);
+
+    // Another flow issues an OTP for childB on the same shared mobile after cooldown
+    $this->travel(61)->seconds();
+
+    $capturedOtp = null;
+
+    $childBIssue = $otpService->issueOtp(
+        scope: PasswordResetOtp::SCOPE_PATIENT,
+        mobile: '9911220001',
+        targetHash: $childBTargetHash,
+    );
+
+    $childBOtp = $capturedOtp;
+
+    expect($childBIssue['success'])->toBeTrue()
+        ->and($childBOtp)->not->toBeNull();
+
+    // Session targeting childA must reject childB's OTP
+    $this->post(route('patient.password.otp.verify'), [
+        'otp' => $childBOtp,
+    ])->assertSessionHasErrors('otp');
+
+    // Service-level verification and consumption also enforce target_hash binding
+    $mismatchedVerify = $otpService->verifyOtp(
+        scope: PasswordResetOtp::SCOPE_PATIENT,
+        mobile: '9911220001',
+        submittedOtp: (string) $childBOtp,
+        otpId: $childBIssue['otp_id'],
+        targetHash: $childATargetHash,
+    );
+
+    expect($mismatchedVerify['success'])->toBeFalse();
+
+    $matchedVerify = $otpService->verifyOtp(
+        scope: PasswordResetOtp::SCOPE_PATIENT,
+        mobile: '9911220001',
+        submittedOtp: (string) $childBOtp,
+        otpId: $childBIssue['otp_id'],
+        targetHash: $childBTargetHash,
+    );
+
+    expect($matchedVerify['success'])->toBeTrue()
+        ->and($otpService->consumeVerifiedOtp(
+            otpId: (int) $childBIssue['otp_id'],
+            scope: PasswordResetOtp::SCOPE_PATIENT,
+            mobile: '9911220001',
+            targetHash: $childATargetHash,
+        ))->toBeFalse()
+        ->and(Hash::check('childaold', $childA->fresh()->password))->toBeTrue();
+});
+
+test('SMS gateway sends credentials and OTP via POST form body and sanitizes exception logs', function () {
+    $capturedOtp = null;
+    fakeOtpSmsGateway($capturedOtp);
+
+    Patient::factory()->create([
+        'phone' => '9877766655',
+    ]);
+
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9877766655',
+    ])->assertSessionHasNoErrors();
+
+    Http::assertSent(function (HttpClientRequest $request): bool {
+        return $request->method() === 'POST'
+            && $request->isForm()
+            && ! str_contains($request->url(), 'password=')
+            && ! str_contains($request->url(), 'msg=');
+    });
+});
+
+test('SMS gateway rejects HTTP 200 HTML error pages as failures without setting cooldown', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'unify.smsgateway.center/SMSApi/send*' => Http::sequence()
+            ->push('<html><body>Gateway Under Maintenance</body></html>', 200, ['Content-Type' => 'text/html'])
+            ->push(['status' => 'success', 'transactionId' => 'TXN-RETRY-1']),
+    ]);
+
+    Patient::factory()->create([
+        'phone' => '9877766656',
+    ]);
+
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9877766656',
+    ])
+        ->assertRedirect(route('patient.password.request'))
+        ->assertSessionHasErrors('identifier');
+
+    $failedRecord = PasswordResetOtp::query()->where('mobile', '9877766656')->latest('id')->firstOrFail();
+
+    expect($failedRecord->consumed_at)->not->toBeNull()
+        ->and($failedRecord->failed_at)->not->toBeNull();
+
+    // Immediate retry after a failed gateway attempt is NOT blocked by cooldown
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9877766656',
+    ])->assertSessionHasNoErrors();
+
+    Http::assertSentCount(2);
+});
+
+test('SMS gateway exception logs redact URLs and secrets and mask mobile numbers', function () {
+    Log::spy();
+    Http::preventStrayRequests();
+    Http::fake(function () {
+        throw new ConnectionException('cURL error 28 for https://unify.smsgateway.center/SMSApi/send?userid=testclinic&password=secretpass&msg=123456');
+    });
+
+    $sendResult = app(SmsGatewayService::class)->sendPasswordResetOtp('9877766656', '123456');
+
+    expect($sendResult['success'])->toBeFalse();
+
+    Log::shouldHaveReceived('warning')
+        ->once()
+        ->withArgs(function (string $message, array $context): bool {
+            return $message === 'Failed to send SMS via SMS Gateway.'
+                && ($context['mobile'] ?? null) === '******6656'
+                && ($context['exception'] ?? null) === ConnectionException::class
+                && ! str_contains((string) ($context['message'] ?? ''), 'secretpass')
+                && ! str_contains((string) ($context['message'] ?? ''), '123456');
+        });
+});
+
+test('password reset updates password_changed_at, invalidates existing sessions, and clears admin database sessions', function () {
+    $capturedOtp = null;
+    fakeOtpSmsGateway($capturedOtp);
+
+    $patient = Patient::factory()->create([
+        'phone' => '9811122233',
+        'password' => 'OldPatient123',
+        'password_changed_at' => null,
+    ]);
+
+    $this->post(route('patient.password.otp.send'), [
+        'identifier' => '9811122233',
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('patient.password.otp.verify'), [
+        'otp' => $capturedOtp,
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('patient.password.otp.reset'), [
+        'password' => 'NewPatient123',
+        'password_confirmation' => 'NewPatient123',
+    ])
+        ->assertRedirect(route('patient.login'))
+        ->assertSessionHasNoErrors();
+
+    $patient->refresh();
+    expect($patient->password_changed_at)->not->toBeNull();
+
+    // Existing patient session carrying a pre-reset password stamp must be invalidated
+    $this->actingAs($patient, 'patient')
+        ->withSession(['auth_password_stamp_patient' => 0])
+        ->get(route('patient.dashboard'))
+        ->assertRedirect(route('patient.login'));
+
+    $this->assertGuest('patient');
+
+    // Admin password reset sets password_changed_at and deletes database session rows
+    $capturedOtp = null;
+
+    $staff = User::factory()->withPhone('9811122244')->create([
+        'email' => 'reset-staff@clinic.test',
+        'password' => 'OldStaffPass!1',
+        'password_changed_at' => null,
+    ]);
+
+    config(['session.driver' => 'database']);
+
+    DB::table((string) config('session.table', 'sessions'))->insert([
+        'id' => 'stale-admin-session-id',
+        'user_id' => $staff->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'PestTest',
+        'payload' => base64_encode('a:0:{}'),
+        'last_activity' => now()->getTimestamp(),
+    ]);
+
+    $this->post(route('admin.password.otp.send'), [
+        'identifier' => $staff->email,
+    ])->assertSessionHasNoErrors();
+
+    $adminOtp = $capturedOtp;
+
+    $this->post(route('admin.password.otp.verify'), [
+        'otp' => $adminOtp,
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('admin.password.otp.reset'), [
+        'password' => 'NewStaffPass!2026',
+        'password_confirmation' => 'NewStaffPass!2026',
+    ])
+        ->assertRedirect(route('login'))
+        ->assertSessionHasNoErrors();
+
+    $staff->refresh();
+    expect($staff->password_changed_at)->not->toBeNull()
+        ->and(DB::table((string) config('session.table', 'sessions'))->where('id', 'stale-admin-session-id')->exists())->toBeFalse();
+
+    $this->actingAs($staff, 'web')
+        ->withSession(['auth_password_stamp_web' => 0])
+        ->get(route('dashboard'))
+        ->assertRedirect(route('login'));
+
+    $this->assertGuest('web');
 });

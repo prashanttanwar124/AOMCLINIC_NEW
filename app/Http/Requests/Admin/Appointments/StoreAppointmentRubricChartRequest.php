@@ -13,7 +13,7 @@ class StoreAppointmentRubricChartRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() instanceof User;
+        return $this->user() instanceof User && $this->user()->can('manage patients');
     }
 
     /**

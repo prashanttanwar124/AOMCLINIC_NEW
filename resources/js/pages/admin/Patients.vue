@@ -22,10 +22,7 @@ import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
 import { dashboard } from '@/routes';
 import { patients as patientsRoute } from '@/routes/admin';
-import {
-    privacy as privacyRoute,
-    terms as termsRoute,
-} from '@/routes/legal';
+import { privacy as privacyRoute, terms as termsRoute } from '@/routes/legal';
 
 type Session = 'Morning' | 'Evening';
 
@@ -196,8 +193,6 @@ type PaginatedPatients = {
     total: number;
 };
 
-type PatientRegistryFilter = 'all' | 'waiting' | 'today' | 'account_holders';
-
 defineOptions({
     inheritAttrs: false,
     layout: {
@@ -292,7 +287,8 @@ function selectFamilyMember(child: { id: number; name: string }): void {
         {
             id: child.id,
             search: searchQuery.value.trim() || undefined,
-            filter: activeFilter.value !== 'all' ? activeFilter.value : undefined,
+            filter:
+                activeFilter.value !== 'all' ? activeFilter.value : undefined,
         },
         {
             preserveState: false,
@@ -304,7 +300,9 @@ function selectFamilyMember(child: { id: number; name: string }): void {
     );
 }
 
-function setPatientFilter(filter: 'all' | 'dependents' | 'account_holders'): void {
+function setPatientFilter(
+    filter: 'all' | 'dependents' | 'account_holders',
+): void {
     activeFilter.value = filter;
     handleSearch();
 }
@@ -326,7 +324,8 @@ function handleSearch(): void {
         patientsRoute().url,
         {
             search: searchQuery.value.trim() || undefined,
-            filter: activeFilter.value !== 'all' ? activeFilter.value : undefined,
+            filter:
+                activeFilter.value !== 'all' ? activeFilter.value : undefined,
         },
         {
             preserveState: true,
@@ -496,7 +495,11 @@ const searchDependents = async (event: { query: string }) => {
 };
 
 function submitJoin(): void {
-    if (!selectedDependentPatient.value || typeof selectedDependentPatient.value !== 'object' || !selectedDependentPatient.value.id) {
+    if (
+        !selectedDependentPatient.value ||
+        typeof selectedDependentPatient.value !== 'object' ||
+        !selectedDependentPatient.value.id
+    ) {
         joinError.value = 'Please select a valid dependent patient.';
 
         return;
@@ -523,13 +526,14 @@ function submitJoin(): void {
                 if (errors.dependent_id) {
                     joinError.value = errors.dependent_id;
                 } else {
-                    joinError.value = 'An error occurred while linking the accounts.';
+                    joinError.value =
+                        'An error occurred while linking the accounts.';
                 }
             },
             onFinish: () => {
                 isSubmittingJoin.value = false;
             },
-        }
+        },
     );
 }
 
@@ -760,20 +764,30 @@ function openEditPatientDialog(patient: PatientCard): void {
 }
 
 function submitPatientForm(): void {
-    if (!isEditingPatient.value && isAddingAsDependent.value && !patientForm.parent_id) {
-        patientForm.setError('parent_id', 'Please select a primary account holder for this dependent.');
+    if (
+        !isEditingPatient.value &&
+        isAddingAsDependent.value &&
+        !patientForm.parent_id
+    ) {
+        patientForm.setError(
+            'parent_id',
+            'Please select a primary account holder for this dependent.',
+        );
 
         return;
     }
 
     if (isEditingPatient.value && editingPatientId.value) {
-        patientForm.patch(PatientController.update(editingPatientId.value).url, {
-            preserveScroll: true,
-            onSuccess: () => {
-                patientDialogVisible.value = false;
-                patientForm.reset();
+        patientForm.patch(
+            PatientController.update(editingPatientId.value).url,
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    patientDialogVisible.value = false;
+                    patientForm.reset();
+                },
             },
-        });
+        );
     } else {
         patientForm.post(PatientController.store().url, {
             preserveScroll: true,
@@ -900,7 +914,9 @@ function submitPatientForm(): void {
                         v-for="patient in filteredPatients"
                         :key="patient.id"
                         class="patient-directory-item"
-                        :class="{ 'is-selected': selectedPatientId === patient.id }"
+                        :class="{
+                            'is-selected': selectedPatientId === patient.id,
+                        }"
                         @click="selectPatient(patient)"
                     >
                         <div class="patient-directory-item__left">
@@ -911,17 +927,31 @@ function submitPatientForm(): void {
                             />
                             <div class="patient-directory-item__identity">
                                 <div class="patient-directory-item__name-row">
-                                    <span class="patient-directory-item__name">{{ patient.name }}</span>
-                                    <span v-if="patient.parent" class="patient-dependent-pill">
+                                    <span
+                                        class="patient-directory-item__name"
+                                        >{{ patient.name }}</span
+                                    >
+                                    <span
+                                        v-if="patient.parent"
+                                        class="patient-dependent-pill"
+                                    >
                                         Dependent of {{ patient.parent.name }}
                                     </span>
                                 </div>
                                 <span class="patient-directory-item__id">
                                     ID #{{ patient.id }}
-                                    <template v-if="patient.phone"> · {{ patient.phone }}</template>
+                                    <template v-if="patient.phone">
+                                        · {{ patient.phone }}</template
+                                    >
                                 </span>
-                                <div v-if="patient.children?.length" class="patient-directory-dependents">
-                                    <span class="patient-directory-dependents__label">Dependents:</span>
+                                <div
+                                    v-if="patient.children?.length"
+                                    class="patient-directory-dependents"
+                                >
+                                    <span
+                                        class="patient-directory-dependents__label"
+                                        >Dependents:</span
+                                    >
                                     <button
                                         v-for="child in patient.children"
                                         :key="child.id"
@@ -936,18 +966,42 @@ function submitPatientForm(): void {
                             </div>
                         </div>
                         <div class="patient-directory-item__right">
-                            <div v-if="getLatestAppointment(patient)" class="patient-directory-item__visit">
+                            <div
+                                v-if="getLatestAppointment(patient)"
+                                class="patient-directory-item__visit"
+                            >
                                 <span class="patient-directory-item__date">
-                                    {{ formatShortDate(getLatestAppointment(patient)!.appointmentDate) }}
+                                    {{
+                                        formatShortDate(
+                                            getLatestAppointment(patient)!
+                                                .appointmentDate,
+                                        )
+                                    }}
                                 </span>
                                 <Tag
-                                    :value="queueStatusLabel(getLatestAppointment(patient)!.queueStatus)"
-                                    :severity="queueStatusSeverity(getLatestAppointment(patient)!.queueStatus)"
+                                    :value="
+                                        queueStatusLabel(
+                                            getLatestAppointment(patient)!
+                                                .queueStatus,
+                                        )
+                                    "
+                                    :severity="
+                                        queueStatusSeverity(
+                                            getLatestAppointment(patient)!
+                                                .queueStatus,
+                                        )
+                                    "
                                     class="patient-directory-item__tag"
                                 />
                             </div>
-                            <span v-else class="patient-directory-item__no-visits">No visits</span>
-                            <i class="pi pi-chevron-right patient-directory-item__chevron"></i>
+                            <span
+                                v-else
+                                class="patient-directory-item__no-visits"
+                                >No visits</span
+                            >
+                            <i
+                                class="pi pi-chevron-right patient-directory-item__chevron"
+                            ></i>
                         </div>
                     </div>
                 </AdminScroller>
@@ -955,9 +1009,7 @@ function submitPatientForm(): void {
                 <div v-else class="admin-empty-state admin-empty-state--soft">
                     <i class="pi pi-users"></i>
                     <h3>No patients found</h3>
-                    <p>
-                        Try adjusting the search.
-                    </p>
+                    <p>Try adjusting the search.</p>
                 </div>
 
                 <div
@@ -1331,7 +1383,10 @@ function submitPatientForm(): void {
                     </div>
 
                     <div
-                        v-if="selectedPatient.parent || selectedPatient.children?.length"
+                        v-if="
+                            selectedPatient.parent ||
+                            selectedPatient.children?.length
+                        "
                         class="patient-family-grid"
                     >
                         <!-- Parent/Account Holder Card -->
@@ -1341,7 +1396,9 @@ function submitPatientForm(): void {
                             @click="selectFamilyMember(selectedPatient.parent)"
                         >
                             <Avatar
-                                :label="getInitials(selectedPatient.parent.name)"
+                                :label="
+                                    getInitials(selectedPatient.parent.name)
+                                "
                                 class="patient-avatar patient-avatar--table"
                             />
                             <div class="patient-family-member__copy">
@@ -1352,11 +1409,19 @@ function submitPatientForm(): void {
                                     <span class="patient-family-member__id">
                                         #{{ selectedPatient.parent.id }}
                                     </span>
-                                    <Tag value="Account holder" severity="info" outlined class="patient-family-tag" />
+                                    <Tag
+                                        value="Account holder"
+                                        severity="info"
+                                        outlined
+                                        class="patient-family-tag"
+                                    />
                                 </div>
                                 <div class="patient-family-member__meta">
                                     <i class="pi pi-envelope"></i>
-                                    {{ selectedPatient.parent.email ?? 'No email' }}
+                                    {{
+                                        selectedPatient.parent.email ??
+                                        'No email'
+                                    }}
                                 </div>
                                 <div
                                     v-if="selectedPatient.parent.phone"
@@ -1397,7 +1462,12 @@ function submitPatientForm(): void {
                                     <span class="patient-family-member__id">
                                         #{{ child.id }}
                                     </span>
-                                    <Tag value="Dependent" severity="success" outlined class="patient-family-tag" />
+                                    <Tag
+                                        value="Dependent"
+                                        severity="success"
+                                        outlined
+                                        class="patient-family-tag"
+                                    />
                                     <Tag
                                         v-if="child.maritalStatus"
                                         :value="child.maritalStatus"
@@ -1603,10 +1673,15 @@ function submitPatientForm(): void {
                       : 'Add New Patient'
             "
             modal
+            dismissable-mask
             class="admin-dialog"
             :style="{ width: '36rem', maxWidth: '95vw' }"
         >
-            <form class="dialog-form" @submit.prevent="submitPatientForm">
+            <form
+                id="admin-patient-form"
+                class="dialog-form"
+                @submit.prevent="submitPatientForm"
+            >
                 <!-- Patient Type Toggle (Primary vs Dependent) -->
                 <div v-if="!isEditingPatient" class="patient-mode-switcher">
                     <button
@@ -1630,10 +1705,14 @@ function submitPatientForm(): void {
                 </div>
 
                 <!-- Parent Account Holder Selector when adding as Dependent -->
-                <div v-if="!isEditingPatient && isAddingAsDependent" class="dependent-parent-box">
+                <div
+                    v-if="!isEditingPatient && isAddingAsDependent"
+                    class="dependent-parent-box"
+                >
                     <div class="field">
                         <label for="parent_patient_select" class="form-label">
-                            Primary Account Holder (Parent) <span class="required">*</span>
+                            Primary Account Holder (Parent)
+                            <span class="required">*</span>
                         </label>
                         <AutoComplete
                             id="parent_patient_select"
@@ -1649,7 +1728,8 @@ function submitPatientForm(): void {
                     </div>
                     <p class="dependent-parent-box__hint">
                         <i class="pi pi-info-circle"></i>
-                        Phone number, city, address, and portal login will be inherited automatically from the primary account holder.
+                        Phone number, city, address, and portal login will be
+                        inherited automatically from the primary account holder.
                     </p>
                 </div>
 
@@ -1659,7 +1739,12 @@ function submitPatientForm(): void {
                 >
                     <div class="field">
                         <label for="patient_name" class="form-label">
-                            {{ isAddingAsDependent ? 'Dependent Full Name' : 'Full Name' }} <span class="required">*</span>
+                            {{
+                                isAddingAsDependent
+                                    ? 'Dependent Full Name'
+                                    : 'Full Name'
+                            }}
+                            <span class="required">*</span>
                         </label>
                         <InputText
                             id="patient_name"
@@ -1681,7 +1766,9 @@ function submitPatientForm(): void {
                             id="patient_phone"
                             v-model:phone="patientForm.phone"
                             v-model:country-code="patientForm.country_code"
-                            v-model:calling-code="patientForm.country_calling_code"
+                            v-model:calling-code="
+                                patientForm.country_calling_code
+                            "
                             required
                             placeholder="9876543210"
                             :invalid="
@@ -1729,7 +1816,9 @@ function submitPatientForm(): void {
                             fluid
                             :invalid="!!patientForm.errors.date_of_birth"
                         />
-                        <InputError :message="patientForm.errors.date_of_birth" />
+                        <InputError
+                            :message="patientForm.errors.date_of_birth"
+                        />
                     </div>
                 </div>
 
@@ -1757,7 +1846,9 @@ function submitPatientForm(): void {
                         <div class="field">
                             <label for="patient_email" class="form-label">
                                 Email Address
-                                <span class="form-label__hint">(Portal login)</span>
+                                <span class="form-label__hint"
+                                    >(Portal login)</span
+                                >
                             </label>
                             <InputText
                                 id="patient_email"
@@ -1774,7 +1865,11 @@ function submitPatientForm(): void {
                             <label for="patient_password" class="form-label">
                                 Portal Password
                                 <span class="form-label__hint">
-                                    {{ isEditingPatient ? '(Blank to keep)' : '(Optional)' }}
+                                    {{
+                                        isEditingPatient
+                                            ? '(Blank to keep)'
+                                            : '(Optional)'
+                                    }}
                                 </span>
                             </label>
                             <PasswordInput
@@ -1784,7 +1879,9 @@ function submitPatientForm(): void {
                                 placeholder="••••••••"
                                 :invalid="!!patientForm.errors.password"
                             />
-                            <InputError :message="patientForm.errors.password" />
+                            <InputError
+                                :message="patientForm.errors.password"
+                            />
                         </div>
                     </div>
 
@@ -1845,12 +1942,12 @@ function submitPatientForm(): void {
                             Terms &amp; Conditions
                         </Link>
                         and
-                        <Link :href="privacyRoute()">
-                            Privacy Policy</Link
-                        >.
+                        <Link :href="privacyRoute()"> Privacy Policy</Link>.
                     </span>
                 </p>
+            </form>
 
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -1863,6 +1960,7 @@ function submitPatientForm(): void {
                     />
                     <Button
                         type="submit"
+                        form="admin-patient-form"
                         :label="
                             isEditingPatient
                                 ? 'Save Changes'
@@ -1876,23 +1974,30 @@ function submitPatientForm(): void {
                         :loading="patientForm.processing"
                     />
                 </div>
-            </form>
+            </template>
         </Dialog>
 
         <Dialog
             v-model:visible="joinDialogVisible"
             modal
+            dismissable-mask
             header="Add Dependent"
             :style="{ width: '450px', maxWidth: '95vw' }"
             class="patient-join-dialog"
         >
             <div class="join-dialog-content">
                 <p class="dialog-description">
-                    Link another patient under <strong>{{ selectedPatient?.name }}</strong>'s account as a dependent. The selected patient will become a dependent of <strong>{{ selectedPatient?.name }}</strong>.
+                    Link another patient under
+                    <strong>{{ selectedPatient?.name }}</strong
+                    >'s account as a dependent. The selected patient will become
+                    a dependent of <strong>{{ selectedPatient?.name }}</strong
+                    >.
                 </p>
 
                 <div class="field">
-                    <label for="dependent_search" class="dialog-field-label">Select Dependent Account</label>
+                    <label for="dependent_search" class="dialog-field-label"
+                        >Select Dependent Account</label
+                    >
                     <AutoComplete
                         id="dependent_search"
                         v-model="selectedDependentPatient"
@@ -1902,19 +2007,42 @@ function submitPatientForm(): void {
                         fluid
                         @complete="searchDependents"
                     />
-                    <InputError :message="joinError ?? undefined" class="join-error-msg" />
+                    <InputError
+                        :message="joinError ?? undefined"
+                        class="join-error-msg"
+                    />
                 </div>
 
-                <div v-if="selectedDependentPatient && typeof selectedDependentPatient === 'object' && selectedDependentPatient.id" class="parent-details-card">
+                <div
+                    v-if="
+                        selectedDependentPatient &&
+                        typeof selectedDependentPatient === 'object' &&
+                        selectedDependentPatient.id
+                    "
+                    class="parent-details-card"
+                >
                     <div class="parent-details-header">
                         <i class="pi pi-verified"></i>
                         <span>Selected Dependent Account</span>
                     </div>
                     <div class="parent-details-body">
-                        <div><strong>Name:</strong> {{ selectedDependentPatient.name }}</div>
-                        <div><strong>ID:</strong> #{{ selectedDependentPatient.id }}</div>
-                        <div><strong>Phone:</strong> {{ selectedDependentPatient.phone || 'N/A' }}</div>
-                        <div><strong>Email:</strong> {{ selectedDependentPatient.email || 'N/A' }}</div>
+                        <div>
+                            <strong>Name:</strong>
+                            {{ selectedDependentPatient.name }}
+                        </div>
+                        <div>
+                            <strong>ID:</strong> #{{
+                                selectedDependentPatient.id
+                            }}
+                        </div>
+                        <div>
+                            <strong>Phone:</strong>
+                            {{ selectedDependentPatient.phone || 'N/A' }}
+                        </div>
+                        <div>
+                            <strong>Email:</strong>
+                            {{ selectedDependentPatient.email || 'N/A' }}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1925,16 +2053,18 @@ function submitPatientForm(): void {
                         label="Cancel"
                         severity="secondary"
                         outlined
-                        size="small"
                         @click="joinDialogVisible = false"
                     />
                     <Button
                         label="Add Dependent"
                         icon="pi pi-plus"
                         severity="primary"
-                        size="small"
                         :loading="isSubmittingJoin"
-                        :disabled="!selectedDependentPatient || typeof selectedDependentPatient !== 'object' || !selectedDependentPatient.id"
+                        :disabled="
+                            !selectedDependentPatient ||
+                            typeof selectedDependentPatient !== 'object' ||
+                            !selectedDependentPatient.id
+                        "
                         @click="submitJoin"
                     />
                 </div>
@@ -1948,13 +2078,22 @@ function submitPatientForm(): void {
             :style="{ width: '480px', maxWidth: '95vw' }"
             class="patient-join-dialog"
         >
-            <form id="unlink-patient-form" class="join-dialog-content" @submit.prevent="submitUnlink">
+            <form
+                id="unlink-patient-form"
+                class="join-dialog-content"
+                @submit.prevent="submitUnlink"
+            >
                 <p class="dialog-description">
-                    To unlink <strong>{{ unlinkingPatient?.name }}</strong> from their parent account, enter their own phone number, city, and address below.
+                    To unlink <strong>{{ unlinkingPatient?.name }}</strong> from
+                    their parent account, enter their own phone number, city,
+                    and address below.
                 </p>
 
                 <div class="field">
-                    <label for="unlink_patient_phone" class="dialog-field-label">
+                    <label
+                        for="unlink_patient_phone"
+                        class="dialog-field-label"
+                    >
                         Own Phone Number <span class="required">*</span>
                     </label>
                     <PhoneNumberInput
@@ -1991,11 +2130,17 @@ function submitPatientForm(): void {
                         placeholder="e.g., Toronto"
                         :invalid="!!unlinkForm.errors.city"
                     />
-                    <InputError :message="unlinkForm.errors.city" class="join-error-msg" />
+                    <InputError
+                        :message="unlinkForm.errors.city"
+                        class="join-error-msg"
+                    />
                 </div>
 
                 <div class="field">
-                    <label for="unlink_patient_address" class="dialog-field-label">
+                    <label
+                        for="unlink_patient_address"
+                        class="dialog-field-label"
+                    >
                         Address <span class="required">*</span>
                     </label>
                     <Textarea
@@ -2008,7 +2153,10 @@ function submitPatientForm(): void {
                         placeholder="Street address, apartment, or landmark..."
                         :invalid="!!unlinkForm.errors.address"
                     />
-                    <InputError :message="unlinkForm.errors.address" class="join-error-msg" />
+                    <InputError
+                        :message="unlinkForm.errors.address"
+                        class="join-error-msg"
+                    />
                 </div>
             </form>
 
@@ -2019,7 +2167,6 @@ function submitPatientForm(): void {
                         label="Cancel"
                         severity="secondary"
                         outlined
-                        size="small"
                         :disabled="unlinkForm.processing"
                         @click="unlinkDialogVisible = false"
                     />
@@ -2029,9 +2176,12 @@ function submitPatientForm(): void {
                         label="Unlink Account"
                         icon="pi pi-user-minus"
                         severity="danger"
-                        size="small"
                         :loading="unlinkForm.processing"
-                        :disabled="!unlinkForm.phone.trim() || !unlinkForm.city.trim() || !unlinkForm.address.trim()"
+                        :disabled="
+                            !unlinkForm.phone.trim() ||
+                            !unlinkForm.city.trim() ||
+                            !unlinkForm.address.trim()
+                        "
                     />
                 </div>
             </template>
@@ -2062,7 +2212,8 @@ function submitPatientForm(): void {
     border-radius: 6px;
 }
 
-.patients-workspace :deep(.p-button.p-button-icon-only:not(.p-autocomplete-dropdown)) {
+.patients-workspace
+    :deep(.p-button.p-button-icon-only:not(.p-autocomplete-dropdown)) {
     width: 2.25rem;
     height: 2.25rem;
 }
@@ -2154,7 +2305,9 @@ function submitPatientForm(): void {
     border-bottom: 1px solid var(--surface-border);
     border-left: 3px solid transparent;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .patient-directory-item:last-child {
@@ -2166,7 +2319,11 @@ function submitPatientForm(): void {
 }
 
 .patient-directory-item.is-selected {
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
     border-left-color: var(--primary-color);
 }
 
@@ -2262,7 +2419,9 @@ function submitPatientForm(): void {
 .patient-directory-item__chevron {
     font-size: 0.8rem;
     color: var(--text-secondary-color);
-    transition: transform 0.15s ease, color 0.15s ease;
+    transition:
+        transform 0.15s ease,
+        color 0.15s ease;
 }
 
 .patient-directory-item:hover .patient-directory-item__chevron,
@@ -2274,7 +2433,11 @@ function submitPatientForm(): void {
 .patient-pagination-container {
     justify-content: space-between;
     gap: 0.75rem;
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
 }
 
 .patient-registry-card__summary,
@@ -2381,7 +2544,11 @@ function submitPatientForm(): void {
     padding: 0.8rem 0.95rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
 }
 
 .patient-info-tile__icon {
@@ -2451,7 +2618,11 @@ function submitPatientForm(): void {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: grid;
     place-items: center;
@@ -2504,15 +2675,25 @@ function submitPatientForm(): void {
     gap: 0.8rem;
     padding: 0.9rem 1rem;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
     border-radius: 8px;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease;
 }
 
 .patient-family-member:hover {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 5%,
+        var(--surface-card)
+    );
 }
 
 .patient-family-member__copy {
@@ -2562,7 +2743,11 @@ function submitPatientForm(): void {
 
 /* Appointments DataTable styling with defined light/dark-safe tokens */
 .patient-appointments-table :deep(.p-datatable-thead > tr > th) {
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 65%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
     font-weight: 700;
     font-size: 0.73rem;
@@ -2573,7 +2758,13 @@ function submitPatientForm(): void {
     white-space: nowrap;
 }
 
-.patient-appointments-table :deep(.p-datatable-thead > tr > th.text-right .p-datatable-column-header-content) {
+.patient-appointments-table
+    :deep(
+        .p-datatable-thead
+            > tr
+            > th.text-right
+            .p-datatable-column-header-content
+    ) {
     justify-content: flex-end;
 }
 
@@ -2830,7 +3021,11 @@ function submitPatientForm(): void {
     align-items: center;
     justify-content: center;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 65%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
     font-family: inherit;
     font-size: 0.78rem;
@@ -2866,9 +3061,14 @@ function submitPatientForm(): void {
     border-radius: 999px;
     font-size: 0.68rem;
     font-weight: 700;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
-    border: 1px solid color-mix(in srgb, var(--primary-color) 26%, var(--surface-border));
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 26%, var(--surface-border));
 }
 
 .patient-directory-dependents {
@@ -2947,8 +3147,13 @@ function submitPatientForm(): void {
     gap: 0.5rem;
     padding: 0.85rem 1rem;
     border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 5%,
+        var(--surface-card)
+    );
 }
 
 .dependent-parent-box__hint {

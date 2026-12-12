@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Patient;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\Patient;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -19,18 +20,11 @@ class PatientLiveStatusController extends Controller
      */
     public function show(Request $request): Response
     {
+        /** @var Patient|null $patient */
         $patient = $request->user('patient');
         $today = BookingSetting::clinicToday();
 
-        $familyIds = [];
-        if ($patient) {
-            $ownerId = $patient->parent_id ?? $patient->id;
-            $familyIds = $patient->newQuery()
-                ->where('id', $ownerId)
-                ->orWhere('parent_id', $ownerId)
-                ->pluck('id')
-                ->all();
-        }
+        $familyIds = $patient ? $patient->manageablePatientIds() : [];
 
         $appointments = Appointment::query()
             ->with('patient:id,name')
@@ -49,7 +43,7 @@ class PatientLiveStatusController extends Controller
                 'token' => $apt->appointment_number,
                 'sequence' => (int) $apt->appointment_order,
                 'status' => $this->getQueueStatus($apt, $currentAppointmentIds),
-                'isPatient' => $patient && in_array($apt->patient_id, $familyIds, true),
+                'isPatient' => $patient && in_array((int) $apt->patient_id, $familyIds, true),
             ])
             ->values()
             ->all();
@@ -60,13 +54,13 @@ class PatientLiveStatusController extends Controller
                 'token' => $apt->appointment_number,
                 'sequence' => (int) $apt->appointment_order,
                 'status' => $this->getQueueStatus($apt, $currentAppointmentIds),
-                'isPatient' => $patient && in_array($apt->patient_id, $familyIds, true),
+                'isPatient' => $patient && in_array((int) $apt->patient_id, $familyIds, true),
             ])
             ->values()
             ->all();
 
         $patientAppointmentsToday = $appointments
-            ->filter(fn (Appointment $apt) => $patient && in_array($apt->patient_id, $familyIds, true))
+            ->filter(fn (Appointment $apt) => $patient && in_array((int) $apt->patient_id, $familyIds, true))
             ->map(function (Appointment $patientAptToday) use ($appointments, $currentAppointmentIds): array {
                 $session = Appointment::sessionLabelForSlot($patientAptToday->slot);
                 $queuePosition = $appointments

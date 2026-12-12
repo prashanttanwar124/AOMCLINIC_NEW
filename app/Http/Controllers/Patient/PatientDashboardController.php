@@ -8,6 +8,7 @@ use App\Models\BookingSetting;
 use App\Models\CourierParcel;
 use App\Models\MedicalCertificate;
 use App\Models\MedicineBooking;
+use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -21,18 +22,11 @@ class PatientDashboardController extends Controller
      */
     public function __invoke(Request $request): Response
     {
+        /** @var Patient $patient */
         $patient = $request->user('patient');
         $patient->loadMissing('parent');
 
-        if ($patient->parent_id !== null) {
-            $visiblePatientIds = [$patient->id];
-        } else {
-            $visiblePatientIds = $patient->newQuery()
-                ->where('id', $patient->id)
-                ->orWhere('parent_id', $patient->id)
-                ->pluck('id')
-                ->all();
-        }
+        $visiblePatientIds = $patient->manageablePatientIds();
 
         $settings = BookingSetting::current();
 

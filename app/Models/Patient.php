@@ -17,6 +17,7 @@ use Illuminate\Notifications\Notifiable;
     'name',
     'email',
     'phone',
+    'normalized_phone',
     'country_code',
     'country_calling_code',
     'date_of_birth',
@@ -33,6 +34,16 @@ class Patient extends Authenticatable
     /** @use HasFactory<PatientFactory> */
     use HasFactory, Notifiable;
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $patient): void {
+            $patient->normalized_phone = self::normalizePhoneForLookup(
+                $patient->phone,
+                $patient->country_calling_code,
+            );
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -44,7 +55,66 @@ class Patient extends Authenticatable
             'date_of_birth' => 'date',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'password_changed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Normalize a raw phone string into canonical lookup digits for indexed SQL queries.
+     */
+    public static function normalizePhoneForLookup(?string $phone, ?string $callingCode = '91'): ?string
+    {
+        if (! filled($phone)) {
+            return null;
+        }
+
+        $raw = trim((string) $phone);
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $calling = preg_replace('/\D+/', '', (string) ($callingCode ?: '91')) ?: '91';
+
+        if (! str_starts_with($raw, '+') && strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        } elseif (str_starts_with($raw, '+') && str_starts_with($digits, $calling) && strlen($digits) - strlen($calling) >= 7) {
+            $digits = substr($digits, strlen($calling));
+        }
+
+        if (strlen($digits) < 7 || strlen($digits) > 20) {
+            return null;
+        }
+
+        return $digits;
+    }
+
+    /**
+     * Resolve the patient IDs this authenticated Care Space account is authorized to view or manage.
+     *
+     * Dependents (parent_id !== null) are isolated to their own profile; primary account holders
+     * can view and manage themselves plus their linked dependents.
+     *
+     * @return list<int>
+     */
+    public function manageablePatientIds(): array
+    {
+        if ($this->parent_id !== null) {
+            return [(int) $this->id];
+        }
+
+        return static::query()
+            ->where('id', $this->id)
+            ->orWhere('parent_id', $this->id)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
     }
 
     /**

@@ -6,11 +6,12 @@ use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\BookingSetting;
 use App\Models\ClinicClosureHistory;
-use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,8 +24,6 @@ class BookingSettingController extends Controller
     {
         $settings = BookingSetting::current();
         $today = BookingSetting::clinicToday()->toDateString();
-
-        $this->backfillMissingClosureHistory($settings, $today);
 
         $closureHistory = ClinicClosureHistory::query()
             ->with(['creator:id,name', 'updater:id,name'])
@@ -112,7 +111,7 @@ class BookingSettingController extends Controller
             }
         }
 
-        $validated = validator($data, [
+        $validator = validator($data, [
             'morning_slot_capacity' => ['required', 'integer', 'min:0'],
             'evening_slot_capacity' => ['required', 'integer', 'min:0'],
             'booking_enabled' => ['required', 'boolean'],
@@ -130,20 +129,57 @@ class BookingSettingController extends Controller
             'closed_days.*' => ['required', 'integer', 'min:0', 'max:6'],
             'notice_enabled' => ['required', 'boolean'],
             'notice_text' => ['nullable', 'string'],
-        ])->validate();
+        ]);
 
-        $settings = BookingSetting::current();
-        $wasBookingEnabled = (bool) $settings->booking_enabled;
+        $validator->after(function (Validator $validator) use ($data): void {
+            $morningOpen = $data['morning_opening_time'] ?? null;
+            $morningClose = $data['morning_closing_time'] ?? null;
+            if (
+                is_string($morningOpen)
+                && is_string($morningClose)
+                && ! $validator->errors()->has('morning_opening_time')
+                && ! $validator->errors()->has('morning_closing_time')
+                && $morningClose <= $morningOpen
+            ) {
+                $validator->errors()->add('morning_closing_time', 'The morning closing time must be after the morning opening time.');
+            }
+
+            $eveningOpen = $data['evening_opening_time'] ?? null;
+            $eveningClose = $data['evening_closing_time'] ?? null;
+            if (
+                is_string($eveningOpen)
+                && is_string($eveningClose)
+                && ! $validator->errors()->has('evening_opening_time')
+                && ! $validator->errors()->has('evening_closing_time')
+                && $eveningClose <= $eveningOpen
+            ) {
+                $validator->errors()->add('evening_closing_time', 'The evening closing time must be after the evening opening time.');
+            }
+        });
+
+        $validated = $validator->validate();
 
         $normalizedClosures = collect($validated['clinic_closures'] ?? [])
-            ->map(function (array $closure): array {
+            ->groupBy('date')
+            ->map(function ($group, string $date): array {
+                $mergedSlots = $this->normalizeSlots(
+                    $group->flatMap(fn (array $closure): array => (array) ($closure['slot'] ?? []))->all()
+                );
+
+                usort($mergedSlots, fn (string $a, string $b): int => ($a === 'Morning' ? 0 : 1) <=> ($b === 'Morning' ? 0 : 1));
+
+                $reason = $group
+                    ->map(fn (array $closure): ?string => filled($closure['reason'] ?? null) ? trim((string) $closure['reason']) : null)
+                    ->filter()
+                    ->last();
+
                 $item = [
-                    'date' => $closure['date'],
-                    'slot' => $this->normalizeSlots($closure['slot'] ?? []),
+                    'date' => $date,
+                    'slot' => $mergedSlots,
                 ];
 
-                if (filled($closure['reason'] ?? null)) {
-                    $item['reason'] = trim((string) $closure['reason']);
+                if ($reason !== null) {
+                    $item['reason'] = $reason;
                 }
 
                 return $item;
@@ -152,20 +188,25 @@ class BookingSettingController extends Controller
             ->values()
             ->all();
 
-        $settings->fill([
-            ...$validated,
-            'clinic_closures' => $normalizedClosures,
-            'closed_days' => array_values(array_map('intval', $validated['closed_days'] ?? [])),
-        ]);
-        $settings->save();
+        DB::transaction(function () use ($validated, $normalizedClosures, $request): void {
+            $settings = BookingSetting::query()->latest('id')->lockForUpdate()->first() ?? new BookingSetting;
+            $wasBookingEnabled = (bool) $settings->booking_enabled;
 
-        $this->syncClosureHistory(
-            normalizedClosures: $normalizedClosures,
-            wasBookingEnabled: $wasBookingEnabled,
-            isBookingEnabled: (bool) $settings->booking_enabled,
-            noticeText: $settings->notice_text,
-            userId: $request->user()?->id,
-        );
+            $settings->fill([
+                ...$validated,
+                'clinic_closures' => $normalizedClosures,
+                'closed_days' => array_values(array_map('intval', $validated['closed_days'] ?? [])),
+            ]);
+            $settings->save();
+
+            $this->syncClosureHistory(
+                normalizedClosures: $normalizedClosures,
+                wasBookingEnabled: $wasBookingEnabled,
+                isBookingEnabled: (bool) $settings->booking_enabled,
+                noticeText: $settings->notice_text,
+                userId: $request->user()?->id,
+            );
+        });
 
         try {
             broadcast(new QueueUpdated('All'))->toOthers();
@@ -226,7 +267,7 @@ class BookingSettingController extends Controller
             if ($existing) {
                 $existing->update([
                     'slots' => $slots,
-                    'reason' => $reason ?? $existing->reason,
+                    'reason' => $reason,
                     'status' => $targetStatus,
                     'cancelled_at' => null,
                     'updated_by' => $userId,
@@ -291,49 +332,6 @@ class BookingSettingController extends Controller
                     'status' => ClinicClosureHistory::STATUS_COMPLETED,
                     'updated_by' => $userId,
                 ]);
-        }
-    }
-
-    /**
-     * Ensure any pre-existing closure dates in booking_settings are backfilled into history.
-     */
-    private function backfillMissingClosureHistory(BookingSetting $settings, string $today): void
-    {
-        $closures = $settings->clinic_closures ?? [];
-        if ($closures === []) {
-            return;
-        }
-
-        $existingDates = ClinicClosureHistory::query()
-            ->where('closure_type', ClinicClosureHistory::TYPE_SCHEDULED_DATE)
-            ->pluck('closure_date')
-            ->map(fn ($date): string => $date instanceof CarbonInterface ? $date->toDateString() : substr((string) $date, 0, 10))
-            ->all();
-
-        foreach ($closures as $closure) {
-            $dateStr = substr(trim((string) Arr::get($closure, 'date', '')), 0, 10);
-            if ($dateStr === '' || in_array($dateStr, $existingDates, true)) {
-                continue;
-            }
-
-            $slots = $this->normalizeSlots(Arr::get($closure, 'slot', []));
-            if ($slots === []) {
-                continue;
-            }
-
-            ClinicClosureHistory::query()->create([
-                'closure_date' => $dateStr,
-                'slots' => $slots,
-                'closure_type' => ClinicClosureHistory::TYPE_SCHEDULED_DATE,
-                'status' => $dateStr < $today
-                    ? ClinicClosureHistory::STATUS_COMPLETED
-                    : ClinicClosureHistory::STATUS_ACTIVE,
-                'reason' => filled(Arr::get($closure, 'reason'))
-                    ? trim((string) Arr::get($closure, 'reason'))
-                    : null,
-            ]);
-
-            $existingDates[] = $dateStr;
         }
     }
 

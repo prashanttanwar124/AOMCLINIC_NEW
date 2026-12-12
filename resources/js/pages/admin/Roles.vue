@@ -11,14 +11,14 @@ import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
-import { roles, users as usersRoute } from '@/routes/admin';
+import { roles as rolesRoute, users as usersRoute } from '@/routes/admin';
 
 defineOptions({
     inheritAttrs: false,
     layout: {
         breadcrumbs: [
             { title: 'Dashboard', href: dashboard() },
-            { title: 'Roles & Permissions', href: roles().url },
+            { title: 'Roles & Permissions', href: rolesRoute().url },
         ],
     },
 });
@@ -57,9 +57,11 @@ const roleToDelete = ref<RoleItem | null>(null);
 
 const filteredRoles = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
+
     if (!q) {
         return props.roles;
     }
+
     return props.roles.filter(
         (r) =>
             r.name.toLowerCase().includes(q) ||
@@ -106,7 +108,7 @@ function clearAllPermissions(): void {
 
 function submitForm(): void {
     if (isEditMode.value && editingRoleId.value) {
-        form.patch(`${roles().url}/${editingRoleId.value}`, {
+        form.patch(`${rolesRoute().url}/${editingRoleId.value}`, {
             preserveScroll: true,
             onSuccess: () => {
                 roleDialog.value = false;
@@ -114,7 +116,7 @@ function submitForm(): void {
             },
         });
     } else {
-        form.post(roles().url, {
+        form.post(rolesRoute().url, {
             preserveScroll: true,
             onSuccess: () => {
                 roleDialog.value = false;
@@ -126,7 +128,7 @@ function submitForm(): void {
 
 function confirmDelete(): void {
     if (roleToDelete.value) {
-        form.delete(`${roles().url}/${roleToDelete.value.id}`, {
+        form.delete(`${rolesRoute().url}/${roleToDelete.value.id}`, {
             preserveScroll: true,
             onSuccess: () => {
                 deleteRoleDialog.value = false;
@@ -148,9 +150,11 @@ function getPermissionSeverity(
     if (perm === 'manage staff') {
         return 'danger';
     }
+
     if (perm === 'manage patients') {
         return 'info';
     }
+
     return 'secondary';
 }
 </script>
@@ -208,9 +212,7 @@ function getPermissionSeverity(
                     <strong class="summary-card__value">{{
                         summaryStats.systemRoles
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Protected core roles</span
-                    >
+                    <span class="summary-card__sub">Protected core roles</span>
                 </div>
             </div>
 
@@ -223,9 +225,7 @@ function getPermissionSeverity(
                     <strong class="summary-card__value">{{
                         summaryStats.customRoles
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Clinic-defined roles</span
-                    >
+                    <span class="summary-card__sub">Clinic-defined roles</span>
                 </div>
             </div>
 
@@ -238,9 +238,7 @@ function getPermissionSeverity(
                     <strong class="summary-card__value">{{
                         summaryStats.totalPermissions
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Granular capabilities</span
-                    >
+                    <span class="summary-card__sub">Granular capabilities</span>
                 </div>
             </div>
         </section>
@@ -255,7 +253,10 @@ function getPermissionSeverity(
                     >
                 </div>
 
-                <div class="workspace-header__right">
+                <div
+                    v-if="!canTeleportActions"
+                    class="workspace-header__right"
+                >
                     <Button
                         label="Create Role"
                         icon="pi pi-plus"
@@ -418,10 +419,15 @@ function getPermissionSeverity(
             v-model:visible="roleDialog"
             :header="isEditMode ? 'Edit Access Role' : 'New Access Role'"
             :modal="true"
+            dismissable-mask
             class="admin-dialog"
             :style="{ width: '32rem', maxWidth: '95vw' }"
         >
-            <form class="dialog-form" @submit.prevent="submitForm">
+            <form
+                id="admin-role-form"
+                class="dialog-form"
+                @submit.prevent="submitForm"
+            >
                 <div class="field">
                     <label for="name" class="form-label">
                         Role Name <span class="required">*</span>
@@ -484,7 +490,9 @@ function getPermissionSeverity(
                     </div>
                     <InputError :message="form.errors.permissions" />
                 </div>
+            </form>
 
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -497,6 +505,7 @@ function getPermissionSeverity(
                     />
                     <Button
                         type="submit"
+                        form="admin-role-form"
                         :label="isEditMode ? 'Save Changes' : 'Create Role'"
                         icon="pi pi-check"
                         severity="primary"
@@ -504,7 +513,7 @@ function getPermissionSeverity(
                         :loading="form.processing"
                     />
                 </div>
-            </form>
+            </template>
         </Dialog>
 
         <!-- Delete Confirmation Dialog -->
@@ -512,6 +521,7 @@ function getPermissionSeverity(
             v-model:visible="deleteRoleDialog"
             header="Confirm Role Deletion"
             :modal="true"
+            dismissable-mask
             class="admin-dialog"
             :style="{ width: '26rem', maxWidth: '95vw' }"
         >
@@ -526,6 +536,9 @@ function getPermissionSeverity(
                         </p>
                     </div>
                 </div>
+            </div>
+
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -546,7 +559,7 @@ function getPermissionSeverity(
                         @click="confirmDelete"
                     />
                 </div>
-            </div>
+            </template>
         </Dialog>
     </div>
 </template>
@@ -692,7 +705,11 @@ function getPermissionSeverity(
     font-weight: 700;
     padding: 0.15rem 0.55rem;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
 }
 
@@ -755,7 +772,11 @@ function getPermissionSeverity(
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
@@ -910,7 +931,11 @@ function getPermissionSeverity(
 
 .perm-checkbox-tile.is-checked {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 8%,
+        var(--surface-card)
+    );
 }
 
 .dialog-footer {

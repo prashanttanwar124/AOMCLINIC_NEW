@@ -86,10 +86,13 @@ class PatientOtpPasswordResetController extends Controller
             $mobile = $resolved['mobile'];
         }
 
+        $targetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_PATIENT, $patientIds);
+
         $result = $this->otpService->issueOtp(
             scope: PasswordResetOtp::SCOPE_PATIENT,
             mobile: $mobile,
             ipAddress: $request->ip(),
+            targetHash: $targetHash,
         );
 
         if (! $result['success']) {
@@ -107,6 +110,8 @@ class PatientOtpPasswordResetController extends Controller
 
         $request->session()->put(self::SESSION_KEY, [
             'step' => 'verify',
+            'otp_id' => $result['otp_id'],
+            'target_hash' => $targetHash,
             'patient_ids' => $patientIds,
             'mobile' => $mobile,
             'masked_mobile' => $result['masked_mobile'],
@@ -131,7 +136,19 @@ class PatientOtpPasswordResetController extends Controller
             || ! filled($state['mobile'] ?? null)
             || ! is_array($state['patient_ids'] ?? null)
             || $state['patient_ids'] === []
+            || ! isset($state['otp_id'], $state['target_hash'])
+            || ! is_string($state['target_hash'])
         ) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return redirect()->route('patient.password.request')
+                ->withErrors(['identifier' => 'Your verification session has expired. Please request a new OTP.']);
+        }
+
+        $patientIds = array_map(fn ($id): int => (int) $id, $state['patient_ids']);
+        $expectedTargetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_PATIENT, $patientIds);
+
+        if (! hash_equals($expectedTargetHash, $state['target_hash'])) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('patient.password.request')
@@ -142,6 +159,8 @@ class PatientOtpPasswordResetController extends Controller
             scope: PasswordResetOtp::SCOPE_PATIENT,
             mobile: (string) $state['mobile'],
             submittedOtp: (string) $request->validated('otp'),
+            otpId: (int) $state['otp_id'],
+            targetHash: $expectedTargetHash,
         );
 
         if (! $verification['success'] || $verification['otp'] === null) {
@@ -152,7 +171,8 @@ class PatientOtpPasswordResetController extends Controller
         $request->session()->put(self::SESSION_KEY, [
             'step' => 'reset',
             'otp_id' => $verification['otp']->id,
-            'patient_ids' => array_map(fn ($id): int => (int) $id, $state['patient_ids']),
+            'target_hash' => $expectedTargetHash,
+            'patient_ids' => $patientIds,
             'mobile' => (string) $state['mobile'],
             'masked_mobile' => (string) ($state['masked_mobile'] ?? $this->otpService->maskMobile((string) $state['mobile'])),
             'expires_at' => $verification['otp']->expires_at?->getTimestamp() ?? now()->addMinutes(PasswordResetOtp::TTL_MINUTES)->getTimestamp(),
@@ -172,10 +192,21 @@ class PatientOtpPasswordResetController extends Controller
         if (
             ! is_array($state)
             || ($state['step'] ?? null) !== 'reset'
-            || ! isset($state['otp_id'], $state['mobile'])
+            || ! isset($state['otp_id'], $state['mobile'], $state['target_hash'])
+            || ! is_string($state['target_hash'])
             || ! is_array($state['patient_ids'] ?? null)
             || $state['patient_ids'] === []
         ) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return redirect()->route('patient.password.request')
+                ->withErrors(['identifier' => 'Your verification session has expired. Please request a new OTP.']);
+        }
+
+        $patientIds = array_map(fn ($id): int => (int) $id, $state['patient_ids']);
+        $expectedTargetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_PATIENT, $patientIds);
+
+        if (! hash_equals($expectedTargetHash, $state['target_hash'])) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('patient.password.request')
@@ -186,6 +217,7 @@ class PatientOtpPasswordResetController extends Controller
             otpId: (int) $state['otp_id'],
             scope: PasswordResetOtp::SCOPE_PATIENT,
             mobile: (string) $state['mobile'],
+            targetHash: $expectedTargetHash,
         );
 
         if (! $consumed) {
@@ -195,7 +227,6 @@ class PatientOtpPasswordResetController extends Controller
                 ->withErrors(['identifier' => 'Your OTP session has expired or was already used. Please request a new OTP.']);
         }
 
-        $patientIds = array_map(fn ($id): int => (int) $id, $state['patient_ids']);
         $patients = Patient::query()->whereIn('id', $patientIds)->get();
 
         if ($patients->isEmpty()) {
@@ -206,11 +237,13 @@ class PatientOtpPasswordResetController extends Controller
         }
 
         $newPassword = (string) $request->validated('password');
+        $changedAt = now();
 
         foreach ($patients as $patient) {
             $patient->forceFill([
                 'password' => $newPassword,
                 'remember_token' => Str::random(60),
+                'password_changed_at' => $changedAt,
             ])->save();
         }
 

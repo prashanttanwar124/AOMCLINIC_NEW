@@ -4,6 +4,7 @@ namespace App\Http\Requests\Patient\Appointments;
 
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\Patient;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -41,21 +42,11 @@ class UpdatePatientAppointmentRequest extends FormRequest
         /** @var Appointment|null $appointment */
         $appointment = $this->route('appointment');
 
-        if (! $patient || ! $appointment) {
+        if (! $patient instanceof Patient || ! $appointment instanceof Appointment) {
             return false;
         }
 
-        if ($patient->parent_id !== null) {
-            return $appointment->patient_id === $patient->id;
-        }
-
-        $allowedIds = $patient->newQuery()
-            ->where('id', $patient->id)
-            ->orWhere('parent_id', $patient->id)
-            ->pluck('id')
-            ->all();
-
-        return in_array($appointment->patient_id, $allowedIds, true);
+        return in_array((int) $appointment->patient_id, $patient->manageablePatientIds(), true);
     }
 
     /**
@@ -66,7 +57,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'appointment_date' => ['required', 'date', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
+            'appointment_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.BookingSetting::clinicToday()->toDateString()],
             'appointment_session' => ['required', 'string', Rule::in(['morning', 'evening'])],
             'appointment_number' => ['required', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(['new', 'follow_up'])],
@@ -82,7 +73,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
     public function after(): array
     {
         return [
-            function ($validator): void {
+            function (Validator $validator): void {
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
@@ -115,7 +106,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
                     return;
                 }
 
-                $newDate = CarbonImmutable::parse((string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE);
+                $newDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $this->input('appointment_date'), BookingSetting::CLINIC_TIMEZONE)->startOfDay();
                 $newSession = (string) $this->input('appointment_session');
                 $maxBookableDate = $settings->maxBookableDate();
 
@@ -164,7 +155,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
                 $selectedToken = (int) $this->input('appointment_number');
 
                 $otherAppointmentsInSlot = Appointment::query()
-                    ->whereDate('appointment_date', $newDate)
+                    ->whereDate('appointment_date', $newDate->toDateString())
                     ->where('slot', $newSlot)
                     ->where('id', '!=', $appointment->id);
                 $bookedWithinCapacity = $capacity > 0

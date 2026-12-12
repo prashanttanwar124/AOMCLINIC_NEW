@@ -9,11 +9,13 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable([
     'scope',
     'mobile',
+    'target_hash',
     'otp_hash',
     'attempts',
     'expires_at',
     'verified_at',
     'consumed_at',
+    'failed_at',
     'ip_address',
 ])]
 class PasswordResetOtp extends Model
@@ -49,6 +51,7 @@ class PasswordResetOtp extends Model
             'expires_at' => 'datetime',
             'verified_at' => 'datetime',
             'consumed_at' => 'datetime',
+            'failed_at' => 'datetime',
         ];
     }
 

@@ -27,6 +27,7 @@ http.interceptors.request.use((config) => {
     if (echoIsConfigured()) {
         try {
             const socketId = echo().socketId();
+
             if (socketId) {
                 config.headers['X-Socket-Id'] = socketId;
             }

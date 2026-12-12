@@ -355,3 +355,96 @@ test('admin booking never exposes token zero when session capacity is zero and n
             ->where('dateOptions.0.sessions.1.remaining', 5)
         );
 });
+
+test('admin booking rejects non-Y-m-d appointment dates and overly long reason_for_visit', function (string $invalidDate) {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($user)
+        ->post(route('admin.appointments.book.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => $invalidDate,
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_date');
+})->with([
+    'datetime string' => '2026-07-10 12:00:00',
+    'iso8601 timestamp' => '2026-07-10T09:00:00Z',
+    'relative phrase' => 'tomorrow',
+]);
+
+test('admin booking rejects reason_for_visit longer than 1000 characters and forbids users without manage patients permission', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($staff)
+        ->post(route('admin.appointments.book.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => BookingSetting::clinicToday()->toDateString(),
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+            'reason_for_visit' => str_repeat('x', 1001),
+        ])
+        ->assertSessionHasErrors('reason_for_visit');
+
+    $unprivileged = User::factory()->withoutRoles()->create();
+
+    $this->actingAs($unprivileged)
+        ->post(route('admin.appointments.book.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => BookingSetting::clinicToday()->toDateString(),
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertForbidden();
+});
+
+test('admin booking dateOptions excludes booked tokens on the last open day and when booking_open_days is 1', function () {
+    $user = User::factory()->create();
+    $today = BookingSetting::clinicToday()->toDateString();
+    $tomorrow = BookingSetting::clinicToday()->addDay()->toDateString();
+
+    $settings = BookingSetting::query()->create([
+        'morning_slot_capacity' => 3,
+        'evening_slot_capacity' => 3,
+        'booking_enabled' => true,
+        'booking_open_days' => 1,
+    ]);
+
+    Appointment::factory()->create([
+        'appointment_date' => $today,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.appointments.book'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 1)
+            ->where('dateOptions.0.value', $today)
+            ->where('dateOptions.0.sessions.0.availableTokens', [2, 3])
+            ->where('dateOptions.0.sessions.0.remaining', 2)
+        );
+
+    $settings->update(['booking_open_days' => 2]);
+
+    Appointment::factory()->create([
+        'appointment_date' => $tomorrow,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_EVENING,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.appointments.book'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 2)
+            ->where('dateOptions.1.value', $tomorrow)
+            ->where('dateOptions.1.sessions.1.availableTokens', [1, 3])
+            ->where('dateOptions.1.sessions.1.remaining', 2)
+        );
+});

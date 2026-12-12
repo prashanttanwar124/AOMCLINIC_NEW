@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\OtpPasswordResetService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminOtpPasswordResetController extends Controller
@@ -85,10 +86,13 @@ class AdminOtpPasswordResetController extends Controller
             $mobile = $resolved['mobile'];
         }
 
+        $targetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_ADMIN, [$userId]);
+
         $result = $this->otpService->issueOtp(
             scope: PasswordResetOtp::SCOPE_ADMIN,
             mobile: $mobile,
             ipAddress: $request->ip(),
+            targetHash: $targetHash,
         );
 
         if (! $result['success']) {
@@ -106,6 +110,8 @@ class AdminOtpPasswordResetController extends Controller
 
         $request->session()->put(self::SESSION_KEY, [
             'step' => 'verify',
+            'otp_id' => $result['otp_id'],
+            'target_hash' => $targetHash,
             'user_id' => $userId,
             'mobile' => $mobile,
             'masked_mobile' => $result['masked_mobile'],
@@ -124,7 +130,23 @@ class AdminOtpPasswordResetController extends Controller
     {
         $state = $request->session()->get(self::SESSION_KEY);
 
-        if (! is_array($state) || ($state['step'] ?? null) !== 'verify' || ! filled($state['mobile'] ?? null) || ! filled($state['user_id'] ?? null)) {
+        if (
+            ! is_array($state)
+            || ($state['step'] ?? null) !== 'verify'
+            || ! filled($state['mobile'] ?? null)
+            || ! filled($state['user_id'] ?? null)
+            || ! isset($state['otp_id'], $state['target_hash'])
+            || ! is_string($state['target_hash'])
+        ) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return redirect()->route('password.request')
+                ->withErrors(['identifier' => 'Your verification session has expired. Please request a new OTP.']);
+        }
+
+        $expectedTargetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_ADMIN, [(int) $state['user_id']]);
+
+        if (! hash_equals($expectedTargetHash, $state['target_hash'])) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('password.request')
@@ -135,6 +157,8 @@ class AdminOtpPasswordResetController extends Controller
             scope: PasswordResetOtp::SCOPE_ADMIN,
             mobile: (string) $state['mobile'],
             submittedOtp: (string) $request->validated('otp'),
+            otpId: (int) $state['otp_id'],
+            targetHash: $expectedTargetHash,
         );
 
         if (! $verification['success'] || $verification['otp'] === null) {
@@ -145,6 +169,7 @@ class AdminOtpPasswordResetController extends Controller
         $request->session()->put(self::SESSION_KEY, [
             'step' => 'reset',
             'otp_id' => $verification['otp']->id,
+            'target_hash' => $expectedTargetHash,
             'user_id' => (int) $state['user_id'],
             'mobile' => (string) $state['mobile'],
             'masked_mobile' => (string) ($state['masked_mobile'] ?? $this->otpService->maskMobile((string) $state['mobile'])),
@@ -165,8 +190,18 @@ class AdminOtpPasswordResetController extends Controller
         if (
             ! is_array($state)
             || ($state['step'] ?? null) !== 'reset'
-            || ! isset($state['otp_id'], $state['user_id'], $state['mobile'])
+            || ! isset($state['otp_id'], $state['user_id'], $state['mobile'], $state['target_hash'])
+            || ! is_string($state['target_hash'])
         ) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return redirect()->route('password.request')
+                ->withErrors(['identifier' => 'Your verification session has expired. Please request a new OTP.']);
+        }
+
+        $expectedTargetHash = $this->otpService->buildTargetHash(PasswordResetOtp::SCOPE_ADMIN, [(int) $state['user_id']]);
+
+        if (! hash_equals($expectedTargetHash, $state['target_hash'])) {
             $request->session()->forget(self::SESSION_KEY);
 
             return redirect()->route('password.request')
@@ -177,6 +212,7 @@ class AdminOtpPasswordResetController extends Controller
             otpId: (int) $state['otp_id'],
             scope: PasswordResetOtp::SCOPE_ADMIN,
             mobile: (string) $state['mobile'],
+            targetHash: $expectedTargetHash,
         );
 
         if (! $consumed) {
@@ -198,7 +234,14 @@ class AdminOtpPasswordResetController extends Controller
         $user->forceFill([
             'password' => (string) $request->validated('password'),
             'remember_token' => Str::random(60),
+            'password_changed_at' => now(),
         ])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::table((string) config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->delete();
+        }
 
         $request->session()->forget(self::SESSION_KEY);
 

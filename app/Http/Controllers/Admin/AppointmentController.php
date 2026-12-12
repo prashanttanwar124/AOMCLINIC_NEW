@@ -8,10 +8,12 @@ use App\Models\Appointment;
 use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
+use App\Models\MedicineStock;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -212,6 +214,7 @@ class AppointmentController extends Controller
                     'treatment' => $apt->treatment,
                     'medication_instructions' => $apt->medication_instructions,
                     'follow_up_day' => $apt->follow_up_day?->toDateString(),
+                    'follow_up_reminder_blocked' => (bool) $apt->follow_up_reminder_blocked,
                     'days_prescription' => $apt->days_prescription,
                     'amount' => $apt->amount,
                     'medicines' => $apt->parsedMedicines(),
@@ -322,6 +325,7 @@ class AppointmentController extends Controller
                     'treatment' => $appointment->treatment,
                     'medication_instructions' => $appointment->medication_instructions,
                     'follow_up_day' => $appointment->follow_up_day?->toDateString(),
+                    'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
                     'days_prescription' => $appointment->days_prescription,
                     'amount' => $appointment->amount,
                     'medicines' => $appointment->parsedMedicines(),
@@ -405,15 +409,74 @@ class AppointmentController extends Controller
         $tokenNumber = $appointment->appointment_number;
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
 
+        $filePaths = DB::transaction(function () use ($appointment): array {
+            /** @var Appointment $locked */
+            $locked = Appointment::query()
+                ->lockForUpdate()
+                ->findOrFail($appointment->id);
+
+            if ((bool) $locked->medicine_status === true) {
+                $restoreQuantities = [];
+
+                foreach ($locked->medicines ?? [] as $med) {
+                    if (! is_array($med) || ! isset($med['id'])) {
+                        continue;
+                    }
+
+                    $idParts = array_map('trim', explode('|', (string) $med['id']));
+                    if (
+                        count($idParts) === 3
+                        && ctype_digit($idParts[0])
+                        && ctype_digit($idParts[1])
+                        && ctype_digit($idParts[2])
+                    ) {
+                        $normalizedKey = "{$idParts[0]} | {$idParts[1]} | {$idParts[2]}";
+                        $quantity = (int) ($med['quantity'] ?? 0);
+
+                        if ($quantity > 0) {
+                            $restoreQuantities[$normalizedKey] = ($restoreQuantities[$normalizedKey] ?? 0) + $quantity;
+                        }
+                    }
+                }
+
+                ksort($restoreQuantities);
+
+                foreach ($restoreQuantities as $idKey => $quantity) {
+                    [$medicineId, $categoryId, $sizeId] = array_map('intval', explode(' | ', $idKey));
+
+                    $stock = MedicineStock::query()
+                        ->where('medicine_id', $medicineId)
+                        ->where('category_id', $categoryId)
+                        ->where('size_id', $sizeId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($stock) {
+                        $stock->update([
+                            'quantity' => $stock->quantity + $quantity,
+                        ]);
+                    }
+                }
+            }
+
+            $paths = $locked->rubricCharts()
+                ->pluck('file_path')
+                ->filter(fn (mixed $path): bool => is_string($path) && $path !== '')
+                ->values()
+                ->all();
+
+            $locked->vital()->delete();
+            $locked->delete();
+
+            return $paths;
+        });
+
         $disk = Storage::disk(AppointmentRubricChart::STORAGE_DISK);
-        foreach ($appointment->rubricCharts()->get(['id', 'file_path']) as $chart) {
-            if ($disk->exists($chart->file_path)) {
-                $disk->delete($chart->file_path);
+        foreach ($filePaths as $filePath) {
+            if ($disk->exists($filePath)) {
+                $disk->delete($filePath);
             }
         }
-
-        $appointment->vital()->delete();
-        $appointment->delete();
 
         broadcast(new QueueUpdated($sessionLabel))->toOthers();
 

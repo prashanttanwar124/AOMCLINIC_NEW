@@ -20,7 +20,7 @@ trait ProfileValidationRules
         return [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
-            'phone' => $this->phoneRules(),
+            'phone' => $this->phoneRules($userId),
         ];
     }
 
@@ -29,19 +29,36 @@ trait ProfileValidationRules
      *
      * @return array<int, ValidationRule|array<mixed>|string|Closure>
      */
-    protected function phoneRules(): array
+    protected function phoneRules(?int $userId = null): array
     {
         return [
             'nullable',
             'string',
             'max:30',
-            function (string $attribute, mixed $value, Closure $fail): void {
+            function (string $attribute, mixed $value, Closure $fail) use ($userId): void {
                 if (! filled($value)) {
                     return;
                 }
 
-                if (app(SmsGatewayService::class)->normalizeMobile((string) $value) === null) {
+                $smsGateway = app(SmsGatewayService::class);
+                $normalizedPhone = $smsGateway->normalizeMobile((string) $value);
+
+                if ($normalizedPhone === null) {
                     $fail('Please enter a valid 10-digit mobile number.');
+
+                    return;
+                }
+
+                $duplicateExists = User::query()
+                    ->select(['id', 'phone'])
+                    ->whereNotNull('phone')
+                    ->where('phone', '!=', '')
+                    ->when($userId !== null, fn ($query) => $query->whereKeyNot($userId))
+                    ->get()
+                    ->contains(fn (User $existingUser): bool => $smsGateway->normalizeMobile($existingUser->phone) === $normalizedPhone);
+
+                if ($duplicateExists) {
+                    $fail('This mobile number is already associated with another staff account.');
                 }
             },
         ];

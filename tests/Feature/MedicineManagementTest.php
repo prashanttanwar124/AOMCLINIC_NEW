@@ -1,8 +1,12 @@
 <?php
 
 use App\Models\Category;
+use App\Models\CertificateType;
+use App\Models\CourierParcel;
+use App\Models\MedicalCertificate;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\Patient;
 use App\Models\Size;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -297,4 +301,183 @@ test('authenticated staff can filter medicines by stock status, category, and si
             ->has('medicines.data', 1)
             ->where('medicines.data.0.name', 'Aconite')
         );
+});
+
+test('category and size deletion are blocked when referenced by existing medicine stock variations', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['name' => '1M']);
+    $size = Size::factory()->create(['name' => '60ml']);
+    $medicine = Medicine::factory()->create(['name' => 'Sepia']);
+
+    $stock = MedicineStock::factory()->create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 15,
+    ]);
+
+    $this->actingAs($user)
+        ->delete(route('admin.categories.destroy', $category))
+        ->assertRedirect()
+        ->assertSessionHasErrors('category');
+
+    $this->actingAs($user)
+        ->delete(route('admin.sizes.destroy', $size))
+        ->assertRedirect()
+        ->assertSessionHasErrors('size');
+
+    expect(Category::find($category->id))->not->toBeNull()
+        ->and(Size::find($size->id))->not->toBeNull()
+        ->and(MedicineStock::find($stock->id))->not->toBeNull();
+
+    // Verify fixed belongsToMany relationships on Category and Size
+    expect($category->medicines()->pluck('medicines.id')->all())->toBe([$medicine->id])
+        ->and($size->medicines()->pluck('medicines.id')->all())->toBe([$medicine->id]);
+});
+
+test('medicines index applies active filters to displayed variations and total quantity and safely handles wildcards', function () {
+    $user = User::factory()->create();
+    $cat30 = Category::factory()->create(['name' => '30C']);
+    $cat200 = Category::factory()->create(['name' => '200C']);
+    $size30 = Size::factory()->create(['name' => '30ml']);
+
+    $arnica = Medicine::factory()->create(['name' => 'Arnica']);
+    MedicineStock::factory()->create([
+        'medicine_id' => $arnica->id,
+        'category_id' => $cat30->id,
+        'size_id' => $size30->id,
+        'quantity' => 20,
+    ]);
+    MedicineStock::factory()->create([
+        'medicine_id' => $arnica->id,
+        'category_id' => $cat200->id,
+        'size_id' => $size30->id,
+        'quantity' => 4,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.medicines', ['category_id' => $cat200->id, 'stock_status' => 'low_stock']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('medicines.data', 1)
+            ->where('medicines.data.0.name', 'Arnica')
+            ->where('medicines.data.0.total_quantity', 4)
+            ->has('medicines.data.0.variations', 1)
+            ->where('medicines.data.0.variations.0.category_id', $cat200->id)
+        );
+
+    // Wildcard search and >8 words should return safely without error
+    $this->actingAs($user)
+        ->getJson(route('admin.medicines.search', ['query' => 'Arnica 30C 30ml extra1 extra2 extra3 extra4 extra5 extra6 extra7']))
+        ->assertOk();
+});
+
+test('certificate type deletion is blocked when in use and medical certificates and courier parcels coalesce nullable defaults', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create(['address' => '10 Park Lane', 'city' => 'Pune']);
+    $type = CertificateType::factory()->create(['name' => 'Fitness']);
+
+    // Store medical certificate with explicit null status -> defaults to active without SQL 500
+    $this->actingAs($user)
+        ->post(route('admin.medical-certificates.store'), [
+            'patient_id' => $patient->id,
+            'certificate_type_id' => $type->id,
+            'issue_date' => today()->toDateString(),
+            'charge_amount' => 100,
+            'payment_status' => 'paid',
+            'status' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $certificate = MedicalCertificate::firstOrFail();
+    expect($certificate->status)->toBe('active');
+
+    // Update medical certificate with null status -> defaults to active without SQL 500
+    $this->actingAs($user)
+        ->patch(route('admin.medical-certificates.update', $certificate), [
+            'patient_id' => $patient->id,
+            'certificate_type_id' => $type->id,
+            'issue_date' => today()->toDateString(),
+            'charge_amount' => 150,
+            'payment_status' => 'paid',
+            'status' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($certificate->fresh()->status)->toBe('active');
+
+    // Deleting certificate type referenced by issued certificate MUST be blocked
+    $this->actingAs($user)
+        ->delete(route('admin.certificate-types.destroy', $type))
+        ->assertRedirect()
+        ->assertSessionHasErrors('certificate_type');
+
+    expect(CertificateType::find($type->id))->not->toBeNull()
+        ->and(MedicalCertificate::find($certificate->id))->not->toBeNull();
+
+    // Courier parcel store/update with null instructions_given coalesces to false without SQL 500
+    $this->actingAs($user)
+        ->post(route('admin.courier-parcels.store'), [
+            'patient_id' => $patient->id,
+            'parcel_status' => 'order_received',
+            'parcel_date' => today()->toDateString(),
+            'amount' => 200,
+            'payment_status' => 'unpaid',
+            'instructions_given' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $parcel = CourierParcel::firstOrFail();
+    expect($parcel->instructions_given)->toBeFalse();
+
+    $this->actingAs($user)
+        ->patch(route('admin.courier-parcels.update', $parcel), [
+            'patient_id' => $patient->id,
+            'parcel_status' => 'packed',
+            'parcel_date' => today()->toDateString(),
+            'amount' => 200,
+            'payment_status' => 'unpaid',
+            'instructions_given' => null,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($parcel->fresh()->instructions_given)->toBeFalse();
+});
+
+test('storing existing medicine variation updates quantity without resetting quantity_reduction', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['name' => '200C']);
+    $size = Size::factory()->create(['name' => '30ml']);
+    $medicine = Medicine::factory()->create(['name' => 'Arnica']);
+
+    $stock = MedicineStock::factory()->create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 15,
+        'quantity_reduction' => 3,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('admin.medicines.store'), [
+            'name' => '  Arnica  ',
+            'variations' => [
+                [
+                    'category_id' => $category->id,
+                    'size_id' => $size->id,
+                    'quantity' => 25,
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $stock->refresh();
+
+    expect($stock->quantity)->toBe(25)
+        ->and($stock->quantity_reduction)->toBe(3)
+        ->and(Medicine::where('name', 'Arnica')->count())->toBe(1);
 });

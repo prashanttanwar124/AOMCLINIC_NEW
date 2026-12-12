@@ -17,7 +17,10 @@ import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
 import { followUpReminders } from '@/routes/admin';
-import { send as sendFollowUpReminders } from '@/routes/admin/follow-up-reminders';
+import {
+    send as sendFollowUpReminders,
+    toggleBlock as toggleReminderBlock,
+} from '@/routes/admin/follow-up-reminders';
 
 type SmsBalance = {
     configured: boolean;
@@ -30,7 +33,10 @@ type SmsBalance = {
 };
 
 type FollowUpAppointmentRow = {
+    row_key: string;
     id: number;
+    source: 'appointment' | 'medicine_booking';
+    source_label: string;
     patient_id: number;
     patient_name: string;
     phone: string | null;
@@ -39,10 +45,11 @@ type FollowUpAppointmentRow = {
     follow_up_day: string | null;
     follow_up_day_formatted: string | null;
     follow_up_message_sent: boolean;
+    follow_up_reminder_blocked: boolean;
     sms_preview: string | null;
 };
 
-type StatusSegment = 'all' | 'pending' | 'sent' | 'missing_phone';
+type StatusSegment = 'all' | 'pending' | 'sent' | 'blocked' | 'missing_phone';
 
 type Props = {
     filters: {
@@ -55,6 +62,7 @@ type Props = {
         pending: number;
         pending_recipients: number;
         sent: number;
+        blocked: number;
         missing_phone: number;
     };
     smsGatewayConfigured: boolean;
@@ -84,7 +92,8 @@ const showTemplatePreview = ref(false);
 const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
 const previewRow = ref<FollowUpAppointmentRow | null>(null);
-const copiedRowId = ref<number | null>(null);
+const copiedRowKey = ref<string | null>(null);
+const togglingRowKey = ref<string | null>(null);
 
 function parseDate(value: string | null): Date | null {
     if (!value) {
@@ -297,7 +306,9 @@ const filteredAppointments = computed(() => {
     return props.appointments.filter((row) => {
         if (
             statusSegment.value === 'pending' &&
-            (row.follow_up_message_sent || !row.sms_mobile)
+            (row.follow_up_message_sent ||
+                row.follow_up_reminder_blocked ||
+                !row.sms_mobile)
         ) {
             return false;
         }
@@ -307,8 +318,17 @@ const filteredAppointments = computed(() => {
         }
 
         if (
+            statusSegment.value === 'blocked' &&
+            (row.follow_up_message_sent || !row.follow_up_reminder_blocked)
+        ) {
+            return false;
+        }
+
+        if (
             statusSegment.value === 'missing_phone' &&
-            (row.follow_up_message_sent || row.sms_mobile !== null)
+            (row.follow_up_message_sent ||
+                row.follow_up_reminder_blocked ||
+                row.sms_mobile !== null)
         ) {
             return false;
         }
@@ -319,6 +339,7 @@ const filteredAppointments = computed(() => {
 
         const haystacks = [
             row.patient_name,
+            row.source_label,
             row.phone ?? '',
             row.sms_mobile ?? '',
             `#${row.patient_id}`,
@@ -339,6 +360,8 @@ const statusSegmentLabel = computed(() => {
             return 'Pending';
         case 'sent':
             return 'Sent';
+        case 'blocked':
+            return 'Blocked';
         case 'missing_phone':
             return 'Missing Phone';
         default:
@@ -349,7 +372,10 @@ const statusSegmentLabel = computed(() => {
 const sampleSmsText = computed(() => {
     const sampleRow =
         props.appointments.find(
-            (row) => !row.follow_up_message_sent && row.sms_preview,
+            (row) =>
+                !row.follow_up_message_sent &&
+                !row.follow_up_reminder_blocked &&
+                row.sms_preview,
         ) ?? props.appointments[0];
 
     if (sampleRow?.sms_preview) {
@@ -427,17 +453,44 @@ function openSmsPreview(row: FollowUpAppointmentRow): void {
     previewRow.value = row;
 }
 
+function toggleRowBlock(row: FollowUpAppointmentRow): void {
+    if (row.follow_up_message_sent || togglingRowKey.value !== null) {
+        return;
+    }
+
+    togglingRowKey.value = row.row_key;
+    router.patch(
+        toggleReminderBlock({
+            source: row.source,
+            recordId: row.id,
+        }).url,
+        {
+            blocked: !row.follow_up_reminder_blocked,
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                togglingRowKey.value = null;
+            },
+        },
+    );
+}
+
 async function copyPhone(row: FollowUpAppointmentRow): Promise<void> {
-    if (!row.phone || typeof navigator === 'undefined' || !navigator.clipboard) {
+    if (
+        !row.phone ||
+        typeof navigator === 'undefined' ||
+        !navigator.clipboard
+    ) {
         return;
     }
 
     try {
         await navigator.clipboard.writeText(row.phone);
-        copiedRowId.value = row.id;
+        copiedRowKey.value = row.row_key;
         window.setTimeout(() => {
-            if (copiedRowId.value === row.id) {
-                copiedRowId.value = null;
+            if (copiedRowKey.value === row.row_key) {
+                copiedRowKey.value = null;
             }
         }, 1600);
     } catch {
@@ -537,7 +590,11 @@ function confirmAndSend(): void {
 
                     <div v-if="!smsBalance" class="mt-1">
                         <Skeleton width="5.5rem" height="1.55rem" />
-                        <Skeleton width="8.5rem" height="0.75rem" class="mt-2" />
+                        <Skeleton
+                            width="8.5rem"
+                            height="0.75rem"
+                            class="mt-2"
+                        />
                     </div>
                     <template v-else>
                         <strong class="summary-card__value">
@@ -648,8 +705,9 @@ function confirmAndSend(): void {
         </Message>
 
         <Message v-else-if="isBalanceLow" severity="warn" :closable="false">
-            Current SMS balance (<strong>{{ formattedBalance }}</strong>) is
-            lower than the <strong>{{ summary.pending_recipients }}</strong>
+            Current SMS balance (<strong>{{ formattedBalance }}</strong
+            >) is lower than the
+            <strong>{{ summary.pending_recipients }}</strong>
             pending recipient(s) in this range. Recharge credits before sending
             all reminders.
         </Message>
@@ -706,6 +764,17 @@ function confirmAndSend(): void {
                         @click="statusSegment = 'sent'"
                     >
                         Sent ({{ summary.sent }})
+                    </button>
+                    <button
+                        v-if="summary.blocked > 0"
+                        type="button"
+                        class="segment-pill segment-pill--warn"
+                        :class="{
+                            'is-selected': statusSegment === 'blocked',
+                        }"
+                        @click="statusSegment = 'blocked'"
+                    >
+                        Blocked ({{ summary.blocked }})
                     </button>
                     <button
                         v-if="summary.missing_phone > 0"
@@ -824,10 +893,7 @@ function confirmAndSend(): void {
                 </div>
 
                 <!-- Active Client Filters Strip -->
-                <div
-                    v-if="hasActiveClientFilters"
-                    class="active-filters-strip"
-                >
+                <div v-if="hasActiveClientFilters" class="active-filters-strip">
                     <span class="active-filters-strip__title"
                         >Active filters:</span
                     >
@@ -900,6 +966,7 @@ function confirmAndSend(): void {
             <!-- Recipients DataTable -->
             <DataTable
                 :value="filteredAppointments"
+                data-key="row_key"
                 :loading="loadingRange"
                 striped-rows
                 responsive-layout="scroll"
@@ -924,14 +991,14 @@ function confirmAndSend(): void {
                             {{
                                 hasActiveClientFilters
                                     ? 'No matching reminders found'
-                                    : 'No follow-up appointments in this date range'
+                                    : 'No follow-ups in this date range'
                             }}
                         </p>
                         <p class="empty-state__subtitle">
                             {{
                                 hasActiveClientFilters
                                     ? 'Try clearing your search query or switching the status filter.'
-                                    : `No appointments have a follow-up date between ${filters.from_date} and ${filters.to_date}.`
+                                    : `No appointments or medicine bookings have a follow-up date between ${filters.from_date} and ${filters.to_date}.`
                             }}
                         </p>
                         <div class="empty-state__actions">
@@ -977,7 +1044,25 @@ function confirmAndSend(): void {
                                     {{ data.patient_name }}
                                 </button>
                                 <span class="patient-cell__sub">
-                                    Patient #{{ data.patient_id }}
+                                    <span>Patient #{{ data.patient_id }}</span>
+                                    <span
+                                        class="source-chip"
+                                        :class="
+                                            data.source === 'medicine_booking'
+                                                ? 'source-chip--medicine'
+                                                : 'source-chip--appointment'
+                                        "
+                                    >
+                                        <i
+                                            :class="
+                                                data.source ===
+                                                'medicine_booking'
+                                                    ? 'pi pi-box'
+                                                    : 'pi pi-calendar'
+                                            "
+                                        ></i>
+                                        {{ data.source_label }}
+                                    </span>
                                 </span>
                             </div>
                         </div>
@@ -995,7 +1080,7 @@ function confirmAndSend(): void {
                                 type="button"
                                 class="copy-phone-btn"
                                 :title="
-                                    copiedRowId === data.id
+                                    copiedRowKey === data.row_key
                                         ? 'Copied!'
                                         : 'Copy phone number'
                                 "
@@ -1004,7 +1089,7 @@ function confirmAndSend(): void {
                                 <i
                                     class="pi"
                                     :class="
-                                        copiedRowId === data.id
+                                        copiedRowKey === data.row_key
                                             ? 'pi-check text-green-600'
                                             : 'pi-copy'
                                     "
@@ -1018,11 +1103,7 @@ function confirmAndSend(): void {
                     </template>
                 </Column>
 
-                <Column
-                    field="follow_up_day"
-                    header="Follow-up Date"
-                    sortable
-                >
+                <Column field="follow_up_day" header="Follow-up Date" sortable>
                     <template #body="{ data }">
                         <div class="date-cell">
                             <span class="date-cell__primary">
@@ -1042,7 +1123,7 @@ function confirmAndSend(): void {
                     </template>
                 </Column>
 
-                <Column field="appointment_date" header="Last Visit">
+                <Column field="appointment_date" header="Visit / Order Date">
                     <template #body="{ data }">
                         <span class="visit-date-text">
                             {{ data.appointment_date ?? '—' }}
@@ -1057,6 +1138,13 @@ function confirmAndSend(): void {
                             value="Sent"
                             icon="pi pi-check"
                             severity="success"
+                            rounded
+                        />
+                        <Tag
+                            v-else-if="data.follow_up_reminder_blocked"
+                            value="Blocked"
+                            icon="pi pi-ban"
+                            severity="danger"
                             rounded
                         />
                         <Tag
@@ -1083,6 +1171,34 @@ function confirmAndSend(): void {
                 >
                     <template #body="{ data }">
                         <div class="row-actions">
+                            <Button
+                                v-if="!data.follow_up_message_sent"
+                                :icon="
+                                    data.follow_up_reminder_blocked
+                                        ? 'pi pi-replay'
+                                        : 'pi pi-ban'
+                                "
+                                :severity="
+                                    data.follow_up_reminder_blocked
+                                        ? 'success'
+                                        : 'danger'
+                                "
+                                text
+                                rounded
+                                size="small"
+                                class="action-icon-btn"
+                                :loading="togglingRowKey === data.row_key"
+                                :disabled="
+                                    togglingRowKey !== null &&
+                                    togglingRowKey !== data.row_key
+                                "
+                                :title="
+                                    data.follow_up_reminder_blocked
+                                        ? 'Unblock follow-up SMS'
+                                        : 'Block follow-up SMS'
+                                "
+                                @click="toggleRowBlock(data)"
+                            />
                             <Button
                                 v-if="data.sms_preview"
                                 icon="pi pi-comment"
@@ -1335,7 +1451,11 @@ function confirmAndSend(): void {
     gap: 0.85rem;
     padding: 0.85rem 1.25rem;
     border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
     flex-wrap: wrap;
 }
 
@@ -1583,7 +1703,11 @@ function confirmAndSend(): void {
     padding: 0.22rem 0.6rem;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--primary-color) 28%, transparent);
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     font-size: 0.74rem;
     font-weight: 600;
@@ -1677,7 +1801,11 @@ function confirmAndSend(): void {
 }
 
 .patient-avatar {
-    background: color-mix(in srgb, var(--primary-color) 14%, var(--surface-card)) !important;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 14%,
+        var(--surface-card)
+    ) !important;
     color: var(--primary-color) !important;
     font-size: 0.78rem !important;
     font-weight: 800 !important;
@@ -1711,8 +1839,37 @@ function confirmAndSend(): void {
 }
 
 .patient-cell__sub {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     font-size: 0.74rem;
     color: var(--text-secondary-color);
+}
+
+.source-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.24rem;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.source-chip i {
+    font-size: 0.64rem;
+}
+
+.source-chip--appointment {
+    background: color-mix(in srgb, var(--surface-border) 55%, transparent);
+    color: var(--text-secondary-color);
+}
+
+.source-chip--medicine {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    color: var(--primary-color);
 }
 
 .mobile-cell {
@@ -1797,7 +1954,11 @@ function confirmAndSend(): void {
 }
 
 .date-cell__pill--upcoming {
-    background: color-mix(in srgb, var(--p-surface-200, #e2e8f0) 75%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--p-surface-200, #e2e8f0) 75%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
 }
 
@@ -1841,7 +2002,11 @@ function confirmAndSend(): void {
     width: 3.75rem;
     height: 3.75rem;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;

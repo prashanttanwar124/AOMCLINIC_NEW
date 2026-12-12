@@ -63,13 +63,17 @@ const logoLoadError = ref(false);
 
 const resolvedLogoUrl = computed<string | null>(() => {
     const raw = props.clinic.logo_url;
+
     if (!raw || logoLoadError.value) {
         return null;
     }
+
     const storageIdx = raw.indexOf('/storage/');
+
     if (storageIdx !== -1) {
         return raw.slice(storageIdx);
     }
+
     return raw;
 });
 
@@ -98,12 +102,15 @@ const registrationLine = computed<string>(() => {
 
 const clinicContactLine = computed<string>(() => {
     const parts: string[] = [];
+
     if (props.clinic.phone?.trim()) {
         parts.push(`Tel: ${props.clinic.phone.trim()}`);
     }
+
     if (props.clinic.email?.trim()) {
         parts.push(props.clinic.email.trim());
     }
+
     return parts.join(' • ');
 });
 
@@ -123,9 +130,11 @@ const resolvedMode = computed<Exclude<TemplateMode, 'auto'>>(() => {
     const typeName = (
         props.certificate.certificate_type_name ?? ''
     ).toLowerCase();
+
     if (typeName.includes('fit')) {
         return 'fitness';
     }
+
     if (
         typeName.includes('attend') ||
         typeName.includes('opd') ||
@@ -133,6 +142,7 @@ const resolvedMode = computed<Exclude<TemplateMode, 'auto'>>(() => {
     ) {
         return 'attendance';
     }
+
     if (typeName.includes('light') || typeName.includes('duty')) {
         return 'light_duty';
     }
@@ -146,6 +156,7 @@ const documentTitle = computed(() => {
         props.certificate.certificate_type_name
     ) {
         const raw = props.certificate.certificate_type_name.toUpperCase();
+
         return raw.includes('CERTIFICATE') ? raw : `${raw} CERTIFICATE`;
     }
 
@@ -163,15 +174,18 @@ const documentTitle = computed(() => {
 
 const patientAgeGenderLabel = computed(() => {
     const parts: string[] = [];
+
     if (
         props.certificate.patient_age !== null &&
         props.certificate.patient_age !== undefined
     ) {
         parts.push(`${props.certificate.patient_age} Yrs`);
     }
+
     if (props.certificate.patient_gender) {
         parts.push(props.certificate.patient_gender);
     }
+
     return parts.length > 0 ? parts.join(' / ') : 'On Clinical Record';
 });
 
@@ -180,11 +194,13 @@ const patientLocationLabel = computed(() => {
         props.certificate.patient_address,
         props.certificate.patient_city,
     ].filter(Boolean);
+
     return parts.length > 0 ? parts.join(', ') : 'On Clinical Record';
 });
 
 const formattedFee = computed(() => {
     const val = Number(props.certificate.charge_amount ?? 0);
+
     return `₹${val.toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -198,8 +214,10 @@ function handlePrint(): void {
 function handleClose(): void {
     if (typeof window !== 'undefined' && window.opener) {
         window.close();
+
         return;
     }
+
     router.visit(medicalCertificates().url);
 }
 </script>
@@ -531,14 +549,14 @@ function handleClose(): void {
                                     props.certificate.end_date
                                 }}</strong>
                                 <span v-if="props.certificate.duration_days">
-                                    (<strong>{{
-                                        props.certificate.duration_days
-                                    }}
-                                    {{
-                                        props.certificate.duration_days === 1
-                                            ? 'Day'
-                                            : 'Days'
-                                    }}</strong
+                                    (<strong
+                                        >{{ props.certificate.duration_days }}
+                                        {{
+                                            props.certificate.duration_days ===
+                                            1
+                                                ? 'Day'
+                                                : 'Days'
+                                        }}</strong
                                     >, both days inclusive)</span
                                 >.
                             </p>
@@ -640,9 +658,7 @@ function handleClose(): void {
                                     props.certificate.start_date
                                 }}</strong>
                                 to
-                                <strong>{{
-                                    props.certificate.end_date
-                                }}</strong
+                                <strong>{{ props.certificate.end_date }}</strong
                                 >.
                             </p>
                         </template>

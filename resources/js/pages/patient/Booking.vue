@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import Button from 'primevue/button';
-import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
@@ -215,8 +214,7 @@ watch(
 const hasMultiplePatients = computed(() => props.bookablePatients.length > 1);
 
 const selectedPatient = computed(
-    () =>
-        props.bookablePatients.find((p) => p.id === form.patient_id) ?? null,
+    () => props.bookablePatients.find((p) => p.id === form.patient_id) ?? null,
 );
 
 const selectedPatientName = computed(
@@ -323,12 +321,9 @@ const selectedTokenGroupLabel = computed(() => {
     return `${start}–${start + 4}`;
 });
 
-watch(
-    [() => form.appointment_date, () => form.appointment_session],
-    () => {
-        form.appointment_number = tokenGroupOptions.value[0]?.token ?? null;
-    },
-);
+watch([() => form.appointment_date, () => form.appointment_session], () => {
+    form.appointment_number = tokenGroupOptions.value[0]?.token ?? null;
+});
 
 watch(
     tokenGroupOptions,
@@ -477,6 +472,7 @@ const submit = async (): Promise<void> => {
             <div class="care-page-header__row">
                 <div>
                     <span class="care-page-header__eyebrow">
+                        <i class="pi pi-calendar-plus"></i>
                         Schedule a Visit
                     </span>
                     <h1 class="care-page-header__title">Book Your Visit</h1>
@@ -526,52 +522,92 @@ const submit = async (): Promise<void> => {
             </div>
         </section>
 
-        <Message
+        <!-- Polished Care Space Top Alerts -->
+        <section
             v-if="noticeEnabled && noticeText"
-            severity="info"
-            class="w-full"
-            :closable="false"
+            class="care-alert-banner care-alert-banner--teal"
+            role="status"
         >
-            {{ noticeText }}
-        </Message>
-
-        <Message
-            v-if="!bookingEnabled"
-            severity="warn"
-            class="w-full"
-            :closable="false"
-        >
-            Online appointment booking is currently closed. Please contact the
-            clinic directly to schedule an appointment.
-        </Message>
-
-        <Message
-            v-if="selectedPatientActiveAppointment"
-            severity="warn"
-            class="w-full"
-            :closable="false"
-        >
-            <div class="active-booking-warning">
-                <span>
-                    <strong>{{ selectedPatientName }}</strong> already has an
-                    active appointment on
-                    <strong>{{ selectedPatientActiveAppointment.date }}</strong>
-                    ({{ selectedPatientActiveAppointment.session }}, Token #{{
-                        selectedPatientActiveAppointment.token
-                    }}). Please edit or cancel it first.
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-megaphone"></i>
                 </span>
-                <Button
-                    type="button"
-                    label="My Visits"
-                    icon="pi pi-calendar"
-                    size="small"
-                    severity="secondary"
-                    outlined
-                    class="active-booking-warning__btn"
-                    @click="router.visit(myAppointments().url)"
-                />
+                <div class="care-alert-banner__copy">
+                    <span class="care-alert-banner__eyebrow"
+                        >Clinic Notice</span
+                    >
+                    <p class="care-alert-banner__text">{{ noticeText }}</p>
+                </div>
             </div>
-        </Message>
+        </section>
+
+        <section
+            v-if="!bookingEnabled"
+            class="care-alert-banner care-alert-banner--amber"
+            role="alert"
+        >
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-lock"></i>
+                </span>
+                <div class="care-alert-banner__copy">
+                    <span class="care-alert-banner__eyebrow">
+                        Booking Temporarily Closed
+                    </span>
+                    <strong class="care-alert-banner__title">
+                        Online appointment booking is currently paused
+                    </strong>
+                    <p class="care-alert-banner__text">
+                        Please contact the clinic directly to schedule your
+                        visit.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section
+            v-if="selectedPatientActiveAppointment"
+            class="care-alert-banner care-alert-banner--amber"
+            role="status"
+            aria-live="polite"
+        >
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-calendar-clock"></i>
+                </span>
+                <div class="care-alert-banner__copy">
+                    <div class="care-alert-banner__eyebrow-row">
+                        <span class="care-alert-banner__eyebrow">
+                            <span class="care-alert-banner__dot"></span>
+                            Active Visit Booked
+                        </span>
+                        <span class="care-alert-banner__status-pill">
+                            Token #{{ selectedPatientActiveAppointment.token }}
+                        </span>
+                    </div>
+                    <strong class="care-alert-banner__title">
+                        {{ selectedPatientName }} already has an upcoming
+                        appointment
+                    </strong>
+                    <div class="care-alert-banner__meta">
+                        <span>
+                            <i class="pi pi-calendar"></i>
+                            {{ selectedPatientActiveAppointment.date }}
+                        </span>
+                        <span>
+                            <i class="pi pi-clock"></i>
+                            {{ selectedPatientActiveAppointment.session }}
+                            Session
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <Link :href="myAppointments()" class="care-alert-banner__cta">
+                <span>View My Visits</span>
+                <i class="pi pi-arrow-right"></i>
+            </Link>
+        </section>
 
         <form class="booking-split-layout" @submit.prevent="submit">
             <!-- Left Column: Guided Booking Steps -->
@@ -1082,7 +1118,9 @@ const submit = async (): Promise<void> => {
 }
 
 .care-page-header__eyebrow {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
     font-size: 0.86rem;
     font-weight: 800;
     letter-spacing: 0.07em;
@@ -1850,18 +1888,188 @@ const submit = async (): Promise<void> => {
     font-size: 0.75rem;
 }
 
-.active-booking-warning {
+/* Polished Care Space Top Alert Banners */
+.care-alert-banner {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    width: 100%;
+    padding: 0.92rem 1.15rem;
+    border-radius: 16px;
 }
 
-.active-booking-warning__btn {
-    width: auto !important;
+.care-alert-banner--amber {
+    border: 1.5px solid #f6d58e;
+    border-left: 4px solid #d97706;
+    background: linear-gradient(135deg, #fffdf5 0%, #fff7e1 100%);
+    box-shadow: 0 6px 20px -10px rgba(180, 83, 9, 0.24);
+}
+
+.care-alert-banner--teal {
+    border: 1.5px solid #b5e6d8;
+    border-left: 4px solid #0f766e;
+    background: linear-gradient(135deg, #f6fdfb 0%, #eaf8f3 100%);
+    box-shadow: 0 6px 20px -10px rgba(15, 118, 110, 0.18);
+}
+
+.care-alert-banner__lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.care-alert-banner__icon {
+    width: 2.55rem;
+    height: 2.55rem;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+.care-alert-banner--amber .care-alert-banner__icon {
+    background: #fef0c7;
+    border: 1px solid #fbd38d;
+    color: #b45309;
+}
+
+.care-alert-banner--teal .care-alert-banner__icon {
+    background: #d7f3ea;
+    border: 1px solid #99e2cf;
+    color: #0f766e;
+}
+
+.care-alert-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.care-alert-banner__eyebrow-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.care-alert-banner__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.care-alert-banner--amber .care-alert-banner__eyebrow {
+    color: #b45309;
+}
+
+.care-alert-banner--teal .care-alert-banner__eyebrow {
+    color: #0f766e;
+}
+
+.care-alert-banner__dot {
+    width: 0.44rem;
+    height: 0.44rem;
+    border-radius: 999px;
+    background: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.care-alert-banner__status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #f5d08c;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #92400e;
     white-space: nowrap;
+}
+
+.care-alert-banner__title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #451a03;
+    line-height: 1.32;
+}
+
+.care-alert-banner__text {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #1e3a34;
+    line-height: 1.45;
+}
+
+.care-alert-banner--amber .care-alert-banner__text {
+    color: #78350f;
+}
+
+.care-alert-banner__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #78350f;
+}
+
+.care-alert-banner__meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.care-alert-banner__meta i {
+    font-size: 0.74rem;
+    color: #b45309;
+}
+
+.care-alert-banner__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.56rem 1.05rem;
+    border-radius: 11px;
+    background: #b45309;
+    color: #ffffff;
+    font-size: 0.84rem;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px -4px rgba(180, 83, 9, 0.45);
+    transition:
+        background-color 0.15s ease,
+        transform 0.15s ease;
+}
+
+.care-alert-banner__cta:hover {
+    background: #92400e;
+    transform: translateY(-1px);
+}
+
+@media (max-width: 640px) {
+    .care-alert-banner {
+        padding: 0.85rem 0.95rem;
+    }
+
+    .care-alert-banner__cta {
+        width: 100%;
+    }
 }
 
 /* Mobile Floating Confirm Bar — Hidden on Desktop (> 900px) */
@@ -2153,7 +2361,9 @@ const submit = async (): Promise<void> => {
         white-space: nowrap;
         flex-shrink: 0;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-        transition: transform 0.12s ease, opacity 0.15s ease;
+        transition:
+            transform 0.12s ease,
+            opacity 0.15s ease;
         -webkit-tap-highlight-color: transparent;
     }
 

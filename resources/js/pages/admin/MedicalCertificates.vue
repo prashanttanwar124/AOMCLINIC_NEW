@@ -8,6 +8,7 @@ import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
+import type { InputNumberInputEvent } from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -144,9 +145,9 @@ const typeFilter = ref<number | null>(
 const hasActiveFilters = computed(() => {
     return Boolean(
         searchFilter.value.trim() ||
-            statusFilter.value ||
-            paymentStatusFilter.value ||
-            typeFilter.value,
+        statusFilter.value ||
+        paymentStatusFilter.value ||
+        typeFilter.value,
     );
 });
 
@@ -156,15 +157,19 @@ const activeQuickSegment = computed<
     if (statusFilter.value === 'void') {
         return 'void';
     }
+
     if (paymentStatusFilter.value === 'unpaid') {
         return 'unpaid';
     }
+
     if (paymentStatusFilter.value === 'paid') {
         return 'paid';
     }
+
     if (statusFilter.value === 'active') {
         return 'active';
     }
+
     return 'all';
 });
 
@@ -227,9 +232,7 @@ function selectCertificate(cert: MedicalCertificateItem): void {
     scrollToDetailsOnMobile();
 }
 
-function handleCertChargeInput(event: {
-    value: string | number | null;
-}): void {
+function handleCertChargeInput(event: InputNumberInputEvent): void {
     const parsed = Number(event.value);
 
     if (!Number.isNaN(parsed) && parsed >= 0) {
@@ -237,9 +240,7 @@ function handleCertChargeInput(event: {
     }
 }
 
-function handleTypeChargeInput(event: {
-    value: string | number | null;
-}): void {
+function handleTypeChargeInput(event: InputNumberInputEvent): void {
     const parsed = Number(event.value);
 
     if (!Number.isNaN(parsed) && parsed >= 0) {
@@ -379,20 +380,26 @@ function parseLocalDate(value: Date | string | null | undefined): Date | null {
     if (!value) {
         return null;
     }
+
     if (value instanceof Date) {
         return Number.isNaN(value.getTime())
             ? null
             : new Date(value.getFullYear(), value.getMonth(), value.getDate());
     }
+
     const trimmed = String(value).trim();
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+
     if (match) {
         const year = Number(match[1]);
         const month = Number(match[2]) - 1;
         const day = Number(match[3]);
+
         return new Date(year, month, day);
     }
+
     const parsed = new Date(trimmed);
+
     return Number.isNaN(parsed.getTime())
         ? null
         : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
@@ -400,20 +407,25 @@ function parseLocalDate(value: Date | string | null | undefined): Date | null {
 
 function toDateString(date: Date | string | null | undefined): string | null {
     const parsed = parseLocalDate(date);
+
     if (!parsed) {
         return null;
     }
+
     const year = parsed.getFullYear();
     const month = `${parsed.getMonth() + 1}`.padStart(2, '0');
     const day = `${parsed.getDate()}`.padStart(2, '0');
+
     return `${year}-${month}-${day}`;
 }
 
 function formatDisplayDate(dateStr: string | null | undefined): string {
     const parsed = parseLocalDate(dateStr);
+
     if (!parsed) {
         return '-';
     }
+
     return parsed.toLocaleDateString('en-IN', {
         day: '2-digit',
         month: 'short',
@@ -425,6 +437,7 @@ function getInitials(name: string): string {
     if (!name) {
         return 'PT';
     }
+
     return (
         name
             .trim()
@@ -440,9 +453,9 @@ function getInitials(name: string): string {
 const certForm = useForm({
     patient_id: null as number | null,
     certificate_type_id: null as number | null,
-    issue_date: parseLocalDate(new Date()) as Date | string | null,
-    start_date: parseLocalDate(new Date()) as Date | string | null,
-    end_date: parseLocalDate(new Date()) as Date | string | null,
+    issue_date: parseLocalDate(new Date()) as Date | null,
+    start_date: parseLocalDate(new Date()) as Date | null,
+    end_date: parseLocalDate(new Date()) as Date | null,
     diagnosis: '',
     charge_amount: 0,
     payment_status: 'unpaid',
@@ -469,7 +482,9 @@ function syncDefaultChargeForType(typeId: number | null): void {
     if (!typeId) {
         return;
     }
+
     const found = props.certificateTypes.find((t) => t.id === typeId);
+
     if (found) {
         certForm.charge_amount =
             typeof found.default_charge === 'string'
@@ -501,9 +516,11 @@ function applyTypePreset(preset: {
 const computedFormDuration = computed(() => {
     const start = parseLocalDate(certForm.start_date);
     const end = parseLocalDate(certForm.end_date);
+
     if (!start || !end || end < start) {
         return null;
     }
+
     const diffMs = end.getTime() - start.getTime();
     const days = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
     const resume = new Date(
@@ -564,6 +581,7 @@ function viewPatientHistory(patientId: number | null): void {
     if (!patientId) {
         return;
     }
+
     historyPatientId.value = patientId;
     showHistorySidebar.value = true;
 }
@@ -592,6 +610,7 @@ function openNewCert(preselectedTypeId?: number): void {
             ? props.certificateTypes[0].id
             : null);
     certForm.certificate_type_id = defaultTypeId;
+
     if (defaultTypeId) {
         syncDefaultChargeForType(defaultTypeId);
     } else {
@@ -723,6 +742,7 @@ function submitCertForm(printAfterSave = false): void {
                 showCertDialog.value = false;
                 certForm.reset();
                 selectedPatient.value = null;
+
                 if (shouldPrintAfterCreate.value) {
                     openPrintPreview({ id: targetId });
                 }
@@ -735,6 +755,7 @@ function submitCertForm(printAfterSave = false): void {
                 showCertDialog.value = false;
                 certForm.reset();
                 selectedPatient.value = null;
+
                 if (
                     shouldPrintAfterCreate.value &&
                     props.certificates.data.length > 0
@@ -791,6 +812,7 @@ watch(searchFilter, () => {
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchDebounceTimer = setTimeout(() => {
         applyCertFilters();
     }, 300);
@@ -810,6 +832,7 @@ function selectQuickSegment(
     segment: 'all' | 'active' | 'unpaid' | 'paid' | 'void',
 ): void {
     activeTab.value = 'certificates';
+
     switch (segment) {
         case 'all':
             statusFilter.value = '';
@@ -838,6 +861,7 @@ function clearCertFilters(): void {
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchFilter.value = '';
     statusFilter.value = '';
     paymentStatusFilter.value = '';
@@ -849,6 +873,7 @@ function goToPage(url: string | null): void {
     if (!url) {
         return;
     }
+
     router.get(
         url,
         {
@@ -949,6 +974,7 @@ function openPrintPreview(cert: MedicalCertificateItem | { id: number }): void {
 // Formatters
 function formatCurrency(amount: string | number): string {
     const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+
     return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',
@@ -972,12 +998,14 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     icon="pi pi-sliders-h"
                     severity="secondary"
                     outlined
+                    size="small"
                     class="header-action-btn"
                     @click="openNewType"
                 />
                 <Button
                     label="Issue Certificate"
                     icon="pi pi-plus"
+                    size="small"
                     class="p-button-primary header-action-btn"
                     @click="openNewCert()"
                 />
@@ -1797,10 +1825,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
         </section>
 
         <!-- TAB 2: Certificate Types Card -->
-        <article
-            v-else
-            class="page-card admin-table-card workspace-card"
-        >
+        <article v-else class="page-card admin-table-card workspace-card">
             <div class="tab-pane-body">
                 <div class="types-intro-bar">
                     <div>
@@ -1945,10 +1970,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
             class="certificates-dialog"
             :style="{ width: '660px', maxWidth: '95vw' }"
         >
-            <form
-                @submit.prevent="submitCertForm(false)"
-                class="dialog-form"
-            >
+            <form @submit.prevent="submitCertForm(false)" class="dialog-form">
                 <div class="dialog-body">
                     <!-- Section 1: Patient & Certificate Type -->
                     <div class="dialog-grid-2">
@@ -2136,6 +2158,8 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                                     v-model="certForm.issue_date"
                                     dateFormat="yy-mm-dd"
                                     placeholder="YYYY-MM-DD"
+                                    show-icon
+                                    icon-display="input"
                                     fluid
                                 />
                                 <InputError
@@ -2151,6 +2175,8 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                                     v-model="certForm.start_date"
                                     dateFormat="yy-mm-dd"
                                     placeholder="Start of rest"
+                                    show-icon
+                                    icon-display="input"
                                     show-clear
                                     fluid
                                 />
@@ -2167,6 +2193,8 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                                     v-model="certForm.end_date"
                                     dateFormat="yy-mm-dd"
                                     placeholder="End of rest"
+                                    show-icon
+                                    icon-display="input"
                                     show-clear
                                     fluid
                                 />
@@ -2422,10 +2450,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     </div>
 
                     <div class="field">
-                        <label
-                            for="type-name"
-                            class="form-label font-semibold"
-                        >
+                        <label for="type-name" class="form-label font-semibold">
                             Type Name <span class="required">*</span>
                         </label>
                         <InputText
@@ -2438,10 +2463,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     </div>
 
                     <div class="field">
-                        <label
-                            for="type-desc"
-                            class="form-label font-semibold"
-                        >
+                        <label for="type-desc" class="form-label font-semibold">
                             Description
                         </label>
                         <Textarea
@@ -2692,7 +2714,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .workspace-tab-btn.is-active {
     background: var(--surface-card);
     color: var(--primary-color);
-    border-color: color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 28%,
+        var(--surface-border)
+    );
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
@@ -2840,7 +2866,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     padding: 0.32rem 0.7rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 65%,
+        var(--surface-card)
+    );
     color: var(--text-color-secondary);
     font-family: inherit;
     font-size: 0.76rem;
@@ -2908,7 +2938,9 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     text-align: left;
     font-family: inherit;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .cert-directory-item:last-child {
@@ -2920,7 +2952,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .cert-directory-item.is-selected {
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
     border-left-color: var(--primary-color);
 }
 
@@ -3101,8 +3137,16 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .cert-fee-highlight.is-paid {
-    border-color: color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 25%,
+        var(--surface-border)
+    );
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
 }
 
 .cert-fee-highlight__label {
@@ -3149,7 +3193,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: grid;
     place-items: center;
@@ -3184,7 +3232,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     padding: 0.8rem 0.95rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
 }
 
 .detail-info-tile__icon {
@@ -3235,12 +3287,20 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .cert-callout--neutral {
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
 }
 
 .cert-callout--primary {
     border-left: 3px solid var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 5%,
+        var(--surface-card)
+    );
 }
 
 .cert-callout__label {
@@ -3351,7 +3411,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 /* Types Tab Bar */
 .types-intro-bar {
     padding: 1rem 1.25rem;
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
     border-bottom: 1px solid var(--surface-border);
 }
 
@@ -3378,7 +3442,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     width: 2rem;
     height: 2rem;
     border-radius: 6px;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
@@ -3417,7 +3485,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     width: 3.5rem;
     height: 3.5rem;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-ground));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-ground)
+    );
     color: var(--primary-color);
     display: flex;
     align-items: center;
@@ -3527,7 +3599,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     gap: 0.75rem;
     padding: 0.7rem 0.9rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-ground));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 6%,
+        var(--surface-ground)
+    );
     border: 1px solid
         color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
 }
@@ -3697,12 +3773,20 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .preset-chip:hover {
     border-color: var(--primary-color);
     color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 8%,
+        var(--surface-card)
+    );
 }
 
 .preset-chip.is-active {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 14%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 14%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     font-weight: 700;
 }

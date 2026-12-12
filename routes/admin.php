@@ -56,10 +56,14 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::patch('patients/{patient}', [PatientController::class, 'update'])->name('admin.patients.update');
 
         Route::get('medicine-tracking', [MedicineTrackingController::class, 'index'])->name('admin.medicine-tracking');
+        Route::patch('medicine-tracking/bookings/{medicineBooking}', [MedicineTrackingController::class, 'updateMedicineBooking'])
+            ->name('admin.medicine-tracking.bookings.update');
         Route::patch('medicine-tracking/{appointment}', [MedicineTrackingController::class, 'update'])->name('admin.medicine-tracking.update');
 
-        Route::get('medicine-bookings', [MedicineBookingController::class, 'index'])->name('admin.medicine-bookings');
-        Route::post('medicine-bookings', [MedicineBookingController::class, 'store'])->name('admin.medicine-bookings.store');
+        Route::get('medicine-bookings/book', [MedicineBookingController::class, 'create'])->name('admin.medicine-bookings.book');
+        Route::post('medicine-bookings/book', [MedicineBookingController::class, 'store'])->name('admin.medicine-bookings.book.store');
+        Route::get('medicine-bookings/all', [MedicineBookingController::class, 'all'])->name('admin.medicine-bookings.all');
+        Route::get('medicine-bookings/{medicineBooking}/details', [MedicineBookingController::class, 'details'])->name('admin.medicine-bookings.details');
         Route::patch('medicine-bookings/{medicineBooking}', [MedicineBookingController::class, 'update'])->name('admin.medicine-bookings.update');
         Route::post('medicine-bookings/{medicineBooking}/send-to-courier', [MedicineBookingController::class, 'sendToCourier'])->name('admin.medicine-bookings.send-to-courier');
         Route::get('medicine-bookings/{medicineBooking}/receipt', [MedicineBookingController::class, 'receipt'])->name('admin.medicine-bookings.receipt');
@@ -84,22 +88,28 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::delete('medical-certificates/{medicalCertificate}', [MedicalCertificateController::class, 'destroy'])->name('admin.medical-certificates.destroy');
 
         Route::get('follow-up-reminders', [FollowUpReminderController::class, 'index'])->name('admin.follow-up-reminders');
-        Route::post('follow-up-reminders/send', [FollowUpReminderController::class, 'send'])->name('admin.follow-up-reminders.send');
+        Route::post('follow-up-reminders/send', [FollowUpReminderController::class, 'send'])
+            ->middleware('throttle:10,1')
+            ->name('admin.follow-up-reminders.send');
+        Route::patch('follow-up-reminders/{source}/{recordId}/block', [FollowUpReminderController::class, 'toggleBlock'])
+            ->whereIn('source', ['appointment', 'medicine_booking'])
+            ->whereNumber('recordId')
+            ->name('admin.follow-up-reminders.toggle-block');
+
+        Route::get('medicines/search', [MedicineController::class, 'search'])->name('admin.medicines.search');
+        Route::get('medicines', [MedicineController::class, 'index'])->name('admin.medicines');
+        Route::post('medicines', [MedicineController::class, 'store'])->name('admin.medicines.store');
+        Route::patch('medicines/{medicine}/quantity', [MedicineController::class, 'updateQuantity'])->name('admin.medicines.quantity.update');
+        Route::delete('medicines/{medicine}', [MedicineController::class, 'destroy'])->name('admin.medicines.destroy');
+
+        Route::post('categories', [MedicineController::class, 'storeCategory'])->name('admin.categories.store');
+        Route::patch('categories/{category}', [MedicineController::class, 'updateCategory'])->name('admin.categories.update');
+        Route::delete('categories/{category}', [MedicineController::class, 'destroyCategory'])->name('admin.categories.destroy');
+
+        Route::post('sizes', [MedicineController::class, 'storeSize'])->name('admin.sizes.store');
+        Route::patch('sizes/{size}', [MedicineController::class, 'updateSize'])->name('admin.sizes.update');
+        Route::delete('sizes/{size}', [MedicineController::class, 'destroySize'])->name('admin.sizes.destroy');
     });
-
-    Route::get('medicines/search', [MedicineController::class, 'search'])->name('admin.medicines.search');
-    Route::get('medicines', [MedicineController::class, 'index'])->name('admin.medicines');
-    Route::post('medicines', [MedicineController::class, 'store'])->name('admin.medicines.store');
-    Route::patch('medicines/{medicine}/quantity', [MedicineController::class, 'updateQuantity'])->name('admin.medicines.quantity.update');
-    Route::delete('medicines/{medicine}', [MedicineController::class, 'destroy'])->name('admin.medicines.destroy');
-
-    Route::post('categories', [MedicineController::class, 'storeCategory'])->name('admin.categories.store');
-    Route::patch('categories/{category}', [MedicineController::class, 'updateCategory'])->name('admin.categories.update');
-    Route::delete('categories/{category}', [MedicineController::class, 'destroyCategory'])->name('admin.categories.destroy');
-
-    Route::post('sizes', [MedicineController::class, 'storeSize'])->name('admin.sizes.store');
-    Route::patch('sizes/{size}', [MedicineController::class, 'updateSize'])->name('admin.sizes.update');
-    Route::delete('sizes/{size}', [MedicineController::class, 'destroySize'])->name('admin.sizes.destroy');
 
     Route::middleware(['permission:manage staff'])->group(function () {
         Route::get('users', [UserController::class, 'index'])->name('admin.users');

@@ -53,8 +53,13 @@ test('admin can upload and list multiple rubric chart images named with patient 
         ->get();
 
     expect($charts)->toHaveCount(2)
-        ->and($charts[0]->file_path)->toBe("rubric-charts/{$appointment->id}/Rahul_Token-04_10-Dec-2026.png")
-        ->and($charts[1]->file_path)->toBe("rubric-charts/{$appointment->id}/Rahul_Token-04_10-Dec-2026_2.jpg");
+        ->and($charts[0]->original_name)->toBe('Rahul_Token-04_10-Dec-2026.png')
+        ->and($charts[1]->original_name)->toBe('Rahul_Token-04_10-Dec-2026_2.jpg')
+        ->and($charts[0]->file_path)->toStartWith("rubric-charts/{$appointment->id}/")
+        ->and($charts[1]->file_path)->toStartWith("rubric-charts/{$appointment->id}/")
+        ->and($charts[0]->file_path)->not->toContain('Rahul')
+        ->and($charts[1]->file_path)->not->toContain('Rahul')
+        ->and($charts[0]->file_path)->not->toBe($charts[1]->file_path);
 
     foreach ($charts as $chart) {
         Storage::disk(AppointmentRubricChart::STORAGE_DISK)->assertExists($chart->file_path);
@@ -89,10 +94,16 @@ test('admin can preview and download an uploaded rubric chart image', function (
         'mime_type' => 'image/png',
     ]);
 
-    $this->actingAs($user)
+    $previewResponse = $this->actingAs($user)
         ->get(route('admin.appointments.rubric-charts.show', [$appointment, $chart]))
         ->assertOk()
         ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $cacheControl = strtolower((string) $previewResponse->headers->get('Cache-Control'));
+    expect($cacheControl)
+        ->toContain('private')
+        ->toContain('no-store')
+        ->toContain('max-age=0');
 
     $this->actingAs($user)
         ->get(route('admin.appointments.rubric-charts.show', [$appointment, $chart]).'?download=1')

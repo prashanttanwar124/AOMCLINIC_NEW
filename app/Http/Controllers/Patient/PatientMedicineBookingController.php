@@ -12,7 +12,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,33 +19,70 @@ use Inertia\Response;
 class PatientMedicineBookingController extends Controller
 {
     /**
-     * Show the patient medicine booking form and family medicine booking history.
+     * Show the dedicated Book Medicine page.
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
+    {
+        if ($request->query('tab') === 'bookings') {
+            return to_route('patient.medicines.bookings');
+        }
+
+        /** @var Patient $patient */
+        $patient = $request->user('patient');
+
+        return Inertia::render('patient/MedicineBooking', $this->buildFamilyMedicineContext($patient));
+    }
+
+    /**
+     * Show the dedicated Booked & Past Medicines page.
+     */
+    public function bookings(Request $request): Response
     {
         /** @var Patient $patient */
         $patient = $request->user('patient');
-        $ownerId = (int) ($patient->parent_id ?? $patient->id);
+        $context = $this->buildFamilyMedicineContext($patient);
+        $allowedMemberIds = array_column($context['bookablePatients'], 'id');
+
+        $memberParam = $request->query('member');
+        $requestedMemberId = is_numeric($memberParam) ? (int) $memberParam : null;
+        $initialMemberId = $requestedMemberId !== null && in_array($requestedMemberId, $allowedMemberIds, true)
+            ? $requestedMemberId
+            : null;
+        $filterParam = (string) $request->query('filter', '');
+        $initialFilter = in_array($filterParam, ['active', 'past', 'all'], true) ? $filterParam : null;
+
+        return Inertia::render('patient/MedicineBookings', [
+            ...$context,
+            'initialMemberId' => $initialMemberId,
+            'initialFilter' => $initialFilter,
+        ]);
+    }
+
+    /**
+     * Build shared family medicine context for Book Medicine and My Medicine Bookings pages.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildFamilyMedicineContext(Patient $patient): array
+    {
+        $manageableIds = $patient->manageablePatientIds();
 
         $familyPatients = Patient::query()
             ->with('parent:id,city,address,phone,country_calling_code')
-            ->where('id', $ownerId)
-            ->orWhere('parent_id', $ownerId)
+            ->whereIn('id', $manageableIds)
             ->withCount(['appointments', 'medicineBookings'])
-            ->orderByRaw('CASE WHEN id = ? THEN 0 WHEN id = ? THEN 1 ELSE 2 END', [$patient->id, $ownerId])
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$patient->id])
             ->orderBy('name')
             ->get();
 
-        $familyIds = $familyPatients->pluck('id')->all();
-
         $activeByPatient = MedicineBooking::query()
-            ->whereIn('patient_id', $familyIds)
+            ->whereIn('patient_id', $manageableIds)
             ->whereIn('status', MedicineBooking::ACTIVE_STATUSES)
             ->orderByDesc('id')
             ->get()
             ->groupBy('patient_id');
 
-        $bookablePatients = $familyPatients->map(function (Patient $member) use ($patient, $ownerId, $activeByPatient): array {
+        $bookablePatients = $familyPatients->map(function (Patient $member) use ($patient, $activeByPatient): array {
             /** @var MedicineBooking|null $activeBooking */
             $activeBooking = $activeByPatient->get($member->id)?->first();
 
@@ -57,7 +93,7 @@ class PatientMedicineBookingController extends Controller
 
             return [
                 'id' => $member->id,
-                'name' => $member->name.($member->id === $patient->id ? ' (Self)' : ($member->id === $ownerId ? ' (Account Holder)' : '')),
+                'name' => $member->name.($member->id === $patient->id ? ' (Self)' : ''),
                 'shortName' => $member->name,
                 'hasPriorHistory' => ($member->appointments_count + $member->medicine_bookings_count) > 0,
                 'defaultAddress' => $defaultAddress,
@@ -67,7 +103,7 @@ class PatientMedicineBookingController extends Controller
 
         $bookings = MedicineBooking::query()
             ->with('patient:id,name')
-            ->whereIn('patient_id', $familyIds)
+            ->whereIn('patient_id', $manageableIds)
             ->orderByRaw(
                 "CASE status
                     WHEN 'ready' THEN 0
@@ -79,11 +115,10 @@ class PatientMedicineBookingController extends Controller
             )
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->limit(30)
+            ->limit(50)
             ->get()
             ->map(function (MedicineBooking $booking) use ($patient): array {
                 $showDispensed = in_array($booking->status, [
-                    MedicineBooking::STATUS_READY,
                     MedicineBooking::STATUS_DISPATCHED,
                     MedicineBooking::STATUS_COMPLETED,
                 ], true);
@@ -92,14 +127,11 @@ class PatientMedicineBookingController extends Controller
                     'id' => $booking->id,
                     'patientId' => $booking->patient_id,
                     'patientName' => $booking->patient?->name ?? $patient->name,
-                    'requestType' => $booking->request_type,
-                    'requestTypeLabel' => $booking->requestTypeLabel(),
                     'fulfillmentType' => $booking->fulfillment_type,
                     'fulfillmentLabel' => $booking->fulfillmentTypeLabel(),
+                    'improvementPercentage' => $booking->improvement_percentage,
                     'status' => $booking->status,
-                    'statusLabel' => $booking->statusLabel(),
-                    'preferredDate' => $booking->preferred_date?->format('D, d M Y'),
-                    'preferredSession' => $booking->preferred_session ? Str::title($booking->preferred_session) : null,
+                    'statusLabel' => $booking->patientStatusLabel(),
                     'deliveryAddress' => $booking->delivery_address,
                     'requestedDays' => $booking->requested_days,
                     'complaints' => $booking->complaints,
@@ -117,27 +149,18 @@ class PatientMedicineBookingController extends Controller
             ->values()
             ->all();
 
-        $today = BookingSetting::clinicToday();
-        $pickupDateOptions = collect(range(0, 6))
-            ->map(function (int $offset) use ($today): array {
-                $date = $today->addDays($offset);
+        $activeBookingsCount = collect($bookings)
+            ->filter(fn (array $b): bool => in_array($b['status'], MedicineBooking::ACTIVE_STATUSES, true))
+            ->count();
 
-                return [
-                    'label' => $date->format('D, d M Y'),
-                    'shortLabel' => $offset === 0 ? 'Today' : ($offset === 1 ? 'Tomorrow' : $date->format('D')),
-                    'dayLabel' => $date->format('d M'),
-                    'value' => $date->toDateString(),
-                ];
-            })
-            ->all();
-
-        return Inertia::render('patient/MedicineBooking', [
+        return [
             'bookablePatients' => $bookablePatients,
             'defaultPatientId' => $patient->id,
-            'pickupDateOptions' => $pickupDateOptions,
             'bookings' => $bookings,
-            'familyChannelToken' => MedicineBooking::familyChannelToken($ownerId),
-        ]);
+            'activeBookingsCount' => $activeBookingsCount,
+            'totalBookingsCount' => count($bookings),
+            'familyChannelToken' => MedicineBooking::familyChannelToken((int) $patient->id),
+        ];
     }
 
     /**
@@ -152,26 +175,22 @@ class PatientMedicineBookingController extends Controller
         $booking = DB::transaction(function () use ($validated, $authPatient): MedicineBooking {
             $selectedPatientId = (int) $validated['patient_id'];
 
+            Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+
             $existing = MedicineBooking::activeForPatient($selectedPatientId, lockForUpdate: true);
 
             if ($existing !== null) {
                 throw ValidationException::withMessages([
-                    'patient_id' => "This patient already has an active medicine booking ({$existing->statusLabel()}).",
+                    'patient_id' => "This member already has an active medicine booking ({$existing->patientStatusLabel()}).",
                 ]);
             }
 
             return MedicineBooking::query()->create([
                 'patient_id' => $selectedPatientId,
                 'booked_by_patient_id' => $authPatient->id,
-                'request_type' => $validated['request_type'],
                 'fulfillment_type' => $validated['fulfillment_type'],
+                'improvement_percentage' => $validated['improvement_percentage'],
                 'status' => MedicineBooking::STATUS_PENDING,
-                'preferred_date' => $validated['fulfillment_type'] === MedicineBooking::FULFILLMENT_PICKUP
-                    ? $validated['preferred_date']
-                    : null,
-                'preferred_session' => $validated['fulfillment_type'] === MedicineBooking::FULFILLMENT_PICKUP
-                    ? $validated['preferred_session']
-                    : null,
                 'delivery_address' => $validated['fulfillment_type'] === MedicineBooking::FULFILLMENT_COURIER
                     ? $validated['delivery_address']
                     : null,
@@ -189,7 +208,7 @@ class PatientMedicineBookingController extends Controller
         $patientName = $booking->patient?->name ?? $authPatient->name;
         $toast = [
             'type' => 'success',
-            'message' => "Medicine booking submitted for {$patientName} ({$booking->fulfillmentTypeLabel()}). The clinic will review and prepare your medicines shortly.",
+            'message' => "Medicine booking submitted for {$patientName} ({$booking->fulfillmentTypeLabel()}). The doctor will review and prescribe your medicines shortly.",
         ];
 
         if ($request->expectsJson()) {
@@ -201,7 +220,7 @@ class PatientMedicineBookingController extends Controller
 
         Inertia::flash('toast', $toast);
 
-        return to_route('patient.medicines.index');
+        return to_route('patient.medicines.bookings');
     }
 
     /**
@@ -211,16 +230,29 @@ class PatientMedicineBookingController extends Controller
     {
         /** @var Patient $patient */
         $patient = $request->user('patient');
-        $ownerId = (int) ($patient->parent_id ?? $patient->id);
 
-        $medicineBooking->loadMissing('patient:id,parent_id,name');
-        $bookingOwnerId = (int) ($medicineBooking->patient?->parent_id ?? $medicineBooking->patient_id);
-
-        if ($bookingOwnerId !== $ownerId) {
+        if (! in_array((int) $medicineBooking->patient_id, $patient->manageablePatientIds(), true)) {
             abort(403, 'You are not authorized to cancel this medicine booking.');
         }
 
-        if (! $medicineBooking->canPatientCancel()) {
+        $cancelledBooking = DB::transaction(function () use ($medicineBooking): ?MedicineBooking {
+            /** @var MedicineBooking $locked */
+            $locked = MedicineBooking::query()
+                ->lockForUpdate()
+                ->findOrFail($medicineBooking->id);
+
+            if (! $locked->canPatientCancel()) {
+                return null;
+            }
+
+            $locked->update([
+                'status' => MedicineBooking::STATUS_CANCELLED,
+            ]);
+
+            return $locked->fresh();
+        });
+
+        if ($cancelledBooking === null) {
             $message = 'This medicine booking can no longer be cancelled because the clinic has already processed it.';
 
             if ($request->expectsJson()) {
@@ -232,14 +264,10 @@ class PatientMedicineBookingController extends Controller
                 'message' => $message,
             ]);
 
-            return to_route('patient.medicines.index');
+            return to_route('patient.medicines.bookings');
         }
 
-        $medicineBooking->update([
-            'status' => MedicineBooking::STATUS_CANCELLED,
-        ]);
-
-        broadcast(new MedicineBookingUpdated($medicineBooking, 'cancelled'));
+        broadcast(new MedicineBookingUpdated($cancelledBooking, 'cancelled'));
 
         $toast = [
             'type' => 'info',
@@ -252,6 +280,6 @@ class PatientMedicineBookingController extends Controller
 
         Inertia::flash('toast', $toast);
 
-        return to_route('patient.medicines.index');
+        return to_route('patient.medicines.bookings');
     }
 }

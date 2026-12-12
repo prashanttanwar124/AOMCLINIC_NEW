@@ -13,6 +13,7 @@ import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
+import type { InputNumberInputEvent } from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
@@ -123,9 +124,9 @@ const sizeFilter = ref<number | null>(
 const hasActiveFilters = computed(() => {
     return Boolean(
         searchQuery.value.trim() ||
-            stockStatusFilter.value ||
-            categoryFilter.value ||
-            sizeFilter.value,
+        stockStatusFilter.value ||
+        categoryFilter.value ||
+        sizeFilter.value,
     );
 });
 
@@ -141,6 +142,7 @@ const filteredMedicinesList = computed(() => props.medicines?.data ?? []);
 
 const selectedGroupedMedicine = computed(() => {
     const list = filteredMedicinesList.value;
+
     if (list.length === 0) {
         return null;
     }
@@ -154,6 +156,7 @@ const selectedGroupedMedicine = computed(() => {
 
 const selectedMedicine = computed<Medicine | null>(() => {
     const grouped = selectedGroupedMedicine.value;
+
     if (!grouped || !grouped.variations || grouped.variations.length === 0) {
         return null;
     }
@@ -173,6 +176,7 @@ const variationSearchQuery = ref('');
 const filteredSelectedVariations = computed<Medicine[]>(() => {
     const variations = selectedGroupedMedicine.value?.variations ?? [];
     const q = variationSearchQuery.value.trim().toLowerCase();
+
     if (!q) {
         return variations;
     }
@@ -181,6 +185,7 @@ const filteredSelectedVariations = computed<Medicine[]>(() => {
         const cat = (v.category?.name ?? '').toLowerCase();
         const size = (v.size?.name ?? '').toLowerCase();
         const qty = String(v.quantity);
+
         return cat.includes(q) || size.includes(q) || qty.includes(q);
     });
 });
@@ -270,6 +275,7 @@ watch(
                 const stillExists = newData.some(
                     (m) => m.name === selectedMedicineName.value,
                 );
+
                 if (!stillExists) {
                     selectedMedicineName.value = newData[0].name;
                     selectedVariationId.value =
@@ -281,6 +287,7 @@ watch(
                     const varExists = grouped?.variations?.some(
                         (v) => v.id === selectedVariationId.value,
                     );
+
                     if (!varExists) {
                         selectedVariationId.value =
                             grouped?.variations?.[0]?.id ?? null;
@@ -310,6 +317,7 @@ watch(searchQuery, () => {
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchDebounceTimer = setTimeout(() => {
         applyQuery();
     }, 300);
@@ -342,6 +350,7 @@ function handleSearch(): void {
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     applyQuery();
 }
 
@@ -361,6 +370,7 @@ function clearFilters(): void {
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchQuery.value = '';
     stockStatusFilter.value = '';
     categoryFilter.value = null;
@@ -413,9 +423,7 @@ function stepTempQuantity(delta: number): void {
     tempQuantity.value = Math.max(0, (Number(tempQuantity.value) || 0) + delta);
 }
 
-function handleTempQuantityInput(event: {
-    value: string | number | null;
-}): void {
+function handleTempQuantityInput(event: InputNumberInputEvent): void {
     const parsed = Number(event.value);
 
     if (!Number.isNaN(parsed) && parsed >= 0) {
@@ -450,9 +458,11 @@ function saveQuantity(medicineId: number, overrideQuantity?: number): void {
 
 function quickStepVariation(variation: Medicine, delta: number): void {
     const nextQty = Math.max(0, variation.quantity + delta);
+
     if (selectedMedicine.value?.id === variation.id) {
         tempQuantity.value = nextQty;
     }
+
     saveQuantity(variation.id, nextQty);
 }
 
@@ -494,9 +504,11 @@ const isSubmittingMedicine = ref(false);
 
 const matchedExistingMedicine = computed<GroupedMedicine | null>(() => {
     const q = newMedicineName.value.trim().toLowerCase();
+
     if (!q) {
         return null;
     }
+
     return (
         filteredMedicinesList.value.find(
             (m) => m.name.trim().toLowerCase() === q,
@@ -507,12 +519,15 @@ const matchedExistingMedicine = computed<GroupedMedicine | null>(() => {
 const existingVariationMap = computed<Record<string, Medicine>>(() => {
     const map: Record<string, Medicine> = {};
     const matched = matchedExistingMedicine.value;
+
     if (!matched || !matched.variations) {
         return map;
     }
+
     for (const v of matched.variations) {
         map[`${v.category_id}-${v.size_id}`] = v;
     }
+
     return map;
 });
 
@@ -648,9 +663,11 @@ const isSubmittingCategory = ref(false);
 
 const filteredCategories = computed(() => {
     const q = categorySearch.value.trim().toLowerCase();
+
     if (!q) {
         return props.categories;
     }
+
     return props.categories.filter((c) => c.name.toLowerCase().includes(q));
 });
 
@@ -658,13 +675,13 @@ const availablePotencyPresets = computed(() => {
     const existing = new Set(
         props.categories.map((c) => c.name.trim().toUpperCase()),
     );
-    return standardPotencyPresets.filter(
-        (p) => !existing.has(p.toUpperCase()),
-    );
+
+    return standardPotencyPresets.filter((p) => !existing.has(p.toUpperCase()));
 });
 
 function submitNewCategory(presetName?: string): void {
     const valueToSave = (presetName ?? newCategoryName.value).trim();
+
     if (!valueToSave) {
         return;
     }
@@ -725,6 +742,7 @@ function saveCategoryEdit(categoryId: number): void {
     if (!editingCategoryName.value.trim()) {
         return;
     }
+
     router.patch(
         categoriesRoute.update(categoryId).url,
         {
@@ -748,9 +766,11 @@ const isSubmittingSize = ref(false);
 
 const filteredSizes = computed(() => {
     const q = sizeSearch.value.trim().toLowerCase();
+
     if (!q) {
         return props.sizes;
     }
+
     return props.sizes.filter((s) => s.name.toLowerCase().includes(q));
 });
 
@@ -758,11 +778,13 @@ const availableSizePresets = computed(() => {
     const existing = new Set(
         props.sizes.map((s) => s.name.trim().toLowerCase()),
     );
+
     return standardSizePresets.filter((p) => !existing.has(p.toLowerCase()));
 });
 
 function submitNewSize(presetName?: string): void {
     const valueToSave = (presetName ?? newSizeName.value).trim();
+
     if (!valueToSave) {
         return;
     }
@@ -823,6 +845,7 @@ function saveSizeEdit(sizeId: number): void {
     if (!editingSizeName.value.trim()) {
         return;
     }
+
     router.patch(
         sizesRoute.update(sizeId).url,
         {
@@ -884,9 +907,11 @@ function getVariationChipClass(quantity: number): string {
     if (quantity <= 0) {
         return 'var-chip--out';
     }
+
     if (quantity < 10) {
         return 'var-chip--low';
     }
+
     return 'var-chip--ok';
 }
 
@@ -896,6 +921,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 } {
     let low = 0;
     let out = 0;
+
     for (const v of grouped.variations ?? []) {
         if (v.quantity <= 0) {
             out++;
@@ -903,6 +929,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
             low++;
         }
     }
+
     return { low, out };
 }
 </script>
@@ -919,6 +946,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                     icon="pi pi-sliders-h"
                     severity="secondary"
                     outlined
+                    size="small"
                     class="header-action-btn"
                     @click="
                         activeTab =
@@ -928,6 +956,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 <Button
                     label="New Medicine"
                     icon="pi pi-plus"
+                    size="small"
                     class="p-button-primary header-action-btn"
                     @click="openCreateMedicineModal"
                 />
@@ -940,8 +969,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 type="button"
                 class="page-card inventory-stat-card"
                 :class="{
-                    'is-active':
-                        activeTab === 'ledger' && !stockStatusFilter,
+                    'is-active': activeTab === 'ledger' && !stockStatusFilter,
                 }"
                 @click="selectStockStatus('')"
             >
@@ -1129,7 +1157,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 
                         <div class="queue-search-row">
                             <div class="medicine-search-input-wrap">
-                                <i class="pi pi-search medicine-search-icon"></i>
+                                <i
+                                    class="pi pi-search medicine-search-icon"
+                                ></i>
                                 <InputText
                                     v-model="searchQuery"
                                     placeholder="Search medicine, potency (200C), or size (30ml)..."
@@ -1263,8 +1293,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                         <div class="medicine-meta">
                                             <span>
                                                 {{
-                                                    data.variations?.length ??
-                                                    0
+                                                    data.variations?.length ?? 0
                                                 }}
                                                 SKU(s)
                                             </span>
@@ -1830,7 +1859,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                 "
                                 class="variation-filter-wrap"
                             >
-                                <i class="pi pi-search medicine-search-icon"></i>
+                                <i
+                                    class="pi pi-search medicine-search-icon"
+                                ></i>
                                 <InputText
                                     v-model="variationSearchQuery"
                                     placeholder="Filter variations by potency (e.g. 200C) or size (e.g. 30ml)..."
@@ -2283,7 +2314,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                     <span
                                         class="config-item-badge config-item-badge--blue"
                                     >
-                                        <Beaker :size="16" :stroke-width="2.1" />
+                                        <Beaker
+                                            :size="16"
+                                            :stroke-width="2.1"
+                                        />
                                     </span>
                                     <div class="config-item-info">
                                         <span class="config-item-title">{{
@@ -2576,8 +2610,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         severity="primary"
                         class="btn-auto"
                         :disabled="
-                            !newMedicineName.trim() ||
-                            permutations.length === 0
+                            !newMedicineName.trim() || permutations.length === 0
                         "
                         :loading="isSubmittingMedicine"
                     />
@@ -3011,7 +3044,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     padding: 0.32rem 0.72rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 65%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
     font-family: inherit;
     font-size: 0.76rem;
@@ -3049,7 +3086,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     border-bottom: 1px solid var(--surface-border);
     border-left: 3px solid transparent;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .medicine-directory-item:last-child {
@@ -3061,7 +3100,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .medicine-directory-item.is-selected {
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
     border-left-color: var(--primary-color);
 }
 
@@ -3218,7 +3261,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .medicine-pagination-bar {
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
 }
 
 .medicine-pagination-summary {
@@ -3345,8 +3392,13 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     gap: 0.22rem;
     padding: 0.65rem 0.95rem;
     border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
     flex-shrink: 0;
 }
 
@@ -3410,7 +3462,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: grid;
     place-items: center;
@@ -3445,7 +3501,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     padding: 0.28rem 0.7rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 60%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 60%,
+        var(--surface-card)
+    );
     font-size: 0.78rem;
     font-weight: 700;
     color: var(--text-secondary-color);
@@ -3464,7 +3524,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     gap: 0.6rem;
     flex-wrap: wrap;
     padding: 0.65rem 0.85rem;
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
     border: 1px solid var(--surface-border);
     border-radius: 8px;
 }
@@ -3592,11 +3656,17 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .variation-card {
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
     border: 1px solid var(--surface-border);
     border-radius: 8px;
     padding: 0.78rem 0.95rem;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease;
     width: 100%;
     text-align: left;
     font-family: inherit;
@@ -3685,7 +3755,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     line-height: 1;
     border-radius: 5px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
     display: inline-flex;
     align-items: center;

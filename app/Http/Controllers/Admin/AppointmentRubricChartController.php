@@ -8,13 +8,15 @@ use App\Http\Requests\Admin\Appointments\UpdateAppointmentRubricChartRequest;
 use App\Models\Appointment;
 use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class AppointmentRubricChartController extends Controller
 {
@@ -55,36 +57,64 @@ class AppointmentRubricChartController extends Controller
             ->map(fn (string $name): string => strtolower((string) pathinfo($name, PATHINFO_FILENAME)))
             ->all();
 
-        $created = collect();
+        $storedPaths = [];
 
-        foreach ($files as $file) {
-            $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png');
-            if ($extension === 'jpeg') {
-                $extension = 'jpg';
+        try {
+            $created = DB::transaction(function () use (
+                $files,
+                $appointment,
+                $directory,
+                $userId,
+                $caption,
+                &$existingStems,
+                &$storedPaths,
+            ) {
+                $createdCharts = collect();
+
+                foreach ($files as $file) {
+                    $extension = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png');
+                    if ($extension === 'jpeg') {
+                        $extension = 'jpg';
+                    }
+
+                    $generatedFilename = $this->buildRubricFilename(
+                        $appointment,
+                        $extension,
+                        $existingStems,
+                    );
+                    $existingStems[] = strtolower((string) pathinfo($generatedFilename, PATHINFO_FILENAME));
+
+                    $filePath = $file->store($directory, AppointmentRubricChart::STORAGE_DISK);
+
+                    if ($filePath === false || $filePath === '') {
+                        throw new RuntimeException('Failed to store rubric chart image.');
+                    }
+
+                    $storedPaths[] = $filePath;
+
+                    $chart = $appointment->rubricCharts()->create([
+                        'uploaded_by' => $userId,
+                        'file_path' => $filePath,
+                        'original_name' => Str::limit($generatedFilename, 250, ''),
+                        'mime_type' => (string) ($file->getMimeType() ?: 'image/png'),
+                        'file_size' => (int) ($file->getSize() ?: 0),
+                        'caption' => $caption,
+                    ]);
+
+                    $chart->load('uploader:id,name');
+                    $createdCharts->push($this->serializeChart($chart));
+                }
+
+                return $createdCharts;
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedPaths as $storedPath) {
+                if ($disk->exists($storedPath)) {
+                    $disk->delete($storedPath);
+                }
             }
 
-            $generatedFilename = $this->buildRubricFilename(
-                $appointment,
-                $extension,
-                $directory,
-                $existingStems,
-                $disk,
-            );
-            $existingStems[] = strtolower((string) pathinfo($generatedFilename, PATHINFO_FILENAME));
-
-            $filePath = $file->storeAs($directory, $generatedFilename, AppointmentRubricChart::STORAGE_DISK);
-
-            $chart = $appointment->rubricCharts()->create([
-                'uploaded_by' => $userId,
-                'file_path' => $filePath,
-                'original_name' => Str::limit($generatedFilename, 250, ''),
-                'mime_type' => (string) ($file->getMimeType() ?: 'image/png'),
-                'file_size' => (int) ($file->getSize() ?: 0),
-                'caption' => $caption,
-            ]);
-
-            $chart->load('uploader:id,name');
-            $created->push($this->serializeChart($chart));
+            throw $exception;
         }
 
         $totalCount = $appointment->rubricCharts()->count();
@@ -120,13 +150,14 @@ class AppointmentRubricChartController extends Controller
         if ($request->boolean('download')) {
             return $disk->download($rubricChart->file_path, $safeDownloadName, [
                 'Content-Type' => $rubricChart->mime_type,
+                'Cache-Control' => 'private, no-store, max-age=0',
                 'X-Content-Type-Options' => 'nosniff',
             ]);
         }
 
         return $disk->response($rubricChart->file_path, $safeDownloadName, [
             'Content-Type' => $rubricChart->mime_type,
-            'Cache-Control' => 'private, max-age=3600',
+            'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -167,16 +198,23 @@ class AppointmentRubricChartController extends Controller
     {
         abort_unless($rubricChart->appointment_id === $appointment->id, 404);
 
+        $deletedId = $rubricChart->id;
+        $filePath = $rubricChart->file_path;
+
+        $totalCount = DB::transaction(function () use ($appointment, $rubricChart): int {
+            $rubricChart->delete();
+
+            return $appointment->rubricCharts()->count();
+        });
+
         $disk = Storage::disk(AppointmentRubricChart::STORAGE_DISK);
-        if ($disk->exists($rubricChart->file_path)) {
-            $disk->delete($rubricChart->file_path);
+        if (filled($filePath) && $disk->exists($filePath)) {
+            $disk->delete($filePath);
         }
 
-        $rubricChart->delete();
-
         return response()->json([
-            'deletedId' => $rubricChart->id,
-            'totalCount' => $appointment->rubricCharts()->count(),
+            'deletedId' => $deletedId,
+            'totalCount' => $totalCount,
             'toast' => [
                 'type' => 'success',
                 'message' => 'Rubric chart image removed.',
@@ -185,27 +223,26 @@ class AppointmentRubricChartController extends Controller
     }
 
     /**
-     * Build a unique filename using patient first name, token number, and appointment date.
+     * Build a unique display filename using patient first name, token number, and appointment date.
      *
      * @param  list<string>  $existingStems
      */
     private function buildRubricFilename(
         Appointment $appointment,
         string $extension,
-        string $directory,
         array $existingStems,
-        Filesystem $disk,
     ): string {
         $rawName = trim((string) ($appointment->patient?->name ?? ''));
         $firstWord = preg_split('/\s+/', $rawName, 2)[0] ?? '';
         $cleanFirstName = preg_replace('/[^A-Za-z0-9]+/', '', Str::ascii($firstWord)) ?? '';
-        $firstName = $cleanFirstName !== '' ? Str::title($cleanFirstName) : 'Patient';
+        $firstName = $cleanFirstName !== '' ? Str::title(Str::limit($cleanFirstName, 40, '')) : 'Patient';
 
         $rawToken = trim((string) ($appointment->appointment_number ?: $appointment->appointment_order ?: $appointment->id));
         $cleanToken = preg_replace('/[^A-Za-z0-9]+/', '', $rawToken) ?? '';
         if ($cleanToken === '') {
             $cleanToken = (string) $appointment->id;
         }
+        $cleanToken = Str::limit($cleanToken, 30, '');
         if (ctype_digit($cleanToken)) {
             $cleanToken = str_pad($cleanToken, 2, '0', STR_PAD_LEFT);
         }
@@ -217,10 +254,7 @@ class AppointmentRubricChartController extends Controller
         $candidate = "{$stem}.{$extension}";
         $sequence = 2;
 
-        while (
-            in_array(strtolower($stem), $existingStems, true)
-            || $disk->exists("{$directory}/{$candidate}")
-        ) {
+        while (in_array(strtolower($stem), $existingStems, true)) {
             $stem = "{$baseName}_{$sequence}";
             $candidate = "{$stem}.{$extension}";
             $sequence++;

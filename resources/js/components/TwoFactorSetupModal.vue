@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
+import { useClipboard } from '@vueuse/core';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import Divider from 'primevue/divider';
 import InputOtp from 'primevue/inputotp';
 import InputText from 'primevue/inputtext';
-import { useClipboard } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import AlertError from '@/components/AlertError.vue';
 import InputError from '@/components/InputError.vue';
@@ -40,6 +40,7 @@ watch(
         if (!open) {
             showVerificationStep.value = false;
             code.value = '';
+
             return;
         }
 

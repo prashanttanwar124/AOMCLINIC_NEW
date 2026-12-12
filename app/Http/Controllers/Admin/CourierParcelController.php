@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\MedicineBookingUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreCourierParcelRequest;
 use App\Http\Requests\Admin\UpdateCourierParcelRequest;
 use App\Models\CourierParcel;
+use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -123,20 +126,7 @@ class CourierParcelController extends Controller
     public function store(StoreCourierParcelRequest $request): RedirectResponse
     {
         $validated = $request->validated();
-
-        if (blank($validated['address'] ?? null)) {
-            $patient = Patient::with('parent')->find($validated['patient_id']);
-            if ($patient) {
-                $autoAddress = collect([
-                    $patient->address ?: $patient->parent?->address,
-                    $patient->city ?: $patient->parent?->city,
-                ])->filter(fn ($v) => filled($v))->unique()->implode(', ');
-
-                if ($autoAddress !== '') {
-                    $validated['address'] = $autoAddress;
-                }
-            }
-        }
+        $validated['instructions_given'] = (bool) ($validated['instructions_given'] ?? false);
 
         if (blank($validated['address'] ?? null)) {
             $patient = Patient::with('parent')->find($validated['patient_id']);
@@ -170,8 +160,42 @@ class CourierParcelController extends Controller
     public function update(UpdateCourierParcelRequest $request, CourierParcel $courierParcel): RedirectResponse
     {
         $validated = $request->validated();
+        $validated['instructions_given'] = (bool) ($validated['instructions_given'] ?? false);
 
-        $courierParcel->update($validated);
+        $updatedBookings = DB::transaction(function () use ($courierParcel, $validated): array {
+            /** @var CourierParcel $lockedParcel */
+            $lockedParcel = CourierParcel::query()
+                ->lockForUpdate()
+                ->findOrFail($courierParcel->id);
+
+            $lockedParcel->update($validated);
+
+            $completedBookings = [];
+
+            if ($lockedParcel->parcel_status === 'delivered') {
+                $linkedBookings = MedicineBooking::query()
+                    ->with('patient:id,name,parent_id')
+                    ->where('courier_parcel_id', $lockedParcel->id)
+                    ->where('status', MedicineBooking::STATUS_DISPATCHED)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($linkedBookings as $linkedBooking) {
+                    $linkedBooking->update([
+                        'status' => MedicineBooking::STATUS_COMPLETED,
+                    ]);
+                    $completedBookings[] = $linkedBooking->fresh('patient:id,name,parent_id');
+                }
+            }
+
+            return $completedBookings;
+        });
+
+        foreach ($updatedBookings as $linkedBooking) {
+            if ($linkedBooking !== null) {
+                broadcast(new MedicineBookingUpdated($linkedBooking, 'updated'));
+            }
+        }
 
         $toast = [
             'type' => 'success',

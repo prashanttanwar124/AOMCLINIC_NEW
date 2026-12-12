@@ -7,6 +7,8 @@ use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -39,9 +41,31 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse|JsonResponse
     {
-        $request->user()->update([
+        $user = $request->user();
+        $changedAt = now();
+
+        $user->forceFill([
             'password' => $request->password,
-        ]);
+            'remember_token' => Str::random(60),
+            'password_changed_at' => $changedAt,
+        ])->save();
+
+        if ($request->hasSession()) {
+            $request->session()->put('auth_password_stamp_web', $changedAt->getTimestamp());
+
+            if (config('session.driver') === 'database') {
+                DB::connection(config('session.connection'))
+                    ->table((string) config('session.table', 'sessions'))
+                    ->where('user_id', $user->id)
+                    ->where('id', '!=', $request->session()->getId())
+                    ->delete();
+            }
+        } elseif (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table((string) config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->delete();
+        }
 
         $toast = ['type' => 'success', 'message' => __('Password updated.')];
 

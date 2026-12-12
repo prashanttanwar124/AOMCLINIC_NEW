@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { onMounted, onUnmounted } from 'vue';
 import { useToast } from 'primevue/usetoast';
+import { onMounted, onUnmounted } from 'vue';
 import type { FlashToast } from '@/types/ui';
 
 const toast = useToast();

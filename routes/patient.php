@@ -47,6 +47,7 @@ Route::prefix('care')->name('patient.')->group(function () {
             ->name('appointments.destroy');
 
         Route::get('medicines', [PatientMedicineBookingController::class, 'index'])->name('medicines.index');
+        Route::get('medicines/bookings', [PatientMedicineBookingController::class, 'bookings'])->name('medicines.bookings');
         Route::post('medicines', [PatientMedicineBookingController::class, 'store'])
             ->middleware('throttle:20,1')
             ->name('medicines.store');

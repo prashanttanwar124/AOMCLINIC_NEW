@@ -2,10 +2,16 @@
 
 use App\Events\QueueUpdated;
 use App\Models\Appointment;
+use App\Models\Category;
+use App\Models\Medicine;
+use App\Models\MedicineBooking;
+use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Models\Size;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Permission;
 
 test('authenticated users can view today current appointments with queue summary', function () {
     $user = User::factory()->create();
@@ -69,7 +75,7 @@ test('authenticated users can view today current appointments with queue summary
             ->where('appointments.1.queueStatus', 'on_hold'));
 });
 
-test('admin booking desk ignores custom date query and only returns today appointments', function () {
+test('admin booking desk honors valid date query parameter and returns that date appointments', function () {
     $user = User::factory()->create();
     $today = today()->toDateString();
     $tomorrow = today()->addDay()->toDateString();
@@ -101,19 +107,25 @@ test('admin booking desk ignores custom date query and only returns today appoin
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/Booking')
-            ->where('appointmentDate', $today)
+            ->where('appointmentDate', $tomorrow)
             ->where('today', $today)
             ->has('appointments', 1)
-            ->where('appointments.0.patientName', 'Today Patient')
+            ->where('appointments.0.patientName', 'Future Patient')
             ->missing('availableDates'));
 });
 
 test('invalid date falls back to today', function () {
     $user = User::factory()->create();
 
-    $response = $this->actingAs($user)->get(route('booking', ['date' => 'not-a-date']));
+    $this->actingAs($user)
+        ->get(route('booking', ['date' => 'not-a-date']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('appointmentDate', today()->toDateString()));
 
-    $response->assertOk()
+    $this->actingAs($user)
+        ->get(route('booking', ['date' => '2026-02-31']))
+        ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('appointmentDate', today()->toDateString()));
 });
@@ -515,4 +527,210 @@ test('holding a dependent also holds the account holder and sibling dependents i
         ->and($parentApt->fresh()->hold_order)->toBe(2)
         ->and($dep1Apt->fresh()->on_hold)->toBeTrue()
         ->and($dep1Apt->fresh()->hold_order)->toBe(3);
+});
+
+test('partial vitals update preserves omitted nurse-recorded vitals and coalesces null days_prescription', function () {
+    $user = User::factory()->create();
+    $appointment = Appointment::factory()->withVitals([
+        'temperature' => '98.4',
+        'weight' => '72',
+        'blood_pressure' => '120/80',
+        'pulse_rate' => '76',
+        'spo2' => '99',
+        'medical_history' => ['Diabetes', 'Others'],
+        'medical_history_other' => 'Dust allergy',
+        'notes' => 'Nurse intake complete',
+    ])->create([
+        'appointment_date' => today()->toDateString(),
+        'status' => 'pending',
+    ]);
+
+    // Doctor submits only temperature and notes (omitting weight, BP, pulse, spo2, medical_history) and null days_prescription
+    $this->actingAs($user)
+        ->patch(route('booking.update', $appointment), [
+            'chief_complaint' => 'Persistent cough',
+            'present_complaint' => 'Dry cough at night',
+            'medication_instructions' => 'Take 4 pills twice daily',
+            'medicines' => [
+                ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],
+            ],
+            'days_prescription' => null,
+            'amount' => '350.00',
+            'temperature' => '99.2',
+            'notes' => 'Doctor follow-up note',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $vital = $appointment->fresh('vital')->vital;
+
+    expect($appointment->fresh()->days_prescription)->toBe(0)
+        ->and($vital->temperature)->toBe('99.2')
+        ->and($vital->notes)->toBe('Doctor follow-up note')
+        ->and($vital->weight)->toBe('72')
+        ->and($vital->blood_pressure)->toBe('120/80')
+        ->and($vital->pulse_rate)->toBe('76')
+        ->and($vital->spo2)->toBe('99')
+        ->and($vital->medical_history)->toBe(['Diabetes', 'Others'])
+        ->and($vital->medical_history_other)->toBe('Dust allergy');
+});
+
+test('updating medicines on an already dispensed appointment reconciles medicine stock deltas atomically', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['name' => '30C']);
+    $size = Size::factory()->create(['name' => '2 dram']);
+    $medA = Medicine::factory()->create(['name' => 'ACONITE']);
+    $medB = Medicine::factory()->create(['name' => 'BELLADONNA']);
+
+    $stockA = MedicineStock::factory()->create([
+        'medicine_id' => $medA->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 8,
+    ]);
+    $stockB = MedicineStock::factory()->create([
+        'medicine_id' => $medB->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    $idA = "{$medA->id} | {$category->id} | {$size->id}";
+    $idB = "{$medB->id} | {$category->id} | {$size->id}";
+
+    $appointment = Appointment::factory()->create([
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => true,
+        'medicines' => [
+            ['id' => $idA, 'label' => 'ACONITE | 30C | 2 dram', 'quantity' => 2],
+        ],
+    ]);
+
+    // Replace A (qty 2) with B (qty 3): A restores 8 -> 10, B deducts 10 -> 7
+    $this->actingAs($user)
+        ->patch(route('booking.update', $appointment), [
+            'chief_complaint' => 'Fever',
+            'present_complaint' => 'High fever',
+            'medication_instructions' => 'Take 4 pills thrice daily',
+            'medicines' => [
+                ['id' => $idB, 'label' => 'BELLADONNA | 30C | 2 dram', 'quantity' => 3],
+            ],
+            'amount' => '400.00',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($stockA->fresh()->quantity)->toBe(10)
+        ->and($stockB->fresh()->quantity)->toBe(7);
+
+    // Increasing B beyond available stock fails with validation error and rolls back cleanly
+    $this->actingAs($user)
+        ->patch(route('booking.update', $appointment), [
+            'chief_complaint' => 'Fever',
+            'present_complaint' => 'High fever',
+            'medication_instructions' => 'Take 4 pills thrice daily',
+            'medicines' => [
+                ['id' => $idB, 'label' => 'BELLADONNA | 30C | 2 dram', 'quantity' => 50],
+            ],
+            'amount' => '400.00',
+        ])
+        ->assertSessionHasErrors('medicines');
+
+    expect($stockB->fresh()->quantity)->toBe(7);
+});
+
+test('appointment update enforces 255 char max on varchar columns while allowing long text columns and requires manage patients permission', function () {
+    $staff = User::factory()->create();
+    $appointment = Appointment::factory()->create([
+        'appointment_date' => today()->toDateString(),
+        'status' => 'pending',
+    ]);
+
+    // VARCHAR(255) column > 255 chars fails validation
+    $this->actingAs($staff)
+        ->patchJson(route('booking.update', $appointment), [
+            'chief_complaint' => str_repeat('a', 400),
+            'present_complaint' => str_repeat('b', 400),
+            'medication_instructions' => str_repeat('c', 260),
+            'past_history' => str_repeat('d', 260),
+            'medicines' => [
+                ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],
+            ],
+            'amount' => '300.00',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['medication_instructions', 'past_history'])
+        ->assertJsonMissingValidationErrors(['chief_complaint', 'present_complaint']);
+
+    // User without manage patients permission is forbidden
+    $noManagePatients = User::factory()->withoutRoles()->create();
+    $noManagePatients->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+
+    $this->actingAs($noManagePatients)
+        ->patchJson(route('booking.update', $appointment), [
+            'chief_complaint' => 'Test',
+            'present_complaint' => 'Test',
+            'medication_instructions' => 'Test',
+            'medicines' => [
+                ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],
+            ],
+            'amount' => '100.00',
+        ])
+        ->assertForbidden();
+});
+
+test('booking desk exposes pending medicine requests across all dates, cross-queue patient ids, and eager props on tab=medicines', function () {
+    $staff = User::factory()->create();
+    $patientOld = Patient::factory()->create(['name' => 'Yesterday Requester']);
+    $patientToday = Patient::factory()->create(['name' => 'Today Requester']);
+    $patientCompleted = Patient::factory()->create(['name' => 'Completed Requester']);
+
+    // Pending medicine booking created 2 days ago (must still appear — not day-by-day!)
+    $oldPending = MedicineBooking::factory()->courier()->create([
+        'patient_id' => $patientOld->id,
+        'status' => MedicineBooking::STATUS_PENDING,
+        'created_at' => now()->subHours(36),
+        'updated_at' => now()->subHours(36),
+    ]);
+
+    // Pending medicine booking created today
+    $todayPending = MedicineBooking::factory()->create([
+        'patient_id' => $patientToday->id,
+        'status' => MedicineBooking::STATUS_PENDING,
+        'created_at' => now()->subHours(2),
+        'updated_at' => now()->subHours(2),
+    ]);
+
+    // Non-pending booking must be excluded from the live pending queue
+    MedicineBooking::factory()->completed()->create([
+        'patient_id' => $patientCompleted->id,
+    ]);
+
+    // Default Booking Desk visit provides count + cross-queue IDs and defers medicineBookings
+    $this->actingAs($staff)
+        ->get(route('booking'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Booking')
+            ->where('initialTab', null)
+            ->where('pendingMedicineBookingsCount', 2)
+            ->where('pendingMedicineBookingPatientIds', fn ($ids) => collect($ids)->sort()->values()->all() === collect([$patientOld->id, $patientToday->id])->sort()->values()->all())
+            ->missing('medicineBookings')
+        );
+
+    // Direct visit to /booking?tab=medicines eagerly hydrates medicineBookings ordered oldest-first
+    $this->actingAs($staff)
+        ->get(route('booking', ['tab' => 'medicines']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Booking')
+            ->where('initialTab', 'medicines')
+            ->where('pendingMedicineBookingsCount', 2)
+            ->has('medicineBookings', 2)
+            ->where('medicineBookings.0.id', $oldPending->id)
+            ->where('medicineBookings.0.isOverdue24h', true)
+            ->where('medicineBookings.1.id', $todayPending->id)
+            ->where('medicineBookings.1.isOverdue24h', false)
+        );
 });

@@ -137,6 +137,7 @@ class MedicalCertificateController extends Controller
     public function store(StoreMedicalCertificateRequest $request): RedirectResponse
     {
         $validated = $request->validated();
+        $validated['status'] = $validated['status'] ?? 'active';
 
         $cert = DB::transaction(fn (): MedicalCertificate => MedicalCertificate::query()->create($validated));
 
@@ -204,6 +205,7 @@ class MedicalCertificateController extends Controller
     public function update(UpdateMedicalCertificateRequest $request, MedicalCertificate $medicalCertificate): RedirectResponse
     {
         $validated = $request->validated();
+        $validated['status'] = $validated['status'] ?? 'active';
 
         $medicalCertificate->update($validated);
 

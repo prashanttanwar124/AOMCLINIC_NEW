@@ -1,10 +1,12 @@
 <?php
 
+use App\Models\MedicineBooking;
+use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
-Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (int) $user->id === (int) $id;
+Broadcast::channel('App.Models.User.{id}', function (mixed $user, mixed $id): bool {
+    return $user instanceof User && (int) $user->id === (int) $id;
 });
 
 Broadcast::channel('clinic-intercom', function (mixed $user): bool {
@@ -14,3 +16,8 @@ Broadcast::channel('clinic-intercom', function (mixed $user): bool {
 Broadcast::channel('admin.medicine-bookings', function (mixed $user): bool {
     return $user instanceof User && $user->can('manage patients');
 });
+
+Broadcast::channel('patient.medicine-bookings.{channelToken}', function (mixed $user, string $channelToken): bool {
+    return $user instanceof Patient
+        && hash_equals(MedicineBooking::familyChannelToken((int) $user->id), $channelToken);
+}, ['guards' => ['patient']]);

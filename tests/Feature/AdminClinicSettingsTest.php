@@ -158,26 +158,50 @@ test('authenticated staff can view appointment receipt', function () {
         );
 });
 
-test('authorized users can upload an SVG logo', function () {
+test('authorized users can upload raster PNG and WebP logos and SVG logos are rejected for XSS protection', function () {
     Storage::fake('public');
 
     $user = User::factory()->create();
     $user->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
 
-    $logo = UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml');
+    $pngLogo = UploadedFile::fake()->image('clinic-logo.png', 200, 200);
 
-    $payload = [
-        'clinic_name' => 'SVG Clinic',
-        'logo' => $logo,
-    ];
-
-    $response = $this->actingAs($user)->post(route('admin.clinic-settings.update'), $payload);
-    $response->assertRedirect();
-    $response->assertSessionHasNoErrors();
+    $this->actingAs($user)->post(route('admin.clinic-settings.update'), [
+        'clinic_name' => 'Raster Clinic',
+        'logo' => $pngLogo,
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     $settings = ClinicSetting::current();
-    expect($settings->logo_path)->not->toBeNull();
+    $firstLogoPath = $settings->logo_path;
+
+    expect($firstLogoPath)->not->toBeNull();
+    Storage::disk('public')->assertExists($firstLogoPath);
+
+    $webpLogo = UploadedFile::fake()->image('clinic-logo.webp', 200, 200);
+
+    $this->actingAs($user)->post(route('admin.clinic-settings.update'), [
+        'clinic_name' => 'Raster Clinic',
+        'logo' => $webpLogo,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $settings = ClinicSetting::current();
+    expect($settings->logo_path)->not->toBeNull()
+        ->and($settings->logo_path)->not->toBe($firstLogoPath);
+
     Storage::disk('public')->assertExists($settings->logo_path);
+    Storage::disk('public')->assertMissing($firstLogoPath);
+
+    $svgLogo = UploadedFile::fake()->createWithContent(
+        'logo.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>'
+    );
+
+    $this->actingAs($user)->post(route('admin.clinic-settings.update'), [
+        'clinic_name' => 'SVG Clinic',
+        'logo' => $svgLogo,
+    ])->assertSessionHasErrors('logo');
+
+    expect(ClinicSetting::current()->logo_path)->toBe($settings->logo_path);
 });
 
 test('clinic settings page loads deferred sms balance from sms gateway', function () {

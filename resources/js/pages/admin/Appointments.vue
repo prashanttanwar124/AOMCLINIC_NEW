@@ -1457,10 +1457,11 @@ function queueStatusSeverity(
         <Dialog
             v-model:visible="deleteDialogVisible"
             modal
+            dismissable-mask
             header="Delete Appointment"
             :style="{ width: '420px', maxWidth: '95vw' }"
         >
-            <p class="m-0 text-sm leading-relaxed text-slate-600">
+            <p class="delete-confirm-copy">
                 Are you sure you want to permanently delete
                 <strong>{{ deletingAppointment?.patientName }}</strong>'s
                 <strong>{{ deletingAppointment?.session }}</strong> appointment
@@ -1475,7 +1476,6 @@ function queueStatusSeverity(
                         label="Cancel"
                         severity="secondary"
                         outlined
-                        size="small"
                         class="btn-auto"
                         :disabled="isDeleting"
                         @click="deleteDialogVisible = false"
@@ -1485,7 +1485,6 @@ function queueStatusSeverity(
                         label="Delete Appointment"
                         icon="pi pi-trash"
                         severity="danger"
-                        size="small"
                         class="btn-auto"
                         :loading="isDeleting"
                         @click="confirmDelete"
@@ -2104,9 +2103,10 @@ function queueStatusSeverity(
 }
 
 .view-mode-btn.is-active {
-    background: #0c6e72;
+    background: var(--primary-color);
     color: #ffffff;
-    box-shadow: 0 1px 3px rgba(12, 110, 114, 0.25);
+    box-shadow: 0 1px 3px
+        color-mix(in srgb, var(--primary-color) 28%, transparent);
 }
 
 .date-group-subheader {
@@ -2116,8 +2116,8 @@ function queueStatusSeverity(
     flex-wrap: wrap;
     gap: 0.75rem;
     padding: 0.6rem 0.85rem;
-    background: rgba(12, 110, 114, 0.06);
-    border-left: 4px solid #0c6e72;
+    background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-card));
+    border-left: 4px solid var(--primary-color);
     border-radius: 0.35rem;
 }
 
@@ -2131,7 +2131,7 @@ function queueStatusSeverity(
     width: 1.9rem;
     height: 1.9rem;
     border-radius: 0.45rem;
-    background: #0c6e72;
+    background: var(--primary-color);
     color: #ffffff;
     display: inline-flex;
     align-items: center;
@@ -2161,7 +2161,7 @@ function queueStatusSeverity(
     border-radius: 999px;
     font-size: 0.74rem;
     font-weight: 700;
-    background: #ffffff;
+    background: var(--surface-card);
     border: 1px solid var(--surface-border);
     color: var(--text-color);
 }
@@ -2169,30 +2169,41 @@ function queueStatusSeverity(
 .date-stat-pill--morning {
     color: #b45309;
     border-color: rgba(245, 158, 11, 0.3);
-    background: #fffbeb;
+    background: color-mix(in srgb, #f59e0b 12%, var(--surface-card));
 }
 
 .date-stat-pill--evening {
     color: #1d4ed8;
     border-color: rgba(59, 130, 246, 0.3);
-    background: #eff6ff;
+    background: color-mix(in srgb, #3b82f6 10%, var(--surface-card));
 }
 
 .date-stat-pill--complete {
     color: #15803d;
     border-color: rgba(34, 197, 94, 0.3);
-    background: #f0fdf4;
+    background: color-mix(in srgb, #22c55e 10%, var(--surface-card));
 }
 
 .date-stat-pill--pending {
     color: #92400e;
     border-color: rgba(217, 119, 6, 0.3);
-    background: #fef3c7;
+    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
 }
 
 .date-stat-pill--total {
-    background: #0c6e72;
-    border-color: #0c6e72;
+    background: var(--primary-color);
+    border-color: var(--primary-color);
     color: #ffffff;
+}
+
+.delete-confirm-copy {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--text-color-secondary);
+}
+
+.delete-confirm-copy strong {
+    color: var(--text-color);
 }
 </style>

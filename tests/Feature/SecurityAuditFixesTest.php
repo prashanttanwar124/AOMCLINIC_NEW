@@ -2,6 +2,7 @@
 
 use App\Events\QueueUpdated;
 use App\Models\Appointment;
+use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\Medicine;
@@ -10,6 +11,7 @@ use App\Models\Patient;
 use App\Models\Size;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -31,12 +33,20 @@ test('malicious SVG logo uploads containing scripts or event handlers are reject
         '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.cookie)"><script>alert(1)</script></svg>'
     );
 
-    $response = $this->actingAs($admin)->post(route('admin.clinic-settings.update'), [
+    $this->actingAs($admin)->post(route('admin.clinic-settings.update'), [
         'clinic_name' => 'AOM Clinic',
         'logo' => $xssSvg,
-    ]);
+    ])->assertSessionHasErrors('logo');
 
-    $response->assertSessionHasErrors('logo');
+    $namespacedSvg = UploadedFile::fake()->createWithContent(
+        'namespaced.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script></svg>'
+    );
+
+    $this->actingAs($admin)->post(route('admin.clinic-settings.update'), [
+        'clinic_name' => 'AOM Clinic',
+        'logo' => $namespacedSvg,
+    ])->assertSessionHasErrors('logo');
 });
 
 test('users without access admin panel permission are forbidden from admin dashboard and clinical routes', function () {
@@ -263,4 +273,292 @@ test('patient logout does not destroy an active staff session in the same browse
 
     $this->assertAuthenticatedAs($staff, 'web');
     $this->assertGuest('patient');
+});
+
+test('non-admin staff manager cannot escalate privileges via case-variant Admin role, permission superset, or self-role edits', function () {
+    $accessPanel = Permission::findOrCreate('access admin panel', 'web');
+    $manageStaff = Permission::findOrCreate('manage staff', 'web');
+    $managePatients = Permission::findOrCreate('manage patients', 'web');
+
+    $managerRole = Role::findOrCreate('hr_manager', 'web');
+    $managerRole->syncPermissions([$accessPanel, $manageStaff]);
+
+    $clinicalRole = Role::findOrCreate('clinical_specialist', 'web');
+    $clinicalRole->syncPermissions([$accessPanel, $managePatients]);
+
+    $caseVariantAdminRole = Role::create(['name' => 'Admin', 'guard_name' => 'web']);
+    $staffCoreRole = Role::findOrCreate('staff', 'web');
+    $staffCoreRole->syncPermissions([$accessPanel, $managePatients]);
+
+    $manager = User::factory()->withoutRoles()->create();
+    $manager->assignRole($managerRole);
+
+    $coworker = User::factory()->withoutRoles()->create();
+    $coworker->assignRole($managerRole);
+
+    // Case-insensitive Admin role escalation is blocked (simulates MySQL CI lookup bypass)
+    $this->actingAs($manager)->post(route('admin.users.store'), [
+        'name' => 'Case Escalated',
+        'email' => 'case.escalated@example.com',
+        'password' => 'Password123!',
+        'roles' => [$caseVariantAdminRole->name],
+    ])->assertForbidden();
+
+    // Non-admin cannot assign a role containing permissions they do not hold
+    $this->actingAs($manager)->post(route('admin.users.store'), [
+        'name' => 'Clinical Escalated',
+        'email' => 'clinical.escalated@example.com',
+        'password' => 'Password123!',
+        'roles' => [$clinicalRole->name],
+    ])->assertForbidden();
+
+    // Non-admin cannot create a role with permissions they do not hold
+    $this->actingAs($manager)->post(route('admin.roles.store'), [
+        'name' => 'Unauthorized Patient Role',
+        'permissions' => ['manage patients'],
+    ])->assertForbidden();
+
+    // Non-admin cannot edit any core role
+    $this->actingAs($manager)->patch(route('admin.roles.update', $staffCoreRole), [
+        'name' => 'staff',
+        'permissions' => ['access admin panel'],
+    ])->assertForbidden();
+
+    // Non-admin cannot edit or delete their own assigned role
+    $this->actingAs($manager)->patch(route('admin.roles.update', $managerRole), [
+        'name' => 'hr_manager',
+        'permissions' => ['access admin panel', 'manage staff'],
+    ])->assertForbidden();
+
+    $this->actingAs($manager)->delete(route('admin.roles.destroy', $managerRole))
+        ->assertForbidden();
+
+    // Non-admin cannot delete a role with permissions they do not hold
+    $this->actingAs($manager)->delete(route('admin.roles.destroy', $clinicalRole))
+        ->assertForbidden();
+
+    // Non-admin cannot change their own roles via user update
+    $otherAllowedRole = Role::findOrCreate('hr_assistant', 'web');
+    $otherAllowedRole->syncPermissions([$accessPanel]);
+
+    $this->actingAs($manager)->patch(route('admin.users.update', $manager), [
+        'name' => $manager->name,
+        'email' => $manager->email,
+        'roles' => [$otherAllowedRole->name],
+    ])->assertForbidden();
+
+    // Non-admin CAN assign a role whose permissions are a subset of their own to another user
+    $this->actingAs($manager)->patch(route('admin.users.update', $coworker), [
+        'name' => $coworker->name,
+        'email' => $coworker->email,
+        'roles' => [$otherAllowedRole->name],
+    ])->assertRedirect();
+
+    expect($coworker->fresh()->hasRole('hr_assistant'))->toBeTrue();
+});
+
+test('last administrator cannot delete their own account through profile settings', function () {
+    $soleAdmin = User::factory()->withRole('admin')->create();
+
+    $this->actingAs($soleAdmin)
+        ->from(route('profile.edit'))
+        ->delete(route('profile.destroy'), [
+            'password' => 'password',
+        ])
+        ->assertRedirect(route('profile.edit'))
+        ->assertSessionHasErrors('password');
+
+    $this->assertAuthenticatedAs($soleAdmin);
+    expect($soleAdmin->fresh())->not->toBeNull();
+
+    // Once a second admin exists, self-deletion is permitted
+    User::factory()->withRole('admin')->create();
+
+    $this->actingAs($soleAdmin)
+        ->delete(route('profile.destroy'), [
+            'password' => 'password',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('home'));
+
+    $this->assertGuest();
+    expect($soleAdmin->fresh())->toBeNull();
+});
+
+test('password change rotates remember token, sets password_changed_at, and invalidates other sessions', function () {
+    config(['session.driver' => 'database']);
+
+    $user = User::factory()->create([
+        'remember_token' => 'old-remember-token',
+        'password_changed_at' => now()->subDay(),
+    ]);
+
+    DB::table(config('session.table', 'sessions'))->insert([
+        'id' => 'stale-other-session-id',
+        'user_id' => $user->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'StaleBrowser',
+        'payload' => base64_encode(serialize([])),
+        'last_activity' => time(),
+    ]);
+
+    $this->actingAs($user)
+        ->from(route('security.edit'))
+        ->put(route('user-password.update'), [
+            'current_password' => 'password',
+            'password' => 'NewSecurePass123!',
+            'password_confirmation' => 'NewSecurePass123!',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('security.edit'));
+
+    $user->refresh();
+
+    expect($user->remember_token)->not->toBe('old-remember-token')
+        ->and($user->password_changed_at)->not->toBeNull()
+        ->and(DB::table(config('session.table', 'sessions'))->where('id', 'stale-other-session-id')->exists())->toBeFalse();
+
+    // Current session stays valid because auth_password_stamp_web was updated
+    $this->actingAs($user)
+        ->withSession(['auth_password_stamp_web' => $user->password_changed_at->getTimestamp()])
+        ->get(route('profile.edit'))
+        ->assertOk();
+
+    // A stale session holding an older stamp is logged out by EnsureAuthSessionValid
+    $this->actingAs($user)
+        ->withSession(['auth_password_stamp_web' => $user->password_changed_at->getTimestamp() - 60])
+        ->get(route('profile.edit'))
+        ->assertRedirect(route('login'));
+
+    $this->assertGuest();
+});
+
+test('profile settings enforce unique normalized mobile numbers across staff accounts', function () {
+    $firstStaff = User::factory()->create(['phone' => '9876543210']);
+    $secondStaff = User::factory()->create(['phone' => '9123456780']);
+
+    $this->actingAs($secondStaff)
+        ->patch(route('profile.update'), [
+            'name' => $secondStaff->name,
+            'email' => $secondStaff->email,
+            'phone' => '+91 98765 43210',
+        ])
+        ->assertSessionHasErrors('phone');
+
+    $this->actingAs($secondStaff)
+        ->patch(route('profile.update'), [
+            'name' => $secondStaff->name,
+            'email' => $secondStaff->email,
+            'phone' => '+91 91234 56780',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('profile.edit'));
+
+    expect($firstStaff->fresh()->phone)->toBe('9876543210')
+        ->and($secondStaff->fresh()->phone)->toBe('9123456780');
+});
+
+test('rubric chart uploads store random filenames without PHI and serve no-store cache headers', function () {
+    Storage::fake(AppointmentRubricChart::STORAGE_DISK);
+
+    $staff = User::factory()->create();
+    $longFirstName = str_repeat('A', 60);
+    $patient = Patient::factory()->create(['name' => "{$longFirstName} Lastname"]);
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-12-10',
+        'appointment_number' => '7',
+        'appointment_order' => 7,
+    ]);
+
+    $response = $this->actingAs($staff)
+        ->postJson(route('admin.appointments.rubric-charts.store', $appointment), [
+            'images' => [UploadedFile::fake()->image('phi-scan.png', 400, 400)],
+        ])
+        ->assertCreated();
+
+    $chart = AppointmentRubricChart::query()->where('appointment_id', $appointment->id)->firstOrFail();
+
+    expect($chart->original_name)->toBe(ucfirst(strtolower(str_repeat('a', 40))).'_Token-07_10-Dec-2026.png')
+        ->and($chart->file_path)->toStartWith("rubric-charts/{$appointment->id}/")
+        ->and($chart->file_path)->not->toContain('Aaaa')
+        ->and($chart->file_path)->not->toContain('phi-scan');
+
+    Storage::disk(AppointmentRubricChart::STORAGE_DISK)->assertExists($chart->file_path);
+
+    $showResponse = $this->actingAs($staff)
+        ->get(route('admin.appointments.rubric-charts.show', [$appointment, $chart]))
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $cacheControl = strtolower((string) $showResponse->headers->get('Cache-Control'));
+    expect($cacheControl)
+        ->toContain('private')
+        ->toContain('no-store')
+        ->toContain('max-age=0');
+});
+
+test('medicine inventory, categories, and sizes routes require manage patients permission and dashboard gates PHI for observer role', function () {
+    $observerRole = Role::findOrCreate('observer', 'web');
+    $observerRole->syncPermissions([Permission::findOrCreate('access admin panel', 'web')]);
+
+    $observer = User::factory()->withoutRoles()->create();
+    $observer->assignRole($observerRole);
+
+    $patient = Patient::factory()->create(['name' => 'Secret Patient Name']);
+    Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'amount' => '750',
+        'payment_type' => 'Cash',
+    ]);
+
+    // Medicine inventory routes require manage patients permission
+    $this->actingAs($observer)->get(route('admin.medicines'))->assertForbidden();
+    $this->actingAs($observer)->get(route('admin.medicines.search'))->assertForbidden();
+    $this->actingAs($observer)->post(route('admin.medicines.store'), ['name' => 'Arnica'])->assertForbidden();
+    $this->actingAs($observer)->post(route('admin.categories.store'), ['name' => '30C'])->assertForbidden();
+    $this->actingAs($observer)->post(route('admin.sizes.store'), ['name' => '10ml'])->assertForbidden();
+
+    // Observer still loads dashboard with 200 OK, but with zeroed/empty PHI & financial aggregates
+    $this->actingAs($observer)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Dashboard')
+            ->where('stats.todayAppointments', 0)
+            ->where('stats.referenceDateRevenue', 0)
+            ->where('stats.totalPatients', 0)
+            ->where('stats.revenueGrowthPercent', 0)
+            ->where('recentAppointments', [])
+            ->where('paymentBreakdown', [])
+            ->where('chartData', [])
+            ->where('lowStockMedicines', [])
+        );
+
+    // Clinical staff with manage patients sees accurate growth (100.0 when prior week revenue is 0 and today > 0, never hardcoded 12.4)
+    $staff = User::factory()->create();
+
+    $this->actingAs($staff)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Dashboard')
+            ->where('stats.referenceDateRevenue', 750)
+            ->where('stats.revenueGrowthPercent', 100)
+            ->has('recentAppointments', 1)
+            ->where('recentAppointments.0.patientName', 'Secret Patient Name')
+        );
+
+    // When both current and prior week revenue are 0, growth is 0 (not hardcoded 12.4)
+    Appointment::query()->delete();
+
+    $this->actingAs($staff)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Dashboard')
+            ->where('stats.referenceDateRevenue', 0)
+            ->where('stats.revenueGrowthPercent', 0)
+        );
 });

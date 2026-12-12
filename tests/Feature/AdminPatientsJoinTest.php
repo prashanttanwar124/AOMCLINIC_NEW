@@ -302,3 +302,43 @@ test('admin can edit an existing patient with a legacy shared phone when phone i
         ])
         ->assertSessionHasErrors('phone');
 });
+
+test('unlinking a standalone primary patient account is rejected without mutating the record', function () {
+    $user = User::factory()->create();
+    $primary = Patient::factory()->create([
+        'name' => 'Primary Holder',
+        'parent_id' => null,
+        'phone' => '9876500444',
+        'city' => 'Mumbai',
+        'address' => '12 Marine Drive',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('admin.patients.unlink', $primary), [
+            'phone' => '9876500555',
+            'city' => 'Delhi',
+            'address' => '99 Connaught Place',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('patient');
+
+    $fresh = $primary->fresh();
+    expect($fresh->parent_id)->toBeNull()
+        ->and($fresh->phone)->toBe('9876500444')
+        ->and($fresh->city)->toBe('Mumbai')
+        ->and($fresh->address)->toBe('12 Marine Drive');
+});
+
+test('joining rejects string self dependent_id cast cleanly', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Self Cast Patient']);
+
+    $this->actingAs($user)
+        ->post(route('admin.patients.join', $patient), [
+            'dependent_id' => (string) $patient->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('dependent_id');
+
+    expect($patient->fresh()->parent_id)->toBeNull();
+});

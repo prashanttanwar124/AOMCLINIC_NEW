@@ -10,6 +10,7 @@ use App\Models\Size;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,20 +28,24 @@ class MedicineController extends Controller
 
         if (filled($query)) {
             $cleanQuery = str_replace('|', ' ', $query);
-            $words = array_filter(explode(' ', $cleanQuery), function ($word) {
-                return trim($word) !== '';
-            });
+            $words = array_slice(
+                preg_split('/\s+/', trim($cleanQuery), -1, PREG_SPLIT_NO_EMPTY) ?: [],
+                0,
+                8,
+            );
 
             foreach ($words as $word) {
-                $stocksQuery->where(function ($q) use ($word) {
-                    $q->whereHas('medicine', function ($qm) use ($word) {
-                        $qm->where('name', 'like', "%{$word}%");
+                $escapedWord = addcslashes($word, '%_\\');
+
+                $stocksQuery->where(function ($q) use ($escapedWord) {
+                    $q->whereHas('medicine', function ($qm) use ($escapedWord) {
+                        $qm->where('name', 'like', "%{$escapedWord}%");
                     })
-                        ->orWhereHas('category', function ($qc) use ($word) {
-                            $qc->where('name', 'like', "%{$word}%");
+                        ->orWhereHas('category', function ($qc) use ($escapedWord) {
+                            $qc->where('name', 'like', "%{$escapedWord}%");
                         })
-                        ->orWhereHas('size', function ($qs) use ($word) {
-                            $qs->where('name', 'like', "%{$word}%");
+                        ->orWhereHas('size', function ($qs) use ($escapedWord) {
+                            $qs->where('name', 'like', "%{$escapedWord}%");
                         });
                 });
             }
@@ -79,48 +84,64 @@ class MedicineController extends Controller
             ->select('name')
             ->when(filled($search), function ($q) use ($search) {
                 $trimmed = trim((string) $search);
-                $words = array_filter(preg_split('/[\s|,]+/', $trimmed) ?: [], fn ($w) => trim($w) !== '');
+                $words = array_slice(
+                    preg_split('/[\s|,]+/', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+                    0,
+                    8,
+                );
 
                 foreach ($words as $word) {
-                    $q->where(function ($sub) use ($word) {
-                        $sub->where('name', 'like', "%{$word}%")
-                            ->orWhereHas('stocks.category', function ($qc) use ($word) {
-                                $qc->where('name', 'like', "%{$word}%");
+                    $escapedWord = addcslashes($word, '%_\\');
+
+                    $q->where(function ($sub) use ($escapedWord) {
+                        $sub->where('name', 'like', "%{$escapedWord}%")
+                            ->orWhereHas('stocks.category', function ($qc) use ($escapedWord) {
+                                $qc->where('name', 'like', "%{$escapedWord}%");
                             })
-                            ->orWhereHas('stocks.size', function ($qs) use ($word) {
-                                $qs->where('name', 'like', "%{$word}%");
+                            ->orWhereHas('stocks.size', function ($qs) use ($escapedWord) {
+                                $qs->where('name', 'like', "%{$escapedWord}%");
                             });
                     });
                 }
             })
-            ->when(filled($categoryId), function ($q) use ($categoryId) {
-                $q->whereHas('stocks', function ($qs) use ($categoryId) {
-                    $qs->where('category_id', (int) $categoryId);
-                });
-            })
-            ->when(filled($sizeId), function ($q) use ($sizeId) {
-                $q->whereHas('stocks', function ($qs) use ($sizeId) {
-                    $qs->where('size_id', (int) $sizeId);
-                });
-            })
-            ->when($stockStatus === 'out_of_stock', function ($q) {
-                $q->where(function ($sub) {
-                    $sub->whereDoesntHave('stocks')
-                        ->orWhereHas('stocks', function ($qs) {
+            ->when(
+                $stockStatus === 'out_of_stock' && ! filled($categoryId) && ! filled($sizeId),
+                function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->whereDoesntHave('stocks')
+                            ->orWhereHas('stocks', function ($qs) {
+                                $qs->where('quantity', '<=', 0);
+                            });
+                    });
+                },
+                function ($q) use ($categoryId, $sizeId, $stockStatus) {
+                    $hasVariationFilter = filled($categoryId)
+                        || filled($sizeId)
+                        || in_array($stockStatus, ['out_of_stock', 'low_stock', 'in_stock'], true);
+
+                    if (! $hasVariationFilter) {
+                        return;
+                    }
+
+                    $q->whereHas('stocks', function ($qs) use ($categoryId, $sizeId, $stockStatus) {
+                        if (filled($categoryId)) {
+                            $qs->where('category_id', (int) $categoryId);
+                        }
+
+                        if (filled($sizeId)) {
+                            $qs->where('size_id', (int) $sizeId);
+                        }
+
+                        if ($stockStatus === 'out_of_stock') {
                             $qs->where('quantity', '<=', 0);
-                        });
-                });
-            })
-            ->when($stockStatus === 'low_stock', function ($q) {
-                $q->whereHas('stocks', function ($qs) {
-                    $qs->whereBetween('quantity', [1, 9]);
-                });
-            })
-            ->when($stockStatus === 'in_stock', function ($q) {
-                $q->whereHas('stocks', function ($qs) {
-                    $qs->where('quantity', '>=', 10);
-                });
-            });
+                        } elseif ($stockStatus === 'low_stock') {
+                            $qs->whereBetween('quantity', [1, 9]);
+                        } elseif ($stockStatus === 'in_stock') {
+                            $qs->where('quantity', '>=', 10);
+                        }
+                    });
+                }
+            );
 
         $paginatedNames = $namesQuery->groupBy('name')
             ->orderBy('name')
@@ -132,6 +153,21 @@ class MedicineController extends Controller
         $allVariations = MedicineStock::whereHas('medicine', function ($q) use ($names) {
             $q->whereIn('name', $names);
         })
+            ->when(filled($categoryId), function ($q) use ($categoryId) {
+                $q->where('category_id', (int) $categoryId);
+            })
+            ->when(filled($sizeId), function ($q) use ($sizeId) {
+                $q->where('size_id', (int) $sizeId);
+            })
+            ->when($stockStatus === 'out_of_stock', function ($q) {
+                $q->where('quantity', '<=', 0);
+            })
+            ->when($stockStatus === 'low_stock', function ($q) {
+                $q->whereBetween('quantity', [1, 9]);
+            })
+            ->when($stockStatus === 'in_stock', function ($q) {
+                $q->where('quantity', '>=', 10);
+            })
             ->with(['medicine', 'category', 'size'])
             ->get();
 
@@ -202,23 +238,34 @@ class MedicineController extends Controller
             'variations.*.quantity' => ['required', 'integer', 'min:0'],
         ]);
 
-        $medicine = Medicine::firstOrCreate([
-            'name' => $validated['name'],
-        ]);
+        DB::transaction(function () use ($validated): void {
+            $medicine = Medicine::firstOrCreate([
+                'name' => trim($validated['name']),
+            ]);
 
-        foreach ($validated['variations'] as $variation) {
-            MedicineStock::updateOrCreate(
-                [
-                    'medicine_id' => $medicine->id,
-                    'category_id' => $variation['category_id'],
-                    'size_id' => $variation['size_id'],
-                ],
-                [
-                    'quantity' => $variation['quantity'],
-                    'quantity_reduction' => 1,
-                ]
-            );
-        }
+            foreach ($validated['variations'] as $variation) {
+                $existingStock = MedicineStock::query()
+                    ->where('medicine_id', $medicine->id)
+                    ->where('category_id', $variation['category_id'])
+                    ->where('size_id', $variation['size_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingStock !== null) {
+                    $existingStock->update([
+                        'quantity' => $variation['quantity'],
+                    ]);
+                } else {
+                    MedicineStock::create([
+                        'medicine_id' => $medicine->id,
+                        'category_id' => $variation['category_id'],
+                        'size_id' => $variation['size_id'],
+                        'quantity' => $variation['quantity'],
+                        'quantity_reduction' => 1,
+                    ]);
+                }
+            }
+        });
 
         return redirect()->back()->with('toast', [
             'type' => 'success',
@@ -306,7 +353,31 @@ class MedicineController extends Controller
     public function destroyCategory(Category $category): RedirectResponse
     {
         $name = $category->name;
-        $category->delete();
+
+        $inUse = DB::transaction(function () use ($category): bool {
+            $lockedCategory = Category::query()
+                ->lockForUpdate()
+                ->findOrFail($category->id);
+
+            if ($lockedCategory->stocks()->exists()) {
+                return true;
+            }
+
+            $lockedCategory->delete();
+
+            return false;
+        });
+
+        if ($inUse) {
+            $message = "Cannot delete category {$name} because it is used by existing medicine stock variations.";
+
+            return redirect()->back()
+                ->withErrors(['category' => $message])
+                ->with('toast', [
+                    'type' => 'error',
+                    'message' => $message,
+                ]);
+        }
 
         return redirect()->back()->with('toast', [
             'type' => 'success',
@@ -358,7 +429,31 @@ class MedicineController extends Controller
     public function destroySize(Size $size): RedirectResponse
     {
         $name = $size->name;
-        $size->delete();
+
+        $inUse = DB::transaction(function () use ($size): bool {
+            $lockedSize = Size::query()
+                ->lockForUpdate()
+                ->findOrFail($size->id);
+
+            if ($lockedSize->stocks()->exists()) {
+                return true;
+            }
+
+            $lockedSize->delete();
+
+            return false;
+        });
+
+        if ($inUse) {
+            $message = "Cannot delete size {$name} because it is used by existing medicine stock variations.";
+
+            return redirect()->back()
+                ->withErrors(['size' => $message])
+                ->with('toast', [
+                    'type' => 'error',
+                    'message' => $message,
+                ]);
+        }
 
         return redirect()->back()->with('toast', [
             'type' => 'success',

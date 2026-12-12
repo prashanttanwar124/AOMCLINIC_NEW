@@ -60,7 +60,8 @@ class SmsGatewayService
         try {
             $response = Http::timeout($this->timeout())
                 ->connectTimeout(5)
-                ->get($this->endpoint('account/readstatus'), [
+                ->asForm()
+                ->post($this->endpoint('account/readstatus'), [
                     'userid' => (string) config('services.sms_gateway.user_id'),
                     'password' => (string) config('services.sms_gateway.password'),
                     'output' => 'json',
@@ -79,6 +80,19 @@ class SmsGatewayService
             }
 
             $payload = $response->json();
+
+            if (! is_array($payload)) {
+                return [
+                    'configured' => true,
+                    'available' => false,
+                    'balance' => null,
+                    'expiry_date' => null,
+                    'sender_id' => $senderId,
+                    'error' => 'SMS Gateway returned an unexpected response.',
+                    'checked_at' => $checkedAt,
+                ];
+            }
+
             $status = strtolower((string) (data_get($payload, 'response.status') ?? data_get($payload, 'status') ?? ''));
 
             if ($status === 'error') {
@@ -125,7 +139,8 @@ class SmsGatewayService
             ];
         } catch (Throwable $exception) {
             Log::warning('Failed to fetch SMS Gateway balance.', [
-                'message' => $exception->getMessage(),
+                'exception' => $exception::class,
+                'message' => $this->sanitizeLogMessage($exception->getMessage()),
             ]);
 
             return [
@@ -203,7 +218,7 @@ class SmsGatewayService
         }
 
         try {
-            $query = [
+            $formParams = [
                 'userid' => (string) config('services.sms_gateway.user_id'),
                 'password' => (string) config('services.sms_gateway.password'),
                 'sendMethod' => 'quick',
@@ -217,12 +232,13 @@ class SmsGatewayService
             ];
 
             if (filled($dltTemplateId)) {
-                $query['dltTemplateId'] = $dltTemplateId;
+                $formParams['dltTemplateId'] = $dltTemplateId;
             }
 
             $response = Http::timeout($this->timeout())
                 ->connectTimeout(5)
-                ->get($this->endpoint('send'), $query);
+                ->asForm()
+                ->post($this->endpoint('send'), $formParams);
 
             if (! $response->successful()) {
                 return [
@@ -233,6 +249,15 @@ class SmsGatewayService
             }
 
             $payload = $response->json();
+
+            if (! is_array($payload)) {
+                return [
+                    'success' => false,
+                    'error' => 'SMS Gateway returned an unexpected response.',
+                    'transaction_id' => null,
+                ];
+            }
+
             $status = strtolower((string) (data_get($payload, 'status') ?? data_get($payload, 'response.status') ?? ''));
 
             if ($status === 'error') {
@@ -247,15 +272,26 @@ class SmsGatewayService
 
             $transactionId = data_get($payload, 'transactionId') ?? data_get($payload, 'response.transactionId');
 
+            if (! in_array($status, ['success', 'ok'], true) && ! filled($transactionId)) {
+                $reason = (string) (data_get($payload, 'reason') ?? data_get($payload, 'response.msg') ?? 'SMS Gateway did not confirm message delivery.');
+
+                return [
+                    'success' => false,
+                    'error' => $reason,
+                    'transaction_id' => null,
+                ];
+            }
+
             return [
                 'success' => true,
                 'error' => null,
-                'transaction_id' => $transactionId !== null ? (string) $transactionId : null,
+                'transaction_id' => filled($transactionId) ? (string) $transactionId : null,
             ];
         } catch (Throwable $exception) {
             Log::warning('Failed to send SMS via SMS Gateway.', [
-                'mobile' => $mobile,
-                'message' => $exception->getMessage(),
+                'mobile' => $this->maskMobile($mobile),
+                'exception' => $exception::class,
+                'message' => $this->sanitizeLogMessage($exception->getMessage()),
             ]);
 
             return [
@@ -288,6 +324,30 @@ class SmsGatewayService
         }
 
         return $digits;
+    }
+
+    /**
+     * Strip URLs and sensitive query parameters from exception messages before logging.
+     */
+    private function sanitizeLogMessage(string $message): string
+    {
+        $sanitized = preg_replace('/https?:\/\/\S+/i', '[redacted-url]', $message) ?? '';
+
+        return preg_replace('/\b(password|userid|msg)=[^&\s]+/i', '$1=[redacted]', $sanitized) ?? $sanitized;
+    }
+
+    /**
+     * Mask a mobile number for safe log output.
+     */
+    private function maskMobile(string $mobile): string
+    {
+        $length = strlen($mobile);
+
+        if ($length <= 4) {
+            return str_repeat('*', $length);
+        }
+
+        return str_repeat('*', $length - 4).substr($mobile, -4);
     }
 
     /**

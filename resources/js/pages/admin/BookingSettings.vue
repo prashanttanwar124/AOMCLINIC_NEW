@@ -568,6 +568,7 @@ function submitSettings(): void {
                 label="Save Settings"
                 icon="pi pi-save"
                 severity="primary"
+                size="small"
                 class="font-semibold px-4"
                 :loading="form.processing"
                 @click="submitSettings"

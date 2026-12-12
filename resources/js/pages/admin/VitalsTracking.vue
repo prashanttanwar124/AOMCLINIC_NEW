@@ -5,6 +5,7 @@ import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
+import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
@@ -926,13 +927,14 @@ function submitForm(): void {
                             </div>
 
                             <div class="notes-field">
-                                <textarea
+                                <Textarea
                                     id="vital-notes"
                                     v-model="form.notes"
                                     rows="4"
+                                    auto-resize
+                                    fluid
                                     placeholder="Add comments regarding patient's general appearance, physical distress, active complaints, or special requirements..."
-                                    class="notes-textarea"
-                                ></textarea>
+                                />
                                 <InputError :message="form.errors.notes" />
                             </div>
 

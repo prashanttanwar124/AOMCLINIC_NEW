@@ -34,13 +34,17 @@ const logoLoadError = ref(false);
 
 const resolvedLogoUrl = computed<string | null>(() => {
     const raw = props.clinic.logo_url;
+
     if (!raw || logoLoadError.value) {
         return null;
     }
+
     const storageIdx = raw.indexOf('/storage/');
+
     if (storageIdx !== -1) {
         return raw.slice(storageIdx);
     }
+
     return raw;
 });
 
@@ -152,7 +156,10 @@ function handleClose(): void {
                                 >
                                     {{ doctorQualificationsLine }}
                                 </span>
-                                <span v-if="registrationLine" class="doctor-reg">
+                                <span
+                                    v-if="registrationLine"
+                                    class="doctor-reg"
+                                >
                                     {{ registrationLine }}
                                 </span>
                                 <span

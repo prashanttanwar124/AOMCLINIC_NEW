@@ -6,7 +6,11 @@ use App\Models\PasswordResetOtp;
 use App\Models\Patient;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -164,11 +168,29 @@ class OtpPasswordResetService
             ];
         }
 
+        $lookupValues = array_values(array_unique(array_filter([
+            $submittedMobile,
+            Patient::normalizePhoneForLookup($submittedMobile),
+            Patient::normalizePhoneForLookup($trimmed),
+        ])));
+        $legacySuffix = substr($submittedMobile, -10);
+        $legacyShortSuffix = strlen($legacySuffix) >= 4 ? substr($legacySuffix, -4) : $legacySuffix;
+
         /** @var Collection<int, Patient> $matchingPatients */
         $matchingPatients = Patient::query()
-            ->whereNotNull('phone')
-            ->where('phone', '!=', '')
-            ->get(['id', 'parent_id', 'phone', 'country_calling_code', 'password'])
+            ->where(function (Builder $query) use ($lookupValues, $legacySuffix, $legacyShortSuffix): void {
+                $query->whereIn('normalized_phone', $lookupValues)
+                    ->orWhere(function (Builder $legacyQuery) use ($legacySuffix, $legacyShortSuffix): void {
+                        $legacyQuery->whereNull('normalized_phone')
+                            ->whereNotNull('phone')
+                            ->where('phone', '!=', '')
+                            ->where(function (Builder $phoneQuery) use ($legacySuffix, $legacyShortSuffix): void {
+                                $phoneQuery->where('phone', 'like', '%'.addcslashes($legacySuffix, '%_\\'))
+                                    ->orWhere('phone', 'like', '%'.addcslashes($legacyShortSuffix, '%_\\').'%');
+                            });
+                    });
+            })
+            ->get(['id', 'parent_id', 'phone', 'normalized_phone', 'country_calling_code', 'password'])
             ->filter(fn (Patient $candidate): bool => $this->matchesPatientPhone($candidate, $submittedMobile))
             ->values();
 
@@ -206,95 +228,140 @@ class OtpPasswordResetService
     }
 
     /**
+     * Build a deterministic SHA-256 hash binding an OTP to its reset scope and target IDs.
+     *
+     * @param  array<int, int|string>  $ids
+     */
+    public function buildTargetHash(string $scope, array $ids): string
+    {
+        $sortedIntIds = array_values(array_unique(array_map(
+            static fn (int|string $id): int => (int) $id,
+            $ids,
+        )));
+        sort($sortedIntIds, SORT_NUMERIC);
+
+        return hash('sha256', $scope.':'.implode(',', $sortedIntIds));
+    }
+
+    /**
      * Issue and send a 6-digit SMS OTP for the given scope and mobile number.
      *
      * @return array{
      *     success: bool,
+     *     otp_id: int|null,
      *     error: string|null,
      *     cooldown_seconds: int,
      *     resend_available_at: int|null,
      *     masked_mobile: string,
      * }
      */
-    public function issueOtp(string $scope, string $mobile, ?string $ipAddress = null): array
-    {
+    public function issueOtp(
+        string $scope,
+        string $mobile,
+        ?string $ipAddress = null,
+        ?string $targetHash = null,
+    ): array {
         $maskedMobile = $this->maskMobile($mobile);
 
-        $recentOtp = PasswordResetOtp::query()
-            ->where('scope', $scope)
-            ->where('mobile', $mobile)
-            ->whereNull('consumed_at')
-            ->latest('id')
-            ->first();
+        try {
+            return Cache::lock("otp-issue:{$scope}:{$mobile}", 10)->block(
+                5,
+                function () use ($scope, $mobile, $ipAddress, $targetHash, $maskedMobile): array {
+                    $recentOtp = PasswordResetOtp::query()
+                        ->where('scope', $scope)
+                        ->where('mobile', $mobile)
+                        ->whereNull('failed_at')
+                        ->latest('id')
+                        ->first();
 
-        if ($recentOtp !== null && $recentOtp->created_at !== null) {
-            $cooldownUntil = $recentOtp->created_at->copy()->addSeconds(PasswordResetOtp::RESEND_COOLDOWN_SECONDS);
+                    if ($recentOtp !== null && $recentOtp->created_at !== null) {
+                        $cooldownUntil = $recentOtp->created_at->copy()->addSeconds(PasswordResetOtp::RESEND_COOLDOWN_SECONDS);
 
-            if ($cooldownUntil->isFuture()) {
-                $remaining = max(1, (int) ceil(now()->diffInSeconds($cooldownUntil, false)));
+                        if ($cooldownUntil->isFuture()) {
+                            $remaining = max(1, (int) ceil(now()->diffInSeconds($cooldownUntil, false)));
 
-                return [
-                    'success' => false,
-                    'error' => "Please wait {$remaining} seconds before requesting another OTP.",
-                    'cooldown_seconds' => $remaining,
-                    'resend_available_at' => $cooldownUntil->getTimestamp(),
-                    'masked_mobile' => $maskedMobile,
-                ];
-            }
-        }
+                            return [
+                                'success' => false,
+                                'otp_id' => null,
+                                'error' => "Please wait {$remaining} seconds before requesting another OTP.",
+                                'cooldown_seconds' => $remaining,
+                                'resend_available_at' => $cooldownUntil->getTimestamp(),
+                                'masked_mobile' => $maskedMobile,
+                            ];
+                        }
+                    }
 
-        PasswordResetOtp::query()
-            ->where('scope', $scope)
-            ->where('mobile', $mobile)
-            ->whereNull('consumed_at')
-            ->update(['consumed_at' => now()]);
+                    PasswordResetOtp::query()
+                        ->where('scope', $scope)
+                        ->where('mobile', $mobile)
+                        ->whereNull('consumed_at')
+                        ->update(['consumed_at' => now()]);
 
-        $otp = (string) random_int(100000, 999999);
+                    $otp = (string) random_int(100000, 999999);
 
-        $record = PasswordResetOtp::query()->create([
-            'scope' => $scope,
-            'mobile' => $mobile,
-            'otp_hash' => Hash::make($otp),
-            'attempts' => 0,
-            'expires_at' => now()->addMinutes(PasswordResetOtp::TTL_MINUTES),
-            'ip_address' => $ipAddress,
-        ]);
+                    $record = PasswordResetOtp::query()->create([
+                        'scope' => $scope,
+                        'mobile' => $mobile,
+                        'target_hash' => $targetHash,
+                        'otp_hash' => Hash::make($otp),
+                        'attempts' => 0,
+                        'expires_at' => now()->addMinutes(PasswordResetOtp::TTL_MINUTES),
+                        'ip_address' => $ipAddress,
+                    ]);
 
-        $smsResult = $this->smsGateway->sendPasswordResetOtp($mobile, $otp);
+                    $smsResult = $this->smsGateway->sendPasswordResetOtp($mobile, $otp);
 
-        if (! $smsResult['success']) {
-            $record->update(['consumed_at' => now()]);
+                    if (! $smsResult['success']) {
+                        $now = now();
+                        $record->update([
+                            'consumed_at' => $now,
+                            'failed_at' => $now,
+                        ]);
 
-            Log::warning('Password reset OTP SMS failed.', [
-                'scope' => $scope,
-                'mobile' => $maskedMobile,
-                'error' => $smsResult['error'],
-            ]);
+                        Log::warning('Password reset OTP SMS failed.', [
+                            'scope' => $scope,
+                            'mobile' => $maskedMobile,
+                            'error' => $smsResult['error'],
+                        ]);
 
+                        return [
+                            'success' => false,
+                            'otp_id' => null,
+                            'error' => $smsResult['error'] ?: 'Unable to send OTP right now. Please try again shortly.',
+                            'cooldown_seconds' => 0,
+                            'resend_available_at' => null,
+                            'masked_mobile' => $maskedMobile,
+                        ];
+                    }
+
+                    Log::info('Password reset OTP SMS sent.', [
+                        'scope' => $scope,
+                        'mobile' => $maskedMobile,
+                        'transaction_id' => $smsResult['transaction_id'],
+                    ]);
+
+                    return [
+                        'success' => true,
+                        'otp_id' => $record->id,
+                        'error' => null,
+                        'cooldown_seconds' => PasswordResetOtp::RESEND_COOLDOWN_SECONDS,
+                        'resend_available_at' => CarbonImmutable::now()
+                            ->addSeconds(PasswordResetOtp::RESEND_COOLDOWN_SECONDS)
+                            ->getTimestamp(),
+                        'masked_mobile' => $maskedMobile,
+                    ];
+                },
+            );
+        } catch (LockTimeoutException) {
             return [
                 'success' => false,
-                'error' => $smsResult['error'] ?: 'Unable to send OTP right now. Please try again shortly.',
+                'otp_id' => null,
+                'error' => 'Another OTP request is already in progress. Please wait a moment and try again.',
                 'cooldown_seconds' => 0,
                 'resend_available_at' => null,
                 'masked_mobile' => $maskedMobile,
             ];
         }
-
-        Log::info('Password reset OTP SMS sent.', [
-            'scope' => $scope,
-            'mobile' => $maskedMobile,
-            'transaction_id' => $smsResult['transaction_id'],
-        ]);
-
-        return [
-            'success' => true,
-            'error' => null,
-            'cooldown_seconds' => PasswordResetOtp::RESEND_COOLDOWN_SECONDS,
-            'resend_available_at' => CarbonImmutable::now()
-                ->addSeconds(PasswordResetOtp::RESEND_COOLDOWN_SECONDS)
-                ->getTimestamp(),
-            'masked_mobile' => $maskedMobile,
-        ];
     }
 
     /**
@@ -306,48 +373,49 @@ class OtpPasswordResetService
      *     error: string|null,
      * }
      */
-    public function verifyOtp(string $scope, string $mobile, string $submittedOtp): array
-    {
-        $record = PasswordResetOtp::query()
-            ->where('scope', $scope)
-            ->where('mobile', $mobile)
-            ->whereNull('consumed_at')
-            ->latest('id')
-            ->first();
+    public function verifyOtp(
+        string $scope,
+        string $mobile,
+        string $submittedOtp,
+        ?int $otpId = null,
+        ?string $targetHash = null,
+    ): array {
+        return DB::transaction(function () use ($scope, $mobile, $submittedOtp, $otpId, $targetHash): array {
+            $query = PasswordResetOtp::query()
+                ->where('scope', $scope)
+                ->where('mobile', $mobile)
+                ->whereNull('consumed_at');
 
-        if ($record === null) {
-            return [
-                'success' => false,
-                'otp' => null,
-                'error' => 'No active OTP was found. Please request a new OTP.',
-            ];
-        }
+            if ($otpId !== null) {
+                $query->whereKey($otpId);
+            }
 
-        if ($record->isExpired()) {
-            $record->update(['consumed_at' => now()]);
+            if ($targetHash !== null) {
+                $query->where('target_hash', $targetHash);
+            }
 
-            return [
-                'success' => false,
-                'otp' => null,
-                'error' => 'This OTP has expired. Please request a new OTP.',
-            ];
-        }
+            $record = $query
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
 
-        if ($record->isLockedOut()) {
-            $record->update(['consumed_at' => now()]);
+            if ($record === null) {
+                return [
+                    'success' => false,
+                    'otp' => null,
+                    'error' => 'No active OTP was found. Please request a new OTP.',
+                ];
+            }
 
-            return [
-                'success' => false,
-                'otp' => null,
-                'error' => 'Too many incorrect attempts. Please request a new OTP.',
-            ];
-        }
+            if ($record->isExpired()) {
+                $record->update(['consumed_at' => now()]);
 
-        $cleanOtp = preg_replace('/\D+/', '', trim($submittedOtp)) ?? '';
-
-        if (! Hash::check($cleanOtp, $record->otp_hash)) {
-            $record->increment('attempts');
-            $record->refresh();
+                return [
+                    'success' => false,
+                    'otp' => null,
+                    'error' => 'This OTP has expired. Please request a new OTP.',
+                ];
+            }
 
             if ($record->isLockedOut()) {
                 $record->update(['consumed_at' => now()]);
@@ -359,41 +427,67 @@ class OtpPasswordResetService
                 ];
             }
 
-            $remaining = PasswordResetOtp::MAX_ATTEMPTS - $record->attempts;
+            $cleanOtp = preg_replace('/\D+/', '', trim($submittedOtp)) ?? '';
+
+            if (! Hash::check($cleanOtp, $record->otp_hash)) {
+                $record->increment('attempts');
+                $record->refresh();
+
+                if ($record->isLockedOut()) {
+                    $record->update(['consumed_at' => now()]);
+
+                    return [
+                        'success' => false,
+                        'otp' => null,
+                        'error' => 'Too many incorrect attempts. Please request a new OTP.',
+                    ];
+                }
+
+                $remaining = PasswordResetOtp::MAX_ATTEMPTS - $record->attempts;
+
+                return [
+                    'success' => false,
+                    'otp' => null,
+                    'error' => "Invalid OTP. You have {$remaining} ".Str::plural('attempt', $remaining).' remaining.',
+                ];
+            }
+
+            $record->update([
+                'verified_at' => now(),
+            ]);
 
             return [
-                'success' => false,
-                'otp' => null,
-                'error' => "Invalid OTP. You have {$remaining} ".Str::plural('attempt', $remaining).' remaining.',
+                'success' => true,
+                'otp' => $record->fresh(),
+                'error' => null,
             ];
-        }
-
-        $record->update([
-            'verified_at' => now(),
-        ]);
-
-        return [
-            'success' => true,
-            'otp' => $record->fresh(),
-            'error' => null,
-        ];
+        });
     }
 
     /**
      * Atomically consume a verified OTP record so it can only be used once.
      */
-    public function consumeVerifiedOtp(int $otpId, string $scope, string $mobile): bool
-    {
-        $updated = PasswordResetOtp::query()
+    public function consumeVerifiedOtp(
+        int $otpId,
+        string $scope,
+        string $mobile,
+        ?string $targetHash = null,
+    ): bool {
+        $query = PasswordResetOtp::query()
             ->whereKey($otpId)
             ->where('scope', $scope)
             ->where('mobile', $mobile)
             ->whereNotNull('verified_at')
             ->whereNull('consumed_at')
-            ->where('expires_at', '>', now())
-            ->update([
-                'consumed_at' => now(),
-            ]);
+            ->where('expires_at', '>', now());
+
+        if ($targetHash !== null) {
+            $query->where('target_hash', $targetHash);
+        }
+
+        $updated = $query->update([
+            'consumed_at' => now(),
+        ]);
 
         return $updated === 1;
     }

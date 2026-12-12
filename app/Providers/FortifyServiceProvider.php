@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Controllers\Auth\AdminOtpPasswordResetController;
+use App\Http\Controllers\Patient\Auth\PatientOtpPasswordResetController;
+use App\Services\SmsGatewayService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -89,24 +91,83 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($throttleKey);
         });
 
-        RateLimiter::for('patient-login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower((string) $request->input('email')).'|'.$request->ip());
+        RateLimiter::for('patient-login', function (Request $request): array {
+            $normalizedKey = $this->normalizeRateLimitIdentifier((string) $request->input('email', ''));
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return [
+                Limit::perMinute(5)->by($normalizedKey.'|'.$request->ip()),
+                Limit::perMinute(20)->by('ip|'.$request->ip()),
+            ];
         });
 
-        RateLimiter::for('otp-send', function (Request $request) {
+        RateLimiter::for('otp-send', function (Request $request): array {
             $scope = ($request->routeIs('patient.*') || $request->is('care/*')) ? 'patient' : 'admin';
-            $identifier = Str::lower(trim((string) $request->input('identifier', '')));
-            $key = $identifier !== '' ? $identifier : (string) $request->session()->getId();
+            $rawIdentifier = (string) $request->input('identifier', '');
 
-            return Limit::perMinutes(10, 5)->by("{$scope}|{$key}|{$request->ip()}");
+            if (trim($rawIdentifier) === '' && $request->hasSession()) {
+                $sessionKey = $scope === 'patient'
+                    ? PatientOtpPasswordResetController::SESSION_KEY
+                    : AdminOtpPasswordResetController::SESSION_KEY;
+                $sessionMobile = $request->session()->get("{$sessionKey}.mobile");
+
+                if (is_string($sessionMobile) && $sessionMobile !== '') {
+                    $rawIdentifier = $sessionMobile;
+                }
+            }
+
+            $normalizedKey = $this->normalizeRateLimitIdentifier($rawIdentifier);
+            $key = $normalizedKey !== ''
+                ? $normalizedKey
+                : ($request->hasSession() ? (string) $request->session()->getId() : 'anonymous');
+
+            return [
+                Limit::perMinutes(10, 5)->by("{$scope}|{$key}|{$request->ip()}"),
+                Limit::perMinutes(10, 15)->by("{$scope}|ip|{$request->ip()}"),
+            ];
         });
 
-        RateLimiter::for('otp-verify', function (Request $request) {
+        RateLimiter::for('otp-verify', function (Request $request): array {
             $scope = ($request->routeIs('patient.*') || $request->is('care/*')) ? 'patient' : 'admin';
+            $sessionId = $request->hasSession() ? (string) $request->session()->getId() : 'anonymous';
 
-            return Limit::perMinute(10)->by("{$scope}|{$request->ip()}");
+            return [
+                Limit::perMinute(10)->by("{$scope}|{$request->ip()}"),
+                Limit::perMinute(10)->by("{$scope}|session|{$sessionId}"),
+            ];
         });
+    }
+
+    /**
+     * Normalize an authentication or OTP identifier into a canonical rate-limit bucket key.
+     */
+    private function normalizeRateLimitIdentifier(string $raw): string
+    {
+        $trimmed = trim($raw);
+
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (filter_var($trimmed, FILTER_VALIDATE_EMAIL) !== false) {
+            return Str::lower($trimmed);
+        }
+
+        $normalizedMobile = app(SmsGatewayService::class)->normalizeMobile($trimmed);
+
+        if ($normalizedMobile !== null) {
+            return $normalizedMobile;
+        }
+
+        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
+
+        if ($digits !== '') {
+            if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+                $digits = substr($digits, 1);
+            }
+
+            return $digits;
+        }
+
+        return Str::transliterate(Str::lower($trimmed));
     }
 }

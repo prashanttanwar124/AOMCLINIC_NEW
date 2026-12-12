@@ -20,6 +20,8 @@ class MedicineBookingUpdated implements ShouldBroadcastNow
 
     public string $familyToken;
 
+    public ?string $parentChannelToken = null;
+
     /**
      * Create a new event instance.
      */
@@ -29,11 +31,17 @@ class MedicineBookingUpdated implements ShouldBroadcastNow
     ) {
         $booking->loadMissing('patient:id,parent_id');
 
-        $ownerId = $booking->patient?->parent_id ?? $booking->patient_id;
+        $patientId = (int) $booking->patient_id;
+        $parentId = $booking->patient?->parent_id !== null
+            ? (int) $booking->patient->parent_id
+            : null;
 
         $this->bookingId = (int) $booking->id;
         $this->status = (string) $booking->status;
-        $this->familyToken = MedicineBooking::familyChannelToken((int) $ownerId);
+        $this->familyToken = MedicineBooking::familyChannelToken($patientId);
+        $this->parentChannelToken = $parentId !== null
+            ? MedicineBooking::familyChannelToken($parentId)
+            : null;
     }
 
     /**
@@ -43,10 +51,16 @@ class MedicineBookingUpdated implements ShouldBroadcastNow
      */
     public function broadcastOn(): array
     {
-        return [
+        $channels = [
             new PrivateChannel('admin.medicine-bookings'),
-            new Channel('medicine-booking-updates'),
+            new PrivateChannel('patient.medicine-bookings.'.$this->familyToken),
         ];
+
+        if ($this->parentChannelToken !== null && $this->parentChannelToken !== $this->familyToken) {
+            $channels[] = new PrivateChannel('patient.medicine-bookings.'.$this->parentChannelToken);
+        }
+
+        return $channels;
     }
 
     /**
@@ -60,7 +74,6 @@ class MedicineBookingUpdated implements ShouldBroadcastNow
             'bookingId' => $this->bookingId,
             'status' => $this->status,
             'action' => $this->action,
-            'familyToken' => $this->familyToken,
         ];
     }
 }

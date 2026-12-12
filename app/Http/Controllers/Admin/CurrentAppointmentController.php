@@ -7,8 +7,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentHoldRequest;
 use App\Http\Requests\Admin\Appointments\UpdateAppointmentRequest;
 use App\Models\Appointment;
+use App\Models\AppointmentVital;
 use App\Models\BookingSetting;
+use App\Models\MedicineBooking;
+use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Services\MedicineBookingService;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,11 +21,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CurrentAppointmentController extends Controller
 {
+    public function __construct(
+        private readonly MedicineBookingService $medicineBookingService,
+    ) {}
+
     /**
      * Show the active appointments for the admin booking desk.
      *
@@ -30,6 +40,8 @@ class CurrentAppointmentController extends Controller
     public function index(Request $request): Response
     {
         $today = BookingSetting::clinicToday();
+        $selectedDate = $this->resolveSelectedDate($request->query('date'), $today);
+        $initialTab = $request->query('tab') === 'medicines' ? 'medicines' : null;
 
         $appointments = Appointment::query()
             ->with([
@@ -40,7 +52,7 @@ class CurrentAppointmentController extends Controller
                 'vital',
             ])
             ->withCount('rubricCharts')
-            ->whereDate('appointment_date', $today->toDateString())
+            ->whereDate('appointment_date', $selectedDate->toDateString())
             ->orderByRaw(
                 "CASE slot
                     WHEN '".Appointment::SLOT_MORNING."' THEN 0
@@ -57,13 +69,30 @@ class CurrentAppointmentController extends Controller
             ->map(fn (Appointment $appointment): array => $this->transformAppointment($appointment, $currentAppointmentIds))
             ->values();
 
+        $pendingMedicinePatientIds = MedicineBooking::query()
+            ->where('status', MedicineBooking::STATUS_PENDING)
+            ->pluck('patient_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->values();
+
+        $pendingMedicineBookingsCount = $pendingMedicinePatientIds->count();
+
+        $medicineBookingsProp = $initialTab === 'medicines'
+            ? $this->medicineBookingService->pendingDeskBookings()
+            : Inertia::defer(fn (): array => $this->medicineBookingService->pendingDeskBookings());
+
         return Inertia::render('admin/Booking', [
-            'appointmentDate' => $today->toDateString(),
+            'appointmentDate' => $selectedDate->toDateString(),
             'today' => $today->toDateString(),
             'currentSession' => BookingSetting::current()->activeSessionForTime(),
+            'initialTab' => $initialTab,
             'appointments' => $appointmentPayload,
             'currentAppointmentIds' => $currentAppointmentIds,
             'summary' => $this->summary($appointmentPayload),
+            'pendingMedicineBookingsCount' => $pendingMedicineBookingsCount,
+            'pendingMedicineBookingPatientIds' => $pendingMedicinePatientIds->unique()->values()->all(),
+            'medicineBookings' => $medicineBookingsProp,
         ]);
     }
 
@@ -197,40 +226,58 @@ class CurrentAppointmentController extends Controller
         $vitalsData = array_intersect_key($data, array_flip($vitalsFields));
         $appointmentData = array_diff_key($data, array_flip($vitalsFields));
 
-        if ($complete) {
-            $appointmentData['status'] = 'complete';
-            $appointmentData['on_hold'] = false;
-            $appointmentData['hold_order'] = null;
-        }
+        $lockedAppointment = DB::transaction(function () use ($appointment, $appointmentData, $vitalsData, $complete): Appointment {
+            /** @var Appointment $lockedAppointment */
+            $lockedAppointment = Appointment::query()
+                ->with('vital')
+                ->lockForUpdate()
+                ->findOrFail($appointment->id);
 
-        $appointment->update($appointmentData);
+            if (array_key_exists('follow_up_day', $appointmentData)) {
+                $nextFollowUpDay = filled($appointmentData['follow_up_day'])
+                    ? (string) $appointmentData['follow_up_day']
+                    : null;
 
-        if (! empty($vitalsData) || $request->hasAny($vitalsFields)) {
-            $medicalHistory = array_values(array_unique((array) ($request->input('medical_history') ?? [])));
-            $medicalHistoryOther = in_array('Others', $medicalHistory, true) && filled($request->input('medical_history_other'))
-                ? trim((string) $request->input('medical_history_other'))
-                : null;
+                if ($lockedAppointment->follow_up_day?->toDateString() !== $nextFollowUpDay) {
+                    $appointmentData['follow_up_message_sent'] = false;
+                }
+            }
 
-            $appointment->vital()->updateOrCreate([], [
-                'temperature' => $request->input('temperature'),
-                'weight' => $request->input('weight'),
-                'blood_pressure' => $request->input('blood_pressure'),
-                'pulse_rate' => $request->input('pulse_rate'),
-                'spo2' => $request->input('spo2'),
-                'medical_history' => $medicalHistory !== [] ? $medicalHistory : null,
-                'medical_history_other' => $medicalHistoryOther,
-                'notes' => $request->input('notes'),
-            ]);
-        }
+            if (array_key_exists('days_prescription', $appointmentData)) {
+                $appointmentData['days_prescription'] = (int) ($appointmentData['days_prescription'] ?? 0);
+            }
 
-        $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+            if ($complete) {
+                $appointmentData['status'] = 'complete';
+                $appointmentData['on_hold'] = false;
+                $appointmentData['hold_order'] = null;
+            }
+
+            if ((bool) $lockedAppointment->medicine_status === true && array_key_exists('medicines', $appointmentData)) {
+                $appointmentData['medicines'] = $this->reconcileDispensedMedicineStock(
+                    $lockedAppointment->medicines ?? [],
+                    is_array($appointmentData['medicines']) ? $appointmentData['medicines'] : [],
+                );
+            }
+
+            $lockedAppointment->update($appointmentData);
+
+            $vitalPayload = $this->buildPartialVitalPayload($vitalsData, $lockedAppointment->vital);
+            if ($vitalPayload !== []) {
+                $lockedAppointment->vital()->updateOrCreate([], $vitalPayload);
+            }
+
+            return $lockedAppointment;
+        });
+
+        $sessionLabel = Appointment::sessionLabelForSlot($lockedAppointment->slot);
         broadcast(new QueueUpdated($sessionLabel))->toOthers();
 
         $toast = [
             'type' => 'success',
             'message' => $complete
-                ? "Appointment {$appointment->appointment_number} marked complete and removed from the queue."
-                : "Appointment {$appointment->appointment_number} details saved.",
+                ? "Appointment {$lockedAppointment->appointment_number} marked complete and removed from the queue."
+                : "Appointment {$lockedAppointment->appointment_number} details saved.",
         ];
 
         if ($request->expectsJson()) {
@@ -243,7 +290,7 @@ class CurrentAppointmentController extends Controller
         Inertia::flash('toast', $toast);
 
         return to_route('booking', [
-            'date' => $appointment->appointment_date?->toDateString(),
+            'date' => $lockedAppointment->appointment_date?->toDateString(),
         ]);
     }
 
@@ -338,6 +385,7 @@ class CurrentAppointmentController extends Controller
                 'treatment' => $apt->treatment,
                 'medication_instructions' => $apt->medication_instructions,
                 'follow_up_day' => $apt->follow_up_day?->toDateString(),
+                'follow_up_reminder_blocked' => (bool) $apt->follow_up_reminder_blocked,
                 'days_prescription' => $apt->days_prescription,
                 'amount' => $apt->amount,
                 'medicines' => $apt->parsedMedicines(),
@@ -467,6 +515,7 @@ class CurrentAppointmentController extends Controller
                 'treatment' => $appointment->treatment,
                 'medication_instructions' => $appointment->medication_instructions,
                 'follow_up_day' => $appointment->follow_up_day?->toDateString(),
+                'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
                 'days_prescription' => $appointment->days_prescription,
                 'amount' => $appointment->amount,
                 'medicines' => $appointment->parsedMedicines(),
@@ -502,5 +551,175 @@ class CurrentAppointmentController extends Controller
     private function formatDate(?CarbonInterface $date): ?string
     {
         return $date?->format('d M Y');
+    }
+
+    /**
+     * Safely parse an optional Y-m-d date query parameter in IST, falling back to today.
+     */
+    private function resolveSelectedDate(mixed $requestedDate, CarbonImmutable $fallback): CarbonImmutable
+    {
+        if (! is_string($requestedDate)) {
+            return $fallback;
+        }
+
+        $trimmed = trim($requestedDate);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) !== 1) {
+            return $fallback;
+        }
+
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $trimmed, BookingSetting::CLINIC_TIMEZONE);
+
+            if ($parsed !== false && $parsed->toDateString() === $trimmed) {
+                return $parsed;
+            }
+        } catch (\Throwable) {
+            return $fallback;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Build a partial vitals payload containing only keys actually submitted in the request.
+     *
+     * @param  array<string, mixed>  $vitalsData
+     * @return array<string, mixed>
+     */
+    private function buildPartialVitalPayload(array $vitalsData, ?AppointmentVital $existingVital): array
+    {
+        $payload = [];
+
+        foreach (['temperature', 'weight', 'blood_pressure', 'pulse_rate', 'spo2', 'notes'] as $field) {
+            if (array_key_exists($field, $vitalsData)) {
+                $payload[$field] = $vitalsData[$field];
+            }
+        }
+
+        if (array_key_exists('medical_history', $vitalsData)) {
+            $medicalHistory = array_values(array_unique((array) ($vitalsData['medical_history'] ?? [])));
+            $payload['medical_history'] = $medicalHistory !== [] ? $medicalHistory : null;
+
+            if (! in_array('Others', $medicalHistory, true)) {
+                $payload['medical_history_other'] = null;
+            } elseif (array_key_exists('medical_history_other', $vitalsData)) {
+                $payload['medical_history_other'] = filled($vitalsData['medical_history_other'])
+                    ? trim((string) $vitalsData['medical_history_other'])
+                    : null;
+            }
+        } elseif (array_key_exists('medical_history_other', $vitalsData)) {
+            $existingHistory = is_array($existingVital?->medical_history) ? $existingVital->medical_history : [];
+            $payload['medical_history_other'] = in_array('Others', $existingHistory, true) && filled($vitalsData['medical_history_other'])
+                ? trim((string) $vitalsData['medical_history_other'])
+                : null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Reconcile MedicineStock inventory deltas when editing medicines on an already-dispensed appointment.
+     *
+     * @param  array<int, mixed>  $existingMedicines
+     * @param  array<int, array<string, mixed>>  $incomingMedicines
+     * @return array<int, array<string, mixed>>
+     */
+    private function reconcileDispensedMedicineStock(array $existingMedicines, array $incomingMedicines): array
+    {
+        $existingQuantities = [];
+
+        foreach ($existingMedicines as $med) {
+            if (! is_array($med) || ! isset($med['id'])) {
+                continue;
+            }
+
+            $key = $this->extractInventoryKey((string) $med['id']);
+            if ($key !== null) {
+                $existingQuantities[$key] = ($existingQuantities[$key] ?? 0) + (int) ($med['quantity'] ?? 0);
+            }
+        }
+
+        $newQuantities = [];
+        $normalizedIncoming = [];
+
+        foreach ($incomingMedicines as $med) {
+            $key = $this->extractInventoryKey((string) ($med['id'] ?? ''));
+
+            if ($key !== null) {
+                if (array_key_exists('quantity', $med) && $med['quantity'] !== null) {
+                    $qty = max(0, (int) $med['quantity']);
+                } elseif (isset($existingQuantities[$key]) && ! isset($newQuantities[$key])) {
+                    $qty = max(1, $existingQuantities[$key]);
+                } else {
+                    $qty = 1;
+                }
+
+                $newQuantities[$key] = ($newQuantities[$key] ?? 0) + $qty;
+                $med['id'] = $key;
+                $med['quantity'] = $qty;
+            }
+
+            $normalizedIncoming[] = $med;
+        }
+
+        $allKeys = array_values(array_unique(array_merge(array_keys($existingQuantities), array_keys($newQuantities))));
+        sort($allKeys);
+
+        foreach ($allKeys as $key) {
+            $oldQty = $existingQuantities[$key] ?? 0;
+            $newQty = $newQuantities[$key] ?? 0;
+            $diff = $newQty - $oldQty;
+
+            if ($diff === 0) {
+                continue;
+            }
+
+            [$medicineId, $categoryId, $sizeId] = array_map('intval', explode(' | ', $key));
+
+            $stock = MedicineStock::query()
+                ->with('medicine')
+                ->where('medicine_id', $medicineId)
+                ->where('category_id', $categoryId)
+                ->where('size_id', $sizeId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $stock) {
+                continue;
+            }
+
+            if ($diff > 0 && $stock->quantity < $diff) {
+                $medicineName = $stock->medicine?->name ?? 'medicine';
+
+                throw ValidationException::withMessages([
+                    'medicines' => "Insufficient stock for {$medicineName} ({$stock->quantity} available).",
+                ]);
+            }
+
+            $stock->update([
+                'quantity' => $stock->quantity - $diff,
+            ]);
+        }
+
+        return $normalizedIncoming;
+    }
+
+    /**
+     * Normalize an inventory stock key of the form "medicineId | categoryId | sizeId".
+     */
+    private function extractInventoryKey(string $id): ?string
+    {
+        $parts = array_map('trim', explode('|', $id));
+
+        if (
+            count($parts) === 3
+            && ctype_digit($parts[0])
+            && ctype_digit($parts[1])
+            && ctype_digit($parts[2])
+        ) {
+            return "{$parts[0]} | {$parts[1]} | {$parts[2]}";
+        }
+
+        return null;
     }
 }

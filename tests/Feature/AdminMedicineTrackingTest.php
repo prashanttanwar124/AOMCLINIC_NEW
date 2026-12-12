@@ -1,12 +1,16 @@
 <?php
 
+use App\Events\MedicineBookingUpdated;
 use App\Models\Appointment;
 use App\Models\Category;
+use App\Models\CourierParcel;
 use App\Models\Medicine;
+use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use App\Models\Size;
 use App\Models\User;
+use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest users are redirected to login from medicine tracking', function () {
@@ -47,6 +51,7 @@ test('authenticated staff can view today medicine tracking workspace', function 
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/MedicineTracking')
+            ->where('activeQueueTab', 'appointments')
             ->has('appointments', 1)
             ->where('appointments.0.patientName', 'John Doe')
             ->where('appointments.0.medicineStatus', false)
@@ -55,6 +60,7 @@ test('authenticated staff can view today medicine tracking workspace', function 
             ->where('selectedId', $apt1->id)
             ->where('selectedAppointment.daysPrescription', 15)
             ->where('selectedAppointment.paymentType', 'Card')
+            ->has('medicineBookings', 0)
         );
 });
 
@@ -201,4 +207,334 @@ test('updating medicine tracking reduces inventory stock and handles edits/resto
     ]);
 
     expect($stock->fresh()->quantity)->toBe(10);
+});
+
+test('medicine tracking Medicine Bookings tab lists only doctor-prescribed ready bookings and dispenses pickup orders with stock deduction and billing', function () {
+    Event::fake([MedicineBookingUpdated::class]);
+
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Ramesh Verma']);
+
+    $medicine = Medicine::create(['name' => 'NUX VOMICA']);
+    $category = Category::create(['name' => '30C']);
+    $size = Size::create(['name' => '2 dram']);
+    $stock = MedicineStock::create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    // Pending (not prescribed yet) should NOT appear in Medicine Tracking
+    MedicineBooking::factory()->create([
+        'patient_id' => Patient::factory()->create()->id,
+        'status' => MedicineBooking::STATUS_PENDING,
+    ]);
+
+    // Ready (prescribed by doctor) SHOULD appear in Medicine Tracking
+    $readyBooking = MedicineBooking::factory()->ready()->create([
+        'patient_id' => $patient->id,
+        'fulfillment_type' => MedicineBooking::FULFILLMENT_PICKUP,
+        'improvement_percentage' => 70,
+        'medicines' => [
+            ['id' => "{$medicine->id} | {$category->id} | {$size->id}", 'label' => 'NUX VOMICA | 30C | 2 dram', 'name' => 'NUX VOMICA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+        ],
+        'days_prescription' => 15,
+    ]);
+
+    $this->actingAs($staff)
+        ->get(route('admin.medicine-tracking', ['tab' => 'bookings']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/MedicineTracking')
+            ->where('activeQueueTab', 'bookings')
+            ->has('medicineBookings', 1)
+            ->where('medicineBookings.0.id', $readyBooking->id)
+            ->where('medicineBookings.0.patientName', 'Ramesh Verma')
+            ->where('medicineBookings.0.improvementPercentage', 70)
+            ->where('selectedBookingId', $readyBooking->id)
+            ->where('selectedMedicineBooking.id', $readyBooking->id)
+            ->has('selectedMedicineBooking.medicines', 1)
+        );
+
+    // Reject insufficient stock cleanly
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $readyBooking), [
+            'medicines' => [
+                ['name' => 'NUX VOMICA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 50],
+            ],
+            'amount' => 400,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasErrors('medicines');
+
+    expect($stock->fresh()->quantity)->toBe(10);
+
+    // Dispense with Balance (marks unpaid) and deduct stock
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $readyBooking), [
+            'medicines' => [
+                ['name' => 'NUX VOMICA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+            ],
+            'amount' => 450,
+            'payment_type' => 'Balance',
+        ])
+        ->assertRedirect(route('admin.medicine-tracking', ['tab' => 'bookings']));
+
+    $fresh = $readyBooking->fresh();
+    expect($fresh->status)->toBe(MedicineBooking::STATUS_COMPLETED)
+        ->and($fresh->stock_deducted)->toBeTrue()
+        ->and($fresh->amount)->toBe('450.00')
+        ->and($fresh->payment_type)->toBe('Balance')
+        ->and($fresh->payment_status)->toBe('unpaid')
+        ->and($fresh->fulfilled_by_user_id)->toBe($staff->id)
+        ->and($stock->fresh()->quantity)->toBe(8);
+
+    // Once dispensed, passing its old ?booking= ID does not ghost-select the completed booking
+    $this->actingAs($staff)
+        ->get(route('admin.medicine-tracking', ['tab' => 'bookings', 'booking' => $readyBooking->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('medicineBookings', 0)
+            ->where('selectedMedicineBooking', null)
+        );
+
+    Event::assertDispatched(MedicineBookingUpdated::class);
+});
+
+test('dispensing a courier medicine booking from Medicine Tracking marks it dispatched and automatically creates a linked CourierParcel', function () {
+    Event::fake([MedicineBookingUpdated::class]);
+
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create([
+        'name' => 'Sneha Patil',
+        'address' => '15 Lotus Enclave',
+        'city' => 'Mumbai',
+    ]);
+
+    $medicine = Medicine::create(['name' => 'BELLADONNA']);
+    $category = Category::create(['name' => '200C']);
+    $size = Size::create(['name' => '2 dram']);
+    $stock = MedicineStock::create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 12,
+    ]);
+
+    $courierBooking = MedicineBooking::factory()->courier('15 Lotus Enclave, Mumbai')->ready()->create([
+        'patient_id' => $patient->id,
+        'improvement_percentage' => 40,
+        'medicines' => [
+            ['id' => "{$medicine->id} | {$category->id} | {$size->id}", 'label' => 'BELLADONNA | 200C | 2 dram', 'name' => 'BELLADONNA', 'category' => '200C', 'size' => '2 dram', 'quantity' => 3],
+        ],
+        'days_prescription' => 30,
+        'medication_instructions' => 'Take 4 pills morning & evening',
+    ]);
+
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $courierBooking), [
+            'medicines' => [
+                ['name' => 'BELLADONNA', 'category' => '200C', 'size' => '2 dram', 'quantity' => 3],
+            ],
+            'amount' => 600,
+            'payment_type' => 'Net Banking',
+            'delivery_address' => '15 Lotus Enclave, Andheri West, Mumbai',
+        ])
+        ->assertRedirect(route('admin.medicine-tracking', ['tab' => 'bookings']));
+
+    $fresh = $courierBooking->fresh();
+    expect($fresh->status)->toBe(MedicineBooking::STATUS_DISPATCHED)
+        ->and($fresh->stock_deducted)->toBeTrue()
+        ->and($fresh->amount)->toBe('600.00')
+        ->and($fresh->payment_type)->toBe('Net Banking')
+        ->and($fresh->payment_status)->toBe('paid')
+        ->and($fresh->courier_parcel_id)->not->toBeNull()
+        ->and($stock->fresh()->quantity)->toBe(9);
+
+    $parcel = CourierParcel::find($fresh->courier_parcel_id);
+    expect($parcel)->not->toBeNull()
+        ->and($parcel->patient_id)->toBe($patient->id)
+        ->and($parcel->parcel_status)->toBe('dispatched')
+        ->and($parcel->payment_status)->toBe('paid')
+        ->and((float) $parcel->amount)->toBe(600.0)
+        ->and($parcel->address)->toBe('15 Lotus Enclave, Andheri West, Mumbai')
+        ->and($parcel->medicines)->toBe(['BELLADONNA | 200C | 2 dram'])
+        ->and($parcel->instruction_note)->toBe('Take 4 pills morning & evening');
+
+    Event::assertDispatched(MedicineBookingUpdated::class);
+});
+
+test('first dispense deducts full stock and never phantom-restores when doctor pre-filled medicines via repeat rx', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $category = Category::firstOrCreate(['name' => '30C']);
+    $size = Size::firstOrCreate(['name' => '2 dram']);
+
+    $med1 = Medicine::firstOrCreate(['name' => 'Arsenicum Album']);
+    $stock1 = MedicineStock::create([
+        'medicine_id' => $med1->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    $med2 = Medicine::firstOrCreate(['name' => 'Pulsatilla']);
+    $stock2 = MedicineStock::create([
+        'medicine_id' => $med2->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    // Doctor pre-filled medicines (e.g. Repeat Rx) while medicine_status is still false (undispensed)
+    $apt = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+        'medicines' => [
+            [
+                'id' => "{$med1->id} | {$category->id} | {$size->id}",
+                'label' => 'ARSENICUM ALBUM | 30C | 2 dram',
+                'quantity' => 2,
+            ],
+            [
+                'id' => "{$med2->id} | {$category->id} | {$size->id}",
+                'label' => 'PULSATILLA | 30C | 2 dram',
+                'quantity' => 3,
+            ],
+        ],
+    ]);
+
+    // Pharmacy dispenses only med1 (qty 2) and removes med2 on first dispense
+    $this->actingAs($user)
+        ->patch(route('admin.medicine-tracking.update', $apt), [
+            'medicines' => [
+                ['name' => 'Arsenicum Album', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertRedirect(route('admin.medicine-tracking'));
+
+    // med1 MUST drop from 10 -> 8 (not stay at 10!), and med2 MUST stay at 10 (not inflate to 13!)
+    expect($stock1->fresh()->quantity)->toBe(8)
+        ->and($stock2->fresh()->quantity)->toBe(10)
+        ->and($apt->fresh()->medicine_status)->toBeTrue();
+});
+
+test('deleting a dispensed appointment restores deducted stock while deleting an undispensed appointment does not inflate stock', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $category = Category::firstOrCreate(['name' => '200C']);
+    $size = Size::firstOrCreate(['name' => '2 dram']);
+    $medicine = Medicine::firstOrCreate(['name' => 'Lycopodium']);
+    $stock = MedicineStock::create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    // 1. Undispensed appointment with pre-filled medicines -> delete should NOT add stock
+    $undispensed = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+        'medicines' => [
+            [
+                'id' => "{$medicine->id} | {$category->id} | {$size->id}",
+                'label' => 'LYCOPODIUM | 200C | 2 dram',
+                'quantity' => 4,
+            ],
+        ],
+    ]);
+
+    $this->actingAs($user)
+        ->deleteJson(route('admin.appointments.destroy', $undispensed))
+        ->assertSuccessful();
+
+    expect($stock->fresh()->quantity)->toBe(10);
+
+    // 2. Dispensed appointment -> dispense drops 10 -> 7, then delete restores 7 -> 10
+    $dispensed = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('admin.medicine-tracking.update', $dispensed), [
+            'medicines' => [
+                ['name' => 'Lycopodium', 'category' => '200C', 'size' => '2 dram', 'quantity' => 3],
+            ],
+            'amount' => 400,
+            'payment_type' => 'UPI',
+        ])
+        ->assertRedirect(route('admin.medicine-tracking'));
+
+    expect($stock->fresh()->quantity)->toBe(7);
+
+    $this->actingAs($user)
+        ->deleteJson(route('admin.appointments.destroy', $dispensed))
+        ->assertSuccessful();
+
+    expect($stock->fresh()->quantity)->toBe(10);
+});
+
+test('dispensing from medicine tracking rejects cancelled and already completed medicine bookings', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $medicine = Medicine::create(['name' => 'BRYONIA']);
+    $category = Category::create(['name' => '30C']);
+    $size = Size::create(['name' => '2 dram']);
+    $stock = MedicineStock::create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 10,
+    ]);
+
+    $cancelledBooking = MedicineBooking::factory()->create([
+        'patient_id' => $patient->id,
+        'status' => MedicineBooking::STATUS_CANCELLED,
+    ]);
+
+    $completedBooking = MedicineBooking::factory()->completed()->create([
+        'patient_id' => $patient->id,
+        'stock_deducted' => true,
+        'medicines' => [
+            ['id' => "{$medicine->id} | {$category->id} | {$size->id}", 'label' => 'BRYONIA | 30C | 2 dram', 'name' => 'BRYONIA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+        ],
+    ]);
+
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $cancelledBooking), [
+            'medicines' => [
+                ['name' => 'BRYONIA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasErrors('status');
+
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $completedBooking), [
+            'medicines' => [
+                ['name' => 'BRYONIA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 2],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasErrors('status');
+
+    expect($stock->fresh()->quantity)->toBe(10)
+        ->and($cancelledBooking->fresh()->status)->toBe(MedicineBooking::STATUS_CANCELLED)
+        ->and($completedBooking->fresh()->status)->toBe(MedicineBooking::STATUS_COMPLETED);
 });

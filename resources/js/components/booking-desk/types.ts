@@ -1,0 +1,213 @@
+export type DeskSession = 'Morning' | 'Evening';
+
+export type DeskTab = DeskSession | 'Medicines';
+
+export type AppointmentDetails = {
+    associatedComplaint: string | null;
+    chiefComplaint: string | null;
+    presentingComplaint: string | null;
+    medicalHistory: string | null;
+    paternalFamilyHistory: string | null;
+    maternalFamilyHistory: string | null;
+    vaccinationHistory: string | null;
+    addictionHistory: string | null;
+    dietaryHabits: string | null;
+    occupation: string | null;
+    childrenCount: number | null;
+    currentMedications: string | null;
+    appetite: string | null;
+    thirst: string | null;
+    sleepPattern: string | null;
+    urination: string | null;
+    bowelMovements: string | null;
+    physicalExamination: string | null;
+    personalityNotes: string | null;
+    temperament: string | null;
+    anxietyNotes: string | null;
+    fearNotes: string | null;
+    generalNature: string | null;
+    dreamNotes: string | null;
+    desires: string | null;
+    cravings: string | null;
+    followUpDate: string | null;
+    prescriptionDays: number | null;
+    medicationInstructions: string | null;
+    diagnosisNotes: string | null;
+    treatmentNotes: string | null;
+};
+
+export type EditableAppointment = {
+    purpose_of_appointment: string | null;
+    chief_complaint: string | null;
+    present_complaint: string | null;
+    associated_complaint: string | null;
+    past_history: string | null;
+    family_history_father_side: string | null;
+    family_history_mother_side: string | null;
+    history_of_vaccination: string | null;
+    addiction: string | null;
+    diet: string | null;
+    occupation: string | null;
+    number_of_children: string | null;
+    medicine_taking: string | null;
+    appetite: string | null;
+    thirst: string | null;
+    sleep: string | null;
+    urine: string | null;
+    stool: string | null;
+    pysical_examination: string | null;
+    as_a_person: string | null;
+    nature_of_person: string | null;
+    anxiety: string | null;
+    fear: string | null;
+    nature: string | null;
+    dreams: string | null;
+    desire: string | null;
+    craving: string | null;
+    diagnosis: string | null;
+    treatment: string | null;
+    medication_instructions: string | null;
+    follow_up_day: string | null;
+    days_prescription: number | null;
+    amount: string | null;
+    medicines: unknown[] | null;
+};
+
+export type AppointmentHistoryItem = {
+    id: number;
+    appointmentDate: string;
+    appointmentDateLabel: string;
+    appointmentType: string;
+    session: string;
+    status: string;
+    editable: EditableAppointment;
+};
+
+export type AppointmentCard = {
+    id: number;
+    history: AppointmentHistoryItem[];
+    appointmentDate: string;
+    appointmentNumber: string | null;
+    appointmentSequence: number;
+    appointmentType: string;
+    isNewPatient?: boolean;
+    amount: string | null;
+    patientName: string;
+    patientNumber: string | null;
+    patientId?: number | null;
+    familyGroupId?: number | null;
+    gender: string | null;
+    maritalStatus?: string | null;
+    age: number | null;
+    dateOfBirth?: string | null;
+    address?: string | null;
+    phone: string | null;
+    email: string | null;
+    city: string | null;
+    session: DeskSession;
+    onHold: boolean;
+    holdOrder: number | null;
+    queueStatus: 'running' | 'pending' | 'on_hold' | 'complete';
+    status: string;
+    reasonForVisit: string | null;
+    details: AppointmentDetails;
+    editable: EditableAppointment;
+};
+
+export type AppointmentSummary = {
+    total: number;
+    running: number;
+    pending: number;
+    onHold: number;
+    complete: number;
+};
+
+export type DeskMedicineItem = {
+    id: string;
+    label: string;
+    name: string;
+    category: string;
+    size: string;
+    quantity: number;
+};
+
+export type DeskMedicineBooking = {
+    id: number;
+    patientId: number | null;
+    patientName: string;
+    parentName: string | null;
+    isDependent: boolean;
+    gender: string | null;
+    maritalStatus: string | null;
+    age: number | null;
+    dateOfBirth?: string | null;
+    phone: string | null;
+    email: string | null;
+    city: string | null;
+    address: string | null;
+    fulfillmentType: 'pickup' | 'courier';
+    fulfillmentLabel: string;
+    improvementPercentage: number | null;
+    status: 'pending' | 'ready' | 'dispatched' | 'completed' | 'cancelled';
+    statusLabel: string;
+    deliveryAddress: string | null;
+    requestedDays: number | null;
+    complaints: string | null;
+    daysPrescription: number | null;
+    followUpDate: string | null;
+    followUpDateLabel: string | null;
+    followUpReminderBlocked: boolean;
+    amount: string | null;
+    paymentType: string | null;
+    paymentStatus: 'unpaid' | 'paid';
+    stockDeducted: boolean;
+    medicinesCount: number;
+    medicines?: DeskMedicineItem[];
+    medicationInstructions?: string | null;
+    staffNotes?: string | null;
+    courierParcelId: number | null;
+    courierParcelStatus: string | null;
+    bookedByLabel: string;
+    fulfilledByName: string | null;
+    createdDateIso: string | null;
+    createdDateLabel: string | null;
+    createdTimeLabel: string | null;
+    createdAtLabel: string | null;
+    fulfilledAtLabel: string | null;
+    waitingHours: number;
+    waitingLabel: string | null;
+    isOverdue24h: boolean;
+};
+
+export type ClinicalHistoryMedicine = {
+    id: string;
+    label: string;
+    name: string;
+    category: string;
+    size: string;
+    quantity: number;
+};
+
+export type ClinicalHistoryEntry = {
+    key: string;
+    source: 'appointment' | 'medicine_booking' | 'parcel';
+    badge: string;
+    dateLabel: string;
+    status: string;
+    complaints: Array<{ label: string; text: string }>;
+    diagnosis: string | null;
+    treatment: string | null;
+    vitals: {
+        temperature?: string | null;
+        blood_pressure?: string | null;
+        weight?: string | null;
+        pulse_rate?: string | null;
+        spo2?: string | null;
+        medical_history?: string[];
+    } | null;
+    medicines: ClinicalHistoryMedicine[];
+    daysPrescription: number | null;
+    instructions: string | null;
+    amount: string | null;
+    paymentType: string | null;
+};

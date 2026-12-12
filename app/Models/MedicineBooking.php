@@ -15,17 +15,17 @@ use Illuminate\Support\Str;
     'booked_by_user_id',
     'fulfilled_by_user_id',
     'courier_parcel_id',
-    'request_type',
     'fulfillment_type',
+    'improvement_percentage',
     'status',
-    'preferred_date',
-    'preferred_session',
     'delivery_address',
     'requested_days',
     'complaints',
     'medicines',
     'days_prescription',
     'follow_up_date',
+    'follow_up_message_sent',
+    'follow_up_reminder_blocked',
     'medication_instructions',
     'staff_notes',
     'amount',
@@ -56,20 +56,29 @@ class MedicineBooking extends Model
         self::STATUS_DISPATCHED,
     ];
 
-    /** @var array<int, string> */
+    /**
+     * Statuses in which counter staff has dispensed medicines and inventory stock is deducted.
+     *
+     * @var array<int, string>
+     */
     public const STOCK_DEDUCTED_STATUSES = [
-        self::STATUS_READY,
         self::STATUS_DISPATCHED,
         self::STATUS_COMPLETED,
     ];
 
-    public const REQUEST_REPEAT = 'repeat';
-
-    public const REQUEST_NEW_COMPLAINTS = 'new_complaints';
-
     public const FULFILLMENT_PICKUP = 'pickup';
 
     public const FULFILLMENT_COURIER = 'courier';
+
+    /**
+     * Default attribute values mirroring database defaults.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'follow_up_message_sent' => false,
+        'follow_up_reminder_blocked' => false,
+    ];
 
     /**
      * Get the attributes that should be cast.
@@ -79,8 +88,10 @@ class MedicineBooking extends Model
     protected function casts(): array
     {
         return [
-            'preferred_date' => 'date',
+            'improvement_percentage' => 'integer',
             'follow_up_date' => 'date',
+            'follow_up_message_sent' => 'boolean',
+            'follow_up_reminder_blocked' => 'boolean',
             'requested_days' => 'integer',
             'days_prescription' => 'integer',
             'medicines' => 'array',
@@ -172,13 +183,13 @@ class MedicineBooking extends Model
     }
 
     /**
-     * Human-readable label for status.
+     * Human-readable status label for clinic admin & staff workspaces.
      */
     public function statusLabel(): string
     {
         return match ($this->status) {
             self::STATUS_PENDING => 'Pending Review',
-            self::STATUS_READY => 'Ready for Pickup',
+            self::STATUS_READY => 'In Medicine Tracking',
             self::STATUS_DISPATCHED => 'Dispatched',
             self::STATUS_COMPLETED => 'Completed',
             self::STATUS_CANCELLED => 'Cancelled',
@@ -187,13 +198,21 @@ class MedicineBooking extends Model
     }
 
     /**
-     * Human-readable label for request type.
+     * Patient-friendly status label for the Care Space tracker.
      */
-    public function requestTypeLabel(): string
+    public function patientStatusLabel(): string
     {
-        return match ($this->request_type) {
-            self::REQUEST_NEW_COMPLAINTS => 'New Complaints',
-            default => 'Repeat Ongoing Medicine',
+        return match ($this->status) {
+            self::STATUS_PENDING => 'Pending Doctor Review',
+            self::STATUS_READY => $this->fulfillment_type === self::FULFILLMENT_COURIER
+                ? 'Prescribed · Packing for Courier'
+                : 'Prescribed · Ready at Counter',
+            self::STATUS_DISPATCHED => 'Dispatched via Courier',
+            self::STATUS_COMPLETED => $this->fulfillment_type === self::FULFILLMENT_COURIER
+                ? 'Delivered'
+                : 'Completed',
+            self::STATUS_CANCELLED => 'Cancelled',
+            default => Str::headline((string) $this->status),
         };
     }
 
@@ -285,13 +304,10 @@ class MedicineBooking extends Model
         return [
             'id' => $booking->id,
             'status' => $booking->status,
-            'statusLabel' => $booking->statusLabel(),
+            'statusLabel' => $booking->patientStatusLabel(),
             'fulfillmentType' => $booking->fulfillment_type,
             'fulfillmentLabel' => $booking->fulfillmentTypeLabel(),
-            'requestType' => $booking->request_type,
-            'requestTypeLabel' => $booking->requestTypeLabel(),
-            'preferredDate' => $booking->preferred_date?->format('d M Y'),
-            'preferredSession' => $booking->preferred_session ? Str::title($booking->preferred_session) : null,
+            'improvementPercentage' => $booking->improvement_percentage,
             'requestedDays' => $booking->requested_days,
         ];
     }

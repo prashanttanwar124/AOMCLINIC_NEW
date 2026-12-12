@@ -2,29 +2,39 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\MedicineBookingUpdated;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\MedicineTracking\UpdateMedicineTrackingBookingRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Category;
-use App\Models\Medicine;
+use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Size;
+use App\Models\User;
+use App\Services\MedicineBookingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class MedicineTrackingController extends Controller
 {
+    public function __construct(
+        private readonly MedicineBookingService $medicineBookingService,
+    ) {}
+
     /**
-     * Show today's appointments queue with medicine tracking and billing panel.
+     * Show today's appointments queue AND doctor-prescribed medicine bookings awaiting counter dispensing & billing.
      */
     public function index(Request $request): Response
     {
         $today = BookingSetting::clinicToday()->toDateString();
+        $activeQueueTab = $request->query('tab') === 'bookings' ? 'bookings' : 'appointments';
 
         $appointments = Appointment::query()
             ->with([
@@ -106,6 +116,56 @@ class MedicineTrackingController extends Controller
             'medicationInstructions' => $apt->medication_instructions,
         ])->all();
 
+        // Doctor-prescribed medicine bookings waiting for counter dispensing & payment collection
+        $medicineBookings = MedicineBooking::query()
+            ->with([
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
+                'patient.parent:id,name,phone,country_calling_code,city,address',
+                'bookedByPatient:id,name',
+                'bookedByUser:id,name',
+                'courierParcel:id,parcel_status,payment_status',
+            ])
+            ->where('status', MedicineBooking::STATUS_READY)
+            ->orderBy('updated_at')
+            ->orderBy('id')
+            ->get();
+
+        $selectedBookingId = $request->query('booking');
+        $selectedMedicineBooking = null;
+        $bookingPatientHistory = [];
+
+        if ($selectedBookingId) {
+            $selectedMedicineBooking = $medicineBookings->firstWhere('id', (int) $selectedBookingId);
+            if (! $selectedMedicineBooking) {
+                $selectedMedicineBooking = MedicineBooking::query()
+                    ->where('status', MedicineBooking::STATUS_READY)
+                    ->with([
+                        'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
+                        'patient.parent:id,name,phone,country_calling_code,city,address',
+                        'bookedByPatient:id,name',
+                        'bookedByUser:id,name',
+                        'courierParcel:id,parcel_status,payment_status',
+                    ])
+                    ->find((int) $selectedBookingId);
+            }
+        }
+
+        if (! $selectedMedicineBooking && $medicineBookings->isNotEmpty()) {
+            $selectedMedicineBooking = $medicineBookings->first();
+        }
+
+        if ($selectedMedicineBooking?->patient !== null) {
+            $bookingPatientHistory = $this->medicineBookingService->patientClinicalHistory(
+                $selectedMedicineBooking->patient,
+                excludeMedicineBookingId: $selectedMedicineBooking->id,
+            );
+        }
+
+        $transformedMedicineBookings = $medicineBookings
+            ->map(fn (MedicineBooking $booking): array => $this->transformMedicineBooking($booking))
+            ->values()
+            ->all();
+
         $medicinesInventory = MedicineStock::with(['medicine', 'category', 'size'])
             ->get()
             ->map(fn (MedicineStock $stock): array => [
@@ -125,7 +185,6 @@ class MedicineTrackingController extends Controller
         $categories = Category::orderBy('name')->pluck('name')->all();
         $sizes = Size::orderBy('name')->pluck('name')->all();
 
-        // Get matching transformed active appointment details
         $transformedSelected = null;
         if ($selectedAppointment) {
             $transformedSelected = [
@@ -153,10 +212,17 @@ class MedicineTrackingController extends Controller
         }
 
         return Inertia::render('admin/MedicineTracking', [
+            'activeQueueTab' => $activeQueueTab,
             'appointments' => $transformedAppointments,
             'selectedId' => $selectedId ? (int) $selectedId : null,
             'selectedAppointment' => $transformedSelected,
             'previousMedicines' => $previousMedicines,
+            'medicineBookings' => $transformedMedicineBookings,
+            'selectedBookingId' => $selectedMedicineBooking?->id,
+            'selectedMedicineBooking' => $selectedMedicineBooking
+                ? $this->transformMedicineBooking($selectedMedicineBooking, detailed: true)
+                : null,
+            'bookingPatientHistory' => $bookingPatientHistory,
             'medicinesInventory' => $medicinesInventory,
             'categories' => $categories,
             'sizes' => $sizes,
@@ -164,7 +230,7 @@ class MedicineTrackingController extends Controller
     }
 
     /**
-     * Update current prescription medicines and log payment details.
+     * Update current appointment prescription medicines and log payment details.
      */
     public function update(Request $request, Appointment $appointment): RedirectResponse
     {
@@ -183,11 +249,27 @@ class MedicineTrackingController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($appointment->id);
 
-            $existingMedicines = $lockedAppointment->medicines ?? [];
+            $wasDispensed = (bool) $lockedAppointment->medicine_status;
+            $existingMedicines = $wasDispensed ? ($lockedAppointment->medicines ?? []) : [];
             $existingQuantities = [];
-            foreach ($existingMedicines as $med) {
-                if (is_array($med) && isset($med['id'])) {
-                    $existingQuantities[$med['id']] = ($existingQuantities[$med['id']] ?? 0) + (int) ($med['quantity'] ?? 0);
+
+            if ($wasDispensed) {
+                foreach ($existingMedicines as $med) {
+                    if (! is_array($med) || ! isset($med['id'])) {
+                        continue;
+                    }
+
+                    $idParts = array_map('trim', explode('|', (string) $med['id']));
+                    $normalizedId = (
+                        count($idParts) === 3
+                        && ctype_digit($idParts[0])
+                        && ctype_digit($idParts[1])
+                        && ctype_digit($idParts[2])
+                    )
+                        ? "{$idParts[0]} | {$idParts[1]} | {$idParts[2]}"
+                        : (string) $med['id'];
+
+                    $existingQuantities[$normalizedId] = ($existingQuantities[$normalizedId] ?? 0) + (int) ($med['quantity'] ?? 0);
                 }
             }
 
@@ -257,10 +339,14 @@ class MedicineTrackingController extends Controller
                 }
             }
 
-            // Restore stock for any removed inventory medicines
-            foreach ($existingMedicines as $med) {
-                if (is_array($med) && isset($med['id']) && ! in_array($med['id'], $newIds, true)) {
-                    $idParts = array_map('trim', explode('|', (string) $med['id']));
+            // Restore stock for any removed inventory medicines only when previously dispensed
+            if ($wasDispensed) {
+                foreach ($existingQuantities as $idKey => $oldQuantity) {
+                    if ($oldQuantity <= 0 || in_array($idKey, $newIds, true)) {
+                        continue;
+                    }
+
+                    $idParts = array_map('trim', explode('|', (string) $idKey));
                     if (
                         count($idParts) === 3
                         && ctype_digit($idParts[0])
@@ -275,7 +361,7 @@ class MedicineTrackingController extends Controller
 
                         if ($stock) {
                             $stock->update([
-                                'quantity' => $stock->quantity + (int) ($med['quantity'] ?? 0),
+                                'quantity' => $stock->quantity + $oldQuantity,
                             ]);
                         }
                     }
@@ -299,5 +385,94 @@ class MedicineTrackingController extends Controller
             'type' => 'success',
             'message' => "Medicine tracking and payment updated for {$patientName}.",
         ]);
+    }
+
+    /**
+     * Dispense a doctor-prescribed medicine booking, deduct stock, collect payment, and auto-link Courier Parcel if courier.
+     */
+    public function updateMedicineBooking(
+        UpdateMedicineTrackingBookingRequest $request,
+        MedicineBooking $medicineBooking,
+    ): RedirectResponse {
+        /** @var User $staff */
+        $staff = $request->user();
+
+        $updated = $this->medicineBookingService->dispenseFromTracking(
+            $medicineBooking,
+            $request->validated(),
+            $staff,
+        );
+
+        broadcast(new MedicineBookingUpdated($updated, 'updated'));
+
+        $patientName = $updated->patient?->name ?? 'Patient';
+        $message = $updated->fulfillment_type === MedicineBooking::FULFILLMENT_COURIER && $updated->courier_parcel_id
+            ? "Medicines dispensed, payment logged, and Courier Parcel #{$updated->courier_parcel_id} created for {$patientName}."
+            : "Medicines dispensed and payment logged for {$patientName}.";
+
+        return redirect()
+            ->route('admin.medicine-tracking', ['tab' => 'bookings'])
+            ->with('toast', [
+                'type' => 'success',
+                'message' => $message,
+            ]);
+    }
+
+    /**
+     * Transform a MedicineBooking for the Medicine Tracking counter workspace.
+     *
+     * @return array<string, mixed>
+     */
+    private function transformMedicineBooking(MedicineBooking $booking, bool $detailed = false): array
+    {
+        $patient = $booking->patient;
+        $fallbackAddress = collect([
+            $patient?->effectiveAddress(),
+            $patient?->effectiveCity(),
+        ])->filter(fn ($v) => filled($v))->unique()->implode(', ');
+
+        $medicines = $booking->parsedMedicines();
+
+        $data = [
+            'id' => $booking->id,
+            'patientId' => $patient?->id,
+            'patientName' => $patient?->name ?? 'Unknown Patient',
+            'parentName' => $patient?->parent?->name,
+            'isDependent' => $patient?->parent_id !== null,
+            'gender' => $patient?->gender ? Str::headline((string) $patient->gender) : null,
+            'maritalStatus' => $patient?->marital_status ? Str::headline((string) $patient->marital_status) : null,
+            'age' => $patient?->date_of_birth?->age,
+            'phone' => $patient?->effectivePhone(),
+            'city' => $patient?->effectiveCity(),
+            'fulfillmentType' => $booking->fulfillment_type,
+            'fulfillmentLabel' => $booking->fulfillmentTypeLabel(),
+            'improvementPercentage' => $booking->improvement_percentage,
+            'status' => $booking->status,
+            'statusLabel' => $booking->statusLabel(),
+            'deliveryAddress' => filled($booking->delivery_address)
+                ? $booking->delivery_address
+                : ($fallbackAddress !== '' ? $fallbackAddress : null),
+            'requestedDays' => $booking->requested_days,
+            'daysPrescription' => $booking->days_prescription ?? $booking->requested_days,
+            'followUpDate' => $booking->follow_up_date?->format('d M Y'),
+            'complaints' => $booking->complaints,
+            'medicationInstructions' => $booking->medication_instructions,
+            'staffNotes' => $booking->staff_notes,
+            'amount' => $booking->amount !== null ? (string) $booking->amount : null,
+            'paymentType' => $booking->payment_type,
+            'paymentStatus' => $booking->payment_status,
+            'courierParcelId' => $booking->courier_parcel_id,
+            'medicinesCount' => count($medicines),
+            'bookedByLabel' => $booking->bookedByPatient
+                ? "Online by {$booking->bookedByPatient->name}"
+                : ($booking->bookedByUser ? "Desk by {$booking->bookedByUser->name}" : 'Online'),
+            'createdAtLabel' => $booking->created_at?->timezone(BookingSetting::CLINIC_TIMEZONE)->format('d M Y, g:i A'),
+        ];
+
+        if ($detailed) {
+            $data['medicines'] = $medicines;
+        }
+
+        return $data;
     }
 }

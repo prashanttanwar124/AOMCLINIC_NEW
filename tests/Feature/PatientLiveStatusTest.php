@@ -106,3 +106,77 @@ test('authenticated patients can access the live status page and see their own t
             ->where('patientAppointmentToday.queuePosition', 1) // Only token 2 is pending and has a lower order (1 is running)
         );
 });
+
+test('logged-in dependent only sees their own queue card on live status and not parent or sibling cards', function () {
+    $bookingDate = today()->toDateString();
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '13:00:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '21:00:00',
+    ]);
+
+    $parent = Patient::factory()->create(['name' => 'Parent Account']);
+    $dependent = Patient::factory()->create([
+        'name' => 'Dependent One',
+        'parent_id' => $parent->id,
+    ]);
+    $sibling = Patient::factory()->create([
+        'name' => 'Dependent Two',
+        'parent_id' => $parent->id,
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => $bookingDate,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $dependentApt = Appointment::factory()->create([
+        'patient_id' => $dependent->id,
+        'appointment_date' => $bookingDate,
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $sibling->id,
+        'appointment_date' => $bookingDate,
+        'appointment_number' => '3',
+        'appointment_order' => 3,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    // Dependent sees ONLY their own card; parent & sibling tokens are not highlighted as theirs
+    $this->actingAs($dependent, 'patient')
+        ->get(route('patient.live-status'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/LiveStatus')
+            ->has('patientAppointmentsToday', 1)
+            ->where('patientAppointmentsToday.0.id', $dependentApt->id)
+            ->where('patientAppointmentsToday.0.patientName', 'Dependent One')
+            ->where('morningQueue.0.isPatient', false)
+            ->where('morningQueue.1.isPatient', true)
+            ->where('morningQueue.2.isPatient', false)
+        );
+
+    // Primary account holder still sees self and dependents
+    $this->actingAs($parent, 'patient')
+        ->get(route('patient.live-status'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/LiveStatus')
+            ->has('patientAppointmentsToday', 3)
+            ->where('morningQueue.0.isPatient', true)
+            ->where('morningQueue.1.isPatient', true)
+            ->where('morningQueue.2.isPatient', true)
+        );
+});

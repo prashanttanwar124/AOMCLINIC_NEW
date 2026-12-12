@@ -14,7 +14,6 @@ import {
     medicines,
     patients,
     medicineTracking,
-    medicineBookings,
     vitalsTracking,
     courierParcels,
     medicalCertificates,
@@ -25,6 +24,10 @@ import {
     clinicSettings,
 } from '@/routes/admin';
 import { book as bookRoute } from '@/routes/admin/appointments';
+import {
+    all as allMedicineBookings,
+    book as bookMedicineRoute,
+} from '@/routes/admin/medicine-bookings';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -43,15 +46,19 @@ const mobileMenuActive = ref(false);
 const staticMenuInactive = ref(false);
 
 const user = computed(() => page.props.auth.staff ?? null);
-const appName = computed(() => page.props.name ?? 'Clinic Connect');
 const currentPath = computed(() => page.url);
 
 const userInitials = computed(() => {
-    if (!user.value?.name) return 'ST';
+    if (!user.value?.name) {
+        return 'ST';
+    }
+
     const parts = user.value.name.split(' ');
+
     if (parts.length >= 2) {
         return (parts[0][0] + parts[1][0]).toUpperCase();
     }
+
     return parts[0].substring(0, 2).toUpperCase();
 });
 
@@ -66,8 +73,7 @@ const canManageStaff = computed(
 );
 const canAccessIntercom = computed(
     () =>
-        Boolean(user.value) &&
-        permissions.value.includes('access admin panel'),
+        Boolean(user.value) && permissions.value.includes('access admin panel'),
 );
 
 const menuItems = computed(() => [
@@ -86,9 +92,19 @@ const menuItems = computed(() => [
                 href: bookRoute().url,
             },
             {
+                label: 'Book Medicine',
+                icon: 'pi pi-shopping-bag',
+                href: bookMedicineRoute().url,
+            },
+            {
                 label: 'All Appointments',
                 icon: 'pi pi-calendar',
                 href: appointments().url,
+            },
+            {
+                label: 'All Medicine Bookings',
+                icon: 'pi pi-list',
+                href: allMedicineBookings().url,
             },
         ],
     },
@@ -104,11 +120,6 @@ const menuItems = computed(() => [
                 label: 'Medicine Tracking',
                 icon: 'pi pi-check-square',
                 href: medicineTracking().url,
-            },
-            {
-                label: 'Medicine Bookings',
-                icon: 'pi pi-shopping-bag',
-                href: medicineBookings().url,
             },
             {
                 label: 'Courier Parcels',
@@ -193,6 +204,7 @@ const isItemActive = (href: string): boolean => {
     if (href === '/') {
         return currentPath.value === '/';
     }
+
     try {
         const origin =
             typeof window !== 'undefined'
@@ -208,12 +220,15 @@ const isItemActive = (href: string): boolean => {
             return true;
         }
 
-        if (itemPathname === '/appointments' && currentPathname.startsWith('/appointments/book')) {
+        if (
+            itemPathname === '/appointments' &&
+            currentPathname.startsWith('/appointments/book')
+        ) {
             return false;
         }
 
         return currentPathname.startsWith(itemPathname + '/');
-    } catch (e) {
+    } catch {
         return false;
     }
 };
@@ -226,15 +241,20 @@ const activeMenuItem = computed(() => {
 
 const pageSubtitle = computed(() => {
     const active = activeMenuItem.value?.label;
+
     switch (active) {
         case 'Dashboard':
             return "Overview of clinic metrics, today's queue, and quick actions.";
         case 'Booking Desk':
-            return 'Manage day-to-day clinic operations with a cleaner admin shell.';
+            return "Manage today's appointment queue and pending medicine requests.";
         case 'Book Appointment':
             return 'Schedule a new appointment directly for a clinic patient.';
+        case 'Book Medicine':
+            return 'Submit a clinic pickup or courier medicine request for a patient.';
         case 'All Appointments':
             return 'Search, filter, and review all patient appointments.';
+        case 'All Medicine Bookings':
+            return 'Search, filter, and review all medicine booking records and billing.';
         case 'Medicine Tracking':
             return 'Monitor and track medicine distribution and queue status.';
         case 'Vitals Tracking':
@@ -329,7 +349,9 @@ const closeMobileMenu = (): void => {
                         </div>
                         <div class="user-info">
                             <span class="user-role">Signed In</span>
-                            <span class="user-name">{{ user?.name ?? 'Staff' }}</span>
+                            <span class="user-name">{{
+                                user?.name ?? 'Staff'
+                            }}</span>
                         </div>
                     </div>
 

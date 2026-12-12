@@ -10,6 +10,7 @@ use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Patient;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,33 +119,34 @@ class PatientAppointmentController extends Controller
     /**
      * Show patient booking form.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $settings = BookingSetting::current();
-        $patient = request()->user('patient');
-        $ownerId = $patient->parent_id ?? $patient->id;
+        /** @var Patient $patient */
+        $patient = $request->user('patient');
+        $manageableIds = $patient->manageablePatientIds();
 
-        $familyPatients = Patient::where('parent_id', $ownerId)
-            ->orWhere('id', $ownerId)
+        $familyPatients = Patient::query()
+            ->whereIn('id', $manageableIds)
             ->withCount('appointments')
             ->orderBy('name')
             ->get();
 
         $activeAppointmentsByPatient = Appointment::query()
-            ->whereIn('patient_id', $familyPatients->pluck('id'))
+            ->whereIn('patient_id', $manageableIds)
             ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
             ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
             ->orderBy('appointment_date')
             ->get()
             ->groupBy('patient_id');
 
-        $bookablePatients = $familyPatients->map(function (Patient $p) use ($patient, $ownerId, $activeAppointmentsByPatient): array {
+        $bookablePatients = $familyPatients->map(function (Patient $p) use ($patient, $activeAppointmentsByPatient): array {
             /** @var Appointment|null $activeApt */
             $activeApt = $activeAppointmentsByPatient->get($p->id)?->first();
 
             return [
                 'id' => $p->id,
-                'name' => $p->name.($p->id === $patient->id ? ' (Self)' : ($p->id === $ownerId ? ' (Account Holder)' : '')),
+                'name' => $p->name.($p->id === $patient->id ? ' (Self)' : ''),
                 'has_prior_appointments' => $p->appointments_count > 0,
                 'active_appointment' => Appointment::activeUpcomingSummary($activeApt),
             ];
@@ -171,13 +173,34 @@ class PatientAppointmentController extends Controller
     {
         $validated = $request->validated();
         $selectedPatientId = (int) $validated['patient_id'];
+        $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE)->startOfDay();
+        $appointmentDateString = $appointmentDate->toDateString();
 
-        $appointment = DB::transaction(function () use ($validated, $selectedPatientId): Appointment {
+        $appointment = DB::transaction(function () use ($validated, $selectedPatientId, $appointmentDate, $appointmentDateString): Appointment {
+            Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+
             $slot = Appointment::slotForSession($validated['appointment_session']);
             $selectedToken = (int) $validated['appointment_number'];
             $settings = BookingSetting::current();
             $capacity = $settings->capacityForSession($validated['appointment_session']);
-            $appointmentDate = CarbonImmutable::parse((string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE);
+
+            if (! $settings->booking_enabled) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => 'Appointment booking is currently closed.',
+                ]);
+            }
+
+            if ($appointmentDate->gt($settings->maxBookableDate())) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => "Appointments can only be booked until {$settings->maxBookableDate()->toDateString()}.",
+                ]);
+            }
+
+            if ($settings->isClosedOn($appointmentDate, $validated['appointment_session'])) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Selected slot is unavailable for this date.',
+                ]);
+            }
 
             if ($settings->isBookingCutoffPassed($appointmentDate, $validated['appointment_session'])) {
                 throw ValidationException::withMessages([
@@ -201,7 +224,7 @@ class PatientAppointmentController extends Controller
 
             $slotAppointments = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $validated['appointment_date'])
+                ->whereDate('appointment_date', $appointmentDateString)
                 ->where('slot', $slot)
                 ->lockForUpdate()
                 ->get();
@@ -238,16 +261,22 @@ class PatientAppointmentController extends Controller
                 ? Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString()
                 : ($hasPriorAppointment ? 'Follow Up' : 'New');
 
-            return Appointment::query()->create([
-                'patient_id' => $selectedPatientId,
-                'appointment_date' => $validated['appointment_date'],
-                'appointment_number' => (string) $selectedToken,
-                'appointment_order' => $selectedToken,
-                'slot' => $slot,
-                'appointment_type' => $appointmentType,
-                'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
-                'status' => 'pending',
-            ]);
+            try {
+                return Appointment::query()->create([
+                    'patient_id' => $selectedPatientId,
+                    'appointment_date' => $appointmentDateString,
+                    'appointment_number' => (string) $selectedToken,
+                    'appointment_order' => $selectedToken,
+                    'slot' => $slot,
+                    'appointment_type' => $appointmentType,
+                    'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
+                    'status' => 'pending',
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                ]);
+            }
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
@@ -277,14 +306,24 @@ class PatientAppointmentController extends Controller
     public function update(UpdatePatientAppointmentRequest $request, Appointment $appointment): RedirectResponse
     {
         $validated = $request->validated();
-        $oldSessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+        $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE)->startOfDay();
+        $appointmentDateString = $appointmentDate->toDateString();
 
-        $updated = DB::transaction(function () use ($appointment, $validated): Appointment {
+        [$updated, $oldSessionLabel] = DB::transaction(function () use ($appointment, $validated, $appointmentDate, $appointmentDateString): array {
+            Patient::query()->whereKey($appointment->patient_id)->lockForUpdate()->firstOrFail();
+
             $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            $oldSessionLabel = Appointment::sessionLabelForSlot($locked->slot);
             $settings = BookingSetting::current();
             $newSlot = Appointment::slotForSession($validated['appointment_session']);
             $selectedToken = (int) $validated['appointment_number'];
             $capacity = $settings->capacityForSession($validated['appointment_session']);
+
+            if (! $settings->booking_enabled) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => 'Appointment booking is currently closed.',
+                ]);
+            }
 
             if (
                 Str::lower((string) $locked->status) === 'complete'
@@ -296,9 +335,33 @@ class PatientAppointmentController extends Controller
                 ]);
             }
 
+            if ($appointmentDate->gt($settings->maxBookableDate())) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => "Appointments can only be scheduled until {$settings->maxBookableDate()->toDateString()}.",
+                ]);
+            }
+
+            if ($settings->isClosedOn($appointmentDate, $validated['appointment_session'])) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Selected slot is unavailable for this date.',
+                ]);
+            }
+
+            if ($settings->hasSessionStarted($appointmentDate, $validated['appointment_session'])) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Cannot reschedule into a session that has already started.',
+                ]);
+            }
+
+            if ($settings->isBookingCutoffPassed($appointmentDate, $validated['appointment_session'])) {
+                throw ValidationException::withMessages([
+                    'appointment_session' => 'Booking for this session has closed (closes 15 minutes before session end).',
+                ]);
+            }
+
             $otherAppointmentsInSlot = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $validated['appointment_date'])
+                ->whereDate('appointment_date', $appointmentDateString)
                 ->where('slot', $newSlot)
                 ->where('id', '!=', $locked->id)
                 ->lockForUpdate()
@@ -330,7 +393,7 @@ class PatientAppointmentController extends Controller
             }
 
             $updateData = [
-                'appointment_date' => $validated['appointment_date'],
+                'appointment_date' => $appointmentDateString,
                 'appointment_number' => (string) $selectedToken,
                 'appointment_order' => $selectedToken,
                 'slot' => $newSlot,
@@ -341,9 +404,15 @@ class PatientAppointmentController extends Controller
                 $updateData['appointment_type'] = Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString();
             }
 
-            $locked->update($updateData);
+            try {
+                $locked->update($updateData);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                ]);
+            }
 
-            return $locked->fresh();
+            return [$locked->fresh(), $oldSessionLabel];
         });
 
         $newSessionLabel = Appointment::sessionLabelForSlot($updated->slot);
@@ -366,39 +435,60 @@ class PatientAppointmentController extends Controller
      */
     public function destroy(Request $request, Appointment $appointment): RedirectResponse
     {
+        /** @var Patient $patient */
         $patient = $request->user('patient');
         $allowedPatientIds = $this->visiblePatientIds($patient);
 
-        abort_unless(in_array($appointment->patient_id, $allowedPatientIds, true), 403);
+        abort_unless(in_array((int) $appointment->patient_id, $allowedPatientIds, true), 403);
 
-        if (Str::lower((string) $appointment->status) === 'complete') {
+        $result = DB::transaction(function () use ($appointment): array {
+            /** @var Appointment $locked */
+            $locked = Appointment::query()
+                ->lockForUpdate()
+                ->findOrFail($appointment->id);
+
+            if (Str::lower((string) $locked->status) === 'complete') {
+                return [
+                    'error' => 'Completed appointments cannot be cancelled.',
+                ];
+            }
+
+            $settings = BookingSetting::current();
+
+            if (
+                $locked->appointment_date === null
+                || $settings->hasSessionStarted($locked->appointment_date, (string) $locked->slot)
+            ) {
+                return [
+                    'error' => 'This appointment cannot be cancelled because the clinic session has already started.',
+                ];
+            }
+
+            $sessionLabel = Appointment::sessionLabelForSlot($locked->slot);
+            $tokenNumber = $locked->appointment_number;
+            $dateLabel = $locked->appointment_date->format('d M Y');
+
+            $locked->delete();
+
+            return [
+                'error' => null,
+                'sessionLabel' => $sessionLabel,
+                'tokenNumber' => $tokenNumber,
+                'dateLabel' => $dateLabel,
+            ];
+        });
+
+        if ($result['error'] !== null) {
             return back()->withErrors([
-                'appointment' => 'Completed appointments cannot be cancelled.',
+                'appointment' => $result['error'],
             ]);
         }
 
-        $settings = BookingSetting::current();
-
-        if (
-            $appointment->appointment_date === null
-            || $settings->hasSessionStarted($appointment->appointment_date, (string) $appointment->slot)
-        ) {
-            return back()->withErrors([
-                'appointment' => 'This appointment cannot be cancelled because the clinic session has already started.',
-            ]);
-        }
-
-        $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
-        $tokenNumber = $appointment->appointment_number;
-        $dateLabel = $appointment->appointment_date->format('d M Y');
-
-        $appointment->delete();
-
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        broadcast(new QueueUpdated($result['sessionLabel']))->toOthers();
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Appointment (Token {$tokenNumber} on {$dateLabel}) cancelled successfully.",
+            'message' => "Appointment (Token {$result['tokenNumber']} on {$result['dateLabel']}) cancelled successfully.",
         ]);
 
         if ($request->boolean('rebook')) {
@@ -411,19 +501,11 @@ class PatientAppointmentController extends Controller
     /**
      * Resolve the patient IDs visible to the authenticated patient account.
      *
-     * @return array<int, int>
+     * @return list<int>
      */
     private function visiblePatientIds(Patient $patient): array
     {
-        if ($patient->parent_id !== null) {
-            return [$patient->id];
-        }
-
-        return $patient->newQuery()
-            ->where('id', $patient->id)
-            ->orWhere('parent_id', $patient->id)
-            ->pluck('id')
-            ->all();
+        return $patient->manageablePatientIds();
     }
 
     /**
@@ -439,7 +521,8 @@ class PatientAppointmentController extends Controller
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
-            ->whereBetween('appointment_date', [$startDate->toDateString(), $lastDate->toDateString()])
+            ->whereDate('appointment_date', '>=', $startDate->toDateString())
+            ->whereDate('appointment_date', '<=', $lastDate->toDateString())
             ->get()
             ->groupBy(
                 fn (Appointment $appointment): string => "{$appointment->appointment_date->toDateString()}-".Str::lower(Appointment::sessionLabelForSlot($appointment->slot))

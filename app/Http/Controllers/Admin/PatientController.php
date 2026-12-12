@@ -57,8 +57,17 @@ class PatientController extends Controller
                 ->groupBy('patient_id')
             : collect();
 
+        $activeMedicineBookingsByPatient = $allPatientIds->isNotEmpty()
+            ? MedicineBooking::query()
+                ->whereIn('patient_id', $allPatientIds)
+                ->whereIn('status', MedicineBooking::ACTIVE_STATUSES)
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('patient_id')
+            : collect();
+
         return response()->json(
-            $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient): array {
+            $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient): array {
                 $effectivePhone = $patient->effectivePhone();
 
                 $rawAddress = $patient->address ?: $patient->parent?->address;
@@ -76,6 +85,8 @@ class PatientController extends Controller
 
                 /** @var Appointment|null $activeAppointment */
                 $activeAppointment = $activeAppointmentsByPatient->get($patient->id)?->first();
+                /** @var MedicineBooking|null $activeMedicineBooking */
+                $activeMedicineBooking = $activeMedicineBookingsByPatient->get($patient->id)?->first();
 
                 return [
                     'id' => $patient->id,
@@ -90,19 +101,25 @@ class PatientController extends Controller
                     'has_prior_appointments' => $patient->appointments_count > 0,
                     'has_dependents' => $patient->children->isNotEmpty(),
                     'active_appointment' => Appointment::activeUpcomingSummary($activeAppointment),
-                    'children' => $patient->children->map(function (Patient $child) use ($activeAppointmentsByPatient, $effectivePhone, $patient, $rawAddress, $rawCity): array {
+                    'active_medicine_booking' => MedicineBooking::activeSummary($activeMedicineBooking),
+                    'children' => $patient->children->map(function (Patient $child) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient, $effectivePhone, $patient, $rawAddress, $rawCity): array {
                         /** @var Appointment|null $childActiveAppointment */
                         $childActiveAppointment = $activeAppointmentsByPatient->get($child->id)?->first();
+                        /** @var MedicineBooking|null $childActiveMedicineBooking */
+                        $childActiveMedicineBooking = $activeMedicineBookingsByPatient->get($child->id)?->first();
+                        $childDeliveryAddress = collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress;
 
                         return [
                             'id' => $child->id,
                             'name' => $child->name,
                             'phone' => $child->setRelation('parent', $patient)->effectivePhone() ?? $effectivePhone,
-                            'address' => collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress,
+                            'address' => $childDeliveryAddress,
+                            'delivery_address' => $childDeliveryAddress,
                             'parent_id' => $patient->id,
                             'parent_name' => $patient->name,
                             'has_prior_appointments' => $child->appointments_count > 0,
                             'active_appointment' => Appointment::activeUpcomingSummary($childActiveAppointment),
+                            'active_medicine_booking' => MedicineBooking::activeSummary($childActiveMedicineBooking),
                         ];
                     })->values()->all(),
                     'label' => $patient->name.' (#'.$patient->id.')'.$dependentSuffix.($compactPhone ? " - {$compactPhone}" : ($patient->email ? " - {$patient->email}" : '')),
@@ -172,9 +189,36 @@ class PatientController extends Controller
                 'instruction_note' => $parcel->instruction_note,
             ]);
 
-        $timeline = $appointments->concat($parcels)
+        $medicineBookings = $patient->medicineBookings()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get()
+            ->map(fn (MedicineBooking $booking): array => [
+                'type' => 'medicine_booking',
+                'id' => $booking->id,
+                'date' => $booking->created_at?->timezone(BookingSetting::CLINIC_TIMEZONE)->toDateString(),
+                'title' => "Medicine Booking #MB-{$booking->id}",
+                'status' => $booking->statusLabel(),
+                'status_key' => $booking->status,
+                'fulfillment_label' => $booking->fulfillmentTypeLabel(),
+                'improvement_percentage' => $booking->improvement_percentage,
+                'payment_status' => $booking->payment_status,
+                'payment_type' => $booking->payment_type,
+                'amount' => $booking->amount,
+                'medicines' => $booking->parsedMedicines(),
+                'complaints' => $booking->complaints,
+                'days_prescription' => $booking->days_prescription ?? $booking->requested_days,
+                'address' => $booking->delivery_address,
+                'medication_instructions' => $booking->medication_instructions,
+                'notes' => $booking->staff_notes,
+            ]);
+
+        $timeline = $appointments
+            ->concat($medicineBookings)
+            ->concat($parcels)
             ->sortByDesc('date')
-            ->take(5)
+            ->take(10)
             ->values();
 
         $patient->loadMissing('parent');
@@ -597,6 +641,7 @@ class PatientController extends Controller
                             'treatment' => $appointment->treatment,
                             'medication_instructions' => $appointment->medication_instructions,
                             'follow_up_day' => $appointment->follow_up_day?->toDateString(),
+                            'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
                             'days_prescription' => $appointment->days_prescription,
                             'amount' => $appointment->amount,
                             'medicines' => $appointment->parsedMedicines(),
@@ -895,47 +940,81 @@ class PatientController extends Controller
             'dependent_id' => ['required', 'integer', 'exists:patients,id'],
         ]);
 
-        $dependentId = $validated['dependent_id'];
+        $dependentId = (int) $validated['dependent_id'];
 
         if ($dependentId === $patient->id) {
             return back()->withErrors(['dependent_id' => 'A patient cannot be joined to themselves.']);
         }
 
-        $dependent = Patient::findOrFail($dependentId);
+        [$parentName, $dependentName] = DB::transaction(function () use ($patient, $dependentId): array {
+            $ids = [$patient->id, $dependentId];
+            sort($ids);
 
-        if ($dependent->parent_id !== null) {
-            return back()->withErrors(['dependent_id' => 'This patient is already linked to another account. Please unlink them first.']);
-        }
+            $lockedPatients = Patient::query()
+                ->whereIn('id', $ids)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-        if ($dependent->children()->exists()) {
-            return back()->withErrors(['dependent_id' => 'This patient has their own dependents and cannot be linked as a dependent.']);
-        }
+            /** @var Patient|null $lockedParent */
+            $lockedParent = $lockedPatients->get($patient->id);
+            /** @var Patient|null $lockedDependent */
+            $lockedDependent = $lockedPatients->get($dependentId);
 
-        if ($patient->parent_id !== null) {
-            return back()->withErrors(['dependent_id' => 'A dependent patient account cannot have dependents.']);
-        }
-
-        // Check for circular dependency
-        $current = $patient;
-        while ($current !== null) {
-            if ($current->id === $dependent->id) {
-                return back()->withErrors(['dependent_id' => 'This would create a circular relationship.']);
+            if ($lockedParent === null || $lockedDependent === null) {
+                throw ValidationException::withMessages([
+                    'dependent_id' => 'The selected patient could not be found.',
+                ]);
             }
-            $current = $current->parent;
-        }
 
-        $dependent->update([
-            'parent_id' => $patient->id,
-            'phone' => null,
-            'country_code' => $patient->country_code ?? $dependent->country_code ?? 'IN',
-            'country_calling_code' => $patient->country_calling_code ?? $dependent->country_calling_code ?? '91',
-            'city' => $patient->city,
-            'address' => $patient->address,
-        ]);
+            if ($lockedDependent->parent_id !== null) {
+                throw ValidationException::withMessages([
+                    'dependent_id' => 'This patient is already linked to another account. Please unlink them first.',
+                ]);
+            }
+
+            if ($lockedDependent->children()->exists()) {
+                throw ValidationException::withMessages([
+                    'dependent_id' => 'This patient has their own dependents and cannot be linked as a dependent.',
+                ]);
+            }
+
+            if ($lockedParent->parent_id !== null) {
+                throw ValidationException::withMessages([
+                    'dependent_id' => 'A dependent patient account cannot have dependents.',
+                ]);
+            }
+
+            // Check for circular dependency
+            $visitedIds = [];
+            $current = $lockedParent;
+            while ($current !== null) {
+                if ($current->id === $lockedDependent->id || in_array($current->id, $visitedIds, true)) {
+                    throw ValidationException::withMessages([
+                        'dependent_id' => 'This would create a circular relationship.',
+                    ]);
+                }
+
+                $visitedIds[] = $current->id;
+                $current = $current->parent_id !== null ? Patient::query()->find($current->parent_id) : null;
+            }
+
+            $lockedDependent->update([
+                'parent_id' => $lockedParent->id,
+                'phone' => null,
+                'country_code' => $lockedParent->country_code ?? $lockedDependent->country_code ?? 'IN',
+                'country_calling_code' => $lockedParent->country_calling_code ?? $lockedDependent->country_calling_code ?? '91',
+                'city' => $lockedParent->city,
+                'address' => $lockedParent->address,
+            ]);
+
+            return [$lockedParent->name, $lockedDependent->name];
+        });
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => "{$dependent->name} successfully added as a dependent under {$patient->name}'s account.",
+            'message' => "{$dependentName} successfully added as a dependent under {$parentName}'s account.",
         ]);
     }
 
@@ -944,6 +1023,17 @@ class PatientController extends Controller
      */
     public function unlink(Request $request, Patient $patient): RedirectResponse
     {
+        if ($patient->parent_id === null) {
+            $message = "{$patient->name} is already a standalone primary account and cannot be unlinked.";
+
+            return back()
+                ->withErrors(['patient' => $message])
+                ->with('toast', [
+                    'type' => 'error',
+                    'message' => $message,
+                ]);
+        }
+
         $validated = $request->validate([
             'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
             'country_code' => ['nullable', 'string', 'size:2'],
@@ -952,43 +1042,57 @@ class PatientController extends Controller
             'address' => ['required', 'string', 'max:1000', 'not_regex:/[<>]/'],
         ]);
 
-        $parent = $patient->parent;
-        $callingCode = ltrim((string) ($validated['country_calling_code'] ?? $patient->country_calling_code ?? $parent?->country_calling_code ?? '91'), '+') ?: '91';
-        $rawPhone = trim((string) $validated['phone']);
+        $parentName = DB::transaction(function () use ($patient, $validated): string {
+            /** @var Patient $lockedPatient */
+            $lockedPatient = Patient::query()
+                ->with('parent')
+                ->lockForUpdate()
+                ->findOrFail($patient->id);
 
-        if ($rawPhone !== '' && str_starts_with($rawPhone, "+{$callingCode}")) {
-            $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
-        }
-
-        if ($parent && filled($parent->phone)) {
-            $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
-            $submittedDigits = $normalizeDigits($rawPhone);
-            $parentDigits = $normalizeDigits($parent->phone);
-            $submittedFullDigits = $normalizeDigits($callingCode.$rawPhone);
-            $parentFullDigits = $normalizeDigits(($parent->country_calling_code ?? '91').$parent->phone);
-
-            if (
-                ($submittedDigits !== '' && $submittedDigits === $parentDigits)
-                || ($submittedFullDigits !== '' && $submittedFullDigits === $parentFullDigits)
-            ) {
-                return back()->withErrors([
-                    'phone' => "The phone number must be different from {$parent->name}'s phone number.",
+            if ($lockedPatient->parent_id === null) {
+                throw ValidationException::withMessages([
+                    'patient' => "{$lockedPatient->name} is already a standalone primary account and cannot be unlinked.",
                 ]);
             }
-        }
 
-        $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
+            $parent = $lockedPatient->parent;
+            $callingCode = ltrim((string) ($validated['country_calling_code'] ?? $lockedPatient->country_calling_code ?? $parent?->country_calling_code ?? '91'), '+') ?: '91';
+            $rawPhone = trim((string) $validated['phone']);
 
-        $patient->update([
-            'parent_id' => null,
-            'phone' => $rawPhone,
-            'country_code' => strtoupper((string) ($validated['country_code'] ?? $patient->country_code ?? $parent?->country_code ?? 'IN')) ?: 'IN',
-            'country_calling_code' => $callingCode,
-            'city' => filled($validated['city'] ?? null) ? $validated['city'] : null,
-            'address' => $validated['address'],
-        ]);
+            if ($rawPhone !== '' && str_starts_with($rawPhone, "+{$callingCode}")) {
+                $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
+            }
 
-        $parentName = $parent ? $parent->name : 'parent';
+            if ($parent && filled($parent->phone)) {
+                $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+                $submittedDigits = $normalizeDigits($rawPhone);
+                $parentDigits = $normalizeDigits($parent->phone);
+                $submittedFullDigits = $normalizeDigits($callingCode.$rawPhone);
+                $parentFullDigits = $normalizeDigits(($parent->country_calling_code ?? '91').$parent->phone);
+
+                if (
+                    ($submittedDigits !== '' && $submittedDigits === $parentDigits)
+                    || ($submittedFullDigits !== '' && $submittedFullDigits === $parentFullDigits)
+                ) {
+                    throw ValidationException::withMessages([
+                        'phone' => "The phone number must be different from {$parent->name}'s phone number.",
+                    ]);
+                }
+            }
+
+            $this->ensureUniquePhone($rawPhone, $callingCode, $lockedPatient->id);
+
+            $lockedPatient->update([
+                'parent_id' => null,
+                'phone' => $rawPhone,
+                'country_code' => strtoupper((string) ($validated['country_code'] ?? $lockedPatient->country_code ?? $parent?->country_code ?? 'IN')) ?: 'IN',
+                'country_calling_code' => $callingCode,
+                'city' => filled($validated['city'] ?? null) ? $validated['city'] : null,
+                'address' => $validated['address'],
+            ]);
+
+            return $parent ? $parent->name : 'parent';
+        });
 
         return back()->with('toast', [
             'type' => 'success',

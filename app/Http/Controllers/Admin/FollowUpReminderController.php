@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SendFollowUpRemindersRequest;
+use App\Http\Requests\Admin\ToggleFollowUpReminderBlockRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\MedicineBooking;
 use App\Services\FollowUpReminderService;
 use App\Services\SmsGatewayService;
 use Carbon\CarbonImmutable;
@@ -35,13 +37,17 @@ class FollowUpReminderController extends Controller
         }
 
         $appointments = $reminderService->getAppointmentsInRange($fromDate, $toDate);
+        $medicineBookings = $reminderService->getMedicineBookingsInRange($fromDate, $toDate);
 
-        $rows = $appointments->map(function (Appointment $appointment) use ($reminderService, $smsGateway): array {
+        $appointmentRows = $appointments->map(function (Appointment $appointment) use ($reminderService, $smsGateway): array {
             $mobile = $reminderService->resolvePatientMobile($appointment->patient);
             $patientName = $appointment->patient?->name ?? 'Unknown patient';
 
             return [
+                'row_key' => "appointment-{$appointment->id}",
                 'id' => $appointment->id,
+                'source' => 'appointment',
+                'source_label' => 'Appointment',
                 'patient_id' => $appointment->patient_id,
                 'patient_name' => $patientName,
                 'phone' => $appointment->patient?->effectivePhone(),
@@ -50,13 +56,51 @@ class FollowUpReminderController extends Controller
                 'follow_up_day' => $appointment->follow_up_day?->toDateString(),
                 'follow_up_day_formatted' => $appointment->follow_up_day?->format('d M Y'),
                 'follow_up_message_sent' => (bool) $appointment->follow_up_message_sent,
+                'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
                 'sms_preview' => $appointment->follow_up_day !== null
                     ? $smsGateway->buildFollowUpMessage($patientName, $appointment->follow_up_day)
                     : null,
             ];
-        })->values();
+        });
 
-        $pendingRows = $rows->where('follow_up_message_sent', false);
+        $medicineBookingRows = $medicineBookings->map(function (MedicineBooking $booking) use ($reminderService, $smsGateway): array {
+            $mobile = $reminderService->resolvePatientMobile($booking->patient);
+            $patientName = $booking->patient?->name ?? 'Unknown patient';
+            $orderDate = $booking->fulfilled_at?->timezone(BookingSetting::CLINIC_TIMEZONE)
+                ?? $booking->created_at?->timezone(BookingSetting::CLINIC_TIMEZONE);
+
+            return [
+                'row_key' => "medicine_booking-{$booking->id}",
+                'id' => $booking->id,
+                'source' => 'medicine_booking',
+                'source_label' => 'Medicine Booking',
+                'patient_id' => $booking->patient_id,
+                'patient_name' => $patientName,
+                'phone' => $booking->patient?->effectivePhone(),
+                'sms_mobile' => $mobile,
+                'appointment_date' => $orderDate?->format('d M Y'),
+                'follow_up_day' => $booking->follow_up_date?->toDateString(),
+                'follow_up_day_formatted' => $booking->follow_up_date?->format('d M Y'),
+                'follow_up_message_sent' => (bool) $booking->follow_up_message_sent,
+                'follow_up_reminder_blocked' => (bool) $booking->follow_up_reminder_blocked,
+                'sms_preview' => $booking->follow_up_date !== null
+                    ? $smsGateway->buildFollowUpMessage($patientName, $booking->follow_up_date)
+                    : null,
+            ];
+        });
+
+        $rows = $appointmentRows
+            ->concat($medicineBookingRows)
+            ->sortBy([
+                ['follow_up_day', 'asc'],
+                ['patient_name', 'asc'],
+                ['id', 'asc'],
+            ])
+            ->values();
+
+        $unsentRows = $rows->where('follow_up_message_sent', false);
+        $blockedRows = $unsentRows->where('follow_up_reminder_blocked', true);
+        $pendingRows = $unsentRows->where('follow_up_reminder_blocked', false);
         $sendableRows = $pendingRows->filter(fn (array $row): bool => $row['sms_mobile'] !== null);
         $uniqueSendableRecipients = $sendableRows
             ->map(fn (array $row): string => "{$row['patient_id']}|{$row['follow_up_day']}")
@@ -74,6 +118,7 @@ class FollowUpReminderController extends Controller
                 'pending' => $sendableRows->count(),
                 'pending_recipients' => $uniqueSendableRecipients,
                 'sent' => $rows->where('follow_up_message_sent', true)->count(),
+                'blocked' => $blockedRows->count(),
                 'missing_phone' => $pendingRows->filter(fn (array $row): bool => $row['sms_mobile'] === null)->count(),
             ],
             'smsGatewayConfigured' => $smsGateway->isConfigured(),
@@ -139,6 +184,43 @@ class FollowUpReminderController extends Controller
         return $redirect->with('toast', [
             'type' => $result['failed'] > 0 ? 'warn' : 'success',
             'message' => implode(' ', $parts),
+        ]);
+    }
+
+    /**
+     * Block or unblock follow-up SMS reminders for a specific appointment or medicine booking.
+     */
+    public function toggleBlock(
+        ToggleFollowUpReminderBlockRequest $request,
+        string $source,
+        int $recordId,
+    ): RedirectResponse {
+        $blocked = $request->boolean('blocked');
+
+        if ($source === 'appointment') {
+            $record = Appointment::query()->with('patient:id,name')->findOrFail($recordId);
+        } else {
+            $record = MedicineBooking::query()->with('patient:id,name')->findOrFail($recordId);
+        }
+
+        $patientName = $record->patient?->name ?? 'patient';
+
+        if ($record->follow_up_message_sent) {
+            return back()->with('toast', [
+                'type' => 'warn',
+                'message' => "Follow-up SMS for {$patientName} was already sent and cannot be blocked.",
+            ]);
+        }
+
+        $record->update([
+            'follow_up_reminder_blocked' => $blocked,
+        ]);
+
+        return back()->with('toast', [
+            'type' => 'info',
+            'message' => $blocked
+                ? "Follow-up SMS blocked for {$patientName}."
+                : "Follow-up SMS unblocked for {$patientName}.",
         ]);
     }
 

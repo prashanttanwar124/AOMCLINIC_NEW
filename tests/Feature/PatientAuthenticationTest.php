@@ -1,7 +1,12 @@
 <?php
 
 use App\Models\Patient;
+use Illuminate\Cookie\CookieValuePrefix;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpFoundation\Cookie;
 
 test('patient login screen can be rendered on care url', function () {
     expect(route('patient.login', absolute: false))->toBe('/care/login')
@@ -122,4 +127,220 @@ test('patients can log out', function () {
 
     $this->assertGuest('patient');
     $response->assertRedirect(route('patient.login'));
+});
+
+test('patients can stay signed in via remember me with email or phone and standard checkbox values', function () {
+    $patient = Patient::factory()->create([
+        'email' => 'remember-patient@example.com',
+        'phone' => '9876543211',
+        'country_calling_code' => '91',
+        'password' => 'password',
+        'remember_token' => null,
+    ]);
+
+    $recallerName = Auth::guard('patient')->getRecallerName();
+
+    // Standard HTML checkbox value "on" must not fail boolean validation
+    $response = $this->post(route('patient.login.store'), [
+        'email' => $patient->email,
+        'password' => 'password',
+        'remember' => 'on',
+    ]);
+
+    $response->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $response->assertRedirect(route('patient.dashboard', absolute: false));
+    $response->assertCookie($recallerName);
+
+    $patient->refresh();
+    expect($patient->remember_token)->not->toBeNull();
+
+    $recallerCookie = collect($response->headers->getCookies())
+        ->first(fn (Cookie $cookie): bool => $cookie->getName() === $recallerName);
+
+    expect($recallerCookie)->not->toBeNull()
+        ->and($recallerCookie->getExpiresTime())->toBeGreaterThan(now()->addDays(300)->getTimestamp());
+
+    $plainRecaller = CookieValuePrefix::remove(Crypt::decryptString((string) $recallerCookie->getValue()));
+
+    // Simulate expired session / new browser visit carrying only the remember cookie
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('patient.dashboard'))
+        ->assertOk();
+
+    $this->assertAuthenticatedAs($patient, 'patient');
+    expect(Auth::guard('patient')->viaRemember())->toBeTrue();
+
+    // Visiting /care/login while remembered must redirect to /care/dashboard, not admin /dashboard
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('patient.login'))
+        ->assertRedirect(route('patient.dashboard'));
+
+    // Phone login with remember=1 also sets persistent recaller cookie
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $phoneResponse = $this->post(route('patient.login.store'), [
+        'email' => '9876543211',
+        'password' => 'password',
+        'remember' => '1',
+    ]);
+
+    $phoneResponse->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $phoneResponse->assertCookie($recallerName);
+});
+
+test('patient login without remember me does not issue a recaller cookie', function () {
+    $patient = Patient::factory()->create();
+    $recallerName = Auth::guard('patient')->getRecallerName();
+
+    $response = $this->post(route('patient.login.store'), [
+        'email' => $patient->email,
+        'password' => 'password',
+        'remember' => '0',
+    ]);
+
+    $response->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $response->assertCookieMissing($recallerName);
+});
+
+test('patients can authenticate using a leading-zero phone number and legacy un-normalized rows', function () {
+    $patient = Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876543215',
+        'country_calling_code' => '91',
+        'password' => 'password',
+    ]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '09876543215',
+        'password' => 'password',
+    ])->assertRedirect(route('patient.dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $this->post(route('patient.logout'));
+
+    // Legacy row without normalized_phone populated still authenticates cleanly
+    DB::table('patients')->where('id', $patient->id)->update(['normalized_phone' => null]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '0 98765-43215',
+        'password' => 'password',
+    ])->assertRedirect(route('patient.dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($patient->fresh(), 'patient');
+});
+
+test('patient login rate limiter normalizes phone variants into the same bucket and validation rejects invalid identifiers', function () {
+    Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876543299',
+        'country_calling_code' => '91',
+        'password' => 'correct-password',
+    ]);
+
+    foreach (['9876543299', '+91-9876543299', '09876543299', '98765 43299'] as $variant) {
+        $this->post(route('patient.login.store'), [
+            'email' => $variant,
+            'password' => 'wrong-password',
+        ])->assertSessionHasErrors('email');
+    }
+
+    // Non-email garbage string fails validation AND counts toward the same normalized phone bucket
+    $this->post(route('patient.login.store'), [
+        'email' => '9876543299a',
+        'password' => 'wrong-password',
+    ])->assertSessionHasErrors('email');
+
+    // 6th request within 1 minute is rate-limited even with the correct password
+    $this->post(route('patient.login.store'), [
+        'email' => '9876543299',
+        'password' => 'correct-password',
+    ])->assertTooManyRequests();
+
+    $this->assertGuest('patient');
+});
+
+test('phone login resolves shared phone accounts safely by password and primary preference and fails safely on ambiguity', function () {
+    // Primary + dependent with same phone and different passwords
+    $primary = Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876501111',
+        'country_calling_code' => '91',
+        'password' => 'primary-pass',
+        'parent_id' => null,
+    ]);
+
+    $dependent = Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876501111',
+        'country_calling_code' => '91',
+        'password' => 'dependent-pass',
+        'parent_id' => $primary->id,
+    ]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '9876501111',
+        'password' => 'dependent-pass',
+    ])->assertRedirect(route('patient.dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($dependent, 'patient');
+    $this->post(route('patient.logout'));
+
+    // Primary + dependent with same phone and same password prefers primary
+    $sharedPrimary = Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876502222',
+        'country_calling_code' => '91',
+        'password' => 'shared-pass',
+        'parent_id' => null,
+    ]);
+
+    Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876502222',
+        'country_calling_code' => '91',
+        'password' => 'shared-pass',
+        'parent_id' => $sharedPrimary->id,
+    ]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '9876502222',
+        'password' => 'shared-pass',
+    ])->assertRedirect(route('patient.dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($sharedPrimary, 'patient');
+    $this->post(route('patient.logout'));
+
+    // Two distinct primary accounts with identical phone and identical password fail safely
+    Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876503333',
+        'country_calling_code' => '91',
+        'password' => 'duplicate-pass',
+        'parent_id' => null,
+    ]);
+
+    Patient::factory()->create([
+        'email' => null,
+        'phone' => '9876503333',
+        'country_calling_code' => '91',
+        'password' => 'duplicate-pass',
+        'parent_id' => null,
+    ]);
+
+    $this->post(route('patient.login.store'), [
+        'email' => '9876503333',
+        'password' => 'duplicate-pass',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest('patient');
 });

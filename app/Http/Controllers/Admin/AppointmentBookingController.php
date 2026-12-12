@@ -7,6 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreAdminAppointmentRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\Patient;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,11 +45,15 @@ class AppointmentBookingController extends Controller
     public function store(StoreAdminAppointmentRequest $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validated();
+        $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE)->startOfDay();
+        $appointmentDateString = $appointmentDate->toDateString();
 
-        $appointment = DB::transaction(function () use ($validated): Appointment {
+        $appointment = DB::transaction(function () use ($validated, $appointmentDateString): Appointment {
             $slot = Appointment::slotForSession($validated['appointment_session']);
             $selectedToken = (int) $validated['appointment_number'];
             $patientId = (int) $validated['patient_id'];
+
+            Patient::query()->whereKey($patientId)->lockForUpdate()->firstOrFail();
 
             $existingUpcoming = Appointment::activeUpcomingForPatient($patientId, lockForUpdate: true);
 
@@ -58,7 +65,7 @@ class AppointmentBookingController extends Controller
 
             $slotAppointments = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $validated['appointment_date'])
+                ->whereDate('appointment_date', $appointmentDateString)
                 ->where('slot', $slot)
                 ->lockForUpdate()
                 ->get();
@@ -82,16 +89,22 @@ class AppointmentBookingController extends Controller
                 ? Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString()
                 : ($hasPriorAppointment ? 'Follow Up' : 'New');
 
-            return Appointment::query()->create([
-                'patient_id' => $patientId,
-                'appointment_date' => $validated['appointment_date'],
-                'appointment_number' => (string) $selectedToken,
-                'appointment_order' => $selectedToken,
-                'slot' => $slot,
-                'appointment_type' => $appointmentType,
-                'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
-                'status' => 'pending',
-            ]);
+            try {
+                return Appointment::query()->create([
+                    'patient_id' => $patientId,
+                    'appointment_date' => $appointmentDateString,
+                    'appointment_number' => (string) $selectedToken,
+                    'appointment_order' => $selectedToken,
+                    'slot' => $slot,
+                    'appointment_type' => $appointmentType,
+                    'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
+                    'status' => 'pending',
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                ]);
+            }
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
@@ -128,7 +141,8 @@ class AppointmentBookingController extends Controller
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
-            ->whereBetween('appointment_date', [$startDate->toDateString(), $lastDate->toDateString()])
+            ->whereDate('appointment_date', '>=', $startDate->toDateString())
+            ->whereDate('appointment_date', '<=', $lastDate->toDateString())
             ->get()
             ->groupBy(
                 fn (Appointment $appointment): string => "{$appointment->appointment_date->toDateString()}-".Str::lower(Appointment::sessionLabelForSlot($appointment->slot))

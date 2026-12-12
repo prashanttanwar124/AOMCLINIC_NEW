@@ -6,6 +6,7 @@ import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
+import type { InputNumberInputEvent } from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
@@ -116,7 +117,9 @@ const canTeleportActions = useAdminHeaderTeleport();
 // Filter values
 const searchFilter = ref(props.filters.search ?? '');
 const statusFilter = ref<string | null>(props.filters.status || null);
-const paymentStatusFilter = ref<string | null>(props.filters.payment_status || null);
+const paymentStatusFilter = ref<string | null>(
+    props.filters.payment_status || null,
+);
 
 // Dialog state
 const showDialog = ref(false);
@@ -235,9 +238,7 @@ function setParcelDispatchStatus(
     quickUpdateParcel(parcel, { parcel_status: nextStatus });
 }
 
-function handleParcelAmountInput(event: {
-    value: string | number | null;
-}): void {
+function handleParcelAmountInput(event: InputNumberInputEvent): void {
     const parsed = Number(event.value);
 
     if (!Number.isNaN(parsed) && parsed >= 0) {
@@ -265,6 +266,7 @@ function viewPatientHistory(patientId: number | null): void {
     if (!patientId) {
         return;
     }
+
     historyPatientId.value = patientId;
     showHistorySidebar.value = true;
 }
@@ -273,7 +275,7 @@ function viewPatientHistory(patientId: number | null): void {
 const form = useForm({
     patient_id: null as number | null,
     parcel_status: 'order_received',
-    parcel_date: new Date() as Date | string,
+    parcel_date: new Date() as Date | null,
     amount: 0,
     payment_status: 'unpaid',
     medicines: [] as string[],
@@ -281,7 +283,7 @@ const form = useForm({
     complaints: '',
     days_prescription: null as number | null,
     notes: '',
-    delivered_date: null as Date | string | null,
+    delivered_date: null as Date | null,
     instructions_given: false,
     instruction_note: '',
 });
@@ -309,8 +311,8 @@ const instructionsOptions = [
 const hasActiveFilters = computed(() => {
     return Boolean(
         searchFilter.value.trim() ||
-            statusFilter.value ||
-            paymentStatusFilter.value,
+        statusFilter.value ||
+        paymentStatusFilter.value,
     );
 });
 
@@ -318,7 +320,9 @@ const computedSummary = computed<ParcelsSummary>(() => {
     if (props.summary) {
         return props.summary;
     }
+
     const rows = props.parcels.data;
+
     return {
         total: props.parcels.total,
         delivered: rows.filter((r) => r.parcel_status === 'delivered').length,
@@ -342,12 +346,16 @@ function parseLocalDate(dateStr: string | null | undefined): Date | null {
     if (!dateStr) {
         return null;
     }
+
     const clean = dateStr.split('T')[0];
     const parts = clean.split('-').map(Number);
+
     if (parts.length === 3 && !parts.some(Number.isNaN)) {
         return new Date(parts[0], parts[1] - 1, parts[2]);
     }
+
     const fallback = new Date(dateStr);
+
     return Number.isNaN(fallback.getTime()) ? null : fallback;
 }
 
@@ -355,14 +363,17 @@ function toDateString(date: Date): string {
     const year = date.getFullYear();
     const month = `${date.getMonth() + 1}`.padStart(2, '0');
     const day = `${date.getDate()}`.padStart(2, '0');
+
     return `${year}-${month}-${day}`;
 }
 
 function formatDisplayDate(dateStr: string | null | undefined): string {
     const parsed = parseLocalDate(dateStr);
+
     if (!parsed) {
         return dateStr || '—';
     }
+
     return new Intl.DateTimeFormat('en-IN', {
         day: '2-digit',
         month: 'short',
@@ -374,6 +385,7 @@ function getInitials(name: string | null | undefined): string {
     if (!name) {
         return 'PT';
     }
+
     return (
         name
             .split(' ')
@@ -402,6 +414,7 @@ watch(selectedPatient, (newVal, oldVal) => {
         const isChangedPatient = !oldVal || oldVal.id !== newVal.id;
         form.patient_id = newVal.id;
         const autoAddress = newVal.delivery_address || newVal.address || '';
+
         if (!isEditMode.value || !form.address || isChangedPatient) {
             if (autoAddress || !isEditMode.value) {
                 form.address = autoAddress;
@@ -425,7 +438,11 @@ function selectDependentForParcel(child: {
         email: selectedPatient.value?.email ?? null,
         phone: child.phone ?? selectedPatient.value?.phone ?? null,
         address: child.address ?? selectedPatient.value?.address ?? null,
-        delivery_address: child.address ?? selectedPatient.value?.delivery_address ?? selectedPatient.value?.address ?? null,
+        delivery_address:
+            child.address ??
+            selectedPatient.value?.delivery_address ??
+            selectedPatient.value?.address ??
+            null,
         parent_name: child.parent_name,
         children: [],
         label: `${child.name} (#${child.id}) [Dependent of ${child.parent_name}]`,
@@ -516,9 +533,11 @@ watch(searchFilter, (val) => {
     if (val.trim() === (props.filters.search ?? '').trim()) {
         return;
     }
+
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
+
     searchDebounceTimer = setTimeout(() => {
         applyFilters();
     }, 320);
@@ -538,7 +557,13 @@ function clearFilters(): void {
 }
 
 function quickFilterBy(
-    type: 'all' | 'order_received' | 'dispatched' | 'in_transit' | 'delivered' | 'unpaid',
+    type:
+        | 'all'
+        | 'order_received'
+        | 'dispatched'
+        | 'in_transit'
+        | 'delivered'
+        | 'unpaid',
 ): void {
     if (type === 'all') {
         statusFilter.value = null;
@@ -551,6 +576,7 @@ function quickFilterBy(
         paymentStatusFilter.value = null;
         statusFilter.value = statusFilter.value === type ? null : type;
     }
+
     applyFilters();
 }
 
@@ -558,12 +584,15 @@ const activeQuickSegment = computed(() => {
     if (paymentStatusFilter.value === 'unpaid' && !statusFilter.value) {
         return 'unpaid';
     }
+
     if (statusFilter.value && !paymentStatusFilter.value) {
         return statusFilter.value;
     }
+
     if (!statusFilter.value && !paymentStatusFilter.value) {
         return 'all';
     }
+
     return '';
 });
 
@@ -572,6 +601,7 @@ function goToPage(url: string | null): void {
     if (!url) {
         return;
     }
+
     router.get(
         url,
         {
@@ -649,6 +679,7 @@ function deleteParcel(parcel: CourierParcelItem): void {
 // Formatters for status labels & severity colors
 function getStatusLabel(status: string): string {
     const found = statusOptions.find((o) => o.value === status);
+
     return found ? found.label : status;
 }
 
@@ -673,11 +704,13 @@ function getStatusSeverity(
 
 function getPaymentStatusLabel(status: string): string {
     const found = paymentStatusOptions.find((o) => o.value === status);
+
     return found ? found.label : status;
 }
 
 function formatCurrency(amount: string | number): string {
     const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+
     return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',
@@ -1074,7 +1107,8 @@ function formatCurrency(amount: string | number): string {
                 >
                     <span class="pagination-summary">
                         Showing
-                        <strong>{{ props.parcels.from ?? 1 }}</strong>–<strong>{{
+                        <strong>{{ props.parcels.from ?? 1 }}</strong
+                        >–<strong>{{
                             props.parcels.to ?? props.parcels.data.length
                         }}</strong>
                         of <strong>{{ props.parcels.total }}</strong>
@@ -1594,6 +1628,7 @@ function formatCurrency(amount: string | number): string {
             v-model:visible="showDialog"
             :header="isEditMode ? 'Edit Courier Parcel' : 'Add Courier Parcel'"
             :modal="true"
+            dismissable-mask
             class="courier-dialog"
             :style="{ width: '38rem', maxWidth: '95vw' }"
             :breakpoints="{ '640px': '96vw' }"
@@ -1606,7 +1641,11 @@ function formatCurrency(amount: string | number): string {
                             Select Patient <span class="required">*</span>
                         </label>
                         <AutoComplete
-                            v-if="!selectedPatient || typeof selectedPatient !== 'object' || !selectedPatient.id"
+                            v-if="
+                                !selectedPatient ||
+                                typeof selectedPatient !== 'object' ||
+                                !selectedPatient.id
+                            "
                             id="patient-search"
                             v-model="selectedPatient"
                             :suggestions="patientSuggestions"
@@ -1618,10 +1657,7 @@ function formatCurrency(amount: string | number): string {
                         />
 
                         <!-- Selected Patient Banner -->
-                        <div
-                            v-else
-                            class="selected-patient-banner"
-                        >
+                        <div v-else class="selected-patient-banner">
                             <div class="selected-patient-banner__left">
                                 <Avatar
                                     :label="getInitials(selectedPatient.name)"
@@ -1630,7 +1666,9 @@ function formatCurrency(amount: string | number): string {
                                 />
                                 <div class="selected-patient-banner__info">
                                     <div class="selected-patient-banner__title">
-                                        <strong>{{ selectedPatient.name }}</strong>
+                                        <strong>{{
+                                            selectedPatient.name
+                                        }}</strong>
                                         <span class="patient-id-badge"
                                             >#{{ selectedPatient.id }}</span
                                         >
@@ -1651,16 +1689,24 @@ function formatCurrency(amount: string | number): string {
                                         </span>
                                     </div>
                                     <div
-                                        v-if="!isEditMode && selectedPatient.children && selectedPatient.children.length > 0"
+                                        v-if="
+                                            !isEditMode &&
+                                            selectedPatient.children &&
+                                            selectedPatient.children.length > 0
+                                        "
                                         class="parcel-dependents-row"
                                     >
-                                        <span class="parcel-dependents-label">Switch to dependent:</span>
+                                        <span class="parcel-dependents-label"
+                                            >Switch to dependent:</span
+                                        >
                                         <button
                                             v-for="child in selectedPatient.children"
                                             :key="child.id"
                                             type="button"
                                             class="parcel-dependent-chip"
-                                            @click="selectDependentForParcel(child)"
+                                            @click="
+                                                selectDependentForParcel(child)
+                                            "
                                         >
                                             <i class="pi pi-user"></i>
                                             {{ child.name }}
@@ -1677,7 +1723,9 @@ function formatCurrency(amount: string | number): string {
                                     outlined
                                     size="small"
                                     class="btn-auto"
-                                    @click="viewPatientHistory(selectedPatient.id)"
+                                    @click="
+                                        viewPatientHistory(selectedPatient.id)
+                                    "
                                 />
                                 <Button
                                     v-if="!isEditMode"
@@ -1723,6 +1771,7 @@ function formatCurrency(amount: string | number): string {
                                 date-format="yy-mm-dd"
                                 placeholder="Select Date"
                                 show-icon
+                                icon-display="input"
                                 fluid
                             />
                             <InputError :message="form.errors.parcel_date" />
@@ -1786,7 +1835,10 @@ function formatCurrency(amount: string | number): string {
                         </div>
 
                         <div class="field">
-                            <label for="parcel-days-prescription" class="form-label">
+                            <label
+                                for="parcel-days-prescription"
+                                class="form-label"
+                            >
                                 Prescription for Number of Days
                             </label>
                             <InputNumber
@@ -1799,7 +1851,9 @@ function formatCurrency(amount: string | number): string {
                                 placeholder="e.g., 15 days"
                                 fluid
                             />
-                            <InputError :message="form.errors.days_prescription" />
+                            <InputError
+                                :message="form.errors.days_prescription"
+                            />
                         </div>
                     </div>
 
@@ -1824,7 +1878,9 @@ function formatCurrency(amount: string | number): string {
                         <div class="address-label-row">
                             <label for="parcel-address" class="form-label">
                                 Delivery Address
-                                <span class="address-auto-badge">Auto-filled from patient profile</span>
+                                <span class="address-auto-badge"
+                                    >Auto-filled from patient profile</span
+                                >
                             </label>
                         </div>
                         <Textarea
@@ -2019,13 +2075,18 @@ function formatCurrency(amount: string | number): string {
 }
 
 .summary-card:hover {
-    border-color: color-mix(in srgb, var(--primary-color) 50%, var(--surface-border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 50%,
+        var(--surface-border)
+    );
     transform: translateY(-1px);
 }
 
 .summary-card.is-active {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 18%, transparent);
+    box-shadow: 0 0 0 2px
+        color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
 .summary-card__icon {
@@ -2215,7 +2276,11 @@ function formatCurrency(amount: string | number): string {
     padding: 0.32rem 0.7rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 65%,
+        var(--surface-card)
+    );
     color: var(--text-secondary-color);
     font-family: inherit;
     font-size: 0.76rem;
@@ -2261,7 +2326,9 @@ function formatCurrency(amount: string | number): string {
     text-align: left;
     font-family: inherit;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .parcel-directory-item:last-child {
@@ -2273,7 +2340,11 @@ function formatCurrency(amount: string | number): string {
 }
 
 .parcel-directory-item.is-selected {
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
     border-left-color: var(--primary-color);
 }
 
@@ -2352,7 +2423,11 @@ function formatCurrency(amount: string | number): string {
 }
 
 .parcel-pagination-bar {
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
 }
 
 .action-icon-btn {
@@ -2365,7 +2440,11 @@ function formatCurrency(amount: string | number): string {
     width: 3.5rem;
     height: 3.5rem;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
@@ -2498,8 +2577,16 @@ function formatCurrency(amount: string | number): string {
 }
 
 .parcel-fee-highlight.is-paid {
-    border-color: color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 25%,
+        var(--surface-border)
+    );
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
 }
 
 .parcel-fee-highlight__label {
@@ -2546,7 +2633,11 @@ function formatCurrency(amount: string | number): string {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--primary-color) 12%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     display: grid;
     place-items: center;
@@ -2582,7 +2673,11 @@ function formatCurrency(amount: string | number): string {
     padding: 0.75rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
 }
 
 .dispatch-step {
@@ -2597,12 +2692,19 @@ function formatCurrency(amount: string | number): string {
     background: transparent;
     font-family: inherit;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        transform 0.12s ease;
 }
 
 .dispatch-step:hover:not(:disabled) {
     background: var(--surface-card);
-    border-color: color-mix(in srgb, var(--primary-color) 35%, var(--surface-border));
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 35%,
+        var(--surface-border)
+    );
     transform: translateY(-1px);
 }
 
@@ -2709,7 +2811,11 @@ function formatCurrency(amount: string | number): string {
     padding: 0.8rem 0.95rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
 }
 
 .detail-info-tile--full {
@@ -2779,7 +2885,11 @@ function formatCurrency(amount: string | number): string {
     padding: 0.38rem 0.72rem;
     border-radius: 6px;
     border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 55%,
+        var(--surface-card)
+    );
     color: var(--text-color);
     font-size: 0.84rem;
     font-weight: 600;
@@ -2805,12 +2915,20 @@ function formatCurrency(amount: string | number): string {
 }
 
 .parcel-callout--neutral {
-    background: color-mix(in srgb, var(--surface-ground) 45%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--surface-ground) 45%,
+        var(--surface-card)
+    );
 }
 
 .parcel-callout--primary {
     border-left: 3px solid var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 5%,
+        var(--surface-card)
+    );
 }
 
 .parcel-callout__label {
@@ -2905,8 +3023,13 @@ function formatCurrency(amount: string | number): string {
     gap: 1rem;
     padding: 0.85rem 1rem;
     border-radius: 10px;
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
-    border: 1px solid color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
     flex-wrap: wrap;
 }
 

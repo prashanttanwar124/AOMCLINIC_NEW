@@ -342,3 +342,88 @@ test('booking settings records and preserves clinic closure history for past, ca
     expect(ClinicClosureHistory::query()->find($futureEntry->id))->toBeNull()
         ->and(ClinicClosureHistory::query()->count())->toBe(2);
 });
+
+test('deleted closure history record is not resurrected on booking settings index reload and duplicate dates and cleared reasons are handled properly', function () {
+    $this->travelTo(Carbon::parse('2026-12-10 10:00:00', 'Asia/Kolkata'));
+
+    $admin = User::factory()->create();
+    $admin->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+    $admin->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
+
+    $basePayload = [
+        'morning_slot_capacity' => 20,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'morning_opening_time' => '09:30',
+        'morning_closing_time' => '13:30',
+        'evening_opening_time' => '17:00',
+        'evening_closing_time' => '20:30',
+        'closed_days' => [],
+        'notice_enabled' => false,
+        'notice_text' => null,
+    ];
+
+    // 1. Closing time <= opening time must be rejected
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'morning_opening_time' => '13:00',
+            'morning_closing_time' => '09:00',
+            'evening_opening_time' => '20:00',
+            'evening_closing_time' => '20:00',
+            'clinic_closures' => [],
+        ])
+        ->assertSessionHasErrors(['morning_closing_time', 'evening_closing_time']);
+
+    // 2. Duplicate closure dates are merged into one deduplicated entry
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'clinic_closures' => [
+                ['date' => '2026-12-20', 'slot' => ['Morning'], 'reason' => 'Staff training'],
+                ['date' => '2026-12-20', 'slot' => ['Evening'], 'reason' => 'Staff training'],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $settings = BookingSetting::current();
+    expect($settings->clinic_closures)->toBe([
+        ['date' => '2026-12-20', 'slot' => ['Morning', 'Evening'], 'reason' => 'Staff training'],
+    ]);
+
+    $entry = ClinicClosureHistory::query()->whereDate('closure_date', '2026-12-20')->firstOrFail();
+    expect($entry->slots)->toBe(['Morning', 'Evening'])
+        ->and($entry->reason)->toBe('Staff training');
+
+    // 3. Clearing a saved reason updates history reason to null
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            ...$basePayload,
+            'clinic_closures' => [
+                ['date' => '2026-12-20', 'slot' => ['Morning', 'Evening'], 'reason' => ''],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($entry->fresh()->reason)->toBeNull();
+
+    // 4. Deleting a closure history record stays deleted even when date is still in clinic_closures and index is reloaded
+    $this->actingAs($admin)
+        ->delete(route('admin.booking-settings.closure-history.destroy', $entry))
+        ->assertRedirect();
+
+    expect(ClinicClosureHistory::query()->find($entry->id))->toBeNull();
+
+    $this->actingAs($admin)
+        ->get(route('admin.booking-settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookingSettings')
+            ->has('closureHistory', 0)
+        );
+
+    expect(ClinicClosureHistory::query()->count())->toBe(0);
+});

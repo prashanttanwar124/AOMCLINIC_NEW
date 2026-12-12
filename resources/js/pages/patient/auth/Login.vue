@@ -4,14 +4,12 @@ import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import { ref } from 'vue';
 import { store } from '@/actions/App/Http/Controllers/Patient/Auth/AuthenticatedPatientSessionController';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
-import {
-    privacy as privacyRoute,
-    terms as termsRoute,
-} from '@/routes/legal';
+import { privacy as privacyRoute, terms as termsRoute } from '@/routes/legal';
 import { request as forgotPassword } from '@/routes/patient/password';
 
 defineOptions({
@@ -26,6 +24,8 @@ defineOptions({
 defineProps<{
     status?: string | null;
 }>();
+
+const remember = ref(false);
 </script>
 
 <template>
@@ -88,9 +88,15 @@ defineProps<{
                 </div>
 
                 <div class="remember-row">
-                    <Checkbox input-id="remember" name="remember" binary />
+                    <Checkbox v-model="remember" input-id="remember" binary />
+                    <input
+                        type="hidden"
+                        name="remember"
+                        :value="remember ? '1' : '0'"
+                    />
                     <label for="remember">Keep me signed in</label>
                 </div>
+                <InputError :message="errors.remember" />
 
                 <Button
                     type="submit"

@@ -315,14 +315,14 @@ test('booking page includes bookable family members in props', function () {
             ->where('bookablePatients.1.name', 'Parent Name (Self)')
         );
 
-    // Dependent sees themselves and their parent
+    // Dependent sees ONLY themselves (isolated from parent/siblings)
     $responseChild = $this->actingAs($dependent, 'patient')->get(route('patient.appointments.create'));
     $responseChild->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('patient/Booking')
-            ->has('bookablePatients', 2)
+            ->has('bookablePatients', 1)
+            ->where('bookablePatients.0.id', $dependent->id)
             ->where('bookablePatients.0.name', 'Child Dependent (Self)')
-            ->where('bookablePatients.1.name', 'Parent Name (Account Holder)')
         );
 });
 
@@ -1090,4 +1090,274 @@ test('evening booking closes 15 minutes before evening session end and unlocks t
 
     expect(Appointment::query()->whereBelongsTo($patient)->first()?->appointment_date?->toDateString())
         ->toBe('2026-12-03');
+});
+
+test('dependent cannot view, book, update, or cancel parent or sibling appointments', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00', 'Asia/Kolkata'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $parent = Patient::factory()->create(['name' => 'Parent Account']);
+    $dependent = Patient::factory()->create([
+        'name' => 'Dependent One',
+        'parent_id' => $parent->id,
+    ]);
+    $sibling = Patient::factory()->create([
+        'name' => 'Dependent Two',
+        'parent_id' => $parent->id,
+    ]);
+
+    $parentAppointment = Appointment::factory()->create([
+        'patient_id' => $parent->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $siblingAppointment = Appointment::factory()->create([
+        'patient_id' => $sibling->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $ownAppointment = Appointment::factory()->create([
+        'patient_id' => $dependent->id,
+        'appointment_date' => '2026-07-11',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    // Dependent only sees themselves on booking page and only their own appointment on appointments page
+    $this->actingAs($dependent, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Booking')
+            ->has('bookablePatients', 1)
+            ->where('bookablePatients.0.id', $dependent->id)
+        );
+
+    $this->actingAs($dependent, 'patient')
+        ->get(route('patient.appointments.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient/Appointments')
+            ->has('upcomingAppointments', 1)
+            ->where('upcomingAppointments.0.id', $ownAppointment->id)
+            ->has('familyMembers', 0)
+        );
+
+    // Dependent cannot book for parent or sibling
+    $this->actingAs($dependent, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $parent->id,
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('patient_id');
+
+    $this->actingAs($dependent, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $sibling->id,
+            'appointment_date' => '2026-07-11',
+            'appointment_session' => 'evening',
+            'appointment_number' => 2,
+        ])
+        ->assertSessionHasErrors('patient_id');
+
+    // Dependent cannot edit or cancel parent or sibling appointments
+    $this->actingAs($dependent, 'patient')
+        ->patch(route('patient.appointments.update', $parentAppointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 3,
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($dependent, 'patient')
+        ->patch(route('patient.appointments.update', $siblingAppointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 3,
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($dependent, 'patient')
+        ->delete(route('patient.appointments.destroy', $parentAppointment))
+        ->assertForbidden();
+
+    $this->actingAs($dependent, 'patient')
+        ->delete(route('patient.appointments.destroy', $siblingAppointment))
+        ->assertForbidden();
+
+    expect(Appointment::query()->whereKey($parentAppointment->id)->exists())->toBeTrue()
+        ->and(Appointment::query()->whereKey($siblingAppointment->id)->exists())->toBeTrue();
+});
+
+test('patient appointment create and update reject non-Y-m-d date formats and overly long reasons', function (string $invalidDate) {
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00', 'Asia/Kolkata'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'morning_opening_time' => '10:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '17:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => $invalidDate,
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertSessionHasErrors('appointment_date');
+
+    $existing = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->patch(route('patient.appointments.update', $existing), [
+            'appointment_date' => $invalidDate,
+            'appointment_session' => 'evening',
+            'appointment_number' => 2,
+        ])
+        ->assertSessionHasErrors('appointment_date');
+})->with([
+    'datetime string' => '2026-07-10 12:00:00',
+    'iso8601 timestamp' => '2026-07-10T09:00:00Z',
+    'relative phrase' => 'tomorrow',
+    'slashed format' => '2026/07/10',
+]);
+
+test('patient appointment create rejects reason_for_visit longer than 1000 characters', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00', 'Asia/Kolkata'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'patient_id' => $patient->id,
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+            'reason_for_visit' => str_repeat('a', 1001),
+        ])
+        ->assertSessionHasErrors('reason_for_visit');
+});
+
+test('dateOptions excludes booked tokens on the last open day and when booking_open_days is 1', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00', 'Asia/Kolkata'));
+
+    $settings = BookingSetting::query()->create([
+        'morning_slot_capacity' => 3,
+        'evening_slot_capacity' => 3,
+        'morning_opening_time' => '09:00:00',
+        'morning_closing_time' => '14:00:00',
+        'evening_opening_time' => '16:00:00',
+        'evening_closing_time' => '21:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 1,
+    ]);
+
+    Appointment::factory()->create([
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    // When booking_open_days is 1, today is both startDate and lastDate
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 1)
+            ->where('dateOptions.0.value', '2026-07-10')
+            ->where('dateOptions.0.sessions.0.availableTokens', [2, 3])
+            ->where('dateOptions.0.sessions.0.remaining', 2)
+        );
+
+    // When booking_open_days is 2, token booked on lastDate (2026-07-11) must also be excluded
+    $settings->update(['booking_open_days' => 2]);
+
+    Appointment::factory()->create([
+        'appointment_date' => '2026-07-11',
+        'appointment_number' => '2',
+        'appointment_order' => 2,
+        'slot' => Appointment::SLOT_EVENING,
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('dateOptions', 2)
+            ->where('dateOptions.1.value', '2026-07-11')
+            ->where('dateOptions.1.sessions.1.availableTokens', [1, 3])
+            ->where('dateOptions.1.sessions.1.remaining', 2)
+        );
+});
+
+test('locked appointment cancel refuses completed appointments', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 08:00:00', 'Asia/Kolkata'));
+
+    BookingSetting::query()->create([
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $completed = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'complete',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->delete(route('patient.appointments.destroy', $completed))
+        ->assertSessionHasErrors('appointment');
+
+    expect(Appointment::query()->whereKey($completed->id)->exists())->toBeTrue();
 });

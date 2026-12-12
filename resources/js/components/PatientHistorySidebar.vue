@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import Drawer from 'primevue/drawer';
-import Button from 'primevue/button';
 import Tag from 'primevue/tag';
 import { ref, watch } from 'vue';
-import http from '@/lib/http';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
+import http from '@/lib/http';
 
 type TimelineItem = {
-    type: 'appointment' | 'parcel';
+    type: 'appointment' | 'medicine_booking' | 'parcel';
     id: number;
     date: string | null;
     title: string;
     appointment_type?: string | null;
     status?: string | null;
+    status_key?: string | null;
+    fulfillment_label?: string | null;
+    improvement_percentage?: number | null;
+    payment_type?: string | null;
     amount?: string | number | null;
     slot?: string | null;
     parcel_status?: string | null;
@@ -60,10 +63,16 @@ const patientInfo = ref<PatientInfo | null>(null);
 const timelineData = ref<TimelineItem[]>([]);
 
 async function fetchHistory() {
-    if (!props.patientId) return;
+    if (!props.patientId) {
+        return;
+    }
+
     loading.value = true;
+
     try {
-        const { data } = await http.get(PatientController.history({ patient: props.patientId }).url);
+        const { data } = await http.get(
+            PatientController.history({ patient: props.patientId }).url,
+        );
         patientInfo.value = data.patient || null;
         timelineData.value = data.timeline || [];
     } catch (error) {
@@ -73,21 +82,43 @@ async function fetchHistory() {
     }
 }
 
-watch([visible, () => props.patientId], ([newVisible, newId]) => {
-    if (newVisible && newId) {
-        fetchHistory();
-    } else if (!newVisible) {
-        // Reset state on close
-        patientInfo.value = null;
-        timelineData.value = [];
-    }
-}, { immediate: true });
+watch(
+    [visible, () => props.patientId],
+    ([newVisible, newId]) => {
+        if (newVisible && newId) {
+            fetchHistory();
+        } else if (!newVisible) {
+            // Reset state on close
+            patientInfo.value = null;
+            timelineData.value = [];
+        }
+    },
+    { immediate: true },
+);
 
 function getStatusLabel(status: string): string {
-    return status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    return status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+function getMedicineBookingSeverity(
+    status?: string | null,
+): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+    switch (status) {
+        case 'completed':
+            return 'success';
+        case 'ready':
+        case 'dispatched':
+            return 'info';
+        case 'cancelled':
+            return 'danger';
+        default:
+            return 'warn';
+    }
+}
+
+function getParcelSeverity(
+    status: string,
+): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
     switch (status) {
         case 'delivered':
             return 'success';
@@ -121,7 +152,9 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                 </div>
                 <div v-if="patientInfo" class="header-patient-info">
                     <span class="p-name font-bold">{{ patientInfo.name }}</span>
-                    <span class="p-id text-secondary">#{{ patientInfo.id }}</span>
+                    <span class="p-id text-secondary"
+                        >#{{ patientInfo.id }}</span
+                    >
                 </div>
             </div>
         </template>
@@ -132,9 +165,15 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                 <div v-for="n in 3" :key="n" class="skeleton-item">
                     <div class="skeleton-circle animate-pulse"></div>
                     <div class="skeleton-lines">
-                        <div class="skeleton-line h-4 w-3/4 animate-pulse"></div>
-                        <div class="skeleton-line h-3 w-1/2 animate-pulse"></div>
-                        <div class="skeleton-line h-6 w-full animate-pulse mt-2"></div>
+                        <div
+                            class="skeleton-line h-4 w-3/4 animate-pulse"
+                        ></div>
+                        <div
+                            class="skeleton-line h-3 w-1/2 animate-pulse"
+                        ></div>
+                        <div
+                            class="skeleton-line h-6 w-full animate-pulse mt-2"
+                        ></div>
                     </div>
                 </div>
             </div>
@@ -157,7 +196,10 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                 <div v-if="timelineData.length === 0" class="empty-timeline">
                     <i class="pi pi-calendar-times empty-icon"></i>
                     <h4>No history recorded yet</h4>
-                    <p class="text-xs text-secondary">This patient does not have any recorded appointments or courier parcels.</p>
+                    <p class="text-xs text-secondary">
+                        This patient does not have any recorded appointments,
+                        medicine bookings, or courier parcels.
+                    </p>
                 </div>
 
                 <!-- Timeline List -->
@@ -171,14 +213,24 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                         <!-- Left Dot Indicator with icon -->
                         <div class="node-indicator">
                             <div class="node-icon-wrapper">
-                                <i :class="item.type === 'appointment' ? 'pi pi-calendar' : 'pi pi-send'"></i>
+                                <i
+                                    :class="
+                                        item.type === 'appointment'
+                                            ? 'pi pi-calendar'
+                                            : item.type === 'medicine_booking'
+                                              ? 'pi pi-shopping-bag'
+                                              : 'pi pi-send'
+                                    "
+                                ></i>
                             </div>
                         </div>
 
                         <!-- Main Content Card -->
                         <div class="node-card">
                             <div class="node-header">
-                                <h4 class="node-title font-bold">{{ item.title }}</h4>
+                                <h4 class="node-title font-bold">
+                                    {{ item.title }}
+                                </h4>
                                 <span class="node-date text-xxs text-secondary">
                                     <i class="pi pi-clock text-xxs mr-1"></i>
                                     {{ item.date || 'No Date' }}
@@ -192,25 +244,90 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                                     <Tag
                                         v-if="item.appointment_type"
                                         :value="item.appointment_type"
-                                        :severity="item.appointment_type === 'New' ? 'primary' : 'info'"
+                                        :severity="
+                                            item.appointment_type === 'New'
+                                                ? 'primary'
+                                                : 'info'
+                                        "
                                         class="mini-tag"
                                         rounded
                                     />
                                     <Tag
                                         v-if="item.slot"
-                                        :value="item.slot === 'M' ? 'Morning' : 'Evening'"
+                                        :value="
+                                            item.slot === 'M'
+                                                ? 'Morning'
+                                                : 'Evening'
+                                        "
                                         severity="secondary"
                                         class="mini-tag"
                                         rounded
                                     >
                                         <template #icon>
-                                            <i :class="item.slot === 'M' ? 'pi pi-sun text-yellow-500 mr-1' : 'pi pi-moon text-indigo-400 mr-1'" style="font-size: 0.65rem;"></i>
+                                            <i
+                                                :class="
+                                                    item.slot === 'M'
+                                                        ? 'pi pi-sun text-yellow-500 mr-1'
+                                                        : 'pi pi-moon text-indigo-400 mr-1'
+                                                "
+                                                style="font-size: 0.65rem"
+                                            ></i>
                                         </template>
                                     </Tag>
                                     <Tag
                                         v-if="item.status"
                                         :value="item.status.toUpperCase()"
-                                        :severity="item.status.toLowerCase() === 'complete' ? 'success' : 'warn'"
+                                        :severity="
+                                            item.status.toLowerCase() ===
+                                            'complete'
+                                                ? 'success'
+                                                : 'warn'
+                                        "
+                                        class="mini-tag"
+                                        rounded
+                                    />
+                                    <Tag
+                                        v-if="item.amount"
+                                        :value="'₹' + item.amount"
+                                        severity="secondary"
+                                        class="mini-tag font-semibold"
+                                        rounded
+                                    />
+                                </template>
+
+                                <!-- Medicine Booking specific tags -->
+                                <template
+                                    v-else-if="
+                                        item.type === 'medicine_booking'
+                                    "
+                                >
+                                    <Tag
+                                        v-if="item.fulfillment_label"
+                                        :value="item.fulfillment_label"
+                                        severity="info"
+                                        class="mini-tag"
+                                        rounded
+                                    />
+                                    <Tag
+                                        v-if="item.status"
+                                        :value="item.status"
+                                        :severity="
+                                            getMedicineBookingSeverity(
+                                                item.status_key,
+                                            )
+                                        "
+                                        class="mini-tag"
+                                        rounded
+                                    />
+                                    <Tag
+                                        v-if="
+                                            item.improvement_percentage !==
+                                                null &&
+                                            item.improvement_percentage !==
+                                                undefined
+                                        "
+                                        :value="`${item.improvement_percentage}% better`"
+                                        severity="success"
                                         class="mini-tag"
                                         rounded
                                     />
@@ -227,15 +344,27 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                                 <template v-else-if="item.type === 'parcel'">
                                     <Tag
                                         v-if="item.parcel_status"
-                                        :value="getStatusLabel(item.parcel_status)"
-                                        :severity="getParcelSeverity(item.parcel_status)"
+                                        :value="
+                                            getStatusLabel(item.parcel_status)
+                                        "
+                                        :severity="
+                                            getParcelSeverity(
+                                                item.parcel_status,
+                                            )
+                                        "
                                         class="mini-tag"
                                         rounded
                                     />
                                     <Tag
                                         v-if="item.payment_status"
-                                        :value="item.payment_status.toUpperCase()"
-                                        :severity="item.payment_status === 'paid' ? 'success' : 'danger'"
+                                        :value="
+                                            item.payment_status.toUpperCase()
+                                        "
+                                        :severity="
+                                            item.payment_status === 'paid'
+                                                ? 'success'
+                                                : 'danger'
+                                        "
                                         class="mini-tag"
                                         rounded
                                     />
@@ -252,99 +381,347 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
                             <div class="node-body">
                                 <!-- Appointment detail items -->
                                 <template v-if="item.type === 'appointment'">
-                                    <div v-if="item.purpose" class="detail-field">
-                                        <span class="detail-label">Purpose of Visit:</span>
-                                        <p class="detail-val">{{ item.purpose }}</p>
+                                    <div
+                                        v-if="item.purpose"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Purpose of Visit:</span
+                                        >
+                                        <p class="detail-val">
+                                            {{ item.purpose }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.complaint" class="detail-field">
-                                        <span class="detail-label">Chief Complaint:</span>
-                                        <p class="detail-val complaint-text">{{ item.complaint }}</p>
+                                    <div
+                                        v-if="item.complaint"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Chief Complaint:</span
+                                        >
+                                        <p class="detail-val complaint-text">
+                                            {{ item.complaint }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.presenting_complaint" class="detail-field">
-                                        <span class="detail-label">Presenting Complaint:</span>
-                                        <p class="detail-val">{{ item.presenting_complaint }}</p>
+                                    <div
+                                        v-if="item.presenting_complaint"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Presenting Complaint:</span
+                                        >
+                                        <p class="detail-val">
+                                            {{ item.presenting_complaint }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.associated_complaint" class="detail-field">
-                                        <span class="detail-label">Associated Complaint:</span>
-                                        <p class="detail-val">{{ item.associated_complaint }}</p>
+                                    <div
+                                        v-if="item.associated_complaint"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Associated Complaint:</span
+                                        >
+                                        <p class="detail-val">
+                                            {{ item.associated_complaint }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.past_history" class="detail-field">
-                                        <span class="detail-label">Past History:</span>
-                                        <p class="detail-val text-xs text-secondary">{{ item.past_history }}</p>
+                                    <div
+                                        v-if="item.past_history"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Past History:</span
+                                        >
+                                        <p
+                                            class="detail-val text-xs text-secondary"
+                                        >
+                                            {{ item.past_history }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.vitals" class="detail-field vitals-summary-box">
-                                        <span class="detail-label flex items-center gap-sm" style="color: #ef4444; font-size: 0.65rem;">
-                                            <i class="pi pi-heart-fill mr-1 text-xxs"></i>
+                                    <div
+                                        v-if="item.vitals"
+                                        class="detail-field vitals-summary-box"
+                                    >
+                                        <span
+                                            class="detail-label flex items-center gap-sm"
+                                            style="
+                                                color: #ef4444;
+                                                font-size: 0.65rem;
+                                            "
+                                        >
+                                            <i
+                                                class="pi pi-heart-fill mr-1 text-xxs"
+                                            ></i>
                                             Vitals Metrics
                                         </span>
                                         <div class="vitals-grid text-xxs">
-                                            <span v-if="item.vitals.weight"><strong>Weight:</strong> {{ item.vitals.weight }} kg</span>
-                                            <span v-if="item.vitals.temp"><strong>Temp:</strong> {{ item.vitals.temp }}°F</span>
-                                            <span v-if="item.vitals.bp"><strong>BP:</strong> {{ item.vitals.bp }}</span>
-                                            <span v-if="item.vitals.pulse"><strong>Pulse:</strong> {{ item.vitals.pulse }} bpm</span>
-                                            <span v-if="item.vitals.spo2"><strong>SpO2:</strong> {{ item.vitals.spo2 }}%</span>
+                                            <span v-if="item.vitals.weight"
+                                                ><strong>Weight:</strong>
+                                                {{ item.vitals.weight }}
+                                                kg</span
+                                            >
+                                            <span v-if="item.vitals.temp"
+                                                ><strong>Temp:</strong>
+                                                {{ item.vitals.temp }}°F</span
+                                            >
+                                            <span v-if="item.vitals.bp"
+                                                ><strong>BP:</strong>
+                                                {{ item.vitals.bp }}</span
+                                            >
+                                            <span v-if="item.vitals.pulse"
+                                                ><strong>Pulse:</strong>
+                                                {{ item.vitals.pulse }}
+                                                bpm</span
+                                            >
+                                            <span v-if="item.vitals.spo2"
+                                                ><strong>SpO2:</strong>
+                                                {{ item.vitals.spo2 }}%</span
+                                            >
                                         </div>
                                     </div>
-                                    <div v-if="item.diagnosis" class="detail-field">
-                                        <span class="detail-label">Diagnosis:</span>
-                                        <p class="detail-val font-semibold">{{ item.diagnosis }}</p>
+                                    <div
+                                        v-if="item.diagnosis"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Diagnosis:</span
+                                        >
+                                        <p class="detail-val font-semibold">
+                                            {{ item.diagnosis }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.treatment" class="detail-field">
-                                        <span class="detail-label">Treatment Notes:</span>
-                                        <p class="detail-val">{{ item.treatment }}</p>
+                                    <div
+                                        v-if="item.treatment"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Treatment Notes:</span
+                                        >
+                                        <p class="detail-val">
+                                            {{ item.treatment }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.medication_instructions" class="detail-field italic-notes mt-1">
-                                        <span class="detail-label" style="font-size: 0.65rem;">Medication Instructions:</span>
-                                        <p class="detail-val text-xs italic">{{ item.medication_instructions }}</p>
+                                    <div
+                                        v-if="item.medication_instructions"
+                                        class="detail-field italic-notes mt-1"
+                                    >
+                                        <span
+                                            class="detail-label"
+                                            style="font-size: 0.65rem"
+                                            >Medication Instructions:</span
+                                        >
+                                        <p class="detail-val text-xs italic">
+                                            {{ item.medication_instructions }}
+                                        </p>
                                     </div>
-                                    <div v-if="!item.purpose && !item.complaint && !item.presenting_complaint && !item.associated_complaint && !item.past_history && !item.vitals && !item.diagnosis && !item.treatment && !item.medication_instructions && (!item.medicines || !item.medicines.length)" class="detail-field">
-                                        <p class="detail-val text-xs text-secondary italic">No clinical details recorded for this appointment.</p>
+                                    <div
+                                        v-if="
+                                            !item.purpose &&
+                                            !item.complaint &&
+                                            !item.presenting_complaint &&
+                                            !item.associated_complaint &&
+                                            !item.past_history &&
+                                            !item.vitals &&
+                                            !item.diagnosis &&
+                                            !item.treatment &&
+                                            !item.medication_instructions &&
+                                            (!item.medicines ||
+                                                !item.medicines.length)
+                                        "
+                                        class="detail-field"
+                                    >
+                                        <p
+                                            class="detail-val text-xs text-secondary italic"
+                                        >
+                                            No clinical details recorded for
+                                            this appointment.
+                                        </p>
+                                    </div>
+                                </template>
+
+                                <!-- Medicine Booking detail items -->
+                                <template
+                                    v-else-if="
+                                        item.type === 'medicine_booking'
+                                    "
+                                >
+                                    <div
+                                        v-if="item.complaints"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Patient Complaints:</span
+                                        >
+                                        <p class="detail-val complaint-text">
+                                            {{ item.complaints }}
+                                        </p>
+                                    </div>
+                                    <div
+                                        v-if="item.days_prescription"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Prescription Duration:</span
+                                        >
+                                        <p
+                                            class="detail-val text-xs font-semibold"
+                                        >
+                                            {{ item.days_prescription }} days
+                                        </p>
+                                    </div>
+                                    <div
+                                        v-if="item.address"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Delivery Address:</span
+                                        >
+                                        <p
+                                            class="detail-val text-xs text-secondary address-text"
+                                        >
+                                            {{ item.address }}
+                                        </p>
+                                    </div>
+                                    <div
+                                        v-if="item.medication_instructions"
+                                        class="detail-field italic-notes mt-1"
+                                    >
+                                        <span
+                                            class="detail-label"
+                                            style="font-size: 0.65rem"
+                                            >Medication Instructions:</span
+                                        >
+                                        <p class="detail-val text-xs italic">
+                                            {{ item.medication_instructions }}
+                                        </p>
+                                    </div>
+                                    <div v-if="item.notes" class="detail-field">
+                                        <span class="detail-label"
+                                            >Staff Notes:</span
+                                        >
+                                        <p class="detail-val text-xs italic">
+                                            {{ item.notes }}
+                                        </p>
                                     </div>
                                 </template>
 
                                 <!-- Parcel detail items -->
                                 <template v-else-if="item.type === 'parcel'">
-                                    <div v-if="item.complaints" class="detail-field">
-                                        <span class="detail-label">Patient Complaints:</span>
-                                        <p class="detail-val complaint-text">{{ item.complaints }}</p>
+                                    <div
+                                        v-if="item.complaints"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Patient Complaints:</span
+                                        >
+                                        <p class="detail-val complaint-text">
+                                            {{ item.complaints }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.days_prescription" class="detail-field">
-                                        <span class="detail-label">Prescription Duration:</span>
-                                        <p class="detail-val text-xs font-semibold">{{ item.days_prescription }} days</p>
+                                    <div
+                                        v-if="item.days_prescription"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Prescription Duration:</span
+                                        >
+                                        <p
+                                            class="detail-val text-xs font-semibold"
+                                        >
+                                            {{ item.days_prescription }} days
+                                        </p>
                                     </div>
-                                    <div v-if="item.address" class="detail-field">
-                                        <span class="detail-label">Delivery Address:</span>
-                                        <p class="detail-val text-xs text-secondary address-text">{{ item.address }}</p>
+                                    <div
+                                        v-if="item.address"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Delivery Address:</span
+                                        >
+                                        <p
+                                            class="detail-val text-xs text-secondary address-text"
+                                        >
+                                            {{ item.address }}
+                                        </p>
                                     </div>
-                                    <div v-if="item.delivered_date" class="detail-field">
-                                        <span class="detail-label">Delivered On:</span>
-                                        <p class="detail-val text-xs text-bold">{{ item.delivered_date }}</p>
+                                    <div
+                                        v-if="item.delivered_date"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Delivered On:</span
+                                        >
+                                        <p class="detail-val text-xs text-bold">
+                                            {{ item.delivered_date }}
+                                        </p>
                                     </div>
                                     <!-- Instructions given if true -->
-                                    <div v-if="item.instructions_given" class="detail-field instruction-highlight">
-                                        <div class="instruction-title font-semibold text-xxs">
-                                            <i class="pi pi-info-circle mr-1"></i>
+                                    <div
+                                        v-if="item.instructions_given"
+                                        class="detail-field instruction-highlight"
+                                    >
+                                        <div
+                                            class="instruction-title font-semibold text-xxs"
+                                        >
+                                            <i
+                                                class="pi pi-info-circle mr-1"
+                                            ></i>
                                             Instructions Given:
                                         </div>
-                                        <p class="instruction-content text-xs italic">{{ item.instruction_note || 'Given verbally' }}</p>
+                                        <p
+                                            class="instruction-content text-xs italic"
+                                        >
+                                            {{
+                                                item.instruction_note ||
+                                                'Given verbally'
+                                            }}
+                                        </p>
                                     </div>
                                     <div v-if="item.notes" class="detail-field">
-                                        <span class="detail-label">Internal Parcel Notes:</span>
-                                        <p class="detail-val text-xs italic">{{ item.notes }}</p>
+                                        <span class="detail-label"
+                                            >Internal Parcel Notes:</span
+                                        >
+                                        <p class="detail-val text-xs italic">
+                                            {{ item.notes }}
+                                        </p>
                                     </div>
-                                    <div v-if="!item.address && !item.notes && (!item.medicines || !item.medicines.length)" class="detail-field">
-                                        <p class="detail-val text-xs text-secondary italic">No delivery details recorded.</p>
+                                    <div
+                                        v-if="
+                                            !item.address &&
+                                            !item.notes &&
+                                            (!item.medicines ||
+                                                !item.medicines.length)
+                                        "
+                                        class="detail-field"
+                                    >
+                                        <p
+                                            class="detail-val text-xs text-secondary italic"
+                                        >
+                                            No delivery details recorded.
+                                        </p>
                                     </div>
                                 </template>
 
                                 <!-- Shared: Prescribed Medicines -->
-                                <div v-if="item.medicines && item.medicines.length" class="detail-field">
+                                <div
+                                    v-if="
+                                        item.medicines && item.medicines.length
+                                    "
+                                    class="detail-field"
+                                >
                                     <span class="detail-label">Medicines:</span>
                                     <div class="med-chips-list">
                                         <Tag
                                             v-for="(med, idx) in item.medicines"
                                             :key="idx"
-                                            :value="typeof med === 'string' ? med : (med.label || med.name || med.id || '')"
+                                            :value="
+                                                typeof med === 'string'
+                                                    ? med
+                                                    : med.label ||
+                                                      med.name ||
+                                                      med.id ||
+                                                      ''
+                                            "
                                             severity="secondary"
                                             class="timeline-med-chip"
                                         />
@@ -471,6 +848,12 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
     background: #f0fdfa;
 }
 
+.timeline-node.medicine_booking .node-icon-wrapper {
+    border-color: #0284c7;
+    color: #0284c7;
+    background: #f0f9ff;
+}
+
 .timeline-node.parcel .node-icon-wrapper {
     border-color: #7c3aed;
     color: #7c3aed;
@@ -482,7 +865,9 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
     border: 1px solid var(--surface-border);
     border-radius: 10px;
     padding: 1rem;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
 }
 
 .node-card:hover {
@@ -640,11 +1025,12 @@ function getParcelSeverity(status: string): 'success' | 'info' | 'warn' | 'dange
 }
 
 @keyframes pulse {
-    0%, 100% {
+    0%,
+    100% {
         opacity: 1;
     }
     50% {
-        opacity: .4;
+        opacity: 0.4;
     }
 }
 

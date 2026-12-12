@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\BookingSetting;
 use App\Services\FollowUpReminderService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -35,14 +36,22 @@ class SendFollowUpRemindersCommand extends Command
 
         if (is_string($dateOption) && $dateOption !== '') {
             try {
-                $targetDate = CarbonImmutable::createFromFormat('Y-m-d', $dateOption);
+                $parsed = CarbonImmutable::createFromFormat('Y-m-d', $dateOption, BookingSetting::CLINIC_TIMEZONE);
+
+                if ($parsed === false || $parsed->toDateString() !== $dateOption) {
+                    $this->error('Invalid --date format. Expected Y-m-d (for example: 2026-12-02).');
+
+                    return self::FAILURE;
+                }
+
+                $targetDate = $parsed->startOfDay();
             } catch (Throwable) {
                 $this->error('Invalid --date format. Expected Y-m-d (for example: 2026-12-02).');
 
                 return self::FAILURE;
             }
         } else {
-            $targetDate = today()->addDay();
+            $targetDate = BookingSetting::clinicToday()->addDay();
         }
 
         $result = $reminderService->sendForDateRange($targetDate, $targetDate, $dryRun);

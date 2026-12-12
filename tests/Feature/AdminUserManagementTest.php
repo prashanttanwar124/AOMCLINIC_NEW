@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -134,4 +135,88 @@ test('authorized users can create, edit and delete custom roles', function () {
     $response3 = $this->actingAs($admin)->delete(route('admin.roles.destroy', $newRole->id));
     $response3->assertRedirect();
     expect(Role::where('name', 'Clerk Supervisor')->exists())->toBeFalse();
+});
+
+test('user management enforces normalized mobile phone uniqueness across staff accounts', function () {
+    $admin = User::factory()->withRole('admin')->create(['phone' => '9876543210']);
+    $other = User::factory()->withRole('staff')->create(['phone' => '9123456789']);
+
+    // Cannot create a new user with the same normalized phone in a different format
+    $this->actingAs($admin)->post(route('admin.users.store'), [
+        'name' => 'Duplicate Phone Staff',
+        'email' => 'dup.phone@example.com',
+        'phone' => '+91 98765-43210',
+        'password' => 'Password123!',
+        'roles' => ['staff'],
+    ])->assertSessionHasErrors('phone');
+
+    // Cannot update another user to collide with an existing staff phone
+    $this->actingAs($admin)->patch(route('admin.users.update', $other), [
+        'name' => $other->name,
+        'email' => $other->email,
+        'phone' => '09876543210',
+        'roles' => ['staff'],
+    ])->assertSessionHasErrors('phone');
+
+    // Updating a user with their own normalized phone succeeds
+    $this->actingAs($admin)->patch(route('admin.users.update', $other), [
+        'name' => $other->name,
+        'email' => $other->email,
+        'phone' => '+91 91234 56789',
+        'roles' => ['staff'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($other->fresh()->phone)->toBe('9123456789');
+});
+
+test('role creation rejects case-insensitive collisions with core roles and non-web guard permissions', function () {
+    $admin = User::factory()->withRole('admin')->create();
+    Permission::findOrCreate('patient only perm', 'patient');
+
+    $this->actingAs($admin)->post(route('admin.roles.store'), [
+        'name' => 'Admin',
+        'permissions' => ['access admin panel'],
+    ])->assertSessionHasErrors('name');
+
+    $this->actingAs($admin)->post(route('admin.roles.store'), [
+        'name' => 'STAFF',
+        'permissions' => ['access admin panel'],
+    ])->assertSessionHasErrors('name');
+
+    $this->actingAs($admin)->post(route('admin.roles.store'), [
+        'name' => 'Cross Guard Role',
+        'permissions' => ['patient only perm'],
+    ])->assertSessionHasErrors('permissions.0');
+});
+
+test('admin password update rotates remember token, stamps password_changed_at, and revokes target database sessions', function () {
+    config(['session.driver' => 'database']);
+
+    $admin = User::factory()->withRole('admin')->create();
+    $staff = User::factory()->withRole('staff')->create([
+        'remember_token' => 'initial-remember-token',
+        'password_changed_at' => null,
+    ]);
+
+    DB::table(config('session.table', 'sessions'))->insert([
+        'id' => 'target-staff-session-1',
+        'user_id' => $staff->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'StaffBrowser',
+        'payload' => base64_encode(serialize([])),
+        'last_activity' => time(),
+    ]);
+
+    $this->actingAs($admin)->patch(route('admin.users.update', $staff), [
+        'name' => $staff->name,
+        'email' => $staff->email,
+        'password' => 'RotatedPassword123!',
+        'roles' => ['staff'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $staff->refresh();
+
+    expect($staff->remember_token)->not->toBe('initial-remember-token')
+        ->and($staff->password_changed_at)->not->toBeNull()
+        ->and(DB::table(config('session.table', 'sessions'))->where('id', 'target-staff-session-1')->exists())->toBeFalse();
 });

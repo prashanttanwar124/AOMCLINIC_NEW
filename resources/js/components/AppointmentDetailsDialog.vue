@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
@@ -8,20 +8,16 @@ import Divider from 'primevue/divider';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
-import AutoComplete from 'primevue/autocomplete';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import {
-    toggleHold as toggleHoldAction,
-    update as updateAction,
-} from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
+import { update as updateAction } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
-import { search as searchMedicinesAction } from '@/routes/admin/medicines';
-import { receipt } from '@/routes/admin/appointments';
-import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
 import http, { extractErrors, pushToast } from '@/lib/http';
+import { receipt } from '@/routes/admin/appointments';
+import { search as searchMedicinesAction } from '@/routes/admin/medicines';
+import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
 
 type Session = 'Morning' | 'Evening';
 
@@ -91,6 +87,7 @@ type EditableAppointment = {
     treatment: string | null;
     medication_instructions: string | null;
     follow_up_day: string | null;
+    follow_up_reminder_blocked?: boolean;
     days_prescription: number | null;
     amount: string | null;
     medicines: any[] | null;
@@ -249,8 +246,16 @@ const FORM_SECTIONS: FormSection[] = [
         fields: [
             { key: 'temperature', label: 'Temperature (°F)', type: 'text' },
             { key: 'weight', label: 'Weight (kg)', type: 'text' },
-            { key: 'blood_pressure', label: 'Blood Pressure (mmHg)', type: 'text' },
-            { key: 'pulse_rate', label: 'Heart / Pulse Rate (bpm)', type: 'text' },
+            {
+                key: 'blood_pressure',
+                label: 'Blood Pressure (mmHg)',
+                type: 'text',
+            },
+            {
+                key: 'pulse_rate',
+                label: 'Heart / Pulse Rate (bpm)',
+                type: 'text',
+            },
             { key: 'spo2', label: 'Oxygen Level (SpO2 %)', type: 'text' },
             {
                 key: 'medical_history',
@@ -258,7 +263,12 @@ const FORM_SECTIONS: FormSection[] = [
                 type: 'medical-history',
                 wide: true,
             },
-            { key: 'notes', label: 'Vitals / Basic Info Notes', type: 'textarea', wide: true },
+            {
+                key: 'notes',
+                label: 'Vitals / Basic Info Notes',
+                type: 'textarea',
+                wide: true,
+            },
         ],
     },
     {
@@ -455,6 +465,7 @@ function emptyEditable(): EditableAppointment {
         treatment: '',
         medication_instructions: '',
         follow_up_day: null,
+        follow_up_reminder_blocked: false,
         days_prescription: null,
         amount: '',
         medicines: [],
@@ -491,11 +502,14 @@ const isDirty = computed(() =>
         if (key === 'medicines' || key === 'medical_history') {
             const current = form[key] || [];
             const defaults = formDefaults[key] || [];
+
             if (current.length !== defaults.length) {
                 return true;
             }
+
             return JSON.stringify(current) !== JSON.stringify(defaults);
         }
+
         return form[key] !== formDefaults[key];
     }),
 );
@@ -535,6 +549,7 @@ const activeFormSection = computed<FormSection>(
     () => FORM_SECTIONS[activeFormSectionIndex.value] ?? FORM_SECTIONS[0],
 );
 const formScrollerRef = ref<InstanceType<typeof AdminScroller> | null>(null);
+const historyScrollerRef = ref<InstanceType<typeof AdminScroller> | null>(null);
 
 function selectFormSection(index: number): void {
     activeFormSectionIndex.value = index;
@@ -553,6 +568,7 @@ function fieldError(key: EditableKey): string | undefined {
         const nestedKey = Object.keys(form.errors).find((errorKey) =>
             errorKey.startsWith('medicines.'),
         );
+
         if (nestedKey) {
             return form.errors[nestedKey];
         }
@@ -576,7 +592,8 @@ function clearFieldError(key: EditableKey): void {
 }
 
 function sectionErrorCount(section: FormSection): number {
-    return section.fields.filter((field) => Boolean(fieldError(field.key))).length;
+    return section.fields.filter((field) => Boolean(fieldError(field.key)))
+        .length;
 }
 
 function sectionHasError(section: FormSection): boolean {
@@ -587,8 +604,8 @@ const totalErrorCount = computed(() =>
     FORM_SECTIONS.reduce((sum, section) => sum + sectionErrorCount(section), 0),
 );
 
-const errorSectionCount = computed(() =>
-    FORM_SECTIONS.filter((section) => sectionHasError(section)).length,
+const errorSectionCount = computed(
+    () => FORM_SECTIONS.filter((section) => sectionHasError(section)).length,
 );
 
 function sectionHasData(section: FormSection): boolean {
@@ -598,15 +615,18 @@ function sectionHasData(section: FormSection): boolean {
 
     return section.fields.some((field) => {
         const val = form[field.key];
+
         if (Array.isArray(val)) {
             return val.length > 0;
         }
+
         return val !== null && val !== undefined && val !== '' && val !== 0;
     });
 }
 
 function parseDate(value: string): Date {
     const [year, month, day] = value.split('-').map(Number);
+
     return new Date(year, month - 1, day);
 }
 
@@ -614,6 +634,7 @@ function toDateString(date: Date): string {
     const year = date.getFullYear();
     const month = `${date.getMonth() + 1}`.padStart(2, '0');
     const day = `${date.getDate()}`.padStart(2, '0');
+
     return `${year}-${month}-${day}`;
 }
 
@@ -626,12 +647,14 @@ const sortedHistory = computed<AppointmentHistoryItem[]>(() => {
     return [...history].sort((a, b) => {
         const aIsToday = a.appointmentDate === todayIso ? 1 : 0;
         const bIsToday = b.appointmentDate === todayIso ? 1 : 0;
+
         if (aIsToday !== bIsToday) {
             return bIsToday - aIsToday;
         }
 
         const aIsCurrent = a.id === currentId ? 1 : 0;
         const bIsCurrent = b.id === currentId ? 1 : 0;
+
         if (aIsCurrent !== bIsCurrent) {
             return bIsCurrent - aIsCurrent;
         }
@@ -639,6 +662,7 @@ const sortedHistory = computed<AppointmentHistoryItem[]>(() => {
         const dateCmp = (b.appointmentDate ?? '').localeCompare(
             a.appointmentDate ?? '',
         );
+
         if (dateCmp !== 0) {
             return dateCmp;
         }
@@ -653,6 +677,7 @@ const activeHistoryAppointment = computed<AppointmentHistoryItem | null>(() => {
     if (!props.appointment) {
         return null;
     }
+
     return (
         props.appointment.history?.find(
             (h) => h.id === activeHistoryAppointmentId.value,
@@ -678,15 +703,19 @@ const activeRubricDateLabel = computed<string | null>(() => {
 
 const activeRubricChartsCount = computed<number>(() => {
     const id = activeRubricAppointmentId.value;
+
     if (!id) {
         return 0;
     }
+
     if (id in rubricChartCounts) {
         return rubricChartCounts[id];
     }
+
     if (activeHistoryAppointment.value?.rubricChartsCount !== undefined) {
         return activeHistoryAppointment.value.rubricChartsCount;
     }
+
     if (
         props.appointment?.id === id &&
         props.appointment.rubricChartsCount !== undefined
@@ -713,6 +742,7 @@ watch(
         if (!appointment) {
             return;
         }
+
         if (appointment.id !== oldAppointment?.id) {
             const todayHistoryItem = sortedHistory.value.find(
                 (h) => h.appointmentDate === todayIso,
@@ -731,17 +761,21 @@ watch(
         if (!historyApt) {
             return;
         }
+
         if (historyApt.id === oldHistoryApt?.id && isDirty.value) {
             for (const key of EDITABLE_KEYS) {
                 if (form[key] === formDefaults[key]) {
                     (form as Record<EditableKey, unknown>)[key] =
                         historyApt.editable[key];
                 }
+
                 (formDefaults as Record<EditableKey, unknown>)[key] =
                     historyApt.editable[key];
             }
+
             return;
         }
+
         const baseDefaults =
             props.saveToCurrentAppointment && props.appointment
                 ? props.appointment.editable
@@ -777,14 +811,14 @@ function onPrescriptionDaysChange(value: number | null): void {
     if (value === null || value === undefined || value <= 0) {
         form.follow_up_day = null;
         clearFieldError('follow_up_day');
+
         return;
     }
 
-    const baseDateStr =
-        props.saveToCurrentAppointment
-            ? props.appointment?.appointmentDate
-            : (activeHistoryAppointment.value?.appointmentDate ??
-              props.appointment?.appointmentDate);
+    const baseDateStr = props.saveToCurrentAppointment
+        ? props.appointment?.appointmentDate
+        : (activeHistoryAppointment.value?.appointmentDate ??
+          props.appointment?.appointmentDate);
     const baseDate = baseDateStr ? parseDate(baseDateStr) : new Date();
     baseDate.setDate(baseDate.getDate() + Math.trunc(value));
 
@@ -793,17 +827,20 @@ function onPrescriptionDaysChange(value: number | null): void {
 }
 
 const medicinesChips = computed<any[]>({
-    get: () => (form.medicines || []).map((m: any) => {
-        if (typeof m === 'string') {
-            return { id: m, label: m };
-        }
-        return m;
-    }),
+    get: () =>
+        (form.medicines || []).map((m: any) => {
+            if (typeof m === 'string') {
+                return { id: m, label: m };
+            }
+
+            return m;
+        }),
     set: (value: any[]) => {
         form.medicines = value.map((m) => {
             if (typeof m === 'string') {
                 return { id: m, label: m };
             }
+
             return m;
         });
         clearFieldError('medicines');
@@ -814,8 +851,11 @@ const filteredMedicines = ref<any[]>([]);
 
 async function searchMedicines(event: { query: string }): Promise<void> {
     const query = event.query.trim();
+
     try {
-        const { data } = await http.get(searchMedicinesAction({ query: { query } }).url);
+        const { data } = await http.get(
+            searchMedicinesAction({ query: { query } }).url,
+        );
         filteredMedicines.value = data;
     } catch {
         filteredMedicines.value = [];
@@ -826,6 +866,7 @@ function formatCurrency(amount: string | null): string | null {
     if (amount === null) {
         return null;
     }
+
     return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',
@@ -837,6 +878,7 @@ function formatValue(value: string | null | undefined): string {
     if (!value) {
         return 'Not added yet';
     }
+
     return value;
 }
 
@@ -852,21 +894,48 @@ function formatDate(dateStr: string): string {
 
 const patientSummary = computed(() => {
     const appointment = props.appointment;
+
     if (!appointment) {
         return [];
     }
 
     return [
-        { label: 'Patient ID', value: appointment.patientId ? `#${appointment.patientId}` : null, icon: 'pi pi-id-card' },
+        {
+            label: 'Patient ID',
+            value: appointment.patientId ? `#${appointment.patientId}` : null,
+            icon: 'pi pi-id-card',
+        },
         { label: 'Gender', value: appointment.gender, icon: 'pi pi-user' },
-        { label: 'Marital Status', value: appointment.maritalStatus ?? null, icon: 'pi pi-heart' },
-        { label: 'Age', value: appointment.age !== null ? `${appointment.age}y` : null, icon: 'pi pi-calendar' },
-        { label: 'Date of Birth', value: appointment.dateOfBirth ? formatDate(appointment.dateOfBirth) : null, icon: 'pi pi-calendar-plus' },
+        {
+            label: 'Marital Status',
+            value: appointment.maritalStatus ?? null,
+            icon: 'pi pi-heart',
+        },
+        {
+            label: 'Age',
+            value: appointment.age !== null ? `${appointment.age}y` : null,
+            icon: 'pi pi-calendar',
+        },
+        {
+            label: 'Date of Birth',
+            value: appointment.dateOfBirth
+                ? formatDate(appointment.dateOfBirth)
+                : null,
+            icon: 'pi pi-calendar-plus',
+        },
         { label: 'Phone', value: appointment.phone, icon: 'pi pi-phone' },
         { label: 'Email', value: appointment.email, icon: 'pi pi-envelope' },
         { label: 'City', value: appointment.city, icon: 'pi pi-map' },
-        { label: 'Address', value: appointment.address, icon: 'pi pi-map-marker' },
-        { label: 'Fee', value: formatCurrency(appointment.amount), icon: 'pi pi-money-bill' },
+        {
+            label: 'Address',
+            value: appointment.address,
+            icon: 'pi pi-map-marker',
+        },
+        {
+            label: 'Fee',
+            value: formatCurrency(appointment.amount),
+            icon: 'pi pi-money-bill',
+        },
     ];
 });
 
@@ -988,9 +1057,28 @@ watch(
         }
 
         void fetchMedicineHistory(patientId);
+        void nextTick(() => {
+            formScrollerRef.value?.update();
+            historyScrollerRef.value?.scrollToTop(false);
+            historyScrollerRef.value?.update();
+        });
     },
     { immediate: true },
 );
+
+watch([medicineHistoryFilter, medicineHistorySearch], () => {
+    void nextTick(() => {
+        historyScrollerRef.value?.scrollToTop(false);
+        historyScrollerRef.value?.update();
+    });
+});
+
+watch([medicineHistoryOpen, medicineHistoryLoading], () => {
+    void nextTick(() => {
+        formScrollerRef.value?.update();
+        historyScrollerRef.value?.update();
+    });
+});
 
 function repeatPrescription(entry: MedicineHistoryEntry): void {
     if (!entry.medicines.length) {
@@ -1003,16 +1091,24 @@ function repeatPrescription(entry: MedicineHistoryEntry): void {
 
     const existingKeys = new Set(
         currentMedicines.flatMap((m) => [
-            String(m.id ?? '').trim().toLowerCase(),
-            String(m.label ?? '').trim().toLowerCase(),
+            String(m.id ?? '')
+                .trim()
+                .toLowerCase(),
+            String(m.label ?? '')
+                .trim()
+                .toLowerCase(),
         ]),
     );
 
     const toAdd: MedicineHistoryItem[] = [];
 
     for (const med of entry.medicines) {
-        const idKey = String(med.id ?? '').trim().toLowerCase();
-        const labelKey = String(med.label ?? '').trim().toLowerCase();
+        const idKey = String(med.id ?? '')
+            .trim()
+            .toLowerCase();
+        const labelKey = String(med.label ?? '')
+            .trim()
+            .toLowerCase();
 
         if (!existingKeys.has(idKey) && !existingKeys.has(labelKey)) {
             toAdd.push({ ...med });
@@ -1042,6 +1138,7 @@ function repeatPrescription(entry: MedicineHistoryEntry): void {
 
 async function submitForm(complete: boolean): Promise<void> {
     const appointment = props.appointment;
+
     if (!appointment) {
         return;
     }
@@ -1065,10 +1162,12 @@ async function submitForm(complete: boolean): Promise<void> {
         form.errors = extractErrors(error);
 
         const currentSection = FORM_SECTIONS[activeFormSectionIndex.value];
+
         if (!currentSection || !sectionHasError(currentSection)) {
             const firstErrorSectionIndex = FORM_SECTIONS.findIndex((section) =>
                 sectionHasError(section),
             );
+
             if (firstErrorSectionIndex !== -1) {
                 selectFormSection(firstErrorSectionIndex);
             }
@@ -1089,54 +1188,12 @@ function printReceipt(): void {
     if (!props.appointment) {
         return;
     }
+
     window.open(receipt(props.appointment.id).url, '_blank');
 }
 
-const toggleHold = async (appointment: AppointmentCard): Promise<void> => {
-    try {
-        const { data } = await http.patch(
-            toggleHoldAction(appointment.id).url,
-            {
-                on_hold: !appointment.onHold,
-            },
-        );
-
-        pushToast(toast, data.toast);
-        emit('saved', appointment.id);
-    } catch {
-        pushToast(toast, {
-            type: 'error',
-            message: 'Could not update hold status. Please try again.',
-        });
-    }
-};
-
 function formatToken(sequence: number): string {
     return sequence.toString().padStart(2, '0');
-}
-
-function queueStatusLabel(status: AppointmentCard['queueStatus']): string {
-    return {
-        complete: 'Completed',
-        on_hold: 'On Hold',
-        pending: 'Waiting',
-        running: 'Running Now',
-    }[status];
-}
-
-function queueStatusSeverity(
-    status: AppointmentCard['queueStatus'],
-): 'success' | 'warn' | 'danger' | 'contrast' {
-    switch (status) {
-        case 'complete':
-            return 'success';
-        case 'on_hold':
-            return 'danger';
-        case 'pending':
-            return 'warn';
-        case 'running':
-            return 'contrast';
-    }
 }
 </script>
 
@@ -1222,7 +1279,9 @@ function queueStatusSeverity(
 
             <div v-if="sortedHistory.length" class="booking-patient-history">
                 <div class="history-section-header">
-                    <span class="history-section-title">Patient Appointments History</span>
+                    <span class="history-section-title"
+                        >Patient Appointments History</span
+                    >
                     <span
                         v-if="
                             props.saveToCurrentAppointment &&
@@ -1232,7 +1291,9 @@ function queueStatusSeverity(
                         class="history-save-target-badge"
                     >
                         <i class="pi pi-info-circle"></i>
-                        Viewing past visit ({{ activeHistoryAppointment?.appointmentDateLabel }}) — edits will save to Today's Appointment
+                        Viewing past visit ({{
+                            activeHistoryAppointment?.appointmentDateLabel
+                        }}) — edits will save to Today's Appointment
                     </span>
                 </div>
                 <AdminScroller
@@ -1263,13 +1324,16 @@ function queueStatusSeverity(
                         </span>
                         <span class="history-chip__meta">
                             {{ apt.session }} · {{ apt.appointmentType }}
-                            <i v-if="apt.status?.toLowerCase() === 'complete'" class="pi pi-check-circle history-chip__completed-icon ml-1"></i>
+                            <i
+                                v-if="apt.status?.toLowerCase() === 'complete'"
+                                class="pi pi-check-circle history-chip__completed-icon ml-1"
+                            ></i>
                         </span>
                     </button>
                 </AdminScroller>
             </div>
 
-            <Divider />
+            <Divider class="booking-detail-divider" />
 
             <div
                 class="booking-modal-workspace"
@@ -1287,8 +1351,16 @@ function queueStatusSeverity(
                         }"
                         @click="selectFormSection(index)"
                     >
-                        <i :class="sectionHasError(section) ? 'pi pi-exclamation-circle' : section.icon"></i>
-                        <span class="booking-modal-tab__label">{{ section.title }}</span>
+                        <i
+                            :class="
+                                sectionHasError(section)
+                                    ? 'pi pi-exclamation-circle'
+                                    : section.icon
+                            "
+                        ></i>
+                        <span class="booking-modal-tab__label">{{
+                            section.title
+                        }}</span>
                         <span
                             v-if="sectionHasError(section)"
                             class="booking-modal-tab__error-badge"
@@ -1315,6 +1387,7 @@ function queueStatusSeverity(
 
                 <AdminScroller
                     ref="formScrollerRef"
+                    :contain-overscroll="false"
                     class="booking-modal-form-pane"
                 >
                     <AppointmentRubricChartTab
@@ -1346,7 +1419,12 @@ function queueStatusSeverity(
                                 >
                                     <i class="pi pi-exclamation-triangle"></i>
                                     {{ sectionErrorCount(activeFormSection) }}
-                                    {{ sectionErrorCount(activeFormSection) === 1 ? 'field needs' : 'fields need' }}
+                                    {{
+                                        sectionErrorCount(activeFormSection) ===
+                                        1
+                                            ? 'field needs'
+                                            : 'fields need'
+                                    }}
                                     attention
                                 </span>
                             </header>
@@ -1358,13 +1436,56 @@ function queueStatusSeverity(
                                     class="booking-field"
                                     :class="{
                                         'booking-field--wide':
-                                            field.wide || field.type === 'textarea',
-                                        'booking-field--error': Boolean(fieldError(field.key)),
+                                            field.wide ||
+                                            field.type === 'textarea',
+                                        'booking-field--error': Boolean(
+                                            fieldError(field.key),
+                                        ),
                                     }"
                                 >
-                                    <label :for="`field-${field.key}`">
-                                        {{ field.label }}
-                                    </label>
+                                    <div class="booking-field__label-row">
+                                        <label :for="`field-${field.key}`">
+                                            {{ field.label }}
+                                        </label>
+                                        <button
+                                            v-if="field.key === 'follow_up_day'"
+                                            type="button"
+                                            class="followup-sms-toggle"
+                                            :class="{
+                                                'is-blocked':
+                                                    form.follow_up_reminder_blocked,
+                                            }"
+                                            :aria-pressed="
+                                                Boolean(
+                                                    form.follow_up_reminder_blocked,
+                                                )
+                                            "
+                                            :title="
+                                                form.follow_up_reminder_blocked
+                                                    ? 'Follow-up SMS reminder is blocked — click to allow'
+                                                    : 'Follow-up SMS reminder is active — click to block'
+                                            "
+                                            @click="
+                                                form.follow_up_reminder_blocked =
+                                                    !form.follow_up_reminder_blocked
+                                            "
+                                        >
+                                            <i
+                                                :class="
+                                                    form.follow_up_reminder_blocked
+                                                        ? 'pi pi-ban'
+                                                        : 'pi pi-bell'
+                                                "
+                                            ></i>
+                                            <span>
+                                                {{
+                                                    form.follow_up_reminder_blocked
+                                                        ? 'SMS Blocked'
+                                                        : 'SMS Active'
+                                                }}
+                                            </span>
+                                        </button>
+                                    </div>
 
                                     <Textarea
                                         v-if="field.type === 'textarea'"
@@ -1372,9 +1493,13 @@ function queueStatusSeverity(
                                         v-model="form[field.key] as string"
                                         rows="4"
                                         auto-resize
-                                        :invalid="Boolean(fieldError(field.key))"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
                                         :placeholder="field.label"
-                                        @update:model-value="clearFieldError(field.key)"
+                                        @update:model-value="
+                                            clearFieldError(field.key)
+                                        "
                                     />
                                     <div
                                         v-else-if="
@@ -1454,18 +1579,47 @@ function queueStatusSeverity(
                                         forceSelection
                                         option-label="label"
                                         dataKey="id"
-                                        :invalid="Boolean(fieldError(field.key))"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
                                         placeholder="Search medicine name, potency (200C), or size (30ml)..."
                                         class="w-full"
                                         @complete="searchMedicines"
                                     >
                                         <template #option="slotProps">
-                                            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 0.75rem;">
-                                                <span style="font-weight: 700; font-size: 0.85rem;">{{ slotProps.option.label }}</span>
+                                            <div
+                                                style="
+                                                    display: flex;
+                                                    align-items: center;
+                                                    justify-content: space-between;
+                                                    width: 100%;
+                                                    gap: 0.75rem;
+                                                "
+                                            >
+                                                <span
+                                                    style="
+                                                        font-weight: 700;
+                                                        font-size: 0.85rem;
+                                                    "
+                                                    >{{
+                                                        slotProps.option.label
+                                                    }}</span
+                                                >
                                                 <Tag
-                                                    v-if="slotProps.option.stock !== undefined"
+                                                    v-if="
+                                                        slotProps.option
+                                                            .stock !== undefined
+                                                    "
                                                     :value="`Stock: ${slotProps.option.stock}`"
-                                                    :severity="slotProps.option.stock <= 0 ? 'danger' : slotProps.option.stock < 10 ? 'warn' : 'success'"
+                                                    :severity="
+                                                        slotProps.option
+                                                            .stock <= 0
+                                                            ? 'danger'
+                                                            : slotProps.option
+                                                                    .stock < 10
+                                                              ? 'warn'
+                                                              : 'success'
+                                                    "
                                                 />
                                             </div>
                                         </template>
@@ -1476,8 +1630,11 @@ function queueStatusSeverity(
                                         v-model="followUpModel"
                                         date-format="dd M yy"
                                         show-icon
+                                        show-clear
                                         icon-display="input"
-                                        :invalid="Boolean(fieldError(field.key))"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
                                     />
                                     <InputNumber
                                         v-else-if="field.type === 'number'"
@@ -1486,16 +1643,24 @@ function queueStatusSeverity(
                                         :min="0"
                                         :max="3650"
                                         show-buttons
-                                        :invalid="Boolean(fieldError(field.key))"
-                                        @update:model-value="onPrescriptionDaysChange"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
+                                        @update:model-value="
+                                            onPrescriptionDaysChange
+                                        "
                                     />
                                     <InputText
                                         v-else
                                         :id="`field-${field.key}`"
                                         v-model="form[field.key] as string"
-                                        :invalid="Boolean(fieldError(field.key))"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
                                         :placeholder="field.label"
-                                        @update:model-value="clearFieldError(field.key)"
+                                        @update:model-value="
+                                            clearFieldError(field.key)
+                                        "
                                     />
 
                                     <small
@@ -1601,7 +1766,9 @@ function queueStatusSeverity(
                                 Visits ({{ medicineHistoryCounts.appointment }})
                             </button>
                             <button
-                                v-if="medicineHistoryCounts.medicine_booking > 0"
+                                v-if="
+                                    medicineHistoryCounts.medicine_booking > 0
+                                "
                                 type="button"
                                 class="medicine-history-filter-pill"
                                 :class="{
@@ -1632,6 +1799,8 @@ function queueStatusSeverity(
                     </div>
 
                     <AdminScroller
+                        ref="historyScrollerRef"
+                        :contain-overscroll="false"
                         class="medicine-history-panel__scroller"
                         content-class="medicine-history-panel__list"
                     >
@@ -1644,9 +1813,13 @@ function queueStatusSeverity(
                                 :key="n"
                                 class="med-history-skeleton"
                             >
-                                <div class="med-history-skeleton__bar med-history-skeleton__bar--short"></div>
+                                <div
+                                    class="med-history-skeleton__bar med-history-skeleton__bar--short"
+                                ></div>
                                 <div class="med-history-skeleton__bar"></div>
-                                <div class="med-history-skeleton__bar med-history-skeleton__bar--med"></div>
+                                <div
+                                    class="med-history-skeleton__bar med-history-skeleton__bar--med"
+                                ></div>
                             </div>
                         </div>
 
@@ -1817,7 +1990,8 @@ function queueStatusSeverity(
             <i class="pi pi-eye"></i>
             <h3>Pick an appointment to inspect</h3>
             <p>
-                Use an action button to open the patient’s full appointment information here.
+                Use an action button to open the patient’s full appointment
+                information here.
             </p>
         </div>
 
@@ -1832,7 +2006,8 @@ function queueStatusSeverity(
                         {{ totalErrorCount }}
                         {{ totalErrorCount === 1 ? 'error' : 'errors' }} in
                         {{ errorSectionCount }}
-                        {{ errorSectionCount === 1 ? 'tab' : 'tabs' }} — check red tabs
+                        {{ errorSectionCount === 1 ? 'tab' : 'tabs' }} — check
+                        red tabs
                     </span>
                     <span v-else-if="isDirty" class="booking-form-footer__hint">
                         You have unsaved changes
@@ -1874,8 +2049,15 @@ function queueStatusSeverity(
     flex-direction: column;
 }
 
+@media (min-width: 1025px) {
+    .booking-detail-dialog.p-dialog {
+        height: min(58rem, 94vh);
+    }
+}
+
 .booking-detail-dialog .p-dialog-header {
     flex-shrink: 0;
+    padding-bottom: 0.85rem;
 }
 
 .booking-detail-dialog .p-dialog-content {
@@ -1884,11 +2066,19 @@ function queueStatusSeverity(
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding-bottom: 0.75rem;
+    padding-bottom: 0.9rem;
 }
 
 .booking-detail-dialog .p-dialog-footer {
     flex-shrink: 0;
+    border-top: 1px solid var(--surface-border);
+    padding: 0.9rem 1.25rem 1rem;
+}
+
+@media (max-width: 640px) {
+    .booking-detail-dialog .p-dialog-footer {
+        padding: 0.8rem 1rem 0.9rem;
+    }
 }
 </style>
 
@@ -1898,6 +2088,7 @@ function queueStatusSeverity(
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
+    flex-shrink: 0;
 }
 
 .booking-token-line {
@@ -1992,10 +2183,10 @@ function queueStatusSeverity(
 
 .booking-patient-summary {
     display: grid;
-    gap: 1rem 1.25rem;
+    gap: 0.75rem 1.15rem;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-    margin-top: 1rem;
-    padding: 1.25rem;
+    margin-top: 0.75rem;
+    padding: 0.95rem 1.15rem;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     border-radius: 8px;
@@ -2050,8 +2241,8 @@ function queueStatusSeverity(
 .booking-patient-history {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    margin-top: 1rem;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
     flex-shrink: 0;
 }
 
@@ -2085,8 +2276,7 @@ function queueStatusSeverity(
         var(--surface-card)
     );
     color: var(--p-primary-700);
-    border: 1px solid
-        color-mix(in srgb, var(--p-primary-500) 30%, transparent);
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 30%, transparent);
 }
 
 .history-chip__today-badge {
@@ -2164,14 +2354,19 @@ function queueStatusSeverity(
     margin-left: 0.25rem;
 }
 
+.booking-detail-divider {
+    margin: 0.75rem 0 !important;
+    flex-shrink: 0;
+}
+
 /* Modal Split Navigation Workspace */
 .booking-modal-workspace {
     display: grid;
     grid-template-columns: 15.5rem minmax(0, 1fr);
     gap: 1.25rem;
-    margin-top: 0.5rem;
+    margin-top: 0.25rem;
     align-items: stretch;
-    flex-shrink: 0;
+    min-height: 0;
 }
 
 .booking-modal-workspace.has-medicine-history {
@@ -2244,11 +2439,7 @@ function queueStatusSeverity(
 }
 
 .booking-modal-tab.has-error {
-    background: color-mix(
-        in srgb,
-        var(--p-red-500) 8%,
-        var(--surface-card)
-    );
+    background: color-mix(in srgb, var(--p-red-500) 8%, var(--surface-card));
     border-color: color-mix(
         in srgb,
         var(--p-red-500) 28%,
@@ -2258,11 +2449,7 @@ function queueStatusSeverity(
 }
 
 .booking-modal-tab.has-error:hover {
-    background: color-mix(
-        in srgb,
-        var(--p-red-500) 14%,
-        var(--surface-card)
-    );
+    background: color-mix(in srgb, var(--p-red-500) 14%, var(--surface-card));
     color: var(--p-red-700);
 }
 
@@ -2271,11 +2458,7 @@ function queueStatusSeverity(
 }
 
 .booking-modal-tab.has-error.is-active {
-    background: color-mix(
-        in srgb,
-        var(--p-red-500) 15%,
-        var(--surface-card)
-    );
+    background: color-mix(in srgb, var(--p-red-500) 15%, var(--surface-card));
     border-color: color-mix(
         in srgb,
         var(--p-red-500) 45%,
@@ -2313,7 +2496,11 @@ function queueStatusSeverity(
     height: 1.25rem;
     padding: 0 0.35rem;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--p-primary-500) 16%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 16%,
+        var(--surface-card)
+    );
     color: var(--p-primary-700);
     font-size: 0.7rem;
     font-weight: 700;
@@ -2342,7 +2529,7 @@ function queueStatusSeverity(
 
 .booking-modal-form-pane .booking-form-card {
     border: none;
-    padding: 0 0 1rem;
+    padding: 0 0 1.25rem;
     background: transparent;
 }
 
@@ -2625,7 +2812,9 @@ function queueStatusSeverity(
     font-family: inherit;
     font-size: 0.8rem;
     outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
 }
 
 .medicine-history-search__input:focus {
@@ -2782,7 +2971,9 @@ function queueStatusSeverity(
     border-radius: 10px;
     background: var(--surface-card);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
     flex-shrink: 0;
 }
 
@@ -3009,8 +3200,9 @@ function queueStatusSeverity(
 .booking-form-footer__actions {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
     margin-left: auto;
+    flex-wrap: wrap;
 }
 
 .booking-form-footer__actions :deep(.p-button) {
@@ -3040,11 +3232,12 @@ function queueStatusSeverity(
     margin: 0;
 }
 
-/* Fixed-height scrollable workspace on Desktop */
+/* Viewport-fitted scrollable workspace on Desktop */
 @media (min-width: 1025px) {
     .booking-modal-workspace {
-        height: 34rem !important;
-        min-height: 34rem !important;
+        flex: 1 1 0 !important;
+        height: auto !important;
+        min-height: 17.5rem !important;
         grid-template-rows: minmax(0, 1fr) !important;
         overflow: hidden !important;
     }
@@ -3158,5 +3351,52 @@ function queueStatusSeverity(
 
 .booking-form-footer__actions :deep(.p-button-outlined:not(:disabled)):hover {
     box-shadow: 0 4px 12px rgba(15, 118, 110, 0.08);
+}
+
+.booking-field__label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    min-height: 1.45rem;
+}
+
+.followup-sms-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.14rem 0.52rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    color: var(--text-secondary-color);
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.followup-sms-toggle i {
+    font-size: 0.66rem;
+}
+
+.followup-sms-toggle:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.followup-sms-toggle.is-blocked {
+    border-color: color-mix(in srgb, #dc2626 35%, var(--surface-border));
+    background: color-mix(in srgb, #dc2626 10%, var(--surface-card));
+    color: #b91c1c;
+}
+
+.followup-sms-toggle.is-blocked:hover {
+    border-color: #dc2626;
+    background: color-mix(in srgb, #dc2626 15%, var(--surface-card));
 }
 </style>

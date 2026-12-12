@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\User;
 use App\Services\SmsGatewayService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -66,9 +68,34 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        Auth::logout();
+        $deleted = DB::transaction(function () use ($user): bool {
+            $freshUser = User::query()->lockForUpdate()->find($user->id);
 
-        $user->delete();
+            if ($freshUser === null) {
+                return false;
+            }
+
+            if ($freshUser->hasRole('admin') && User::role('admin')->lockForUpdate()->count() <= 1) {
+                return false;
+            }
+
+            $freshUser->delete();
+
+            return true;
+        });
+
+        if (! $deleted) {
+            $message = 'Cannot delete the last administrator account.';
+            $toast = ['type' => 'error', 'message' => $message];
+
+            Inertia::flash('toast', $toast);
+
+            return redirect()->back()
+                ->withErrors(['password' => $message])
+                ->with('toast', $toast);
+        }
+
+        Auth::logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

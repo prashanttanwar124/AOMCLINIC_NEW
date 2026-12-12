@@ -93,10 +93,10 @@ withDefaults(
                     <span></span>
                 </div>
 
-                <figcaption class="clinic-blessing__translation">
+                <p class="clinic-blessing__translation">
                     <span>May everyone be happy</span>
                     <span>May everyone be free from illness</span>
-                </figcaption>
+                </p>
             </div>
 
             <div v-if="$slots.bottom" class="clinic-blessing__slot-bottom">
@@ -299,6 +299,7 @@ withDefaults(
 }
 
 .clinic-blessing__translation {
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 0.14rem;

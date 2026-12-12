@@ -29,6 +29,30 @@ class MedicineBookingService
                 ->findOrFail($booking->id);
 
             $targetStatus = (string) ($validated['status'] ?? $lockedBooking->status);
+            $wasCancelled = $lockedBooking->status === MedicineBooking::STATUS_CANCELLED;
+            $targetIsActive = in_array($targetStatus, MedicineBooking::ACTIVE_STATUSES, true);
+
+            if ($wasCancelled && $targetIsActive) {
+                Patient::query()
+                    ->whereKey($lockedBooking->patient_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $otherActive = MedicineBooking::query()
+                    ->where('patient_id', $lockedBooking->patient_id)
+                    ->where('id', '!=', $lockedBooking->id)
+                    ->whereIn('status', MedicineBooking::ACTIVE_STATUSES)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($otherActive !== null) {
+                    throw ValidationException::withMessages([
+                        'status' => "Cannot reactivate this booking because the patient already has an active medicine booking (#{$otherActive->id} · {$otherActive->statusLabel()}).",
+                    ]);
+                }
+            }
+
             $shouldDeductStock = in_array($targetStatus, MedicineBooking::STOCK_DEDUCTED_STATUSES, true);
             $wasStockDeducted = (bool) $lockedBooking->stock_deducted;
 
@@ -36,7 +60,11 @@ class MedicineBookingService
                 ? $this->extractDeductedQuantities($lockedBooking->parsedMedicines())
                 : [];
 
-            $consolidatedItems = $this->consolidateMedicineItems($validated['medicines'] ?? []);
+            $rawMedicines = array_key_exists('medicines', $validated)
+                ? (is_array($validated['medicines']) ? $validated['medicines'] : [])
+                : $lockedBooking->parsedMedicines();
+
+            $consolidatedItems = $this->consolidateMedicineItems($rawMedicines);
             $storedMedicines = [];
             $newStockIds = [];
 
@@ -100,11 +128,29 @@ class MedicineBookingService
                 $this->restoreRemovedStockQuantities($existingQuantities, $idsToKeep);
             }
 
-            $paymentType = filled($validated['payment_type'] ?? null) ? trim((string) $validated['payment_type']) : null;
-            $paymentStatus = (string) ($validated['payment_status'] ?? $lockedBooking->payment_status ?? 'unpaid');
+            $hasPaymentType = array_key_exists('payment_type', $validated);
+            $paymentType = $hasPaymentType
+                ? (filled($validated['payment_type']) ? trim((string) $validated['payment_type']) : null)
+                : $lockedBooking->payment_type;
+
+            $hasPaymentStatus = array_key_exists('payment_status', $validated);
+            $paymentStatus = $hasPaymentStatus
+                ? (string) $validated['payment_status']
+                : ($lockedBooking->payment_status ?? 'unpaid');
+
             if ($paymentType !== null && in_array(Str::lower($paymentType), ['unpaid', 'balance'], true)) {
                 $paymentStatus = 'unpaid';
             }
+
+            $amount = array_key_exists('amount', $validated)
+                ? ($validated['amount'] !== null && $validated['amount'] !== '' ? $validated['amount'] : null)
+                : $lockedBooking->amount;
+
+            $nextFollowUpDate = array_key_exists('follow_up_date', $validated)
+                ? ($validated['follow_up_date'] ?: null)
+                : $lockedBooking->follow_up_date?->toDateString();
+
+            $followUpDateChanged = $lockedBooking->follow_up_date?->toDateString() !== $nextFollowUpDate;
 
             $lockedBooking->update([
                 'status' => $targetStatus,
@@ -112,9 +158,13 @@ class MedicineBookingService
                 'days_prescription' => array_key_exists('days_prescription', $validated)
                     ? ($validated['days_prescription'] !== null ? (int) $validated['days_prescription'] : null)
                     : $lockedBooking->days_prescription,
-                'follow_up_date' => array_key_exists('follow_up_date', $validated)
-                    ? ($validated['follow_up_date'] ?: null)
-                    : $lockedBooking->follow_up_date,
+                'follow_up_date' => $nextFollowUpDate,
+                'follow_up_message_sent' => $followUpDateChanged
+                    ? false
+                    : (bool) $lockedBooking->follow_up_message_sent,
+                'follow_up_reminder_blocked' => array_key_exists('follow_up_reminder_blocked', $validated)
+                    ? (bool) $validated['follow_up_reminder_blocked']
+                    : (bool) $lockedBooking->follow_up_reminder_blocked,
                 'medication_instructions' => array_key_exists('medication_instructions', $validated)
                     ? (filled($validated['medication_instructions']) ? trim((string) $validated['medication_instructions']) : null)
                     : $lockedBooking->medication_instructions,
@@ -124,9 +174,7 @@ class MedicineBookingService
                 'delivery_address' => array_key_exists('delivery_address', $validated)
                     ? (filled($validated['delivery_address']) ? trim((string) $validated['delivery_address']) : null)
                     : $lockedBooking->delivery_address,
-                'amount' => array_key_exists('amount', $validated) && $validated['amount'] !== null && $validated['amount'] !== ''
-                    ? $validated['amount']
-                    : null,
+                'amount' => $amount,
                 'payment_type' => $paymentType,
                 'payment_status' => $paymentStatus,
                 'stock_deducted' => $shouldDeductStock && ! empty($storedMedicines),
@@ -137,6 +185,66 @@ class MedicineBookingService
             ]);
 
             return $lockedBooking->fresh(['patient.parent', 'courierParcel', 'fulfilledByUser']);
+        });
+    }
+
+    /**
+     * Dispense medicines and collect payment from the Medicine Tracking counter desk.
+     * Pickup bookings move to `completed`; Courier bookings move to `dispatched` and auto-sync a CourierParcel.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    public function dispenseFromTracking(MedicineBooking $booking, array $validated, User $staff): MedicineBooking
+    {
+        return DB::transaction(function () use ($booking, $validated, $staff): MedicineBooking {
+            /** @var MedicineBooking $lockedBooking */
+            $lockedBooking = MedicineBooking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->id);
+
+            if (in_array($lockedBooking->status, [MedicineBooking::STATUS_CANCELLED, MedicineBooking::STATUS_COMPLETED], true)) {
+                throw ValidationException::withMessages([
+                    'status' => "Cannot dispense a {$lockedBooking->statusLabel()} medicine booking.",
+                ]);
+            }
+
+            $isCourier = $lockedBooking->fulfillment_type === MedicineBooking::FULFILLMENT_COURIER;
+            $targetStatus = $isCourier
+                ? MedicineBooking::STATUS_DISPATCHED
+                : MedicineBooking::STATUS_COMPLETED;
+
+            $paymentType = trim((string) ($validated['payment_type'] ?? 'Cash'));
+            $paymentStatus = in_array(Str::lower($paymentType), ['unpaid', 'balance'], true)
+                ? 'unpaid'
+                : 'paid';
+
+            $payload = [
+                'status' => $targetStatus,
+                'amount' => $validated['amount'],
+                'payment_type' => $paymentType,
+                'payment_status' => $paymentStatus,
+            ];
+
+            if (array_key_exists('medicines', $validated)) {
+                $payload['medicines'] = $validated['medicines'] ?? [];
+            }
+
+            if (array_key_exists('delivery_address', $validated)) {
+                $payload['delivery_address'] = $validated['delivery_address'];
+            }
+
+            if (array_key_exists('staff_notes', $validated)) {
+                $payload['staff_notes'] = $validated['staff_notes'];
+            }
+
+            $updated = $this->fulfill($lockedBooking, $payload, $staff);
+
+            if ($isCourier) {
+                $this->sendToCourierParcel($updated, syncExisting: true);
+                $updated = $updated->fresh(['patient.parent', 'courierParcel', 'fulfilledByUser']);
+            }
+
+            return $updated;
         });
     }
 
@@ -158,19 +266,27 @@ class MedicineBookingService
     }
 
     /**
-     * Create (or return existing) linked CourierParcel record for a courier medicine booking.
+     * Create (or optionally update existing) linked CourierParcel record for a courier medicine booking.
      */
-    public function sendToCourierParcel(MedicineBooking $booking): CourierParcel
+    public function sendToCourierParcel(MedicineBooking $booking, bool $syncExisting = false): CourierParcel
     {
-        return DB::transaction(function () use ($booking): CourierParcel {
+        return DB::transaction(function () use ($booking, $syncExisting): CourierParcel {
             /** @var MedicineBooking $lockedBooking */
             $lockedBooking = MedicineBooking::query()
                 ->with(['patient.parent', 'courierParcel'])
                 ->lockForUpdate()
                 ->findOrFail($booking->id);
 
-            if ($lockedBooking->courierParcel !== null) {
-                return $lockedBooking->courierParcel;
+            if ($lockedBooking->fulfillment_type !== MedicineBooking::FULFILLMENT_COURIER) {
+                throw ValidationException::withMessages([
+                    'fulfillment_type' => 'Only courier delivery medicine bookings can be sent to Courier Parcels.',
+                ]);
+            }
+
+            if ($lockedBooking->status === MedicineBooking::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'status' => 'Cancelled medicine bookings cannot be sent to Courier Parcels.',
+                ]);
             }
 
             $patient = $lockedBooking->patient;
@@ -196,7 +312,7 @@ class MedicineBookingService
                 default => 'order_received',
             };
 
-            $parcel = CourierParcel::query()->create([
+            $parcelPayload = [
                 'patient_id' => $lockedBooking->patient_id,
                 'parcel_status' => $parcelStatus,
                 'parcel_date' => BookingSetting::clinicToday()->toDateString(),
@@ -208,6 +324,7 @@ class MedicineBookingService
                 'days_prescription' => $lockedBooking->days_prescription ?? $lockedBooking->requested_days,
                 'notes' => trim(collect([
                     "Synced from Medicine Booking #{$lockedBooking->id}",
+                    $lockedBooking->improvement_percentage !== null ? "Feeling {$lockedBooking->improvement_percentage}% better" : null,
                     $lockedBooking->staff_notes,
                 ])->filter(fn ($v) => filled($v))->implode(' · ')),
                 'delivered_date' => $lockedBooking->status === MedicineBooking::STATUS_COMPLETED
@@ -215,7 +332,17 @@ class MedicineBookingService
                     : null,
                 'instructions_given' => filled($lockedBooking->medication_instructions),
                 'instruction_note' => $lockedBooking->medication_instructions,
-            ]);
+            ];
+
+            if ($lockedBooking->courierParcel !== null) {
+                if ($syncExisting) {
+                    $lockedBooking->courierParcel->update($parcelPayload);
+                }
+
+                return $lockedBooking->courierParcel->fresh();
+            }
+
+            $parcel = CourierParcel::query()->create($parcelPayload);
 
             $lockedBooking->update([
                 'courier_parcel_id' => $parcel->id,
@@ -321,9 +448,19 @@ class MedicineBookingService
                     ? (int) $mb->days_prescription
                     : ($mb->requested_days !== null && (int) $mb->requested_days > 0 ? (int) $mb->requested_days : null);
 
-                $complaintsList = filled($mb->complaints)
-                    ? [['label' => 'Patient Request', 'text' => trim((string) $mb->complaints)]]
-                    : [];
+                $complaintsList = [];
+                if ($mb->improvement_percentage !== null) {
+                    $complaintsList[] = [
+                        'label' => 'Feeling Better',
+                        'text' => "{$mb->improvement_percentage}% better",
+                    ];
+                }
+                if (filled($mb->complaints)) {
+                    $complaintsList[] = [
+                        'label' => 'New Complaints',
+                        'text' => trim((string) $mb->complaints),
+                    ];
+                }
 
                 return [
                     'key' => "medicine-booking-{$mb->id}",
@@ -331,8 +468,9 @@ class MedicineBookingService
                     'sourceId' => $mb->id,
                     'date' => $date?->toDateString(),
                     'dateLabel' => $date?->format('d M Y') ?? 'Unknown Date',
-                    'badge' => "{$mb->fulfillmentTypeLabel()} · {$mb->requestTypeLabel()}",
+                    'badge' => $mb->fulfillmentTypeLabel(),
                     'status' => $mb->statusLabel(),
+                    'improvementPercentage' => $mb->improvement_percentage,
                     'medicines' => $medicines,
                     'daysPrescription' => $daysPrescription,
                     'instructions' => $mb->medication_instructions,
@@ -620,5 +758,126 @@ class MedicineBookingService
         }
 
         return $normalized;
+    }
+
+    /**
+     * Load all pending medicine bookings (across all days, oldest first) for the Booking Desk tab.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function pendingDeskBookings(int $limit = 100): array
+    {
+        return MedicineBooking::query()
+            ->where('status', MedicineBooking::STATUS_PENDING)
+            ->with([
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
+                'patient.parent:id,name,phone,country_calling_code,city,address',
+                'bookedByPatient:id,name',
+                'bookedByUser:id,name',
+                'fulfilledByUser:id,name',
+                'courierParcel:id,parcel_status,payment_status',
+            ])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (MedicineBooking $booking): array => $this->transformBooking($booking))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Transform a MedicineBooking model for the Admin Vue workspaces and Booking Desk popup.
+     *
+     * @return array<string, mixed>
+     */
+    public function transformBooking(MedicineBooking $booking, bool $detailed = false): array
+    {
+        $patient = $booking->patient;
+        $fallbackAddress = collect([
+            $patient?->effectiveAddress(),
+            $patient?->effectiveCity(),
+        ])->filter(fn ($v) => filled($v))->unique()->implode(', ');
+
+        $createdClinicTime = $booking->created_at?->timezone(BookingSetting::CLINIC_TIMEZONE);
+        $clinicNow = BookingSetting::clinicNow();
+
+        $waitingMinutes = $createdClinicTime !== null
+            ? max(0, (int) $createdClinicTime->diffInMinutes($clinicNow, false))
+            : 0;
+        $waitingHours = (int) floor($waitingMinutes / 60);
+        $isOverdue24h = $waitingHours >= 24;
+
+        if ($createdClinicTime === null) {
+            $waitingLabel = null;
+        } elseif ($waitingMinutes < 1) {
+            $waitingLabel = 'Just now';
+        } elseif ($waitingMinutes < 60) {
+            $waitingLabel = "{$waitingMinutes}m ago";
+        } elseif ($waitingHours < 24) {
+            $waitingLabel = "{$waitingHours}h ago";
+        } else {
+            $waitingDays = (int) floor($waitingHours / 24);
+            $waitingLabel = "{$waitingDays}d ago";
+        }
+
+        $medicines = $booking->parsedMedicines();
+
+        $data = [
+            'id' => $booking->id,
+            'patientId' => $patient?->id,
+            'patientName' => $patient?->name ?? 'Unknown Patient',
+            'parentName' => $patient?->parent?->name,
+            'isDependent' => $patient?->parent_id !== null,
+            'gender' => $patient?->gender ? Str::headline((string) $patient->gender) : null,
+            'maritalStatus' => $patient?->marital_status ? Str::headline((string) $patient->marital_status) : null,
+            'age' => $patient?->date_of_birth?->age,
+            'dateOfBirth' => $patient?->date_of_birth?->toDateString(),
+            'phone' => $patient?->effectivePhone(),
+            'email' => $patient?->email,
+            'city' => $patient?->effectiveCity(),
+            'address' => $patient?->effectiveAddress(),
+            'fulfillmentType' => $booking->fulfillment_type,
+            'fulfillmentLabel' => $booking->fulfillmentTypeLabel(),
+            'improvementPercentage' => $booking->improvement_percentage,
+            'status' => $booking->status,
+            'statusLabel' => $booking->statusLabel(),
+            'deliveryAddress' => filled($booking->delivery_address) ? $booking->delivery_address : ($fallbackAddress !== '' ? $fallbackAddress : null),
+            'requestedDays' => $booking->requested_days,
+            'complaints' => $booking->complaints,
+            'daysPrescription' => $booking->days_prescription,
+            'followUpDate' => $booking->follow_up_date?->toDateString(),
+            'followUpDateLabel' => $booking->follow_up_date?->format('d M Y'),
+            'followUpReminderBlocked' => (bool) $booking->follow_up_reminder_blocked,
+            'amount' => $booking->amount !== null ? (string) $booking->amount : null,
+            'paymentType' => $booking->payment_type,
+            'paymentStatus' => $booking->payment_status,
+            'stockDeducted' => (bool) $booking->stock_deducted,
+            'medicinesCount' => count($medicines),
+            'courierParcelId' => $booking->courier_parcel_id,
+            'courierParcelStatus' => $booking->courierParcel?->parcel_status
+                ? Str::headline((string) $booking->courierParcel->parcel_status)
+                : null,
+            'bookedByLabel' => $booking->bookedByPatient
+                ? "Online by {$booking->bookedByPatient->name}"
+                : ($booking->bookedByUser ? "Desk by {$booking->bookedByUser->name}" : 'Online'),
+            'fulfilledByName' => $booking->fulfilledByUser?->name,
+            'createdDateIso' => $createdClinicTime?->toDateString(),
+            'createdDateLabel' => $createdClinicTime?->format('d M Y'),
+            'createdTimeLabel' => $createdClinicTime?->format('g:i A'),
+            'createdAtLabel' => $createdClinicTime?->format('d M Y, g:i A'),
+            'fulfilledAtLabel' => $booking->fulfilled_at?->timezone(BookingSetting::CLINIC_TIMEZONE)->format('d M Y, g:i A'),
+            'waitingHours' => $waitingHours,
+            'waitingLabel' => $waitingLabel,
+            'isOverdue24h' => $isOverdue24h,
+        ];
+
+        if ($detailed) {
+            $data['medicines'] = $medicines;
+            $data['medicationInstructions'] = $booking->medication_instructions;
+            $data['staffNotes'] = $booking->staff_notes;
+        }
+
+        return $data;
     }
 }

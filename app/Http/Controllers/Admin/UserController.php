@@ -5,13 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\SmsGatewayService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
@@ -24,7 +29,7 @@ class UserController extends Controller
         $search = $request->query('search');
 
         $usersQuery = User::query()
-            ->when(filled($search), function ($q) use ($search) {
+            ->when(filled($search), function ($q) use ($search): void {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%");
@@ -34,8 +39,7 @@ class UserController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        // Transform collection to include roles
-        $users->getCollection()->transform(function (User $user) {
+        $users->getCollection()->transform(function (User $user): array {
             return [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -46,7 +50,10 @@ class UserController extends Controller
             ];
         });
 
-        $roles = Role::orderBy('name')->get(['id', 'name']);
+        $roles = Role::query()
+            ->where('guard_name', 'web')
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         return Inertia::render('admin/Users', [
             'users' => $users,
@@ -68,8 +75,28 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', Password::default()],
             'roles' => ['required', 'array', 'min:1'],
-            'roles.*' => ['string', 'exists:roles,name'],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
+
+        $resolvedRoles = $this->resolveWebRoles($validated['roles']);
+
+        if ($resolvedRoles->isEmpty()) {
+            throw ValidationException::withMessages([
+                'roles' => 'Please select at least one valid role.',
+            ]);
+        }
+
+        $actor = $request->user();
+        $actorIsAdmin = $this->isAdminUser($actor);
+        $assigningAdmin = $resolvedRoles->contains(fn (Role $role): bool => strcasecmp($role->name, 'admin') === 0);
+
+        if (! $actorIsAdmin) {
+            if ($assigningAdmin) {
+                abort(403, 'Only administrators can assign the admin role.');
+            }
+
+            $this->assertActorHoldsRolesPermissions($actor, $resolvedRoles);
+        }
 
         $normalizedPhone = $this->normalizeOptionalPhone($validated['phone'] ?? null, $smsGateway);
 
@@ -79,18 +106,24 @@ class UserController extends Controller
                 ->withInput();
         }
 
-        if (in_array('admin', $validated['roles'], true) && ! $request->user()?->hasRole('admin')) {
-            abort(403, 'Only administrators can assign the admin role.');
+        if ($normalizedPhone !== null && $this->normalizedPhoneExists($normalizedPhone, $smsGateway)) {
+            return redirect()->back()
+                ->withErrors(['phone' => 'This mobile number is already associated with another staff account.'])
+                ->withInput();
         }
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $normalizedPhone,
-            'password' => Hash::make($validated['password']),
-        ]);
+        $user = DB::transaction(function () use ($validated, $normalizedPhone, $resolvedRoles): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $normalizedPhone,
+                'password' => Hash::make($validated['password']),
+            ]);
 
-        $user->syncRoles($validated['roles']);
+            $user->syncRoles($resolvedRoles);
+
+            return $user;
+        });
 
         return redirect()->back()->with('toast', [
             'type' => 'success',
@@ -109,8 +142,38 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', Password::default()],
             'roles' => ['required', 'array', 'min:1'],
-            'roles.*' => ['string', 'exists:roles,name'],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ]);
+
+        $resolvedRoles = $this->resolveWebRoles($validated['roles']);
+
+        if ($resolvedRoles->isEmpty()) {
+            throw ValidationException::withMessages([
+                'roles' => 'Please select at least one valid role.',
+            ]);
+        }
+
+        $actor = $request->user();
+        $actorIsAdmin = $this->isAdminUser($actor);
+        $targetIsAdmin = $this->isAdminUser($user);
+        $assigningAdmin = $resolvedRoles->contains(fn (Role $role): bool => strcasecmp($role->name, 'admin') === 0);
+
+        if (! $actorIsAdmin) {
+            if ($targetIsAdmin || $assigningAdmin) {
+                abort(403, 'Only administrators can assign or modify admin accounts.');
+            }
+
+            if ($actor !== null && $user->id === $actor->id) {
+                $currentRoleIds = $actor->roles()->where('guard_name', 'web')->pluck('id')->sort()->values()->all();
+                $submittedRoleIds = $resolvedRoles->pluck('id')->sort()->values()->all();
+
+                if ($currentRoleIds !== $submittedRoleIds) {
+                    abort(403, 'You cannot change your own assigned roles.');
+                }
+            }
+
+            $this->assertActorHoldsRolesPermissions($actor, $resolvedRoles);
+        }
 
         $normalizedPhone = $this->normalizeOptionalPhone($validated['phone'] ?? null, $smsGateway);
 
@@ -120,15 +183,53 @@ class UserController extends Controller
                 ->withInput();
         }
 
-        $actorIsAdmin = (bool) $request->user()?->hasRole('admin');
-        $targetIsAdmin = $user->hasRole('admin');
-        $assigningAdmin = in_array('admin', $validated['roles'], true);
-
-        if (($targetIsAdmin || $assigningAdmin) && ! $actorIsAdmin) {
-            abort(403, 'Only administrators can assign or modify admin accounts.');
+        if ($normalizedPhone !== null && $this->normalizedPhoneExists($normalizedPhone, $smsGateway, $user->id)) {
+            return redirect()->back()
+                ->withErrors(['phone' => 'This mobile number is already associated with another staff account.'])
+                ->withInput();
         }
 
-        if ($targetIsAdmin && ! $assigningAdmin && User::role('admin')->count() <= 1) {
+        $passwordChanged = $request->filled('password');
+        $changedAt = $passwordChanged ? now() : null;
+
+        $removedLastAdmin = DB::transaction(function () use (
+            $user,
+            $validated,
+            $normalizedPhone,
+            $resolvedRoles,
+            $assigningAdmin,
+            $passwordChanged,
+            $changedAt,
+            $request,
+        ): bool {
+            $freshTarget = User::query()->lockForUpdate()->findOrFail($user->id);
+            $freshTargetIsAdmin = $this->isAdminUser($freshTarget);
+
+            if ($freshTargetIsAdmin && ! $assigningAdmin && User::role('admin', 'web')->lockForUpdate()->count() <= 1) {
+                return true;
+            }
+
+            $freshTarget->fill([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $normalizedPhone,
+            ]);
+
+            if ($passwordChanged && $changedAt !== null) {
+                $freshTarget->forceFill([
+                    'password' => Hash::make((string) $request->input('password')),
+                    'remember_token' => Str::random(60),
+                    'password_changed_at' => $changedAt,
+                ]);
+            }
+
+            $freshTarget->save();
+            $freshTarget->syncRoles($resolvedRoles);
+
+            return false;
+        });
+
+        if ($removedLastAdmin) {
             return redirect()->back()
                 ->withErrors(['roles' => 'Cannot remove the admin role from the last administrator.'])
                 ->with('toast', [
@@ -137,23 +238,71 @@ class UserController extends Controller
                 ]);
         }
 
-        $user->update([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $normalizedPhone,
-        ]);
+        if ($passwordChanged && $changedAt !== null) {
+            $editingSelf = $actor !== null && $actor->id === $user->id;
 
-        if ($request->filled('password')) {
-            $user->update([
-                'password' => Hash::make($request->input('password')),
-            ]);
+            if ($editingSelf && $request->hasSession()) {
+                $request->session()->put('auth_password_stamp_web', $changedAt->getTimestamp());
+            }
+
+            $this->invalidateUserSessions(
+                userId: $user->id,
+                exceptSessionId: $editingSelf && $request->hasSession() ? $request->session()->getId() : null,
+            );
         }
 
-        $user->syncRoles($validated['roles']);
+        $user->refresh();
 
         return redirect()->back()->with('toast', [
             'type' => 'success',
             'message' => "User {$user->name} updated successfully.",
+        ]);
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        $actor = $request->user();
+
+        if ($user->id === $actor?->id) {
+            return redirect()->back()->with('toast', [
+                'type' => 'error',
+                'message' => 'You cannot delete your own account.',
+            ]);
+        }
+
+        if ($this->isAdminUser($user) && ! $this->isAdminUser($actor)) {
+            abort(403, 'Only administrators can delete admin accounts.');
+        }
+
+        $name = $user->name;
+
+        $blockedLastAdmin = DB::transaction(function () use ($user): bool {
+            $freshTarget = User::query()->lockForUpdate()->findOrFail($user->id);
+
+            if ($this->isAdminUser($freshTarget) && User::role('admin', 'web')->lockForUpdate()->count() <= 1) {
+                return true;
+            }
+
+            $freshTarget->delete();
+
+            return false;
+        });
+
+        if ($blockedLastAdmin) {
+            return redirect()->back()->with('toast', [
+                'type' => 'error',
+                'message' => 'Cannot delete the last administrator account.',
+            ]);
+        }
+
+        $this->invalidateUserSessions($user->id);
+
+        return redirect()->back()->with('toast', [
+            'type' => 'success',
+            'message' => "User {$name} deleted successfully.",
         ]);
     }
 
@@ -170,36 +319,106 @@ class UserController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Check whether another staff account already uses the same normalized mobile number.
      */
-    public function destroy(Request $request, User $user): RedirectResponse
+    private function normalizedPhoneExists(
+        string $normalizedPhone,
+        SmsGatewayService $smsGateway,
+        ?int $ignoreUserId = null,
+    ): bool {
+        return User::query()
+            ->select(['id', 'phone'])
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '')
+            ->when($ignoreUserId !== null, fn ($query) => $query->whereKeyNot($ignoreUserId))
+            ->get()
+            ->contains(fn (User $existingUser): bool => $smsGateway->normalizeMobile($existingUser->phone) === $normalizedPhone);
+    }
+
+    /**
+     * Determine whether the given user holds the web-guard admin role.
+     */
+    private function isAdminUser(?User $user): bool
     {
-        if ($user->id === auth()->id()) {
-            return redirect()->back()->with('toast', [
-                'type' => 'error',
-                'message' => 'You cannot delete your own account.',
-            ]);
+        if ($user === null) {
+            return false;
         }
 
-        if ($user->hasRole('admin')) {
-            if (! $request->user()?->hasRole('admin')) {
-                abort(403, 'Only administrators can delete admin accounts.');
-            }
+        $user->loadMissing('roles');
 
-            if (User::role('admin')->count() <= 1) {
-                return redirect()->back()->with('toast', [
-                    'type' => 'error',
-                    'message' => 'Cannot delete the last administrator account.',
-                ]);
-            }
+        return $user->roles->contains(
+            fn (Role $role): bool => $role->guard_name === 'web' && strcasecmp($role->name, 'admin') === 0
+        );
+    }
+
+    /**
+     * Resolve web-guard Role models matching the submitted role names.
+     *
+     * @param  array<int, string>  $roleNames
+     * @return Collection<int, Role>
+     */
+    private function resolveWebRoles(array $roleNames): Collection
+    {
+        $normalizedNames = collect($roleNames)
+            ->map(fn (string $name): string => strtolower(trim($name)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($normalizedNames === []) {
+            return new Collection;
         }
 
-        $name = $user->name;
-        $user->delete();
+        return Role::query()
+            ->where('guard_name', 'web')
+            ->whereIn(DB::raw('LOWER(name)'), $normalizedNames)
+            ->with('permissions')
+            ->get();
+    }
 
-        return redirect()->back()->with('toast', [
-            'type' => 'success',
-            'message' => "User {$name} deleted successfully.",
-        ]);
+    /**
+     * Ensure a non-admin actor holds every permission granted by the resolved roles.
+     *
+     * @param  Collection<int, Role>  $roles
+     */
+    private function assertActorHoldsRolesPermissions(?User $actor, Collection $roles): void
+    {
+        $actorPermissions = $actor !== null
+            ? $actor->getAllPermissions()
+                ->pluck('name')
+                ->map(fn (string $name): string => strtolower($name))
+                ->all()
+            : [];
+
+        $requiredPermissions = $roles
+            ->flatMap(fn (Role $role) => $role->permissions)
+            ->filter(fn (Permission $permission): bool => $permission->guard_name === 'web');
+
+        foreach ($requiredPermissions as $permission) {
+            if (! in_array(strtolower($permission->name), $actorPermissions, true)) {
+                abort(403, 'You cannot assign roles that include permissions you do not hold.');
+            }
+        }
+    }
+
+    /**
+     * Delete database-backed sessions for a user, optionally keeping the current session.
+     */
+    private function invalidateUserSessions(int $userId, ?string $exceptSessionId = null): void
+    {
+        if (config('session.driver') !== 'database') {
+            return;
+        }
+
+        $query = DB::connection(config('session.connection'))
+            ->table((string) config('session.table', 'sessions'))
+            ->where('user_id', $userId);
+
+        if ($exceptSessionId !== null && $exceptSessionId !== '') {
+            $query->where('id', '!=', $exceptSessionId);
+        }
+
+        $query->delete();
     }
 }

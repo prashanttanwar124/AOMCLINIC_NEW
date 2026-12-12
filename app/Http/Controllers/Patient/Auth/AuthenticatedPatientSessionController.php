@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Patient\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patient\Auth\StorePatientLoginRequest;
 use App\Models\Patient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -43,10 +44,8 @@ class AuthenticatedPatientSessionController extends Controller
                 $remember,
             );
         } else {
-            $patient = $this->findPatientByPhone($identifier);
-            $authenticated = $patient !== null
-                && filled($patient->getAuthPassword())
-                && Hash::check($password, $patient->getAuthPassword());
+            $patient = $this->findPatientByPhone($identifier, $password);
+            $authenticated = $patient !== null;
 
             if ($authenticated) {
                 Auth::guard('patient')->login($patient, $remember);
@@ -65,40 +64,111 @@ class AuthenticatedPatientSessionController extends Controller
     }
 
     /**
-     * Find a patient by matching normalized phone digits (with or without country code).
+     * Find an unambiguous patient matching the submitted phone number and password.
      */
-    private function findPatientByPhone(string $input): ?Patient
+    private function findPatientByPhone(string $input, string $password): ?Patient
     {
-        $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
-        $submittedDigits = $normalizeDigits($input);
+        $submittedDigits = preg_replace('/\D+/', '', $input) ?? '';
+        $normalizedLookup = Patient::normalizePhoneForLookup($input);
 
-        if (strlen($submittedDigits) < 7) {
+        if ($normalizedLookup === null && strlen($submittedDigits) < 7) {
             return null;
         }
 
-        return Patient::query()
-            ->whereNotNull('phone')
-            ->where('phone', '!=', '')
-            ->whereNotNull('password')
-            ->cursor()
-            ->first(function (Patient $candidate) use ($normalizeDigits, $submittedDigits): bool {
-                $raw = trim((string) $candidate->phone);
-                $digits = $normalizeDigits($raw);
+        $lookupValues = array_values(array_unique(array_filter([
+            $normalizedLookup,
+            strlen($submittedDigits) >= 7 ? $submittedDigits : null,
+            strlen($submittedDigits) === 11 && str_starts_with($submittedDigits, '0') ? substr($submittedDigits, 1) : null,
+            strlen($submittedDigits) > 10 ? substr($submittedDigits, -10) : null,
+        ])));
 
-                if ($digits === '') {
-                    return false;
+        $legacySuffix = substr($normalizedLookup ?? $submittedDigits, -10);
+        $legacyShortSuffix = strlen($legacySuffix) >= 4 ? substr($legacySuffix, -4) : $legacySuffix;
+
+        $candidates = Patient::query()
+            ->whereNotNull('password')
+            ->where('password', '!=', '')
+            ->where(function (Builder $query) use ($lookupValues, $legacySuffix, $legacyShortSuffix): void {
+                if ($lookupValues !== []) {
+                    $query->whereIn('normalized_phone', $lookupValues);
                 }
 
-                $calling = $normalizeDigits($candidate->country_calling_code ?: '91') ?: '91';
-                $fullDigits = str_starts_with($raw, '+') ? $digits : $calling.$digits;
-                $localDigits = (str_starts_with($fullDigits, $calling) && strlen($fullDigits) > strlen($calling))
-                    ? substr($fullDigits, strlen($calling))
-                    : $digits;
+                $query->orWhere(function (Builder $legacyQuery) use ($legacySuffix, $legacyShortSuffix): void {
+                    $legacyQuery->whereNull('normalized_phone')
+                        ->whereNotNull('phone')
+                        ->where('phone', '!=', '')
+                        ->where(function (Builder $phoneQuery) use ($legacySuffix, $legacyShortSuffix): void {
+                            $phoneQuery->where('phone', 'like', '%'.addcslashes($legacySuffix, '%_\\'))
+                                ->orWhere('phone', 'like', '%'.addcslashes($legacyShortSuffix, '%_\\').'%');
+                        });
+                });
+            })
+            ->get()
+            ->filter(fn (Patient $candidate): bool => $this->matchesCandidatePhone($candidate, $input, $submittedDigits))
+            ->values();
 
-                return $submittedDigits === $digits
-                    || $submittedDigits === $localDigits
-                    || $submittedDigits === $fullDigits;
-            });
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        $passwordMatches = $candidates
+            ->filter(fn (Patient $candidate): bool => filled($candidate->getAuthPassword()) && Hash::check($password, $candidate->getAuthPassword()))
+            ->values();
+
+        if ($passwordMatches->isEmpty()) {
+            return null;
+        }
+
+        if ($passwordMatches->count() === 1) {
+            return $passwordMatches->first();
+        }
+
+        $primaryMatches = $passwordMatches
+            ->filter(fn (Patient $candidate): bool => $candidate->parent_id === null)
+            ->values();
+
+        if ($primaryMatches->count() === 1) {
+            return $primaryMatches->first();
+        }
+
+        return null;
+    }
+
+    /**
+     * Check whether a candidate patient's stored phone matches the submitted phone input.
+     */
+    private function matchesCandidatePhone(Patient $candidate, string $input, string $submittedDigits): bool
+    {
+        $candidateNormalized = $candidate->normalized_phone
+            ?? Patient::normalizePhoneForLookup($candidate->phone, $candidate->country_calling_code);
+        $inputNormalized = Patient::normalizePhoneForLookup($input, $candidate->country_calling_code);
+
+        if ($candidateNormalized !== null && $inputNormalized !== null && $candidateNormalized === $inputNormalized) {
+            return true;
+        }
+
+        $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+        $raw = trim((string) $candidate->phone);
+        $digits = $normalizeDigits($raw);
+
+        if ($digits === '') {
+            return false;
+        }
+
+        $calling = $normalizeDigits($candidate->country_calling_code ?: '91') ?: '91';
+        $fullDigits = str_starts_with($raw, '+') ? $digits : $calling.$digits;
+        $localDigits = (str_starts_with($fullDigits, $calling) && strlen($fullDigits) > strlen($calling))
+            ? substr($fullDigits, strlen($calling))
+            : $digits;
+        $submittedWithoutLeadingZero = (strlen($submittedDigits) === 11 && str_starts_with($submittedDigits, '0'))
+            ? substr($submittedDigits, 1)
+            : $submittedDigits;
+
+        return $submittedDigits === $digits
+            || $submittedDigits === $localDigits
+            || $submittedDigits === $fullDigits
+            || $submittedWithoutLeadingZero === $digits
+            || $submittedWithoutLeadingZero === $localDigits;
     }
 
     /**

@@ -64,6 +64,18 @@ a {
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.layout-main-container {
+    min-width: 0;
+    overflow-x: clip;
+}
+
+.layout-main {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .page-card {
@@ -75,6 +87,8 @@ a {
     border-radius: var(--content-border-radius);
     box-shadow: var(--card-shadow);
     padding: 1.25rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .page-card::before {
@@ -88,7 +102,11 @@ a {
 
 .page-grid {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
 }
 
 .stats-grid {
@@ -780,7 +798,7 @@ a {
         border-radius: 6px !important;
     }
 
-    .p-button {
+    .p-button:not(.p-button-icon-only) {
         width: auto !important;
         white-space: nowrap;
     }
@@ -793,6 +811,9 @@ a {
 
 .admin-table-card .p-datatable-table-container {
     background: var(--surface-card);
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
 }
 
 .admin-table-card .p-datatable .p-datatable-thead > tr > th {
@@ -807,7 +828,12 @@ a {
     white-space: nowrap;
 }
 
-.admin-table-card .p-datatable .p-datatable-thead > tr > th.text-right .p-datatable-column-header-content {
+.admin-table-card
+    .p-datatable
+    .p-datatable-thead
+    > tr
+    > th.text-right
+    .p-datatable-column-header-content {
     justify-content: flex-end;
 }
 
@@ -917,7 +943,11 @@ a {
 
 .pagination-btn:hover:not(:disabled) {
     border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 8%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
 }
 
@@ -980,7 +1010,11 @@ a {
 }
 
 .admin-person-cell__avatar {
-    background: color-mix(in srgb, var(--primary-color) 14%, var(--surface-card)) !important;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 14%,
+        var(--surface-card)
+    ) !important;
     color: var(--primary-color) !important;
     font-weight: 700;
     font-size: 0.8rem;
@@ -992,14 +1026,22 @@ a {
     align-items: center;
     justify-content: center;
     padding: 0.28rem 0.6rem;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
     color: var(--primary-color);
     border: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family:
+        ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.78rem;
     font-weight: 700;
     letter-spacing: 0.03em;
     border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1.2;
 }
 
 .admin-session-badge {
@@ -1238,7 +1280,11 @@ a {
     width: 18rem;
     height: 18rem;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0%, transparent 70%);
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.12) 0%,
+        transparent 70%
+    );
     border: 1px solid rgba(255, 255, 255, 0.14);
     pointer-events: none;
 }
@@ -1269,7 +1315,7 @@ a {
     text-decoration: none !important;
     gap: 0.5rem;
     transition: opacity 0.2s ease;
-    
+
     &:hover {
         opacity: 0.85;
     }
@@ -1333,7 +1379,9 @@ a {
     background: rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(12px);
     border-radius: 8px;
-    transition: transform 0.2s ease, background-color 0.2s ease;
+    transition:
+        transform 0.2s ease,
+        background-color 0.2s ease;
 
     &:hover {
         background: rgba(255, 255, 255, 0.12);
@@ -1429,7 +1477,8 @@ a {
     }
 
     &:focus-visible {
-        outline: 2px solid color-mix(in srgb, var(--primary-color) 45%, transparent);
+        outline: 2px solid
+            color-mix(in srgb, var(--primary-color) 45%, transparent);
         outline-offset: 2px;
         border-radius: 3px;
     }
@@ -1506,7 +1555,11 @@ a {
 
 .settings-nav a.is-active,
 .settings-nav a:hover {
-    background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-card));
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 6%,
+        var(--surface-card)
+    );
     border-color: color-mix(in srgb, var(--primary-color) 16%, transparent);
     color: var(--primary-color);
 }
@@ -1769,13 +1822,20 @@ a {
     flex-shrink: 0;
 }
 
-.p-button.p-button-icon-only {
+.p-button.p-button-icon-only:not(.p-autocomplete-dropdown):not(
+        .p-inputnumber-button
+    ):not(.p-datepicker-dropdown) {
     width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
 }
 
 .p-button.p-button-sm.p-button-icon-only {
-    padding-inline: 0;
+    padding: 0 !important;
 }
 
 .p-password-input,
@@ -1803,16 +1863,26 @@ a {
 .p-textarea:enabled:focus,
 .p-multiselect:focus-within {
     border-color: color-mix(in srgb, var(--primary-color) 55%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 16%, transparent);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--primary-color) 16%, transparent);
 }
 
 .p-button {
     font-weight: 700;
     letter-spacing: -0.01em;
     box-shadow: none;
+    white-space: nowrap;
 }
 
-.p-button:not(.p-button-text):not(.p-button-secondary):not(.p-button-outlined):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-info) {
+.p-button .p-button-label {
+    white-space: nowrap;
+}
+
+.p-button:not(.p-button-text):not(.p-button-secondary):not(
+        .p-button-outlined
+    ):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(
+        .p-button-info
+    ) {
     background: var(--primary-color);
     border-color: var(--primary-color);
     color: var(--primary-contrast-color);
@@ -1824,7 +1894,9 @@ a {
     color: var(--text-color);
 }
 
-.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-danger):not(.p-button-success):not(.p-button-warn):not(.p-button-info) {
+.p-button.p-button-outlined:not(.p-button-secondary):not(.p-button-danger):not(
+        .p-button-success
+    ):not(.p-button-warn):not(.p-button-info) {
     background: var(--surface-card);
     color: var(--primary-color);
     border-color: color-mix(
@@ -1861,14 +1933,37 @@ a {
     width: 92vw;
 }
 
-.p-confirmdialog .p-dialog-footer .p-button {
+.p-confirmdialog .p-dialog-footer .p-button:not(.p-button-icon-only),
+.p-dialog .p-dialog-footer .p-button:not(.p-button-icon-only),
+.p-drawer
+    .p-button:not(.p-button-icon-only):not(.p-autocomplete-dropdown):not(
+        .p-inputnumber-button
+    ),
+#admin-header-actions .p-button:not(.p-button-icon-only) {
     width: auto !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#admin-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    flex-shrink: 0;
 }
 
 .p-tag {
     border-radius: 9999px !important;
     font-weight: 700;
     letter-spacing: 0.04em;
+    white-space: nowrap !important;
+    flex-shrink: 0;
+    line-height: 1.25;
+}
+
+.p-tag-label {
+    white-space: nowrap !important;
 }
 
 input,
@@ -1902,7 +1997,10 @@ select,
     color: var(--p-form-field-icon-color, #64748b);
     border-start-end-radius: var(--p-form-field-border-radius, 6px);
     border-end-end-radius: var(--p-form-field-border-radius, 6px);
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .p-datepicker:not(.p-disabled):hover .p-datepicker-input,
@@ -1953,7 +2051,10 @@ select,
     border-end-start-radius: 0 !important;
     border-start-end-radius: var(--p-form-field-border-radius, 6px) !important;
     border-end-end-radius: var(--p-form-field-border-radius, 6px) !important;
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .p-autocomplete:not(.p-disabled):hover .p-autocomplete-input,
@@ -1974,7 +2075,10 @@ select,
 .p-autocomplete:focus-within .p-autocomplete-input,
 .p-autocomplete:focus-within .p-autocomplete-input-multiple,
 .p-autocomplete:focus-within .p-autocomplete-dropdown {
-    border-color: var(--p-form-field-focus-border-color, var(--primary-color)) !important;
+    border-color: var(
+        --p-form-field-focus-border-color,
+        var(--primary-color)
+    ) !important;
 }
 
 .p-autocomplete:focus-within .p-autocomplete-dropdown {
@@ -2019,9 +2123,15 @@ select,
 
 .p-inputnumber-button {
     background: var(--p-form-field-background, var(--surface-card)) !important;
-    border-color: var(--p-form-field-border-color, var(--surface-border)) !important;
+    border-color: var(
+        --p-form-field-border-color,
+        var(--surface-border)
+    ) !important;
     color: var(--p-form-field-icon-color, #64748b) !important;
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .p-inputnumber:not(.p-disabled):hover .p-inputnumber-input,
@@ -2031,7 +2141,10 @@ select,
 
 .p-inputnumber:focus-within .p-inputnumber-input,
 .p-inputnumber:focus-within .p-inputnumber-button {
-    border-color: var(--p-form-field-focus-border-color, var(--primary-color)) !important;
+    border-color: var(
+        --p-form-field-focus-border-color,
+        var(--primary-color)
+    ) !important;
 }
 
 .p-inputnumber-button:not(:disabled):hover {
@@ -2040,12 +2153,16 @@ select,
 }
 
 .p-inputnumber-stacked .p-inputnumber-increment-button {
-    border-start-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px) !important;
+    border-start-end-radius: calc(
+        var(--p-form-field-border-radius, 6px) - 1px
+    ) !important;
     border-bottom: 1px solid var(--p-surface-200, var(--surface-border)) !important;
 }
 
 .p-inputnumber-stacked .p-inputnumber-decrement-button {
-    border-end-end-radius: calc(var(--p-form-field-border-radius, 6px) - 1px) !important;
+    border-end-end-radius: calc(
+        var(--p-form-field-border-radius, 6px) - 1px
+    ) !important;
 }
 
 .p-inputnumber-horizontal .p-inputnumber-input {
@@ -2601,6 +2718,10 @@ select,
 // Capitalization rules for patient names, symptoms / reasons for visit, and avatars
 .booking-current__identity h3,
 .booking-queue-card__top h4,
+.spotlight-info h3,
+.queue-row__title-line h4,
+.mb-spotlight__info h3,
+.mb-queue-row__title-line h4,
 .appointment-patient-name,
 .appointment-patient-name-btn,
 .queue-patient-name,
@@ -2893,7 +3014,8 @@ select,
 }
 
 .font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family:
+        ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .italic {
@@ -3073,7 +3195,9 @@ select,
     font-weight: 700;
     cursor: pointer;
     box-shadow: var(--card-shadow);
-    transition: border-color 0.15s ease, color 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .split-mobile-back-btn i {

@@ -16,16 +16,16 @@
         $metaTitle = match ($component) {
             'Welcome' => $clinicTagline !== '' ? "{$clinicName} · {$clinicTagline}" : $clinicName,
             'patient/LiveStatus' => "Live Queue · {$clinicName}",
-            'patient/BookAppointment' => "Book Visit · {$clinicName}",
-            'patient/MedicineBookings' => "Medicines · {$clinicName}",
-            'patient/Auth', 'patient/Register' => "Care Space · {$clinicName}",
+            'patient/Booking' => "Book Visit · {$clinicName}",
+            'patient/MedicineBooking', 'patient/MedicineBookings' => "Medicines · {$clinicName}",
+            'patient/auth/Login', 'patient/auth/Register', 'patient/auth/ForgotPassword' => "Care Space · {$clinicName}",
             'LegalDocument' => ($legalPageTitle !== '' ? $legalPageTitle : 'Legal')." · {$clinicName}",
             default => $clinicName,
         };
         $metaDescription = match ($component) {
             'patient/LiveStatus' => "View live token progress and session queue updates at {$clinicName}.",
-            'patient/BookAppointment' => "Book a clinic visit online and reserve your token at {$clinicName}.",
-            'patient/MedicineBookings' => "Request medicine refills and track booking status at {$clinicName}.",
+            'patient/Booking' => "Book a clinic visit online and reserve your token at {$clinicName}.",
+            'patient/MedicineBooking', 'patient/MedicineBookings' => "Request medicine refills and track booking status at {$clinicName}.",
             'LegalDocument' => 'Read the '.strtolower($legalPageTitle !== '' ? $legalPageTitle : 'legal policy')." for {$clinicName}.",
             default => $doctorName !== ''
                 ? "{$doctorName} — book visits, check live queue status, and manage care online at {$clinicName}."

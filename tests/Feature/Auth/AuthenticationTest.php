@@ -1,8 +1,13 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Cookie\CookieValuePrefix;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
+use Spatie\Permission\Models\Permission;
+use Symfony\Component\HttpFoundation\Cookie;
 
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));
@@ -74,4 +79,69 @@ test('users are rate limited', function () {
     ]);
 
     $response->assertTooManyRequests();
+});
+
+test('staff login with remember me sets persistent recaller cookie and restores session after expiry', function () {
+    Permission::findOrCreate('access admin panel', 'web');
+
+    $user = User::factory()->create([
+        'remember_token' => null,
+    ]);
+    $user->givePermissionTo('access admin panel');
+
+    $recallerName = Auth::guard('web')->getRecallerName();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+        'remember' => '1',
+    ]);
+
+    $this->assertAuthenticatedAs($user, 'web');
+    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertCookie($recallerName);
+
+    $user->refresh();
+    expect($user->remember_token)->not->toBeNull();
+
+    $recallerCookie = collect($response->headers->getCookies())
+        ->first(fn (Cookie $cookie): bool => $cookie->getName() === $recallerName);
+
+    expect($recallerCookie)->not->toBeNull()
+        ->and($recallerCookie->getExpiresTime())->toBeGreaterThan(now()->addDays(300)->getTimestamp());
+
+    $plainRecaller = CookieValuePrefix::remove(Crypt::decryptString((string) $recallerCookie->getValue()));
+
+    // Simulate expired session / new browser visit carrying only the remember cookie
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('dashboard'))
+        ->assertOk();
+
+    $this->assertAuthenticatedAs($user, 'web');
+    expect(Auth::guard('web')->viaRemember())->toBeTrue();
+
+    // Visiting /login while remembered redirects directly to staff dashboard
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('login'))
+        ->assertRedirect(route('dashboard'));
+});
+
+test('staff login without remember me does not issue a recaller cookie', function () {
+    $user = User::factory()->create();
+    $recallerName = Auth::guard('web')->getRecallerName();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+        'remember' => '0',
+    ]);
+
+    $this->assertAuthenticatedAs($user, 'web');
+    $response->assertCookieMissing($recallerName);
 });

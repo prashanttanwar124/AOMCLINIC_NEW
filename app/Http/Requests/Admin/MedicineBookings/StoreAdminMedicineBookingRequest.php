@@ -3,11 +3,10 @@
 namespace App\Http\Requests\Admin\MedicineBookings;
 
 use App\Models\MedicineBooking;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 class StoreAdminMedicineBookingRequest extends FormRequest
 {
@@ -16,23 +15,22 @@ class StoreAdminMedicineBookingRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $fulfillmentType = Str::lower(trim((string) $this->input('fulfillment_type', MedicineBooking::FULFILLMENT_PICKUP)));
-
         $this->merge([
-            'patient_id' => $this->filled('patient_id') ? (int) $this->input('patient_id') : null,
-            'request_type' => Str::lower(trim((string) $this->input('request_type', MedicineBooking::REQUEST_REPEAT))),
-            'fulfillment_type' => $fulfillmentType,
-            'preferred_date' => $fulfillmentType === MedicineBooking::FULFILLMENT_PICKUP && $this->filled('preferred_date')
-                ? trim((string) $this->input('preferred_date'))
+            'fulfillment_type' => $this->filled('fulfillment_type')
+                ? strtolower(trim((string) $this->input('fulfillment_type')))
+                : MedicineBooking::FULFILLMENT_PICKUP,
+            'improvement_percentage' => $this->filled('improvement_percentage')
+                ? (int) $this->input('improvement_percentage')
                 : null,
-            'preferred_session' => $fulfillmentType === MedicineBooking::FULFILLMENT_PICKUP && $this->filled('preferred_session')
-                ? Str::lower(trim((string) $this->input('preferred_session')))
+            'requested_days' => $this->filled('requested_days')
+                ? (int) $this->input('requested_days')
                 : null,
-            'delivery_address' => $fulfillmentType === MedicineBooking::FULFILLMENT_COURIER && $this->filled('delivery_address')
+            'delivery_address' => $this->filled('delivery_address')
                 ? trim((string) $this->input('delivery_address'))
                 : null,
-            'requested_days' => $this->filled('requested_days') ? (int) $this->input('requested_days') : null,
-            'complaints' => $this->filled('complaints') ? trim((string) $this->input('complaints')) : null,
+            'complaints' => $this->filled('complaints')
+                ? trim((string) $this->input('complaints'))
+                : null,
         ]);
     }
 
@@ -41,7 +39,7 @@ class StoreAdminMedicineBookingRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() !== null && $this->user()->can('manage patients');
+        return $this->user() instanceof User && $this->user()->can('manage patients');
     }
 
     /**
@@ -51,49 +49,34 @@ class StoreAdminMedicineBookingRequest extends FormRequest
      */
     public function rules(): array
     {
-        $isPickup = $this->input('fulfillment_type') === MedicineBooking::FULFILLMENT_PICKUP;
-        $isCourier = $this->input('fulfillment_type') === MedicineBooking::FULFILLMENT_COURIER;
-
         return [
             'patient_id' => ['required', 'integer', 'exists:patients,id'],
-            'request_type' => ['required', 'string', Rule::in([
-                MedicineBooking::REQUEST_REPEAT,
-                MedicineBooking::REQUEST_NEW_COMPLAINTS,
-            ])],
             'fulfillment_type' => ['required', 'string', Rule::in([
                 MedicineBooking::FULFILLMENT_PICKUP,
                 MedicineBooking::FULFILLMENT_COURIER,
             ])],
-            'preferred_date' => $isPickup ? ['required', 'date'] : ['nullable', 'date'],
-            'preferred_session' => $isPickup ? ['required', 'string', Rule::in(['morning', 'evening'])] : ['nullable', 'string'],
-            'delivery_address' => $isCourier ? ['required', 'string', 'max:1000'] : ['nullable', 'string', 'max:1000'],
-            'requested_days' => ['nullable', 'integer', 'min:1', 'max:180'],
+            'improvement_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'requested_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'delivery_address' => [
+                Rule::requiredIf(fn (): bool => $this->input('fulfillment_type') === MedicineBooking::FULFILLMENT_COURIER),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
             'complaints' => ['nullable', 'string', 'max:2000'],
         ];
     }
 
     /**
-     * Configure validator after callbacks.
+     * Custom validation messages.
      *
-     * @return array<int, \Closure(Validator): void>
+     * @return array<string, string>
      */
-    public function after(): array
+    public function messages(): array
     {
         return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
-                    return;
-                }
-
-                $active = MedicineBooking::activeForPatient((int) $this->input('patient_id'));
-
-                if ($active !== null) {
-                    $validator->errors()->add(
-                        'patient_id',
-                        "This patient already has an active medicine booking (#{$active->id} · {$active->statusLabel()}).",
-                    );
-                }
-            },
+            'patient_id.required' => 'Please select a patient.',
+            'delivery_address.required' => 'Please enter a delivery address for courier delivery.',
         ];
     }
 }
