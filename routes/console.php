@@ -8,3 +8,9 @@ Schedule::command('follow-up:send-reminders')
     ->timezone(BookingSetting::CLINIC_TIMEZONE)
     ->withoutOverlapping()
     ->onOneServer();
+
+Schedule::command('appointments:cleanup-uncompleted')
+    ->dailyAt('23:55')
+    ->timezone(BookingSetting::CLINIC_TIMEZONE)
+    ->withoutOverlapping()
+    ->onOneServer();
