@@ -34,16 +34,7 @@ type PastAppointment = {
     date: string | null;
     patientName?: string | null;
     type: string;
-    diagnosis: string | null;
-    treatment: string | null;
-    medicines: unknown;
-};
-
-type Prescription = {
-    date: string;
-    treatment: string;
-    days: number;
-    medicines: unknown;
+    reason: string | null;
 };
 
 type Billing = {
@@ -66,7 +57,6 @@ const props = defineProps<{
     activeMedicineBookingsCount?: number;
     patientProfile?: PatientProfile;
     pastAppointments: PastAppointment[];
-    latestPrescription: Prescription | null;
     billingInfo: Billing;
 }>();
 
@@ -531,16 +521,10 @@ function formatToken(token: string | null): string {
                                 {{ visit.patientName }}
                             </span>
                         </div>
-                        <p v-if="visit.diagnosis" class="past-row__line">
-                            <span>Diagnosis:</span> {{ visit.diagnosis }}
+                        <p v-if="visit.reason" class="past-row__line">
+                            {{ visit.reason }}
                         </p>
-                        <p v-if="visit.treatment" class="past-row__line">
-                            <span>Treatment:</span> {{ visit.treatment }}
-                        </p>
-                        <p
-                            v-if="!visit.diagnosis && !visit.treatment"
-                            class="past-row__line past-row__line--muted"
-                        >
+                        <p v-else class="past-row__line past-row__line--muted">
                             Appointment completed
                         </p>
                     </article>

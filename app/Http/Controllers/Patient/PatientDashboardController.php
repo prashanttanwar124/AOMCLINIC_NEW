@@ -72,25 +72,8 @@ class PatientDashboardController extends Controller
                 'date' => $appointment->appointment_date?->format('d M Y'),
                 'patientName' => $appointment->patient?->name ?? $patient->name,
                 'type' => $appointment->appointment_type,
-                'diagnosis' => $appointment->diagnosis,
-                'treatment' => $appointment->treatment,
-                'medicines' => $appointment->medicines,
+                'reason' => $appointment->purpose_of_appointment,
             ]);
-
-        $latestPrescriptionAppointment = Appointment::query()
-            ->whereBelongsTo($patient)
-            ->whereNotNull('treatment')
-            ->where('treatment', '!=', '')
-            ->orderByDesc('appointment_date')
-            ->orderByDesc('appointment_order')
-            ->first();
-
-        $latestPrescription = $latestPrescriptionAppointment ? [
-            'date' => $latestPrescriptionAppointment->appointment_date?->format('d M Y'),
-            'treatment' => $latestPrescriptionAppointment->treatment,
-            'days' => $latestPrescriptionAppointment->days_prescription,
-            'medicines' => $latestPrescriptionAppointment->medicines,
-        ] : null;
 
         // Fetch first 3 active staff/doctor users for the Care Circle
         $clinicStaff = User::query()
@@ -181,7 +164,6 @@ class PatientDashboardController extends Controller
             ],
             'appointments' => $upcomingAppointments,
             'pastAppointments' => $pastAppointments,
-            'latestPrescription' => $latestPrescription,
             'clinicStaff' => $clinicStaff,
             'billingInfo' => $billingInfo,
         ]);

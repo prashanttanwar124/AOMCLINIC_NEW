@@ -166,7 +166,7 @@ test('bookingEnabled and noticeEnabled settings are passed to booking and dashbo
             ->where('bookingEnabled', false)
             ->has('appointments')
             ->has('pastAppointments')
-            ->has('latestPrescription')
+            ->missing('latestPrescription')
             ->has('clinicStaff')
             ->has('billingInfo'));
 });
@@ -527,6 +527,7 @@ test('patient can view my appointments page with upcoming and past visits', func
         'slot' => Appointment::SLOT_EVENING,
         'status' => 'complete',
         'appointment_type' => 'Follow Up',
+        'purpose_of_appointment' => 'Mild sneezing since morning',
         'diagnosis' => 'Seasonal Allergy',
         'treatment' => 'Homeopathic drops',
     ]);
@@ -542,8 +543,9 @@ test('patient can view my appointments page with upcoming and past visits', func
             ->where('upcomingAppointments.0.canModify', true)
             ->where('upcomingAppointments.1.id', $olderUpcoming->id)
             ->has('pastAppointments', 1)
-            ->where('pastAppointments.0.diagnosis', 'Seasonal Allergy')
-            ->where('pastAppointments.0.treatment', 'Homeopathic drops')
+            ->where('pastAppointments.0.reason', 'Mild sneezing since morning')
+            ->missing('pastAppointments.0.diagnosis')
+            ->missing('pastAppointments.0.treatment')
             ->missing('pastAppointments.0.medicines')
         );
 });

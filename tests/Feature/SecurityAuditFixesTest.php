@@ -194,7 +194,9 @@ test('dependent logged into patient dashboard cannot view parent clinical histor
         'patient_id' => $dependent->id,
         'appointment_date' => today()->subDay()->toDateString(),
         'status' => 'complete',
+        'purpose_of_appointment' => 'Child cold checkup',
         'diagnosis' => 'Child Cold',
+        'treatment' => 'Private doctor repertory note',
         'medicine_status' => true,
         'amount' => '300',
         'payment_type' => 'Cash',
@@ -206,7 +208,11 @@ test('dependent logged into patient dashboard cannot view parent clinical histor
         ->assertInertia(fn (Assert $page) => $page
             ->component('patient/Dashboard')
             ->has('pastAppointments', 1)
-            ->where('pastAppointments.0.diagnosis', 'Child Cold')
+            ->where('pastAppointments.0.reason', 'Child cold checkup')
+            ->missing('pastAppointments.0.diagnosis')
+            ->missing('pastAppointments.0.treatment')
+            ->missing('pastAppointments.0.medicines')
+            ->missing('latestPrescription')
             ->where('billingInfo.hasDue', false)
         );
 });

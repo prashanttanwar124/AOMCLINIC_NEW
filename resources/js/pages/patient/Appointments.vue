@@ -41,8 +41,7 @@ type PastAppointment = {
     patientId?: number | null;
     patientName: string;
     type: string;
-    diagnosis: string | null;
-    treatment: string | null;
+    reason: string | null;
 };
 
 type FamilyMember = {
@@ -757,17 +756,14 @@ function formatToken(token: string | number | null): string {
                     </div>
 
                     <div class="past-card__details">
-                        <p v-if="visit.diagnosis" class="past-card__line">
-                            <span>Diagnosis:</span> {{ visit.diagnosis }}
-                        </p>
-                        <p v-if="visit.treatment" class="past-card__line">
-                            <span>Treatment:</span> {{ visit.treatment }}
+                        <p v-if="visit.reason" class="past-card__line">
+                            {{ visit.reason }}
                         </p>
                         <p
-                            v-if="!visit.diagnosis && !visit.treatment"
+                            v-else
                             class="past-card__line past-card__line--muted"
                         >
-                            Consultation completed.
+                            Appointment completed.
                         </p>
                     </div>
                 </article>

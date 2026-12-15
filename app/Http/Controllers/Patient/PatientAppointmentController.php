@@ -82,8 +82,7 @@ class PatientAppointmentController extends Controller
                 'patientId' => $appointment->patient_id,
                 'patientName' => $appointment->patient?->name ?? $patient->name,
                 'type' => $appointment->appointment_type,
-                'diagnosis' => $appointment->diagnosis,
-                'treatment' => $appointment->treatment,
+                'reason' => $appointment->purpose_of_appointment,
             ])
             ->values();
 
