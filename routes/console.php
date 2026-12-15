@@ -8,9 +8,3 @@ Schedule::command('follow-up:send-reminders')
     ->timezone(BookingSetting::CLINIC_TIMEZONE)
     ->withoutOverlapping()
     ->onOneServer();
-
-// Temporary test schedule — remove after verifying Forge scheduler
-Schedule::command('sms:test-otp')
-    ->everyMinute()
-    ->withoutOverlapping()
-    ->onOneServer();
