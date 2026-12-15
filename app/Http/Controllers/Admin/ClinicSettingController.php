@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
+use App\Rules\ValidPhoneNumber;
 use App\Services\SmsGatewayService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,7 +64,7 @@ class ClinicSettingController extends Controller
             'doctor_registration_no' => ['nullable', 'string', 'max:255'],
             'clinic_registration_no' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
-            'phone' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30', new ValidPhoneNumber],
             'email' => ['nullable', 'email', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
             'terms_and_conditions' => ['nullable', 'string', 'max:50000'],

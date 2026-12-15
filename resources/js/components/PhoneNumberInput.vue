@@ -2,6 +2,7 @@
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import { computed, watch } from 'vue';
+import { sanitizePhoneInput } from '@/lib/sanitizePhone';
 
 export type CountryOption = {
     code: string;
@@ -125,9 +126,9 @@ watch(
     { immediate: true },
 );
 
-function handlePhoneUpdate(nextValue: string | undefined): void {
-    const raw = nextValue ?? '';
-    const trimmed = raw.trim();
+function applySanitizedPhone(rawValue: string): string {
+    const sanitized = sanitizePhoneInput(rawValue, true);
+    const trimmed = sanitized.trim();
 
     if (trimmed.startsWith('+')) {
         const digits = trimmed.slice(1);
@@ -136,14 +137,17 @@ function handlePhoneUpdate(nextValue: string | undefined): void {
         );
 
         if (matched) {
-            const remainder = digits.slice(matched.dial.length).replace(/^[\s\-()]+/, '');
+            const remainder = digits
+                .slice(matched.dial.length)
+                .replace(/^[\s\-()]+/, '');
 
             if (remainder.length >= 6) {
                 // Keep CA/US distinction if user already picked one of the +1 countries
                 if (
                     !(
                         matched.dial === '1' &&
-                        (countryCode.value === 'CA' || countryCode.value === 'US')
+                        (countryCode.value === 'CA' ||
+                            countryCode.value === 'US')
                     )
                 ) {
                     countryCode.value = matched.code;
@@ -152,12 +156,32 @@ function handlePhoneUpdate(nextValue: string | undefined): void {
                 callingCode.value = matched.dial;
                 phone.value = remainder;
 
-                return;
+                return remainder;
             }
         }
     }
 
-    phone.value = raw;
+    phone.value = sanitized;
+
+    return sanitized;
+}
+
+function handlePhoneUpdate(nextValue: string | undefined): void {
+    applySanitizedPhone(nextValue ?? '');
+}
+
+function handlePhoneNativeInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+
+    if (!target) {
+        return;
+    }
+
+    const sanitized = applySanitizedPhone(target.value);
+
+    if (target.value !== sanitized) {
+        target.value = sanitized;
+    }
 }
 </script>
 
@@ -208,6 +232,7 @@ function handlePhoneUpdate(nextValue: string | undefined): void {
             :invalid="props.invalid"
             fluid
             class="phone-number-input__field"
+            @input="handlePhoneNativeInput"
             @update:model-value="handlePhoneUpdate"
         />
     </div>

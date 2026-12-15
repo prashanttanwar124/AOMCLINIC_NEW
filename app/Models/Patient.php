@@ -95,6 +95,108 @@ class Patient extends Authenticatable
     }
 
     /**
+     * Determine whether two phone numbers represent the same normalized number.
+     */
+    public static function phonesMatch(
+        ?string $rawA,
+        ?string $callingA,
+        ?string $rawB,
+        ?string $callingB,
+    ): bool {
+        $normA = self::normalizePhoneForLookup($rawA, $callingA);
+        $normB = self::normalizePhoneForLookup($rawB, $callingB);
+
+        if ($normA !== null && $normB !== null && $normA === $normB) {
+            return true;
+        }
+
+        $digits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
+
+        $digitsA = $digits($rawA);
+        $digitsB = $digits($rawB);
+
+        if ($digitsA === '' || $digitsB === '') {
+            return false;
+        }
+
+        $codeA = $digits($callingA ?: '91') ?: '91';
+        $codeB = $digits($callingB ?: '91') ?: '91';
+
+        $fullA = str_starts_with(trim((string) $rawA), '+') ? $digitsA : $codeA.$digitsA;
+        $fullB = str_starts_with(trim((string) $rawB), '+') ? $digitsB : $codeB.$digitsB;
+
+        $localA = (str_starts_with($fullA, $codeA) && strlen($fullA) > strlen($codeA))
+            ? substr($fullA, strlen($codeA))
+            : $digitsA;
+        $localB = (str_starts_with($fullB, $codeB) && strlen($fullB) > strlen($codeB))
+            ? substr($fullB, strlen($codeB))
+            : $digitsB;
+
+        return $localA === $localB || $fullA === $fullB || $digitsA === $digitsB;
+    }
+
+    /**
+     * Find an existing patient who already uses the same normalized phone number.
+     */
+    public static function findDuplicateByPhone(
+        ?string $rawPhone,
+        ?string $callingCode = '91',
+        ?int $ignorePatientId = null,
+    ): ?self {
+        if (! filled($rawPhone)) {
+            return null;
+        }
+
+        $trimmed = trim((string) $rawPhone);
+        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $calling = preg_replace('/\D+/', '', (string) ($callingCode ?: '91')) ?: '91';
+        $normalized = self::normalizePhoneForLookup($trimmed, $calling);
+        $withoutLeadingZero = (strlen($digits) === 11 && str_starts_with($digits, '0'))
+            ? substr($digits, 1)
+            : null;
+        $local = (str_starts_with($digits, $calling) && strlen($digits) - strlen($calling) >= 7)
+            ? substr($digits, strlen($calling))
+            : $digits;
+        $full = str_starts_with($trimmed, '+') ? $digits : $calling.$local;
+
+        $lookupValues = array_values(array_unique(array_filter([
+            $normalized,
+            $digits,
+            $withoutLeadingZero,
+            $local,
+            $full,
+        ], static fn (?string $v): bool => $v !== null && $v !== '')));
+
+        $candidates = static::query()
+            ->select(['id', 'name', 'phone', 'normalized_phone', 'country_calling_code', 'parent_id'])
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '')
+            ->when($ignorePatientId !== null, fn (Builder $query) => $query->where('id', '!=', $ignorePatientId))
+            ->where(function (Builder $query) use ($lookupValues): void {
+                if ($lookupValues !== []) {
+                    $query->whereIn('normalized_phone', $lookupValues);
+                }
+
+                $query->orWhereNull('normalized_phone');
+            })
+            ->get();
+
+        return $candidates->first(
+            fn (self $existing): bool => self::phonesMatch(
+                $trimmed,
+                $calling,
+                $existing->phone,
+                $existing->country_calling_code ?? '91',
+            ),
+        );
+    }
+
+    /**
      * Resolve the patient IDs this authenticated Care Space account is authorized to view or manage.
      *
      * Dependents (parent_id !== null) are isolated to their own profile; primary account holders

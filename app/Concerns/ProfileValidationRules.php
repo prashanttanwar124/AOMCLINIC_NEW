@@ -3,6 +3,7 @@
 namespace App\Concerns;
 
 use App\Models\User;
+use App\Rules\ValidPhoneNumber;
 use App\Services\SmsGatewayService;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -35,6 +36,7 @@ trait ProfileValidationRules
             'nullable',
             'string',
             'max:30',
+            new ValidPhoneNumber(10, 15),
             function (string $attribute, mixed $value, Closure $fail) use ($userId): void {
                 if (! filled($value)) {
                     return;

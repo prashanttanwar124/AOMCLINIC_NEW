@@ -12,6 +12,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { sanitizePhoneInput } from '@/lib/sanitizePhone';
 import { dashboard } from '@/routes';
 import { roles as rolesRoute, users as usersRoute } from '@/routes/admin';
 
@@ -175,6 +176,23 @@ onBeforeUnmount(() => {
         clearTimeout(searchDebounceTimer);
     }
 });
+
+function handleUserPhoneInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+
+    if (!target) {
+        return;
+    }
+
+    const sanitized = sanitizePhoneInput(target.value, true);
+
+    if (target.value !== sanitized) {
+        target.value = sanitized;
+    }
+
+    form.phone = sanitized;
+    form.clearErrors('phone');
+}
 
 function handleClearSearch(): void {
     searchQuery.value = '';
@@ -676,11 +694,13 @@ function getRoleSeverity(
                     </label>
                     <InputText
                         id="phone"
-                        v-model="form.phone"
+                        :model-value="form.phone"
                         type="tel"
+                        inputmode="tel"
                         fluid
                         placeholder="e.g., 9876543210"
                         :invalid="!!form.errors.phone"
+                        @input="handleUserPhoneInput"
                     />
                     <InputError :message="form.errors.phone" />
                 </div>

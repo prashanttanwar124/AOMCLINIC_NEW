@@ -10,6 +10,7 @@ import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
+import { sanitizePhoneInput } from '@/lib/sanitizePhone';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 
@@ -35,6 +36,23 @@ const form = reactive({
     errors: {} as Record<string, string>,
     processing: false,
 });
+
+function handleProfilePhoneInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+
+    if (!target) {
+        return;
+    }
+
+    const sanitized = sanitizePhoneInput(target.value, true);
+
+    if (target.value !== sanitized) {
+        target.value = sanitized;
+    }
+
+    form.phone = sanitized;
+    delete form.errors.phone;
+}
 
 const submit = async (): Promise<void> => {
     form.processing = true;
@@ -103,26 +121,15 @@ const submit = async (): Promise<void> => {
                 >
                 <InputText
                     id="phone"
-                    v-model="form.phone"
+                    :model-value="form.phone"
                     type="tel"
+                    inputmode="tel"
                     name="phone"
                     autocomplete="tel"
                     placeholder="e.g. 9876543210"
+                    :invalid="Boolean(form.errors.phone)"
                     fluid
-                />
-                <InputError :message="form.errors.phone" />
-            </div>
-
-            <div class="field">
-                <label for="phone">Mobile number (for SMS OTP password recovery)</label>
-                <InputText
-                    id="phone"
-                    v-model="form.phone"
-                    type="tel"
-                    name="phone"
-                    autocomplete="tel"
-                    placeholder="e.g. 9876543210"
-                    fluid
+                    @input="handleProfilePhoneInput"
                 />
                 <InputError :message="form.errors.phone" />
             </div>

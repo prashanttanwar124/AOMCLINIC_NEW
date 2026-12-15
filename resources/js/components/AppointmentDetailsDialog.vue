@@ -219,6 +219,7 @@ type FieldType =
     | 'textarea'
     | 'date'
     | 'number'
+    | 'currency'
     | 'chips'
     | 'medical-history';
 
@@ -443,7 +444,7 @@ const FORM_SECTIONS: FormSection[] = [
             {
                 key: 'amount',
                 label: 'Fee / Amount',
-                type: 'text',
+                type: 'currency',
             },
         ],
     },
@@ -527,6 +528,18 @@ const form = reactive<
 
 let formDefaults: EditableAppointment = emptyEditable();
 
+function parseAmountValue(
+    value: string | number | null | undefined,
+): number | null {
+    if (value === null || value === undefined || value === '') {
+        return null;
+    }
+
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
 const isDirty = computed(() =>
     EDITABLE_KEYS.some((key) => {
         if (key === 'medicines' || key === 'medical_history') {
@@ -538,6 +551,13 @@ const isDirty = computed(() =>
             }
 
             return JSON.stringify(current) !== JSON.stringify(defaults);
+        }
+
+        if (key === 'amount') {
+            return (
+                parseAmountValue(form.amount) !==
+                parseAmountValue(formDefaults.amount)
+            );
         }
 
         return form[key] !== formDefaults[key];
@@ -826,6 +846,25 @@ watch(
     },
     { immediate: true },
 );
+
+const amountModel = computed<number | null>({
+    get: () => parseAmountValue(form.amount),
+    set: (value) => {
+        form.amount =
+            value === null || value === undefined || Number.isNaN(value)
+                ? ''
+                : String(value);
+        clearFieldError('amount');
+    },
+});
+
+function handleAmountInput(event: {
+    value: string | number | null | undefined;
+}): void {
+    clearFieldError('amount');
+    const parsed = parseAmountValue(event.value);
+    form.amount = parsed === null ? '' : String(parsed);
+}
 
 const followUpModel = computed<Date | null>({
     get: () => (form.follow_up_day ? parseDate(form.follow_up_day) : null),
@@ -1706,6 +1745,22 @@ function formatToken(sequence: number): string {
                                         @update:model-value="
                                             onPrescriptionDaysChange
                                         "
+                                    />
+                                    <InputNumber
+                                        v-else-if="field.type === 'currency'"
+                                        :input-id="`field-${field.key}`"
+                                        v-model="amountModel"
+                                        mode="decimal"
+                                        prefix="₹ "
+                                        :min="0"
+                                        :max="9999999.99"
+                                        :min-fraction-digits="0"
+                                        :max-fraction-digits="2"
+                                        placeholder="Enter amount (₹)"
+                                        :invalid="
+                                            Boolean(fieldError(field.key))
+                                        "
+                                        @input="handleAmountInput"
                                     />
                                     <InputText
                                         v-else

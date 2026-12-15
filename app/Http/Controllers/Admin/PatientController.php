@@ -9,10 +9,12 @@ use App\Models\CourierParcel;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Rules\ValidPhoneNumber;
 use App\Services\BalancePaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -785,7 +787,7 @@ class PatientController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique(Patient::class, 'email')],
-            'phone' => [$isDependent ? 'nullable' : 'required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
+            'phone' => [$isDependent ? 'nullable' : 'required', 'string', 'max:30', new ValidPhoneNumber],
             'country_code' => ['nullable', 'string', 'size:2'],
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
@@ -812,10 +814,6 @@ class PatientController extends Controller
             $rawPhone = trim(substr($rawPhone, strlen("+{$callingCode}")));
         }
 
-        if ($rawPhone !== '') {
-            $this->ensureUniquePhone($rawPhone, $callingCode);
-        }
-
         $payload = [
             'name' => $validated['name'],
             'email' => filled($validated['email'] ?? null) ? $validated['email'] : null,
@@ -834,7 +832,13 @@ class PatientController extends Controller
             $payload['password'] = $validated['password'];
         }
 
-        $patient = Patient::create($payload);
+        $patient = $this->withPhoneLock($rawPhone, $callingCode, function () use ($rawPhone, $callingCode, $payload): Patient {
+            if ($rawPhone !== '') {
+                $this->ensureUniquePhone($rawPhone, $callingCode);
+            }
+
+            return Patient::create($payload);
+        });
 
         if ($request->expectsJson()) {
             $effectivePhone = $patient->setRelation('parent', $parent)->effectivePhone();
@@ -888,7 +892,7 @@ class PatientController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique(Patient::class, 'email')->ignore($patient->id)],
-            'phone' => [$isDependent ? 'nullable' : 'required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
+            'phone' => [$isDependent ? 'nullable' : 'required', 'string', 'max:30', new ValidPhoneNumber],
             'country_code' => ['nullable', 'string', 'size:2'],
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
@@ -921,10 +925,6 @@ class PatientController extends Controller
             ltrim((string) ($patient->country_calling_code ?? '91'), '+') ?: '91',
         );
 
-        if ($rawPhone !== '' && $phoneChanged) {
-            $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
-        }
-
         $payload = [
             'name' => $validated['name'],
             'email' => filled($validated['email'] ?? null) ? $validated['email'] : null,
@@ -946,21 +946,31 @@ class PatientController extends Controller
             $payload['password'] = $validated['password'];
         }
 
-        [$addressOrCityChanged, $syncedDependentsCount] = DB::transaction(function () use ($patient, $payload, $isDependent): array {
-            $patient->update($payload);
+        [$addressOrCityChanged, $syncedDependentsCount] = $this->withPhoneLock(
+            $rawPhone !== '' && $phoneChanged ? $rawPhone : '',
+            $callingCode,
+            function () use ($patient, $payload, $isDependent, $rawPhone, $callingCode, $phoneChanged): array {
+                if ($rawPhone !== '' && $phoneChanged) {
+                    $this->ensureUniquePhone($rawPhone, $callingCode, $patient->id);
+                }
 
-            if ($isDependent) {
-                return [false, 0];
-            }
+                return DB::transaction(function () use ($patient, $payload, $isDependent): array {
+                    $patient->update($payload);
 
-            $changed = $patient->wasChanged(['address', 'city']);
-            $syncedCount = $patient->children()->update([
-                'city' => $patient->city,
-                'address' => $patient->address,
-            ]);
+                    if ($isDependent) {
+                        return [false, 0];
+                    }
 
-            return [$changed, $syncedCount];
-        });
+                    $changed = $patient->wasChanged(['address', 'city']);
+                    $syncedCount = $patient->children()->update([
+                        'city' => $patient->city,
+                        'address' => $patient->address,
+                    ]);
+
+                    return [$changed, $syncedCount];
+                });
+            },
+        );
 
         $toastMessage = $addressOrCityChanged && $syncedDependentsCount > 0
             ? "Patient {$patient->name} updated successfully. Address and city synced to {$syncedDependentsCount} linked ".($syncedDependentsCount === 1 ? 'dependent.' : 'dependents.')
@@ -1076,14 +1086,21 @@ class PatientController extends Controller
         }
 
         $validated = $request->validate([
-            'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,20}$/'],
+            'phone' => ['required', 'string', 'max:30', new ValidPhoneNumber],
             'country_code' => ['nullable', 'string', 'size:2'],
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'city' => ['required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => ['required', 'string', 'max:1000', 'not_regex:/[<>]/'],
         ]);
 
-        $parentName = DB::transaction(function () use ($patient, $validated): string {
+        $unlinkCallingCode = ltrim((string) ($validated['country_calling_code'] ?? $patient->country_calling_code ?? '91'), '+') ?: '91';
+        $unlinkRawPhone = trim((string) $validated['phone']);
+
+        if ($unlinkRawPhone !== '' && str_starts_with($unlinkRawPhone, "+{$unlinkCallingCode}")) {
+            $unlinkRawPhone = trim(substr($unlinkRawPhone, strlen("+{$unlinkCallingCode}")));
+        }
+
+        $parentName = $this->withPhoneLock($unlinkRawPhone, $unlinkCallingCode, fn (): string => DB::transaction(function () use ($patient, $validated): string {
             /** @var Patient $lockedPatient */
             $lockedPatient = Patient::query()
                 ->with('parent')
@@ -1133,7 +1150,7 @@ class PatientController extends Controller
             ]);
 
             return $parent ? $parent->name : 'parent';
-        });
+        }));
 
         return back()->with('toast', [
             'type' => 'success',
@@ -1146,33 +1163,30 @@ class PatientController extends Controller
      */
     private function sameNormalizedPhone(string $rawA, string $callingA, string $rawB, string $callingB): bool
     {
-        $digits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
-
-        $digitsA = $digits($rawA);
-        $digitsB = $digits($rawB);
-
-        if ($digitsA === '' && $digitsB === '') {
+        if (trim($rawA) === '' && trim($rawB) === '') {
             return true;
         }
 
-        if ($digitsA === '' || $digitsB === '') {
-            return false;
+        return Patient::phonesMatch($rawA, $callingA, $rawB, $callingB);
+    }
+
+    /**
+     * Execute a write operation under a short per-phone lock to prevent concurrent duplicate registrations.
+     *
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $callback
+     * @return TReturn
+     */
+    private function withPhoneLock(string $rawPhone, string $callingCode, callable $callback): mixed
+    {
+        $normalized = Patient::normalizePhoneForLookup($rawPhone, $callingCode);
+
+        if ($normalized === null) {
+            return $callback();
         }
 
-        $codeA = $digits($callingA) ?: '91';
-        $codeB = $digits($callingB) ?: '91';
-
-        $fullA = str_starts_with(trim($rawA), '+') ? $digitsA : $codeA.$digitsA;
-        $fullB = str_starts_with(trim($rawB), '+') ? $digitsB : $codeB.$digitsB;
-
-        $localA = (str_starts_with($fullA, $codeA) && strlen($fullA) > strlen($codeA))
-            ? substr($fullA, strlen($codeA))
-            : $digitsA;
-        $localB = (str_starts_with($fullB, $codeB) && strlen($fullB) > strlen($codeB))
-            ? substr($fullB, strlen($codeB))
-            : $digitsB;
-
-        return $localA === $localB || $fullA === $fullB || $digitsA === $digitsB;
+        return Cache::lock("patient_phone_unique:{$normalized}", 10)->block(5, $callback);
     }
 
     /**
@@ -1180,48 +1194,7 @@ class PatientController extends Controller
      */
     private function ensureUniquePhone(string $rawPhone, string $callingCode, ?int $ignorePatientId = null): void
     {
-        $normalizeDigits = static fn (?string $value): string => preg_replace('/\D+/', '', (string) $value) ?? '';
-
-        $submittedDigits = $normalizeDigits($rawPhone);
-        $normalizedCalling = $normalizeDigits($callingCode) ?: '91';
-
-        if ($submittedDigits === '') {
-            return;
-        }
-
-        $submittedFullDigits = str_starts_with(trim($rawPhone), '+')
-            ? $submittedDigits
-            : $normalizedCalling.$submittedDigits;
-
-        $submittedLocalDigits = (str_starts_with($submittedFullDigits, $normalizedCalling) && strlen($submittedFullDigits) > strlen($normalizedCalling))
-            ? substr($submittedFullDigits, strlen($normalizedCalling))
-            : $submittedDigits;
-
-        $duplicate = Patient::query()
-            ->select(['id', 'name', 'phone', 'country_calling_code'])
-            ->whereNotNull('phone')
-            ->where('phone', '!=', '')
-            ->when($ignorePatientId !== null, fn ($query) => $query->where('id', '!=', $ignorePatientId))
-            ->cursor()
-            ->first(function (Patient $existing) use ($normalizeDigits, $submittedDigits, $submittedFullDigits, $submittedLocalDigits): bool {
-                $existingRaw = trim((string) $existing->phone);
-                $existingDigits = $normalizeDigits($existingRaw);
-                if ($existingDigits === '') {
-                    return false;
-                }
-
-                $existingCalling = $normalizeDigits($existing->country_calling_code ?: '91') ?: '91';
-                $existingFullDigits = str_starts_with($existingRaw, '+')
-                    ? $existingDigits
-                    : $existingCalling.$existingDigits;
-                $existingLocalDigits = (str_starts_with($existingFullDigits, $existingCalling) && strlen($existingFullDigits) > strlen($existingCalling))
-                    ? substr($existingFullDigits, strlen($existingCalling))
-                    : $existingDigits;
-
-                return $submittedLocalDigits === $existingLocalDigits
-                    || $submittedFullDigits === $existingFullDigits
-                    || $submittedDigits === $existingDigits;
-            });
+        $duplicate = Patient::findDuplicateByPhone($rawPhone, $callingCode, $ignorePatientId);
 
         if ($duplicate !== null) {
             throw ValidationException::withMessages([

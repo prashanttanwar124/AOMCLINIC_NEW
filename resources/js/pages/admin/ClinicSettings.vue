@@ -9,6 +9,7 @@ import Textarea from 'primevue/textarea';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
+import { sanitizePhoneInput } from '@/lib/sanitizePhone';
 import {
     clinicSettings as clinicSettingsRoute,
     followUpReminders as followUpRemindersRoute,
@@ -110,6 +111,23 @@ const form = useForm({
     privacy_policy: props.settings.privacy_policy ?? '',
 });
 
+function handleClinicPhoneInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+
+    if (!target) {
+        return;
+    }
+
+    const sanitized = sanitizePhoneInput(target.value, true);
+
+    if (target.value !== sanitized) {
+        target.value = sanitized;
+    }
+
+    form.phone = sanitized;
+    form.clearErrors('phone');
+}
+
 function resetActiveLegalPolicy(): void {
     if (activeLegalTab.value === 'terms') {
         form.terms_and_conditions = props.settings.default_terms_and_conditions;
@@ -199,9 +217,13 @@ function submitSettings(): void {
                                 <label for="phone" class="field-label">Phone Number</label>
                                 <InputText
                                     id="phone"
-                                    v-model="form.phone"
+                                    :model-value="form.phone"
+                                    type="tel"
+                                    inputmode="tel"
                                     placeholder="e.g. +91 98765 43210"
                                     class="w-full"
+                                    :invalid="!!form.errors.phone"
+                                    @input="handleClinicPhoneInput"
                                 />
                                 <InputError :message="form.errors.phone" />
                             </div>
