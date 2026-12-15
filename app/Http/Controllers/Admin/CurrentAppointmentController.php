@@ -54,7 +54,7 @@ class CurrentAppointmentController extends Controller
                 'vital',
             ])
             ->withCount('rubricCharts')
-            ->whereDate('appointment_date', $selectedDate->toDateString())
+            ->onDate($selectedDate)
             ->orderByRaw(
                 "CASE slot
                     WHEN '".Appointment::SLOT_MORNING."' THEN 0
@@ -132,7 +132,7 @@ class CurrentAppointmentController extends Controller
             }
 
             $targetAppointments = Appointment::query()
-                ->whereDate('appointment_date', $appointment->appointment_date)
+                ->onDate($appointment->appointment_date)
                 ->where('slot', $appointment->slot)
                 ->where(function ($query) use ($appointment, $familyPatientIds): void {
                     $query->whereKey($appointment->id);
@@ -140,7 +140,7 @@ class CurrentAppointmentController extends Controller
                         $query->orWhereIn('patient_id', $familyPatientIds);
                     }
                 })
-                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                ->notCompleted()
                 ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$appointment->id])
                 ->orderBy('appointment_order')
                 ->lockForUpdate()
@@ -150,7 +150,7 @@ class CurrentAppointmentController extends Controller
 
             if ($onHold) {
                 $nextHoldOrder = (int) Appointment::query()
-                    ->whereDate('appointment_date', $appointment->appointment_date)
+                    ->onDate($appointment->appointment_date)
                     ->where('slot', $appointment->slot)
                     ->where('on_hold', true)
                     ->max('hold_order');

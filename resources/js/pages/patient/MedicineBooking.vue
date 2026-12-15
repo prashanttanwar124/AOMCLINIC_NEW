@@ -284,7 +284,7 @@ const stepNumber = (base: number): number =>
                     aria-current="page"
                 >
                     <i class="pi pi-plus-circle"></i>
-                    <span>Book</span>
+                    <span>Book Medicine</span>
                 </Link>
 
                 <Link :href="myMedicineBookings()" class="segmented-tab">

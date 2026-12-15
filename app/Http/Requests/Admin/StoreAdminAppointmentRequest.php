@@ -85,7 +85,7 @@ class StoreAdminAppointmentRequest extends FormRequest
                 }
 
                 $appointmentsForSlot = Appointment::query()
-                    ->whereDate('appointment_date', $appointmentDate->toDateString())
+                    ->onDate($appointmentDate)
                     ->where('slot', Appointment::slotForSession($appointmentSession));
                 $selectedToken = (int) $this->input('appointment_number');
 

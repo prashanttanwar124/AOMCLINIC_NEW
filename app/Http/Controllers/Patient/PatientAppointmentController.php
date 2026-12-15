@@ -35,7 +35,7 @@ class PatientAppointmentController extends Controller
         $upcomingAppointments = Appointment::query()
             ->with('patient:id,name')
             ->whereIn('patient_id', $visiblePatientIds)
-            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
+            ->dateFrom(BookingSetting::clinicToday())
             ->whereNotIn('status', ['complete', 'Complete'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -134,8 +134,8 @@ class PatientAppointmentController extends Controller
 
         $activeAppointmentsByPatient = Appointment::query()
             ->whereIn('patient_id', $manageableIds)
-            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
-            ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+            ->dateFrom(BookingSetting::clinicToday())
+            ->notCompleted()
             ->orderBy('appointment_date')
             ->get()
             ->groupBy('patient_id');
@@ -224,7 +224,7 @@ class PatientAppointmentController extends Controller
 
             $slotAppointments = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $appointmentDateString)
+                ->onDate($appointmentDateString)
                 ->where('slot', $slot)
                 ->lockForUpdate()
                 ->get();
@@ -361,7 +361,7 @@ class PatientAppointmentController extends Controller
 
             $otherAppointmentsInSlot = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $appointmentDateString)
+                ->onDate($appointmentDateString)
                 ->where('slot', $newSlot)
                 ->where('id', '!=', $locked->id)
                 ->lockForUpdate()
@@ -521,8 +521,7 @@ class PatientAppointmentController extends Controller
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
-            ->whereDate('appointment_date', '>=', $startDate->toDateString())
-            ->whereDate('appointment_date', '<=', $lastDate->toDateString())
+            ->betweenDates($startDate, $lastDate)
             ->get()
             ->groupBy(
                 fn (Appointment $appointment): string => "{$appointment->appointment_date->toDateString()}-".Str::lower(Appointment::sessionLabelForSlot($appointment->slot))

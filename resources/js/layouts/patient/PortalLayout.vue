@@ -84,7 +84,7 @@ const navItems = computed(() => [
         accent: true,
     },
     {
-        label: 'Medicines',
+        label: 'Book Medicine',
         shortLabel: 'Medicine',
         icon: 'pi pi-box',
         href: bookMedicine().url,

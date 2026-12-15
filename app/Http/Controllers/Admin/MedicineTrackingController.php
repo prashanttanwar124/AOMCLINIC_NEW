@@ -45,7 +45,7 @@ class MedicineTrackingController extends Controller
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,city,address',
                 'patient.parent:id,phone,country_calling_code,city,address',
             ])
-            ->whereDate('appointment_date', $today)
+            ->onDate($today)
             ->where('status', 'complete')
             ->where('medicine_status', false)
             ->orderByRaw(

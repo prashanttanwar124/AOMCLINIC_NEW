@@ -119,7 +119,7 @@ class StorePatientAppointmentRequest extends FormRequest
 
                 $capacity = $settings->capacityForSession($appointmentSession);
                 $appointmentsForSlot = Appointment::query()
-                    ->whereDate('appointment_date', $appointmentDate->toDateString())
+                    ->onDate($appointmentDate)
                     ->where('slot', Appointment::slotForSession($appointmentSession));
                 $selectedToken = (int) $this->input('appointment_number');
                 $bookedWithinCapacity = $capacity > 0

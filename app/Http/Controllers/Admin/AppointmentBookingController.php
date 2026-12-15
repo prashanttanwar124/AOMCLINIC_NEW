@@ -65,7 +65,7 @@ class AppointmentBookingController extends Controller
 
             $slotAppointments = Appointment::query()
                 ->select('appointment_order', 'patient_id')
-                ->whereDate('appointment_date', $appointmentDateString)
+                ->onDate($appointmentDateString)
                 ->where('slot', $slot)
                 ->lockForUpdate()
                 ->get();
@@ -141,8 +141,7 @@ class AppointmentBookingController extends Controller
 
         $bookedSlots = Appointment::query()
             ->select(['appointment_date', 'slot', 'appointment_order'])
-            ->whereDate('appointment_date', '>=', $startDate->toDateString())
-            ->whereDate('appointment_date', '<=', $lastDate->toDateString())
+            ->betweenDates($startDate, $lastDate)
             ->get()
             ->groupBy(
                 fn (Appointment $appointment): string => "{$appointment->appointment_date->toDateString()}-".Str::lower(Appointment::sessionLabelForSlot($appointment->slot))

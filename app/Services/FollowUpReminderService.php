@@ -29,8 +29,7 @@ class FollowUpReminderService
                 'patient.parent:id,phone,country_calling_code',
             ])
             ->whereNotNull('follow_up_day')
-            ->whereDate('follow_up_day', '>=', $fromDate->toDateString())
-            ->whereDate('follow_up_day', '<=', $toDate->toDateString())
+            ->followUpBetween($fromDate, $toDate)
             ->orderBy('follow_up_day')
             ->orderBy('id')
             ->get([
@@ -59,8 +58,7 @@ class FollowUpReminderService
             ])
             ->where('status', '!=', MedicineBooking::STATUS_CANCELLED)
             ->whereNotNull('follow_up_date')
-            ->whereDate('follow_up_date', '>=', $fromDate->toDateString())
-            ->whereDate('follow_up_date', '<=', $toDate->toDateString())
+            ->followUpBetween($fromDate, $toDate)
             ->orderBy('follow_up_date')
             ->orderBy('id')
             ->get([

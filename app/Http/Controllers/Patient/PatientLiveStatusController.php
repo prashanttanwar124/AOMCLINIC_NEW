@@ -28,7 +28,7 @@ class PatientLiveStatusController extends Controller
 
         $appointments = Appointment::query()
             ->with('patient:id,name')
-            ->whereDate('appointment_date', $today->toDateString())
+            ->onDate($today)
             ->orderBy('appointment_order')
             ->get();
 

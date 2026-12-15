@@ -150,8 +150,8 @@ class Appointment extends Model
     ): ?self {
         $query = self::query()
             ->where('patient_id', $patientId)
-            ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
-            ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+            ->dateFrom(BookingSetting::clinicToday())
+            ->notCompleted()
             ->orderBy('appointment_date')
             ->orderBy('appointment_order');
 
@@ -421,6 +421,28 @@ class Appointment extends Model
     public function scopeBetweenDates(Builder $query, CarbonInterface|string $from, CarbonInterface|string $to): Builder
     {
         return $query->dateFrom($from)->dateTo($to);
+    }
+
+    /**
+     * Filter appointments with a follow-up date within an inclusive range using the `follow_up_day` index on MySQL.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeFollowUpBetween(Builder $query, CarbonInterface|string $from, CarbonInterface|string $to): Builder
+    {
+        $fromString = $from instanceof CarbonInterface ? $from->toDateString() : $from;
+        $toString = $to instanceof CarbonInterface ? $to->toDateString() : $to;
+
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            return $query
+                ->whereDate('follow_up_day', '>=', $fromString)
+                ->whereDate('follow_up_day', '<=', $toString);
+        }
+
+        return $query
+            ->where('follow_up_day', '>=', $fromString)
+            ->where('follow_up_day', '<=', $toString);
     }
 
     /**

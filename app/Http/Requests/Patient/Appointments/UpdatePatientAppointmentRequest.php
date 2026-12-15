@@ -155,7 +155,7 @@ class UpdatePatientAppointmentRequest extends FormRequest
                 $selectedToken = (int) $this->input('appointment_number');
 
                 $otherAppointmentsInSlot = Appointment::query()
-                    ->whereDate('appointment_date', $newDate->toDateString())
+                    ->onDate($newDate)
                     ->where('slot', $newSlot)
                     ->where('id', '!=', $appointment->id);
                 $bookedWithinCapacity = $capacity > 0

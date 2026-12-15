@@ -370,12 +370,12 @@ function formatToken(token: string | null): string {
                             {{ activeMedicineBookingsCount }}
                         </span>
                     </span>
-                    <strong class="quick-tile__label">Medicines</strong>
+                    <strong class="quick-tile__label">Book Medicine</strong>
                     <small class="quick-tile__hint">
                         {{
                             (activeMedicineBookingsCount ?? 0) > 0
                                 ? `${activeMedicineBookingsCount} active`
-                                : 'Book / Track'
+                                : 'Order / Track'
                         }}
                     </small>
                 </button>

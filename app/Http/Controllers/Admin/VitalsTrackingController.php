@@ -28,7 +28,7 @@ class VitalsTrackingController extends Controller
                 'patient.parent:id,phone,country_calling_code,city,address',
                 'vital',
             ])
-            ->whereDate('appointment_date', $today)
+            ->onDate($today)
             ->where('status', 'pending')
             ->orderByRaw(
                 "CASE slot

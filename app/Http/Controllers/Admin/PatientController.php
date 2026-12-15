@@ -54,8 +54,8 @@ class PatientController extends Controller
         $activeAppointmentsByPatient = $allPatientIds->isNotEmpty()
             ? Appointment::query()
                 ->whereIn('patient_id', $allPatientIds)
-                ->whereDate('appointment_date', '>=', BookingSetting::clinicToday()->toDateString())
-                ->whereRaw("LOWER(COALESCE(status, '')) != ?", ['complete'])
+                ->dateFrom(BookingSetting::clinicToday())
+                ->notCompleted()
                 ->orderBy('appointment_date')
                 ->orderBy('appointment_order')
                 ->get()
@@ -531,7 +531,7 @@ class PatientController extends Controller
         } elseif ($filter === 'account_holders') {
             $query->whereNull('parent_id');
         } elseif ($filter === 'with_balance') {
-            $query->withPendingBalance();
+            $query->whereIn('id', $clinicBalance['patient_ids']);
         }
 
         if (filled($search)) {
@@ -543,7 +543,12 @@ class PatientController extends Controller
         }
 
         $paginated = $query->with([
-            'appointments' => fn ($aptQuery) => $aptQuery->with('vital')->withCount('rubricCharts'),
+            'appointments' => fn ($aptQuery) => $aptQuery
+                ->with('vital')
+                ->withCount('rubricCharts')
+                ->orderByDesc('appointment_date')
+                ->orderByDesc('id')
+                ->limit(15),
             'children',
             'parent',
         ])
