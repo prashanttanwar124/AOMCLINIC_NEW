@@ -9,6 +9,7 @@ use App\Models\CourierParcel;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Services\BalancePaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,10 @@ use Inertia\Response;
 
 class PatientController extends Controller
 {
+    public function __construct(
+        private readonly BalancePaymentService $balancePaymentService,
+    ) {}
+
     /**
      * Search patients by name, email, or phone.
      */
@@ -147,6 +152,10 @@ class PatientController extends Controller
                 'appointment_type' => $apt->appointment_type,
                 'status' => $apt->status,
                 'amount' => $apt->amount,
+                'paid_amount' => $apt->collectedAmount(),
+                'balance_due' => $apt->balanceDue(),
+                'payment_type' => $apt->payment_type,
+                'payment_status' => $apt->effectivePaymentStatus(),
                 'slot' => $apt->slot,
                 'purpose' => $apt->purpose_of_appointment,
                 'complaint' => $apt->chief_complaint,
@@ -178,7 +187,10 @@ class PatientController extends Controller
                 'title' => 'Courier Parcel',
                 'parcel_status' => $parcel->parcel_status,
                 'payment_status' => $parcel->payment_status,
+                'payment_type' => $parcel->payment_type,
                 'amount' => $parcel->amount,
+                'paid_amount' => $parcel->collectedAmount(),
+                'balance_due' => $parcel->balanceDue(),
                 'medicines' => $parcel->medicines ?? [],
                 'address' => $parcel->address,
                 'complaints' => $parcel->complaints,
@@ -206,6 +218,8 @@ class PatientController extends Controller
                 'payment_status' => $booking->payment_status,
                 'payment_type' => $booking->payment_type,
                 'amount' => $booking->amount,
+                'paid_amount' => $booking->collectedAmount(),
+                'balance_due' => $booking->balanceDue(),
                 'medicines' => $booking->parsedMedicines(),
                 'complaints' => $booking->complaints,
                 'days_prescription' => $booking->days_prescription ?? $booking->requested_days,
@@ -222,6 +236,8 @@ class PatientController extends Controller
             ->values();
 
         $patient->loadMissing('parent');
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals([$patient->id]);
+        $patientBalance = $balanceTotals[$patient->id] ?? ['total_due' => 0.0, 'due_count' => 0];
 
         return response()->json([
             'patient' => [
@@ -229,6 +245,10 @@ class PatientController extends Controller
                 'name' => $patient->name,
                 'email' => $patient->email,
                 'phone' => $patient->effectivePhone(),
+            ],
+            'balanceSummary' => [
+                'totalDue' => $patientBalance['total_due'],
+                'dueCount' => $patientBalance['due_count'],
             ],
             'timeline' => $timeline,
         ]);
@@ -502,12 +522,16 @@ class PatientController extends Controller
         $search = $request->query('search');
         $filter = $request->query('filter', 'all');
 
+        $clinicBalance = $this->balancePaymentService->clinicPendingBalanceSummary();
+
         $query = Patient::query();
 
         if ($filter === 'dependents') {
             $query->whereNotNull('parent_id');
         } elseif ($filter === 'account_holders') {
             $query->whereNull('parent_id');
+        } elseif ($filter === 'with_balance') {
+            $query->withPendingBalance();
         }
 
         if (filled($search)) {
@@ -527,7 +551,12 @@ class PatientController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $paginated->getCollection()->transform(function (Patient $patient): array {
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals(
+            $paginated->getCollection()->pluck('id')->all(),
+        );
+
+        $paginated->getCollection()->transform(function (Patient $patient) use ($balanceTotals): array {
+            $patientBalance = $balanceTotals[$patient->id] ?? ['total_due' => 0.0, 'due_count' => 0];
             $age = $patient->date_of_birth?->age;
             $phone = $patient->effectivePhone();
             $effectiveAddress = $patient->address ?: $patient->parent?->address;
@@ -695,6 +724,8 @@ class PatientController extends Controller
                 'city' => $effectiveCity,
                 'dateOfBirth' => $patient->date_of_birth?->toDateString(),
                 'address' => $effectiveAddress,
+                'balanceDue' => $patientBalance['total_due'],
+                'balanceCount' => $patientBalance['due_count'],
                 'appointments' => $appointments,
                 'children' => $patient->children->map(fn (Patient $child): array => [
                     'id' => $child->id,
@@ -721,6 +752,11 @@ class PatientController extends Controller
 
         return Inertia::render('admin/Patients', [
             'patients' => $paginated,
+            'balanceSummary' => [
+                'totalDue' => $clinicBalance['total_due'],
+                'dueCount' => $clinicBalance['due_count'],
+                'patientsWithBalance' => count($clinicBalance['patient_ids']),
+            ],
             'filters' => [
                 'id' => $id,
                 'search' => $search,

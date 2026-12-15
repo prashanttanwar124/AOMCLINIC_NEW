@@ -127,6 +127,12 @@ const selectedPatientActiveBooking = computed<ActiveBookingSummary | null>(
     () => selectedPatient.value?.activeBooking ?? null,
 );
 
+const hasOtherOpenMember = computed(() =>
+    props.bookablePatients.some(
+        (p) => p.id !== form.patient_id && !p.activeBooking,
+    ),
+);
+
 const improvementPreviewMeta = computed(() =>
     getImprovementMeta(form.improvement_percentage),
 );
@@ -136,20 +142,20 @@ const memberInitial = (name: string): string =>
 
 const memberActiveStatusText = (active: ActiveBookingSummary): string => {
     if (active.status === 'pending') {
-        return 'Active · Pending Review';
+        return 'Pending review';
     }
 
     if (active.status === 'ready') {
         return active.fulfillmentType === 'courier'
-            ? 'Active · Packing Courier'
-            : 'Active · Ready at Counter';
+            ? 'Packing courier'
+            : 'Ready at counter';
     }
 
     if (active.status === 'dispatched') {
-        return 'Active · Dispatched';
+        return 'Dispatched';
     }
 
-    return `Active · ${active.statusLabel}`;
+    return active.statusLabel;
 };
 
 const activeAlertIcon = (status: string): string => {
@@ -258,22 +264,15 @@ const stepNumber = (base: number): number =>
 </script>
 
 <template>
-    <div class="medicine-booking-page has-mobile-confirm-bar">
+    <div
+        class="medicine-booking-page"
+        :class="{ 'has-mobile-confirm-bar': !selectedPatientActiveBooking }"
+    >
         <Head title="Book Medicine" />
 
-        <!-- Page Header + Real 2-Page Care Space Switcher -->
+        <!-- Compact Page Header + 2-Page Switcher -->
         <header class="medicine-hero-bar">
-            <div class="medicine-hero-bar__copy">
-                <span class="care-page-header__eyebrow">
-                    <i class="pi pi-box"></i>
-                    Medicine Refill &amp; Orders
-                </span>
-                <h1 class="care-page-header__title">Book Medicine</h1>
-                <p class="care-page-header__sub">
-                    Request medicines for clinic pickup or courier delivery in
-                    three simple steps.
-                </p>
-            </div>
+            <h1 class="care-page-header__title">Book Medicine</h1>
 
             <nav
                 class="medicine-segmented-switcher"
@@ -285,13 +284,14 @@ const stepNumber = (base: number): number =>
                     aria-current="page"
                 >
                     <i class="pi pi-plus-circle"></i>
-                    <span>Book Medicine</span>
+                    <span>Book</span>
                 </Link>
 
                 <Link :href="myMedicineBookings()" class="segmented-tab">
                     <i class="pi pi-list-check"></i>
                     <span>My Bookings</span>
                     <span
+                        v-if="activeBookingsCount > 0 || totalBookingsCount > 0"
                         class="segmented-tab__badge"
                         :class="{ 'is-live': activeBookingsCount > 0 }"
                     >
@@ -309,98 +309,30 @@ const stepNumber = (base: number): number =>
             </nav>
         </header>
 
-        <!-- Polished Care Space Top Alert Banner (Active Medicine Order) -->
-        <section
-            v-if="selectedPatientActiveBooking"
-            class="care-alert-banner care-alert-banner--amber"
-            role="status"
-            aria-live="polite"
+        <form
+            class="booking-split-layout"
+            :class="{
+                'booking-split-layout--single': Boolean(
+                    selectedPatientActiveBooking,
+                ),
+            }"
+            @submit.prevent="submit"
         >
-            <div class="care-alert-banner__lead">
-                <span class="care-alert-banner__icon" aria-hidden="true">
-                    <i
-                        :class="
-                            activeAlertIcon(selectedPatientActiveBooking.status)
-                        "
-                    ></i>
-                </span>
-                <div class="care-alert-banner__copy">
-                    <div class="care-alert-banner__eyebrow-row">
-                        <span class="care-alert-banner__eyebrow">
-                            <span class="care-alert-banner__dot"></span>
-                            Active Medicine Order #MB-{{
-                                selectedPatientActiveBooking.id
-                            }}
-                        </span>
-                        <span class="care-alert-banner__status-pill">
-                            {{ selectedPatientActiveBooking.statusLabel }}
-                        </span>
-                    </div>
-                    <strong class="care-alert-banner__title">
-                        {{ selectedPatient?.shortName }} already has a medicine
-                        request in progress
-                    </strong>
-                    <div class="care-alert-banner__meta">
-                        <span>
-                            <i
-                                :class="
-                                    selectedPatientActiveBooking.fulfillmentType ===
-                                    'courier'
-                                        ? 'pi pi-send'
-                                        : 'pi pi-building'
-                                "
-                            ></i>
-                            {{ selectedPatientActiveBooking.fulfillmentLabel }}
-                        </span>
-                        <span v-if="selectedPatientActiveBooking.requestedDays">
-                            <i class="pi pi-clock"></i>
-                            {{ selectedPatientActiveBooking.requestedDays }}
-                            Days Supply
-                        </span>
-                        <span
-                            v-if="
-                                selectedPatientActiveBooking.improvementPercentage !==
-                                null
-                            "
-                        >
-                            <i class="pi pi-chart-line"></i>
-                            {{
-                                selectedPatientActiveBooking.improvementPercentage
-                            }}% better
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            <Link
-                :href="
-                    myMedicineBookings({
-                        query: {
-                            member: selectedPatient?.id ?? undefined,
-                            filter: 'active',
-                        },
-                    })
-                "
-                class="care-alert-banner__cta"
-            >
-                <span>Track Order</span>
-                <i class="pi pi-arrow-right"></i>
-            </Link>
-        </section>
-
-        <form class="booking-split-layout" @submit.prevent="submit">
-            <!-- Left Column: Guided 3-Step Medicine Booking Card -->
+            <!-- Left Column: Guided Medicine Booking Card -->
             <section class="care-card booking-form-card">
-                <!-- Step 1: Who needs medicine? (when dependents exist) -->
-                <div v-if="hasMultiplePatients" class="booking-step">
+                <!-- Step 1: Member selector (only when family members exist) -->
+                <div
+                    v-if="hasMultiplePatients"
+                    class="booking-step"
+                    :class="{
+                        'booking-step--compact': Boolean(
+                            selectedPatientActiveBooking,
+                        ),
+                    }"
+                >
                     <div class="step-heading">
                         <span class="step-badge">1</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">Who needs medicine?</h3>
-                            <p class="step-sub">
-                                Select yourself or a linked family member
-                            </p>
-                        </div>
+                        <h3 class="step-title">Who needs medicine?</h3>
                     </div>
 
                     <div class="member-cards-grid">
@@ -428,17 +360,13 @@ const stepNumber = (base: number): number =>
                                             ? 'is-booked'
                                             : 'is-open'
                                     "
-                                    :title="
-                                        member.activeBooking?.statusLabel ||
-                                        'Ready to book'
-                                    "
                                 >
                                     {{
                                         member.activeBooking
                                             ? memberActiveStatusText(
                                                   member.activeBooking,
                                               )
-                                            : 'Ready to book'
+                                            : 'Available'
                                     }}
                                 </span>
                             </span>
@@ -451,240 +379,296 @@ const stepNumber = (base: number): number =>
                     <InputError :message="form.errors.patient_id" />
                 </div>
 
-                <!-- Step 2: Pickup or Courier Delivery -->
-                <div class="booking-step">
-                    <div class="step-heading">
-                        <span class="step-badge">{{ stepNumber(2) }}</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">
-                                Pickup or Courier Delivery
-                            </h3>
-                            <p class="step-sub">
-                                Choose how you would like to receive your
-                                medicines
+                <!-- Calm Active Order State (replaces Steps 2 & 3 when selected member already has an active request) -->
+                <div
+                    v-if="selectedPatientActiveBooking"
+                    class="active-order-panel"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div class="active-order-panel__top">
+                        <span class="active-order-panel__icon">
+                            <i
+                                :class="
+                                    activeAlertIcon(
+                                        selectedPatientActiveBooking.status,
+                                    )
+                                "
+                            ></i>
+                        </span>
+                        <div class="active-order-panel__copy">
+                            <div class="active-order-panel__badges">
+                                <span class="active-order-panel__id">
+                                    Order #MB-{{
+                                        selectedPatientActiveBooking.id
+                                    }}
+                                </span>
+                                <span class="active-order-panel__status">
+                                    {{
+                                        memberActiveStatusText(
+                                            selectedPatientActiveBooking,
+                                        )
+                                    }}
+                                </span>
+                            </div>
+                            <strong class="active-order-panel__title">
+                                {{ selectedPatient?.shortName }} already has an
+                                active request
+                            </strong>
+                            <p class="active-order-panel__meta">
+                                {{
+                                    selectedPatientActiveBooking.fulfillmentLabel
+                                }}
+                                <template
+                                    v-if="
+                                        selectedPatientActiveBooking.requestedDays
+                                    "
+                                >
+                                    ·
+                                    {{
+                                        selectedPatientActiveBooking.requestedDays
+                                    }}
+                                    days
+                                </template>
+                                <template
+                                    v-if="
+                                        selectedPatientActiveBooking.improvementPercentage !==
+                                        null
+                                    "
+                                >
+                                    ·
+                                    {{
+                                        selectedPatientActiveBooking.improvementPercentage
+                                    }}% better
+                                </template>
                             </p>
                         </div>
-                        <span class="step-selected-chip">
-                            {{
-                                form.fulfillment_type === 'pickup'
-                                    ? 'Clinic Pickup'
-                                    : 'Courier'
-                            }}
+                    </div>
+
+                    <div class="active-order-panel__actions">
+                        <Link
+                            :href="
+                                myMedicineBookings({
+                                    query: {
+                                        member:
+                                            selectedPatient?.id ?? undefined,
+                                        filter: 'active',
+                                    },
+                                })
+                            "
+                            class="active-order-panel__cta"
+                        >
+                            <span>Track Order</span>
+                            <i class="pi pi-arrow-right"></i>
+                        </Link>
+                        <span
+                            v-if="hasOtherOpenMember"
+                            class="active-order-panel__hint"
+                        >
+                            Or select another member above to book.
                         </span>
                     </div>
+                </div>
 
-                    <div class="choice-cards-grid">
-                        <button
-                            type="button"
-                            class="choice-card"
-                            :class="{
-                                'is-active': form.fulfillment_type === 'pickup',
-                            }"
-                            @click="form.fulfillment_type = 'pickup'"
-                        >
-                            <i
-                                v-if="form.fulfillment_type === 'pickup'"
-                                class="pi pi-check-circle choice-card__check"
-                            ></i>
-                            <span
-                                class="choice-card__icon choice-card__icon--teal"
+                <!-- Steps 2 & 3: Only shown when selected member can place a new booking -->
+                <template v-else>
+                    <!-- Step 2: Delivery Mode -->
+                    <div class="booking-step">
+                        <div class="step-heading">
+                            <span class="step-badge">{{ stepNumber(2) }}</span>
+                            <h3 class="step-title">Delivery Mode</h3>
+                        </div>
+
+                        <div class="choice-cards-grid">
+                            <button
+                                type="button"
+                                class="choice-card"
+                                :class="{
+                                    'is-active':
+                                        form.fulfillment_type === 'pickup',
+                                }"
+                                @click="form.fulfillment_type = 'pickup'"
                             >
-                                <i class="pi pi-building"></i>
-                            </span>
-                            <span class="choice-card__copy">
-                                <strong>Clinic Pickup</strong>
-                                <small>
-                                    Collect packed medicines at the clinic
-                                    counter
-                                </small>
-                            </span>
-                        </button>
+                                <i
+                                    v-if="form.fulfillment_type === 'pickup'"
+                                    class="pi pi-check-circle choice-card__check"
+                                ></i>
+                                <span
+                                    class="choice-card__icon choice-card__icon--teal"
+                                >
+                                    <i class="pi pi-building"></i>
+                                </span>
+                                <span class="choice-card__copy">
+                                    <strong>Clinic Pickup</strong>
+                                    <small>At clinic counter</small>
+                                </span>
+                            </button>
 
-                        <button
-                            type="button"
-                            class="choice-card"
-                            :class="{
-                                'is-active':
-                                    form.fulfillment_type === 'courier',
-                            }"
-                            @click="form.fulfillment_type = 'courier'"
-                        >
-                            <i
-                                v-if="form.fulfillment_type === 'courier'"
-                                class="pi pi-check-circle choice-card__check"
-                            ></i>
-                            <span
-                                class="choice-card__icon choice-card__icon--blue"
+                            <button
+                                type="button"
+                                class="choice-card"
+                                :class="{
+                                    'is-active':
+                                        form.fulfillment_type === 'courier',
+                                }"
+                                @click="form.fulfillment_type = 'courier'"
                             >
-                                <i class="pi pi-send"></i>
-                            </span>
-                            <span class="choice-card__copy">
-                                <strong>Courier Delivery</strong>
-                                <small>Delivered to your home address</small>
-                            </span>
-                        </button>
-                    </div>
-                    <InputError :message="form.errors.fulfillment_type" />
+                                <i
+                                    v-if="form.fulfillment_type === 'courier'"
+                                    class="pi pi-check-circle choice-card__check"
+                                ></i>
+                                <span
+                                    class="choice-card__icon choice-card__icon--blue"
+                                >
+                                    <i class="pi pi-send"></i>
+                                </span>
+                                <span class="choice-card__copy">
+                                    <strong>Courier</strong>
+                                    <small>Home delivery</small>
+                                </span>
+                            </button>
+                        </div>
+                        <InputError :message="form.errors.fulfillment_type" />
 
-                    <!-- Courier Delivery Address (only shown for Courier) -->
-                    <div
-                        v-if="form.fulfillment_type === 'courier'"
-                        class="fulfillment-details"
-                    >
-                        <div class="field-group">
-                            <div class="field-label-row">
+                        <!-- Courier Delivery Address (only shown for Courier) -->
+                        <div
+                            v-if="form.fulfillment_type === 'courier'"
+                            class="fulfillment-details"
+                        >
+                            <div class="field-group">
                                 <label
                                     for="delivery_address"
                                     class="field-label"
                                 >
                                     Delivery Address
                                 </label>
-                                <span class="field-hint">
-                                    Auto-filled from profile — edit if needed
-                                </span>
+                                <Textarea
+                                    id="delivery_address"
+                                    v-model="form.delivery_address"
+                                    rows="2"
+                                    auto-resize
+                                    fluid
+                                    placeholder="Full delivery address with landmark and city..."
+                                    :invalid="
+                                        Boolean(form.errors.delivery_address)
+                                    "
+                                />
+                                <InputError
+                                    :message="form.errors.delivery_address"
+                                />
                             </div>
-                            <Textarea
-                                id="delivery_address"
-                                v-model="form.delivery_address"
-                                rows="2"
-                                auto-resize
-                                fluid
-                                placeholder="Enter full delivery address with landmark and city..."
-                                :invalid="Boolean(form.errors.delivery_address)"
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Supply & Progress -->
+                    <div class="booking-step booking-step--last">
+                        <div class="step-heading">
+                            <span class="step-badge">{{ stepNumber(3) }}</span>
+                            <h3 class="step-title">Supply &amp; Progress</h3>
+                        </div>
+
+                        <!-- 3a. Supply Duration -->
+                        <div class="request-block">
+                            <span class="days-picker__label">
+                                Supply Duration
+                            </span>
+
+                            <div class="days-controls-row">
+                                <div class="days-pills-row">
+                                    <button
+                                        v-for="days in DAY_PRESETS"
+                                        :key="days"
+                                        type="button"
+                                        class="days-pill"
+                                        :class="{
+                                            'is-active':
+                                                !useCustomDays &&
+                                                form.requested_days === days,
+                                        }"
+                                        @click="selectDayPreset(days)"
+                                    >
+                                        {{ days }}d
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="days-pill"
+                                        :class="{ 'is-active': useCustomDays }"
+                                        @click="enableCustomDays"
+                                    >
+                                        Custom
+                                    </button>
+                                </div>
+
+                                <div
+                                    v-if="useCustomDays"
+                                    class="custom-days-box"
+                                >
+                                    <label
+                                        for="custom_requested_days"
+                                        class="custom-days-box__label"
+                                    >
+                                        Days (1–180)
+                                    </label>
+                                    <div class="custom-days-input">
+                                        <InputNumber
+                                            input-id="custom_requested_days"
+                                            v-model="form.requested_days"
+                                            :min="1"
+                                            :max="180"
+                                            suffix=" days"
+                                            show-buttons
+                                            button-layout="horizontal"
+                                            increment-button-icon="pi pi-plus"
+                                            decrement-button-icon="pi pi-minus"
+                                            placeholder="e.g. 10"
+                                            fluid
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                            <InputError :message="form.errors.requested_days" />
+                        </div>
+
+                        <!-- 3b. Feeling Better % Bar -->
+                        <div class="request-block request-block--divided">
+                            <ImprovementBar
+                                v-model="form.improvement_percentage"
+                                label="How much better are you feeling?"
+                                subtitle="Slide or tap a quick percentage"
+                                variant="patient"
                             />
                             <InputError
-                                :message="form.errors.delivery_address"
+                                :message="form.errors.improvement_percentage"
                             />
                         </div>
-                    </div>
-                </div>
 
-                <!-- Step 3: Medicine Request & Supply Days -->
-                <div class="booking-step booking-step--last">
-                    <div class="step-heading">
-                        <span class="step-badge">{{ stepNumber(3) }}</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">
-                                Medicine Request &amp; Supply Days
-                            </h3>
-                            <p class="step-sub">
-                                Share your progress with ongoing medicine, any
-                                new complaints, and supply duration
-                            </p>
-                        </div>
-                        <span
-                            v-if="form.requested_days"
-                            class="step-selected-chip"
-                        >
-                            {{ form.requested_days }} Days
-                        </span>
-                    </div>
-
-                    <!-- 3a. Repeat Ongoing Medicine & Feeling Better % Bar -->
-                    <div class="request-block">
-                        <ImprovementBar
-                            v-model="form.improvement_percentage"
-                            label="How much better are you feeling?"
-                            subtitle="For ongoing medicine — slide the bar or tap a quick percentage"
-                            variant="patient"
-                        />
-                        <InputError
-                            :message="form.errors.improvement_percentage"
-                        />
-                    </div>
-
-                    <!-- 3b. New Complaints (if any) -->
-                    <div class="request-block">
-                        <div class="field-label-row">
+                        <!-- 3c. New Complaints (Optional) -->
+                        <div class="request-block request-block--divided">
                             <label
                                 for="medicine_complaints"
                                 class="field-label"
                             >
-                                New Complaints (if any)
+                                New Complaints
                                 <span class="optional-tag">Optional</span>
                             </label>
-                            <span class="field-hint">
-                                Tap quick symptoms or type below
-                            </span>
+                            <QuickVisitReasons
+                                v-model="form.complaints"
+                                input-id="medicine_complaints"
+                                variant="patient"
+                                compact
+                                placeholder="Any new symptoms to share with the doctor..."
+                            />
+                            <InputError :message="form.errors.complaints" />
                         </div>
-                        <QuickVisitReasons
-                            v-model="form.complaints"
-                            input-id="medicine_complaints"
-                            variant="patient"
-                            compact
-                            placeholder="Any new or changed symptoms to share with the doctor (optional)..."
-                        />
-                        <InputError :message="form.errors.complaints" />
                     </div>
-
-                    <!-- 3c. Supply Duration (4 days, 15 days, 30 days, Custom) -->
-                    <div class="request-block request-block--duration">
-                        <div class="field-label-row">
-                            <span class="days-picker__label">
-                                Supply Duration
-                            </span>
-                            <span class="field-hint">
-                                Choose 4, 15, 30 days or enter custom
-                            </span>
-                        </div>
-
-                        <div class="days-controls-row">
-                            <div class="days-pills-row">
-                                <button
-                                    v-for="days in DAY_PRESETS"
-                                    :key="days"
-                                    type="button"
-                                    class="days-pill"
-                                    :class="{
-                                        'is-active':
-                                            !useCustomDays &&
-                                            form.requested_days === days,
-                                    }"
-                                    @click="selectDayPreset(days)"
-                                >
-                                    {{ days }} Days
-                                </button>
-                                <button
-                                    type="button"
-                                    class="days-pill"
-                                    :class="{ 'is-active': useCustomDays }"
-                                    @click="enableCustomDays"
-                                >
-                                    Custom
-                                </button>
-                            </div>
-
-                            <div v-if="useCustomDays" class="custom-days-box">
-                                <label
-                                    for="custom_requested_days"
-                                    class="custom-days-box__label"
-                                >
-                                    Custom supply days (1–180)
-                                </label>
-                                <div class="custom-days-input">
-                                    <InputNumber
-                                        input-id="custom_requested_days"
-                                        v-model="form.requested_days"
-                                        :min="1"
-                                        :max="180"
-                                        suffix=" days"
-                                        show-buttons
-                                        button-layout="horizontal"
-                                        increment-button-icon="pi pi-plus"
-                                        decrement-button-icon="pi pi-minus"
-                                        placeholder="e.g. 10"
-                                        fluid
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                        <InputError :message="form.errors.requested_days" />
-                    </div>
-                </div>
+                </template>
             </section>
 
-            <!-- Right Column: Signature Boarding-Pass Order Ticket -->
-            <aside class="booking-summary-column">
+            <!-- Right Column: Desktop Boarding-Pass Order Ticket (hidden when active order blocks booking & hidden on mobile) -->
+            <aside
+                v-if="!selectedPatientActiveBooking"
+                class="booking-summary-column"
+            >
                 <section class="care-card summary-ticket-card">
                     <div class="ticket-hero">
                         <div class="ticket-hero__top">
@@ -840,8 +824,9 @@ const stepNumber = (base: number): number =>
             </aside>
         </form>
 
-        <!-- Mobile Branded Floating Confirm Bar -->
+        <!-- Mobile Branded Floating Confirm Bar (only when ready to place a new booking) -->
         <div
+            v-if="!selectedPatientActiveBooking"
             class="mobile-confirm-bar"
             :class="{ 'is-disabled': !canSubmit }"
             aria-label="Medicine booking confirmation"
@@ -1024,142 +1009,6 @@ const stepNumber = (base: number): number =>
     background: #a7f3d0;
 }
 
-/* Polished Care Space Top Alert Banner */
-.care-alert-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.95rem 1.15rem;
-    border-radius: 16px;
-    border: 1.5px solid #f6d58e;
-    border-left: 4px solid #d97706;
-    background: linear-gradient(135deg, #fffdf5 0%, #fff7e1 100%);
-    box-shadow: 0 6px 20px -10px rgba(180, 83, 9, 0.24);
-}
-
-.care-alert-banner__lead {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.85rem;
-    flex: 1 1 20rem;
-    min-width: 0;
-}
-
-.care-alert-banner__icon {
-    width: 2.6rem;
-    height: 2.6rem;
-    border-radius: 12px;
-    background: #fef0c7;
-    border: 1px solid #fbd38d;
-    color: #b45309;
-    display: grid;
-    place-items: center;
-    font-size: 1.05rem;
-    flex-shrink: 0;
-}
-
-.care-alert-banner__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.26rem;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.care-alert-banner__eyebrow-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.care-alert-banner__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #b45309;
-}
-
-.care-alert-banner__dot {
-    width: 0.44rem;
-    height: 0.44rem;
-    border-radius: 999px;
-    background: #f59e0b;
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
-}
-
-.care-alert-banner__status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.55rem;
-    border-radius: 999px;
-    background: #ffffff;
-    border: 1px solid #f5d08c;
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #92400e;
-    white-space: nowrap;
-}
-
-.care-alert-banner__title {
-    font-size: 0.98rem;
-    font-weight: 800;
-    color: #451a03;
-    line-height: 1.32;
-}
-
-.care-alert-banner__meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.75rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: #78350f;
-}
-
-.care-alert-banner__meta span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.care-alert-banner__meta i {
-    font-size: 0.74rem;
-    color: #b45309;
-}
-
-.care-alert-banner__cta {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    padding: 0.56rem 1.05rem;
-    border-radius: 11px;
-    background: #b45309;
-    color: #ffffff;
-    font-size: 0.84rem;
-    font-weight: 800;
-    text-decoration: none;
-    white-space: nowrap;
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px -4px rgba(180, 83, 9, 0.45);
-    transition:
-        background-color 0.15s ease,
-        transform 0.15s ease;
-}
-
-.care-alert-banner__cta:hover {
-    background: #92400e;
-    transform: translateY(-1px);
-}
-
 .care-card {
     background: var(--surface-card, #ffffff);
     border: 1px solid var(--surface-border, #dce8e2);
@@ -1173,6 +1022,122 @@ const stepNumber = (base: number): number =>
     grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 0.85fr);
     gap: 1.2rem;
     align-items: start;
+}
+
+.booking-split-layout--single {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 44rem;
+}
+
+/* Calm Active Order Panel (inline inside card when selected member has an open request) */
+.active-order-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem 1.3rem;
+    background: linear-gradient(135deg, #fffdf6 0%, #fff8e6 100%);
+}
+
+.active-order-panel__top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+}
+
+.active-order-panel__icon {
+    width: 2.65rem;
+    height: 2.65rem;
+    border-radius: 12px;
+    background: #fef0c7;
+    border: 1px solid #fbd38d;
+    color: #b45309;
+    display: grid;
+    place-items: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+.active-order-panel__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.active-order-panel__badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.active-order-panel__id {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #b45309;
+}
+
+.active-order-panel__status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #f5d08c;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #92400e;
+}
+
+.active-order-panel__title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #451a03;
+    line-height: 1.3;
+}
+
+.active-order-panel__meta {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #78350f;
+}
+
+.active-order-panel__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+}
+
+.active-order-panel__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.2rem;
+    border-radius: 11px;
+    background: #b45309;
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px -4px rgba(180, 83, 9, 0.45);
+    transition: background-color 0.15s ease;
+}
+
+.active-order-panel__cta:hover {
+    background: #92400e;
+}
+
+.active-order-panel__hint {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #78350f;
 }
 
 .booking-form-card {
@@ -1263,8 +1228,8 @@ const stepNumber = (base: number): number =>
     gap: 0.48rem;
 }
 
-.request-block--duration {
-    padding-top: 0.3rem;
+.request-block--divided {
+    padding-top: 0.7rem;
     border-top: 1px dashed #e2eee8;
 }
 
@@ -1766,7 +1731,7 @@ const stepNumber = (base: number): number =>
 
 @media (max-width: 900px) {
     .medicine-booking-page.has-mobile-confirm-bar {
-        padding-bottom: 5.5rem;
+        padding-bottom: 6.2rem;
     }
 
     .booking-split-layout {
@@ -1774,24 +1739,31 @@ const stepNumber = (base: number): number =>
     }
 
     .booking-summary-column {
-        position: static;
+        display: none;
     }
 
     .mobile-confirm-bar {
         position: fixed;
-        left: 0.75rem;
-        right: 0.75rem;
-        bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
-        z-index: 880;
+        left: 0.85rem;
+        right: 0.85rem;
+        max-width: calc(100vw - 1.7rem);
+        box-sizing: border-box;
+        bottom: calc(
+            var(--care-bottom-nav-height, 5.15rem) + 0.95rem +
+                env(safe-area-inset-bottom, 0px)
+        );
+        z-index: 1005;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
-        padding: 0.62rem 0.72rem 0.62rem 0.82rem;
-        border-radius: 16px;
+        gap: 0.7rem;
+        padding: 0.65rem 0.72rem;
+        border-radius: 17px;
         background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
         color: #ffffff;
-        box-shadow: 0 12px 28px -8px rgba(15, 118, 110, 0.55);
+        box-shadow:
+            0 6px 16px -4px rgba(15, 118, 110, 0.34),
+            0 2px 6px rgba(15, 45, 38, 0.1);
     }
 
     .mobile-confirm-bar.is-disabled {
@@ -1884,20 +1856,54 @@ const stepNumber = (base: number): number =>
         font-size: 0.84rem;
     }
 
-    .care-alert-banner {
-        padding: 0.85rem 0.95rem;
+    .active-order-panel {
+        padding: 1.05rem;
     }
 
-    .care-alert-banner__cta {
+    .active-order-panel__cta {
         width: 100%;
     }
 
     .choice-cards-grid {
-        grid-template-columns: minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
+    }
+
+    .choice-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.45rem;
+        padding: 0.72rem 0.78rem;
+    }
+
+    .choice-card__copy {
+        padding-right: 0;
+    }
+
+    .choice-card__copy strong {
+        font-size: 0.88rem;
+    }
+
+    .choice-card__copy small {
+        font-size: 0.74rem;
+    }
+
+    .days-pills-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.4rem;
+    }
+
+    .days-pill {
+        flex: none;
+        min-height: 2.45rem;
+        padding: 0.4rem 0.35rem;
+        font-size: 0.84rem;
     }
 
     .booking-step {
         padding: 0.95rem;
+        gap: 0.7rem;
     }
 }
 </style>

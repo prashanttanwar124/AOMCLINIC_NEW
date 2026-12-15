@@ -16,7 +16,7 @@ defineOptions({
     layout: {
         title: 'Wishing you good health',
         description:
-            'Sign in with your phone number or email to manage visits, tokens & medicines',
+            'Sign in with your phone number or email to manage appointments, tokens & medicines',
         showBlessing: true,
     },
 });

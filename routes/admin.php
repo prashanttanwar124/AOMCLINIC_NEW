@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AppointmentBookingController;
 use App\Http\Controllers\Admin\AppointmentController;
 use App\Http\Controllers\Admin\AppointmentRubricChartController;
+use App\Http\Controllers\Admin\BalancePaymentController;
 use App\Http\Controllers\Admin\BookingSettingController;
 use App\Http\Controllers\Admin\CertificateTypeController;
 use App\Http\Controllers\Admin\ClinicSettingController;
@@ -47,7 +48,12 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
 
         Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');
+        Route::get('patients/{patient}/balances', [BalancePaymentController::class, 'patientBalances'])->name('admin.patients.balances');
         Route::get('patients/{patient}/history', [PatientController::class, 'history'])->name('admin.patients.history');
+        Route::post('balances/{source}/{recordId}/settle', [BalancePaymentController::class, 'settle'])
+            ->whereIn('source', ['appointment', 'medicine_booking', 'courier_parcel'])
+            ->whereNumber('recordId')
+            ->name('admin.balances.settle');
         Route::get('patients/{patient}/medicine-history', [PatientController::class, 'medicineHistory'])->name('admin.patients.medicine-history');
         Route::post('patients/{patient}/join', [PatientController::class, 'join'])->name('admin.patients.join');
         Route::post('patients/{patient}/unlink', [PatientController::class, 'unlink'])->name('admin.patients.unlink');

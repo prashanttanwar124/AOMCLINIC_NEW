@@ -13,6 +13,8 @@ import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import MedicineBookingDetailsDialog from '@/components/booking-desk/MedicineBookingDetailsDialog.vue';
 import type { DeskMedicineBooking } from '@/components/booking-desk/types';
+import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { getImprovementMeta } from '@/lib/improvement';
@@ -55,6 +57,8 @@ type BookingsSummary = {
     completed: number;
     cancelled: number;
     revenue: number;
+    pending_balance?: number;
+    pending_balance_count?: number;
 };
 
 defineOptions({
@@ -111,6 +115,34 @@ const bookingToDelete = ref<BookingRow | null>(null);
 const isDeleting = ref(false);
 const historySidebarVisible = ref(false);
 const historyPatientId = ref<number | null>(null);
+const collectDialogVisible = ref(false);
+const collectPatientId = ref<number | null>(null);
+const collectPatientName = ref<string>('');
+const collectInitialTarget = ref<BalanceTargetItem | null>(null);
+
+function openCollectDialog(row: BookingRow): void {
+    collectPatientId.value = row.patientId ?? null;
+    collectPatientName.value = row.patientName;
+    collectInitialTarget.value = {
+        source: 'medicine_booking',
+        sourceLabel: 'Medicine Booking',
+        recordId: row.id,
+        title: `Request #MB-${row.id}`,
+        subtitle: `${row.fulfillmentLabel} · ${row.statusLabel}`,
+        dateLabel: row.createdDateLabel || '—',
+        totalAmount: Number(row.amount ?? 0),
+        paidAmount: Number(row.paidAmount ?? 0),
+        balanceDue: Number(row.balanceDue ?? 0),
+        paymentStatus: row.paymentStatus ?? 'unpaid',
+    };
+    collectDialogVisible.value = true;
+}
+
+function toggleBalanceFilter(): void {
+    paymentTypeFilter.value =
+        paymentTypeFilter.value === 'Balance' ? null : 'Balance';
+    applyFilters();
+}
 
 const datePresets = [
     { label: 'All Dates', value: null },
@@ -637,9 +669,22 @@ onBeforeUnmount(() => {
                     <strong class="summary-card__value">{{
                         summary.completed
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Revenue: {{ formatCurrency(summary.revenue) }}</span
-                    >
+                    <span class="summary-card__sub">
+                        Collected: {{ formatCurrency(summary.revenue) }}
+                        <template v-if="(summary.pending_balance ?? 0) > 0">
+                            ·
+                            <span
+                                class="summary-due-link"
+                                @click.stop="toggleBalanceFilter"
+                            >
+                                Due:
+                                {{
+                                    formatCurrency(summary.pending_balance ?? 0)
+                                }}
+                                ({{ summary.pending_balance_count ?? 0 }})
+                            </span>
+                        </template>
+                    </span>
                 </div>
             </button>
         </section>
@@ -1149,7 +1194,20 @@ onBeforeUnmount(() => {
                                     {{ formatCurrency(data.amount) }}
                                 </strong>
                                 <span
-                                    v-if="data.paymentType"
+                                    v-if="(data.balanceDue ?? 0) > 0"
+                                    class="payment-mode-pill payment-mode-pill--due"
+                                >
+                                    <template v-if="(data.paidAmount ?? 0) > 0">
+                                        Paid ₹{{ data.paidAmount }} · Due ₹{{
+                                            data.balanceDue
+                                        }}
+                                    </template>
+                                    <template v-else>
+                                        Balance · ₹{{ data.balanceDue }} Due
+                                    </template>
+                                </span>
+                                <span
+                                    v-else-if="data.paymentType"
                                     class="payment-mode-pill"
                                 >
                                     {{ data.paymentType }}
@@ -1202,6 +1260,19 @@ onBeforeUnmount(() => {
                                 outlined
                                 class="btn-auto"
                                 @click="openDetails(data)"
+                            />
+                            <Button
+                                v-if="(data.balanceDue ?? 0) > 0"
+                                v-tooltip.top="
+                                    `Collect Balance (₹${data.balanceDue} due)`
+                                "
+                                icon="pi pi-wallet"
+                                severity="warn"
+                                text
+                                rounded
+                                size="small"
+                                class="action-icon-btn"
+                                @click="openCollectDialog(data)"
                             />
                             <Button
                                 v-tooltip.top="'Patient Clinical History'"
@@ -1359,6 +1430,7 @@ onBeforeUnmount(() => {
             :booking="selectedBooking"
             :clinic-today="props.clinicToday"
             @saved="onDialogSaved"
+            @balance-settled="onDialogSaved"
         />
 
         <!-- Delete Confirmation Dialog -->
@@ -1405,6 +1477,15 @@ onBeforeUnmount(() => {
         <PatientHistorySidebar
             v-model:visible="historySidebarVisible"
             :patient-id="historyPatientId"
+            @balance-settled="onDialogSaved"
+        />
+
+        <CollectBalanceDialog
+            v-model:visible="collectDialogVisible"
+            :patient-id="collectPatientId"
+            :patient-name="collectPatientName"
+            :initial-target="collectInitialTarget"
+            @settled="onDialogSaved"
         />
     </div>
 </template>
@@ -2219,5 +2300,19 @@ onBeforeUnmount(() => {
     justify-content: flex-end;
     gap: 0.5rem;
     flex-wrap: wrap;
+}
+
+.summary-due-link {
+    color: #b45309;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.payment-mode-pill--due {
+    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card)) !important;
+    border-color: color-mix(in srgb, #f59e0b 38%, transparent) !important;
+    color: #b45309 !important;
+    font-weight: 700 !important;
 }
 </style>

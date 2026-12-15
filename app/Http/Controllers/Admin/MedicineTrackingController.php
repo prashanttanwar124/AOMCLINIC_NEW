@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Admin;
 use App\Events\MedicineBookingUpdated;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\MedicineTracking\UpdateMedicineTrackingAppointmentRequest;
 use App\Http\Requests\Admin\MedicineTracking\UpdateMedicineTrackingBookingRequest;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
+use App\Models\PaymentTransaction;
 use App\Models\Size;
 use App\Models\User;
+use App\Services\BalancePaymentService;
 use App\Services\MedicineBookingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +29,7 @@ class MedicineTrackingController extends Controller
 {
     public function __construct(
         private readonly MedicineBookingService $medicineBookingService,
+        private readonly BalancePaymentService $balancePaymentService,
     ) {}
 
     /**
@@ -94,29 +98,6 @@ class MedicineTrackingController extends Controller
             }
         }
 
-        $transformedAppointments = $appointments->map(fn (Appointment $apt): array => [
-            'id' => $apt->id,
-            'patientId' => $apt->patient?->id,
-            'patientName' => $apt->patient?->name ?? 'Walk-in patient',
-            'gender' => $apt->patient?->gender ? str($apt->patient->gender)->headline()->toString() : null,
-            'age' => $apt->patient?->date_of_birth?->age,
-            'phone' => $apt->patient?->effectivePhone(),
-            'session' => Appointment::sessionLabelForSlot($apt->slot),
-            'appointmentNumber' => $apt->appointment_number,
-            'appointmentSequence' => (int) $apt->appointment_order,
-            'appointmentType' => $apt->appointment_type,
-            'status' => $apt->status,
-            'medicineStatus' => (bool) $apt->medicine_status,
-            'amount' => $apt->amount,
-            'paymentType' => $apt->payment_type,
-            'daysPrescription' => $apt->days_prescription,
-            'followUpDate' => $apt->follow_up_day?->format('d M Y'),
-            'diagnosis' => $apt->diagnosis,
-            'treatment' => $apt->treatment,
-            'medicationInstructions' => $apt->medication_instructions,
-        ])->all();
-
-        // Doctor-prescribed medicine bookings waiting for counter dispensing & payment collection
         $medicineBookings = MedicineBooking::query()
             ->with([
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
@@ -129,6 +110,47 @@ class MedicineTrackingController extends Controller
             ->orderBy('updated_at')
             ->orderBy('id')
             ->get();
+
+        $allQueuePatientIds = $appointments->pluck('patient_id')
+            ->merge($medicineBookings->pluck('patient_id'))
+            ->when($selectedAppointment?->patient_id, fn ($c) => $c->push($selectedAppointment->patient_id))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals($allQueuePatientIds);
+
+        $transformedAppointments = $appointments->map(function (Appointment $apt) use ($balanceTotals): array {
+            $patientBalance = $apt->patient_id !== null ? ($balanceTotals[(int) $apt->patient_id] ?? null) : null;
+
+            return [
+                'id' => $apt->id,
+                'patientId' => $apt->patient?->id,
+                'patientName' => $apt->patient?->name ?? 'Walk-in patient',
+                'gender' => $apt->patient?->gender ? str($apt->patient->gender)->headline()->toString() : null,
+                'age' => $apt->patient?->date_of_birth?->age,
+                'phone' => $apt->patient?->effectivePhone(),
+                'session' => Appointment::sessionLabelForSlot($apt->slot),
+                'appointmentNumber' => $apt->appointment_number,
+                'appointmentSequence' => (int) $apt->appointment_order,
+                'appointmentType' => $apt->appointment_type,
+                'status' => $apt->status,
+                'medicineStatus' => (bool) $apt->medicine_status,
+                'amount' => $apt->amount,
+                'paidAmount' => $apt->collectedAmount(),
+                'balanceDue' => $apt->balanceDue(),
+                'paymentType' => $apt->payment_type,
+                'paymentStatus' => $apt->effectivePaymentStatus(),
+                'patientBalanceDue' => $patientBalance['total_due'] ?? 0.0,
+                'patientBalanceCount' => $patientBalance['due_count'] ?? 0,
+                'daysPrescription' => $apt->days_prescription,
+                'followUpDate' => $apt->follow_up_day?->format('d M Y'),
+                'diagnosis' => $apt->diagnosis,
+                'treatment' => $apt->treatment,
+                'medicationInstructions' => $apt->medication_instructions,
+            ];
+        })->all();
 
         $selectedBookingId = $request->query('booking');
         $selectedMedicineBooking = null;
@@ -162,7 +184,11 @@ class MedicineTrackingController extends Controller
         }
 
         $transformedMedicineBookings = $medicineBookings
-            ->map(fn (MedicineBooking $booking): array => $this->transformMedicineBooking($booking))
+            ->map(function (MedicineBooking $booking) use ($balanceTotals): array {
+                $patientBalance = $booking->patient_id !== null ? ($balanceTotals[(int) $booking->patient_id] ?? null) : null;
+
+                return $this->transformMedicineBooking($booking, false, $patientBalance);
+            })
             ->values()
             ->all();
 
@@ -187,6 +213,10 @@ class MedicineTrackingController extends Controller
 
         $transformedSelected = null;
         if ($selectedAppointment) {
+            $selectedBalance = $selectedAppointment->patient_id !== null
+                ? ($balanceTotals[(int) $selectedAppointment->patient_id] ?? null)
+                : null;
+
             $transformedSelected = [
                 'id' => $selectedAppointment->id,
                 'patientId' => $selectedAppointment->patient?->id,
@@ -201,7 +231,12 @@ class MedicineTrackingController extends Controller
                 'status' => $selectedAppointment->status,
                 'medicineStatus' => (bool) $selectedAppointment->medicine_status,
                 'amount' => $selectedAppointment->amount,
+                'paidAmount' => $selectedAppointment->collectedAmount(),
+                'balanceDue' => $selectedAppointment->balanceDue(),
                 'paymentType' => $selectedAppointment->payment_type,
+                'paymentStatus' => $selectedAppointment->effectivePaymentStatus(),
+                'patientBalanceDue' => $selectedBalance['total_due'] ?? 0.0,
+                'patientBalanceCount' => $selectedBalance['due_count'] ?? 0,
                 'daysPrescription' => $selectedAppointment->days_prescription,
                 'followUpDate' => $selectedAppointment->follow_up_day?->format('d M Y'),
                 'diagnosis' => $selectedAppointment->diagnosis,
@@ -210,6 +245,10 @@ class MedicineTrackingController extends Controller
                 'medicines' => $selectedAppointment->parsedMedicines(),
             ];
         }
+
+        $selectedBookingBalance = $selectedMedicineBooking?->patient_id !== null
+            ? ($balanceTotals[(int) $selectedMedicineBooking->patient_id] ?? null)
+            : null;
 
         return Inertia::render('admin/MedicineTracking', [
             'activeQueueTab' => $activeQueueTab,
@@ -220,7 +259,7 @@ class MedicineTrackingController extends Controller
             'medicineBookings' => $transformedMedicineBookings,
             'selectedBookingId' => $selectedMedicineBooking?->id,
             'selectedMedicineBooking' => $selectedMedicineBooking
-                ? $this->transformMedicineBooking($selectedMedicineBooking, detailed: true)
+                ? $this->transformMedicineBooking($selectedMedicineBooking, true, $selectedBookingBalance)
                 : null,
             'bookingPatientHistory' => $bookingPatientHistory,
             'medicinesInventory' => $medicinesInventory,
@@ -232,19 +271,13 @@ class MedicineTrackingController extends Controller
     /**
      * Update current appointment prescription medicines and log payment details.
      */
-    public function update(Request $request, Appointment $appointment): RedirectResponse
+    public function update(UpdateMedicineTrackingAppointmentRequest $request, Appointment $appointment): RedirectResponse
     {
-        $validated = $request->validate([
-            'medicines' => ['nullable', 'array'],
-            'medicines.*.name' => ['required', 'string', 'max:255'],
-            'medicines.*.category' => ['required', 'string', 'max:50'],
-            'medicines.*.size' => ['required', 'string', 'max:50'],
-            'medicines.*.quantity' => ['required', 'integer', 'min:1'],
-            'amount' => ['required', 'numeric', 'min:0'],
-            'payment_type' => ['required', 'string', 'max:50'],
-        ]);
+        /** @var User $staff */
+        $staff = $request->user();
+        $validated = $request->validated();
 
-        DB::transaction(function () use ($appointment, $validated): void {
+        DB::transaction(function () use ($appointment, $validated, $staff): void {
             $lockedAppointment = Appointment::query()
                 ->lockForUpdate()
                 ->findOrFail($appointment->id);
@@ -368,12 +401,36 @@ class MedicineTrackingController extends Controller
                 }
             }
 
+            $previouslyPaid = $wasDispensed ? $lockedAppointment->collectedAmount() : 0.0;
+            $resolvedPayment = $this->balancePaymentService->resolveCounterPayment(
+                totalAmount: (float) $validated['amount'],
+                paymentType: (string) $validated['payment_type'],
+                paidNow: isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : null,
+                receivedMethod: isset($validated['paid_payment_method']) ? (string) $validated['paid_payment_method'] : null,
+                previouslyPaid: $previouslyPaid,
+            );
+
             $lockedAppointment->update([
                 'medicines' => $storedMedicines,
                 'amount' => (string) $validated['amount'],
-                'payment_type' => $validated['payment_type'],
+                'paid_amount' => $resolvedPayment['paid_amount'],
+                'payment_type' => $resolvedPayment['payment_type'],
+                'payment_status' => $resolvedPayment['payment_status'],
+                'payment_settled_at' => $resolvedPayment['payment_settled_at'],
                 'medicine_status' => true,
             ]);
+
+            if ($resolvedPayment['transaction_amount'] > 0.0 && $resolvedPayment['transaction_method'] !== null) {
+                $this->balancePaymentService->logTransaction(
+                    patientId: $lockedAppointment->patient_id ? (int) $lockedAppointment->patient_id : null,
+                    source: PaymentTransaction::SOURCE_APPOINTMENT,
+                    recordId: $lockedAppointment->id,
+                    amount: $resolvedPayment['transaction_amount'],
+                    paymentMethod: $resolvedPayment['transaction_method'],
+                    staff: $staff,
+                    kind: PaymentTransaction::KIND_INITIAL,
+                );
+            }
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
@@ -421,10 +478,14 @@ class MedicineTrackingController extends Controller
     /**
      * Transform a MedicineBooking for the Medicine Tracking counter workspace.
      *
+     * @param  array{total_due: float, due_count: int}|null  $patientBalance
      * @return array<string, mixed>
      */
-    private function transformMedicineBooking(MedicineBooking $booking, bool $detailed = false): array
-    {
+    private function transformMedicineBooking(
+        MedicineBooking $booking,
+        bool $detailed = false,
+        ?array $patientBalance = null,
+    ): array {
         $patient = $booking->patient;
         $fallbackAddress = collect([
             $patient?->effectiveAddress(),
@@ -459,8 +520,12 @@ class MedicineTrackingController extends Controller
             'medicationInstructions' => $booking->medication_instructions,
             'staffNotes' => $booking->staff_notes,
             'amount' => $booking->amount !== null ? (string) $booking->amount : null,
+            'paidAmount' => $booking->collectedAmount(),
+            'balanceDue' => $booking->balanceDue(),
             'paymentType' => $booking->payment_type,
             'paymentStatus' => $booking->payment_status,
+            'patientBalanceDue' => $patientBalance['total_due'] ?? 0.0,
+            'patientBalanceCount' => $patientBalance['due_count'] ?? 0,
             'courierParcelId' => $booking->courier_parcel_id,
             'medicinesCount' => count($medicines),
             'bookedByLabel' => $booking->bookedByPatient

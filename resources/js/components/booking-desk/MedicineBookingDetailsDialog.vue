@@ -18,6 +18,7 @@ import type {
     ClinicalHistoryMedicine,
     DeskMedicineBooking,
 } from '@/components/booking-desk/types';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http, { pushToast } from '@/lib/http';
 import { getImprovementMeta } from '@/lib/improvement';
 import { courierParcels, medicineTracking } from '@/routes/admin';
@@ -92,7 +93,10 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: 'update:visible', value: boolean): void;
     (event: 'saved'): void;
+    (event: 'balance-settled'): void;
 }>();
+
+const balanceDialogVisible = ref(false);
 
 const toast = useToast();
 
@@ -152,6 +156,29 @@ const dispenseForm = reactive<{
 const activeBooking = computed<DeskMedicineBooking | null>(
     () => detailedBooking.value ?? props.booking,
 );
+
+const effectiveDueAmount = computed<number>(() =>
+    Math.max(
+        Number(activeBooking.value?.patientBalanceDue ?? 0),
+        Number(activeBooking.value?.balanceDue ?? 0),
+    ),
+);
+
+function formatDueCurrency(amount: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    }).format(amount);
+}
+
+function onBalanceSettled(): void {
+    if (activeBooking.value?.id) {
+        void loadBookingDetails(activeBooking.value.id);
+    }
+
+    emit('balance-settled');
+}
 
 const improvementMeta = computed(() =>
     getImprovementMeta(activeBooking.value?.improvementPercentage),
@@ -301,11 +328,6 @@ const patientSummary = computed(() => {
         { label: 'Phone', value: current.phone, icon: 'pi pi-phone' },
         { label: 'Email', value: current.email, icon: 'pi pi-envelope' },
         { label: 'City', value: current.city, icon: 'pi pi-map' },
-        {
-            label: 'Address',
-            value: current.deliveryAddress || current.address,
-            icon: 'pi pi-map-marker',
-        },
         {
             label: 'Amount',
             value: amountValue,
@@ -951,6 +973,20 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                 </div>
 
                 <div class="booking-detail-identity__actions">
+                    <button
+                        v-if="
+                            activeBooking.patientId && effectiveDueAmount > 0
+                        "
+                        type="button"
+                        class="balance-due-toggle-btn"
+                        :title="`${activeBooking.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                        @click="balanceDialogVisible = true"
+                    >
+                        <i class="pi pi-wallet"></i>
+                        <span>
+                            Due {{ formatDueCurrency(effectiveDueAmount) }}
+                        </span>
+                    </button>
                     <Tag
                         v-if="props.hasTodayAppointment"
                         value="Also in today's queue"
@@ -1743,7 +1779,30 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                         </strong>
                                         <small class="readonly-detail-box__sub">
                                             <template
-                                                v-if="activeBooking.paymentType"
+                                                v-if="
+                                                    activeBooking.paymentStatus ===
+                                                    'partial'
+                                                "
+                                            >
+                                                Partial · Paid
+                                                {{
+                                                    formatDueCurrency(
+                                                        activeBooking.paidAmount ??
+                                                            0,
+                                                    )
+                                                }}
+                                                · Due
+                                                {{
+                                                    formatDueCurrency(
+                                                        activeBooking.balanceDue ??
+                                                            0,
+                                                    )
+                                                }}
+                                            </template>
+                                            <template
+                                                v-else-if="
+                                                    activeBooking.paymentType
+                                                "
                                             >
                                                 {{ activeBooking.paymentType }}
                                                 ·
@@ -2379,6 +2438,13 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                 </div>
             </div>
         </template>
+
+        <CollectBalanceDialog
+            v-model:visible="balanceDialogVisible"
+            :patient-id="activeBooking?.patientId ?? null"
+            :patient-name="activeBooking?.patientName ?? null"
+            @settled="onBalanceSettled"
+        />
     </Dialog>
 </template>
 
@@ -2470,8 +2536,37 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 .booking-detail-identity__actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 0.5rem;
     flex-shrink: 0;
+}
+
+.balance-due-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 45%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+    color: var(--p-amber-700);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.balance-due-toggle-btn:hover {
+    background: color-mix(in srgb, var(--p-amber-500) 22%, transparent);
+    border-color: var(--p-amber-500);
+}
+
+:global(.app-dark) .balance-due-toggle-btn,
+:global(.dark) .balance-due-toggle-btn {
+    color: var(--p-amber-300);
 }
 
 .med-history-toggle-btn {

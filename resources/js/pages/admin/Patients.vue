@@ -14,6 +14,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import PhoneNumberInput from '@/components/PhoneNumberInput.vue';
@@ -154,6 +155,8 @@ type PatientCard = {
     city: string | null;
     dateOfBirth: string | null;
     address: string | null;
+    balanceDue?: number;
+    balanceCount?: number;
     appointments: AppointmentCard[];
     children?: {
         id: number;
@@ -203,22 +206,37 @@ defineOptions({
     },
 });
 
+type PatientFilter =
+    | 'all'
+    | 'dependents'
+    | 'account_holders'
+    | 'with_balance';
+
 const props = defineProps<{
     patients: PaginatedPatients;
+    balanceSummary?: {
+        totalDue: number;
+        dueCount: number;
+        patientsWithBalance: number;
+    };
     filters: {
         id?: string | number | null;
         search: string | null;
-        filter?: 'all' | 'dependents' | 'account_holders' | null;
+        filter?: PatientFilter | null;
     };
 }>();
 
 const canTeleportActions = useAdminHeaderTeleport();
 
 const searchQuery = ref(props.filters.search ?? '');
-const activeFilter = ref<'all' | 'dependents' | 'account_holders'>(
-    (props.filters.filter as 'all' | 'dependents' | 'account_holders') ?? 'all',
+const activeFilter = ref<PatientFilter>(
+    (props.filters.filter as PatientFilter) ?? 'all',
 );
 const selectedPatientId = ref<number | null>(null);
+
+const balanceDialogVisible = ref(false);
+const balancePatientId = ref<number | null>(null);
+const balancePatientName = ref<string | null>(null);
 
 const selectedPatient = computed<PatientCard | null>(() => {
     return (
@@ -300,11 +318,29 @@ function selectFamilyMember(child: { id: number; name: string }): void {
     );
 }
 
-function setPatientFilter(
-    filter: 'all' | 'dependents' | 'account_holders',
-): void {
+function setPatientFilter(filter: PatientFilter): void {
     activeFilter.value = filter;
     handleSearch();
+}
+
+function formatDueCurrency(amount: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    }).format(amount);
+}
+
+function openPatientBalanceDialog(patient: PatientCard): void {
+    balancePatientId.value = patient.id;
+    balancePatientName.value = patient.name;
+    balanceDialogVisible.value = true;
+}
+
+function onBalanceSettled(): void {
+    router.reload({
+        only: ['patients', 'balanceSummary'],
+    });
 }
 
 function openDetails(appointment: AppointmentCard): void {
@@ -901,6 +937,25 @@ function submitPatientForm(): void {
                         >
                             Account Holders
                         </button>
+                        <button
+                            type="button"
+                            class="patient-filter-pill patient-filter-pill--balance"
+                            :class="{
+                                'is-active': activeFilter === 'with_balance',
+                            }"
+                            @click="setPatientFilter('with_balance')"
+                        >
+                            <span>With Balance</span>
+                            <span
+                                v-if="
+                                    (props.balanceSummary
+                                        ?.patientsWithBalance ?? 0) > 0
+                                "
+                                class="patient-filter-pill__count"
+                            >
+                                {{ props.balanceSummary?.patientsWithBalance }}
+                            </span>
+                        </button>
                     </div>
                 </div>
 
@@ -937,6 +992,25 @@ function submitPatientForm(): void {
                                     >
                                         Dependent of {{ patient.parent.name }}
                                     </span>
+                                    <button
+                                        v-if="(patient.balanceDue ?? 0) > 0"
+                                        type="button"
+                                        class="patient-due-pill"
+                                        :title="`${patient.balanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                        @click.stop="
+                                            openPatientBalanceDialog(patient)
+                                        "
+                                    >
+                                        <i class="pi pi-wallet"></i>
+                                        <span>
+                                            Due
+                                            {{
+                                                formatDueCurrency(
+                                                    patient.balanceDue ?? 0,
+                                                )
+                                            }}
+                                        </span>
+                                    </button>
                                 </div>
                                 <span class="patient-directory-item__id">
                                     ID #{{ patient.id }}
@@ -1155,6 +1229,47 @@ function submitPatientForm(): void {
                                 @click="openEmail(selectedPatient.email)"
                             />
                         </div>
+                    </div>
+
+                    <div
+                        v-if="(selectedPatient.balanceDue ?? 0) > 0"
+                        class="patient-balance-banner"
+                    >
+                        <div class="patient-balance-banner__info">
+                            <span class="patient-balance-banner__icon">
+                                <i class="pi pi-wallet"></i>
+                            </span>
+                            <div>
+                                <div class="patient-balance-banner__title">
+                                    Pending Balance:
+                                    {{
+                                        formatDueCurrency(
+                                            selectedPatient.balanceDue ?? 0,
+                                        )
+                                    }}
+                                </div>
+                                <div class="patient-balance-banner__sub">
+                                    {{ selectedPatient.balanceCount ?? 1 }}
+                                    unpaid
+                                    {{
+                                        (selectedPatient.balanceCount ?? 1) ===
+                                        1
+                                            ? 'bill'
+                                            : 'bills'
+                                    }}
+                                    across appointments, medicine bookings, and
+                                    parcels
+                                </div>
+                            </div>
+                        </div>
+                        <Button
+                            type="button"
+                            label="Collect Balance"
+                            icon="pi pi-wallet"
+                            severity="warn"
+                            size="small"
+                            @click="openPatientBalanceDialog(selectedPatient)"
+                        />
                     </div>
 
                     <div class="patient-info-grid">
@@ -1658,6 +1773,14 @@ function submitPatientForm(): void {
             v-model:visible="detailDialogVisible"
             :appointment="selectedAppointment"
             @saved="onDialogSaved"
+            @balance-settled="onBalanceSettled"
+        />
+
+        <CollectBalanceDialog
+            v-model:visible="balanceDialogVisible"
+            :patient-id="balancePatientId"
+            :patient-name="balancePatientName"
+            @settled="onBalanceSettled"
         />
 
         <!-- Create / Edit Patient Dialog -->
@@ -3045,6 +3168,118 @@ function submitPatientForm(): void {
     background: var(--primary-color);
     border-color: var(--primary-color);
     color: var(--primary-contrast-color);
+}
+
+.patient-filter-pill--balance {
+    gap: 0.35rem;
+}
+
+.patient-filter-pill--balance:not(.is-active) {
+    border-color: color-mix(in srgb, var(--p-amber-500) 40%, var(--surface-border));
+    color: var(--p-amber-700);
+}
+
+:global(.app-dark) .patient-filter-pill--balance:not(.is-active),
+:global(.dark) .patient-filter-pill--balance:not(.is-active) {
+    color: var(--p-amber-300);
+}
+
+.patient-filter-pill__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: color-mix(in srgb, var(--p-amber-500) 18%, transparent);
+    color: var(--p-amber-700);
+}
+
+.patient-filter-pill.is-active .patient-filter-pill__count {
+    background: rgba(255, 255, 255, 0.22);
+    color: var(--primary-contrast-color);
+}
+
+.patient-due-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.24rem;
+    padding: 0.12rem 0.48rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 42%, transparent);
+    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+    color: var(--p-amber-700);
+    font-family: inherit;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.patient-due-pill:hover {
+    background: color-mix(in srgb, var(--p-amber-500) 22%, transparent);
+    border-color: var(--p-amber-500);
+}
+
+.patient-due-pill i {
+    font-size: 0.66rem;
+}
+
+:global(.app-dark) .patient-due-pill,
+:global(.dark) .patient-due-pill {
+    color: var(--p-amber-300);
+}
+
+.patient-balance-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    padding: 0.78rem 1rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 38%, transparent);
+    background: color-mix(in srgb, var(--p-amber-500) 10%, var(--surface-card));
+}
+
+.patient-balance-banner__info {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+}
+
+.patient-balance-banner__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--p-amber-500) 18%, transparent);
+    color: var(--p-amber-700);
+    flex-shrink: 0;
+}
+
+.patient-balance-banner__title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--p-amber-800);
+}
+
+.patient-balance-banner__sub {
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
+}
+
+:global(.app-dark) .patient-balance-banner__icon,
+:global(.dark) .patient-balance-banner__icon,
+:global(.app-dark) .patient-balance-banner__title,
+:global(.dark) .patient-balance-banner__title {
+    color: var(--p-amber-300);
 }
 
 .patient-directory-item__name-row {

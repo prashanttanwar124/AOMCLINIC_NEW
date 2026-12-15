@@ -11,6 +11,8 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
+import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { booking, dashboard } from '@/routes';
@@ -115,7 +117,10 @@ type AppointmentCard = {
     appointmentSequence: number;
     appointmentType: string;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentType?: string | null;
+    paymentStatus?: string | null;
     medicineStatus?: boolean;
     diagnosis?: string | null;
     chiefComplaint?: string | null;
@@ -165,7 +170,9 @@ type AppointmentsSummary = {
     pending: number;
     on_hold: number;
     complete: number;
-    revenue: number;
+    revenue: number | null;
+    pending_balance?: number;
+    pending_balance_count?: number;
 };
 
 defineOptions({
@@ -285,7 +292,7 @@ const medicineStatusOptions = [
 ];
 
 const datePresets = [
-    { label: 'All Dates', value: null },
+    { label: 'All Dates', value: 'all' },
     { label: 'Today', value: 'today' },
     { label: 'Yesterday', value: 'yesterday' },
     { label: 'This Week', value: 'this_week' },
@@ -308,9 +315,15 @@ const computedSummary = computed<AppointmentsSummary>(() => {
         on_hold: rows.filter((a) => a.queueStatus === 'on_hold').length,
         complete: rows.filter((a) => a.queueStatus === 'complete').length,
         revenue: rows.reduce(
-            (sum, a) => sum + (a.amount ? Number(a.amount) : 0),
+            (sum, a) => sum + Number(a.paidAmount ?? (a.amount ? Number(a.amount) : 0)),
             0,
         ),
+        pending_balance: rows.reduce(
+            (sum, a) => sum + Number(a.balanceDue ?? 0),
+            0,
+        ),
+        pending_balance_count: rows.filter((a) => Number(a.balanceDue ?? 0) > 0)
+            .length,
     };
 });
 
@@ -322,7 +335,8 @@ const hasActiveFilters = computed(() => {
             appointmentTypeFilter.value ||
             paymentTypeFilter.value ||
             medicineStatusFilter.value ||
-            datePresetFilter.value ||
+            (datePresetFilter.value &&
+                datePresetFilter.value !== 'last_30_days') ||
             dateFromFilter.value ||
             dateToFilter.value,
     );
@@ -331,7 +345,7 @@ const hasActiveFilters = computed(() => {
 const activeFilterChips = computed(() => {
     const chips: Array<{ key: string; label: string; clear: () => void }> = [];
 
-    if (datePresetFilter.value) {
+    if (datePresetFilter.value && datePresetFilter.value !== 'all') {
         const presetLabel =
             datePresets.find((p) => p.value === datePresetFilter.value)
                 ?.label ?? datePresetFilter.value;
@@ -339,7 +353,7 @@ const activeFilterChips = computed(() => {
             key: 'date_preset',
             label: `Date: ${presetLabel}`,
             clear: () => {
-                datePresetFilter.value = null;
+                datePresetFilter.value = 'all';
                 applyFilters();
             },
         });
@@ -475,8 +489,8 @@ onBeforeUnmount(() => {
 });
 
 function selectDatePreset(preset: string | null): void {
-    if (datePresetFilter.value === preset && preset !== null) {
-        datePresetFilter.value = null;
+    if (datePresetFilter.value === preset && preset !== 'all') {
+        datePresetFilter.value = 'all';
     } else {
         datePresetFilter.value = preset;
     }
@@ -591,6 +605,35 @@ function onDialogSaved(): void {
     router.reload({
         only: ['appointments', 'summary'],
     });
+}
+
+const collectDialogVisible = ref(false);
+const collectPatientId = ref<number | null>(null);
+const collectPatientName = ref<string>('');
+const collectInitialTarget = ref<BalanceTargetItem | null>(null);
+
+function openCollectDialog(row: AppointmentCard): void {
+    collectPatientId.value = row.patientId ?? null;
+    collectPatientName.value = row.patientName;
+    collectInitialTarget.value = {
+        source: 'appointment',
+        sourceLabel: 'Appointment',
+        recordId: row.id,
+        title: `Token #${row.appointmentNumber || String(row.appointmentSequence).padStart(2, '0')}`,
+        subtitle: `${row.session} · ${row.appointmentType}`,
+        dateLabel: formatDate(row.appointmentDate),
+        totalAmount: Number(row.amount ?? 0),
+        paidAmount: Number(row.paidAmount ?? 0),
+        balanceDue: Number(row.balanceDue ?? 0),
+        paymentStatus: row.paymentStatus ?? 'unpaid',
+    };
+    collectDialogVisible.value = true;
+}
+
+function toggleBalanceFilter(): void {
+    paymentTypeFilter.value =
+        paymentTypeFilter.value === 'Balance' ? null : 'Balance';
+    applyFilters();
 }
 
 function formatDate(dateStr: string): string {
@@ -796,10 +839,38 @@ function queueStatusSeverity(
                     <strong class="summary-card__value">{{
                         computedSummary.complete
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Revenue:
-                        {{ formatCurrency(computedSummary.revenue) }}</span
-                    >
+                    <span class="summary-card__sub">
+                        <template v-if="computedSummary.revenue !== null">
+                            Collected:
+                            {{ formatCurrency(computedSummary.revenue) }}
+                        </template>
+                        <span
+                            v-else
+                            class="summary-due-link"
+                            @click.stop="selectDatePreset('last_30_days')"
+                        >
+                            Select date for revenue
+                        </span>
+                        <template
+                            v-if="(computedSummary.pending_balance ?? 0) > 0"
+                        >
+                            ·
+                            <span
+                                class="summary-due-link"
+                                @click.stop="toggleBalanceFilter"
+                            >
+                                Due:
+                                {{
+                                    formatCurrency(
+                                        computedSummary.pending_balance ?? 0,
+                                    )
+                                }}
+                                ({{
+                                    computedSummary.pending_balance_count ?? 0
+                                }})
+                            </span>
+                        </template>
+                    </span>
                 </div>
             </button>
         </section>
@@ -823,8 +894,9 @@ function queueStatusSeverity(
                         class="segment-pill"
                         :class="{
                             'is-selected':
-                                preset.value === null
-                                    ? !datePresetFilter &&
+                                preset.value === 'all'
+                                    ? (datePresetFilter === 'all' ||
+                                          !datePresetFilter) &&
                                       !dateFromFilter &&
                                       !dateToFilter
                                     : datePresetFilter === preset.value,
@@ -1256,7 +1328,20 @@ function queueStatusSeverity(
                                     ₹{{ data.amount }}
                                 </strong>
                                 <span
-                                    v-if="data.paymentType"
+                                    v-if="(data.balanceDue ?? 0) > 0"
+                                    class="payment-mode-pill payment-mode-pill--due"
+                                >
+                                    <template v-if="(data.paidAmount ?? 0) > 0">
+                                        Paid ₹{{ data.paidAmount }} · Due ₹{{
+                                            data.balanceDue
+                                        }}
+                                    </template>
+                                    <template v-else>
+                                        Balance · ₹{{ data.balanceDue }} Due
+                                    </template>
+                                </span>
+                                <span
+                                    v-else-if="data.paymentType"
                                     class="payment-mode-pill"
                                 >
                                     {{ data.paymentType }}
@@ -1313,6 +1398,19 @@ function queueStatusSeverity(
                                 outlined
                                 class="btn-auto"
                                 @click="openDetails(data)"
+                            />
+                            <Button
+                                v-if="(data.balanceDue ?? 0) > 0"
+                                v-tooltip.top="
+                                    `Collect Balance (₹${data.balanceDue} due)`
+                                "
+                                icon="pi pi-wallet"
+                                severity="warn"
+                                text
+                                rounded
+                                size="small"
+                                class="action-icon-btn"
+                                @click="openCollectDialog(data)"
                             />
                             <Button
                                 v-if="data.patientId"
@@ -1447,11 +1545,21 @@ function queueStatusSeverity(
             v-model:visible="detailDialogVisible"
             :appointment="selectedAppointment"
             @saved="onDialogSaved"
+            @balance-settled="onDialogSaved"
         />
 
         <PatientHistorySidebar
             v-model:visible="showHistorySidebar"
             :patient-id="historyPatientId"
+            @balance-settled="onDialogSaved"
+        />
+
+        <CollectBalanceDialog
+            v-model:visible="collectDialogVisible"
+            :patient-id="collectPatientId"
+            :patient-name="collectPatientName"
+            :initial-target="collectInitialTarget"
+            @settled="onDialogSaved"
         />
 
         <Dialog
@@ -2205,5 +2313,19 @@ function queueStatusSeverity(
 
 .delete-confirm-copy strong {
     color: var(--text-color);
+}
+
+.summary-due-link {
+    color: #b45309;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.payment-mode-pill--due {
+    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card)) !important;
+    border-color: color-mix(in srgb, #f59e0b 38%, transparent) !important;
+    color: #b45309 !important;
+    font-weight: 700 !important;
 }
 </style>

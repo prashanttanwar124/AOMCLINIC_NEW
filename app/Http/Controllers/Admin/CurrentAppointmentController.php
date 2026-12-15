@@ -12,6 +12,7 @@ use App\Models\BookingSetting;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Services\BalancePaymentService;
 use App\Services\MedicineBookingService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -29,6 +30,7 @@ class CurrentAppointmentController extends Controller
 {
     public function __construct(
         private readonly MedicineBookingService $medicineBookingService,
+        private readonly BalancePaymentService $balancePaymentService,
     ) {}
 
     /**
@@ -65,8 +67,18 @@ class CurrentAppointmentController extends Controller
 
         $currentAppointmentIds = $this->currentAppointmentIds($appointments);
 
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals(
+            $appointments->pluck('patient_id')->filter()->all(),
+        );
+
         $appointmentPayload = $appointments
-            ->map(fn (Appointment $appointment): array => $this->transformAppointment($appointment, $currentAppointmentIds))
+            ->map(function (Appointment $appointment) use ($currentAppointmentIds, $balanceTotals): array {
+                $patientBalance = $appointment->patient_id !== null
+                    ? ($balanceTotals[(int) $appointment->patient_id] ?? null)
+                    : null;
+
+                return $this->transformAppointment($appointment, $currentAppointmentIds, $patientBalance);
+            })
             ->values();
 
         $pendingMedicinePatientIds = MedicineBooking::query()
@@ -260,6 +272,20 @@ class CurrentAppointmentController extends Controller
                 );
             }
 
+            if (array_key_exists('amount', $appointmentData) && $appointmentData['amount'] !== null && $appointmentData['amount'] !== '') {
+                $reconciled = $this->balancePaymentService->reconcileEditedAmount(
+                    $lockedAppointment,
+                    (float) $appointmentData['amount'],
+                );
+
+                if ($reconciled !== null) {
+                    $appointmentData['paid_amount'] = $reconciled['paid_amount'];
+                    $appointmentData['payment_status'] = $reconciled['payment_status'];
+                    $appointmentData['payment_type'] = $reconciled['payment_type'];
+                    $appointmentData['payment_settled_at'] = $reconciled['payment_settled_at'];
+                }
+            }
+
             $lockedAppointment->update($appointmentData);
 
             $vitalPayload = $this->buildPartialVitalPayload($vitalsData, $lockedAppointment->vital);
@@ -318,10 +344,14 @@ class CurrentAppointmentController extends Controller
      * Build a UI-focused payload for the booking desk.
      *
      * @param  array<string, int|null>  $currentAppointmentIds
+     * @param  array{total_due: float, due_count: int}|null  $patientBalance
      * @return array<string, mixed>
      */
-    private function transformAppointment(Appointment $appointment, array $currentAppointmentIds): array
-    {
+    private function transformAppointment(
+        Appointment $appointment,
+        array $currentAppointmentIds,
+        ?array $patientBalance = null,
+    ): array {
         $patient = $appointment->patient;
         $age = $patient?->date_of_birth?->age;
         $phone = $patient?->effectivePhone();
@@ -420,6 +450,12 @@ class CurrentAppointmentController extends Controller
             'appointmentType' => $appointment->displayAppointmentType(),
             'isNewPatient' => $isNewPatient,
             'amount' => $appointment->amount,
+            'paidAmount' => $appointment->collectedAmount(),
+            'balanceDue' => $appointment->balanceDue(),
+            'paymentType' => $appointment->payment_type,
+            'paymentStatus' => $appointment->effectivePaymentStatus(),
+            'patientBalanceDue' => $patientBalance['total_due'] ?? 0.0,
+            'patientBalanceCount' => $patientBalance['due_count'] ?? 0,
             'patientName' => $patient?->name ?? 'Walk-in patient',
             'patientNumber' => null,
             'patientId' => $patient?->id,

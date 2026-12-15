@@ -92,6 +92,12 @@ export type AppointmentCard = {
     appointmentType: string;
     isNewPatient?: boolean;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
+    paymentType?: string | null;
+    paymentStatus?: string | null;
+    patientBalanceDue?: number;
+    patientBalanceCount?: number;
     patientName: string;
     patientNumber: string | null;
     patientId?: number | null;
@@ -158,8 +164,12 @@ export type DeskMedicineBooking = {
     followUpDateLabel: string | null;
     followUpReminderBlocked: boolean;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentType: string | null;
-    paymentStatus: 'unpaid' | 'paid';
+    paymentStatus: 'unpaid' | 'partial' | 'paid';
+    patientBalanceDue?: number;
+    patientBalanceCount?: number;
     stockDeducted: boolean;
     medicinesCount: number;
     medicines?: DeskMedicineItem[];

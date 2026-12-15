@@ -139,7 +139,7 @@ const patientActions = computed(() => [
         href: patientLiveStatus(),
     },
     {
-        title: 'My Visits & History',
+        title: 'My Appointments & History',
         subtitle: 'Upcoming tokens & past prescriptions',
         icon: 'pi pi-history',
         tone: 'sky',
@@ -352,7 +352,7 @@ function formatTime(timeStr?: string | null): string {
                             ></i>
                             <span>{{
                                 props.schedule.bookingEnabled
-                                    ? 'Book a Visit'
+                                    ? 'Book an Appointment'
                                     : 'Check Live Queue'
                             }}</span>
                         </Link>
@@ -381,7 +381,10 @@ function formatTime(timeStr?: string | null): string {
             <section class="home-section" aria-label="Care services">
                 <div class="home-section__head">
                     <h2>Care Services</h2>
-                    <p>Direct links to your visits, live queue &amp; medicines</p>
+                    <p>
+                        Direct links to your appointments, live queue &amp;
+                        medicines
+                    </p>
                 </div>
 
                 <div class="home-actions-grid">

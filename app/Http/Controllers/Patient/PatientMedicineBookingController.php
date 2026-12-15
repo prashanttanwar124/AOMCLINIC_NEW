@@ -140,6 +140,8 @@ class PatientMedicineBookingController extends Controller
                     'followUpDate' => $showDispensed ? $booking->follow_up_date?->format('d M Y') : null,
                     'medicationInstructions' => $showDispensed ? $booking->medication_instructions : null,
                     'amount' => $showDispensed && $booking->amount !== null ? (string) $booking->amount : null,
+                    'paidAmount' => $showDispensed ? $booking->collectedAmount() : 0.0,
+                    'balanceDue' => $showDispensed ? $booking->balanceDue() : 0.0,
                     'paymentStatus' => $booking->payment_status,
                     'paymentType' => $booking->payment_type,
                     'canCancel' => $booking->canPatientCancel(),

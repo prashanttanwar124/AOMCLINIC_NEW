@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Database\Factories\MedicineBookingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -29,8 +31,10 @@ use Illuminate\Support\Str;
     'medication_instructions',
     'staff_notes',
     'amount',
+    'paid_amount',
     'payment_type',
     'payment_status',
+    'payment_settled_at',
     'stock_deducted',
     'fulfilled_at',
 ])]
@@ -70,6 +74,12 @@ class MedicineBooking extends Model
 
     public const FULFILLMENT_COURIER = 'courier';
 
+    public const PAYMENT_STATUS_UNPAID = 'unpaid';
+
+    public const PAYMENT_STATUS_PARTIAL = 'partial';
+
+    public const PAYMENT_STATUS_PAID = 'paid';
+
     /**
      * Default attribute values mirroring database defaults.
      *
@@ -96,6 +106,8 @@ class MedicineBooking extends Model
             'days_prescription' => 'integer',
             'medicines' => 'array',
             'amount' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
+            'payment_settled_at' => 'datetime',
             'stock_deducted' => 'boolean',
             'fulfilled_at' => 'datetime',
         ];
@@ -139,6 +151,155 @@ class MedicineBooking extends Model
     public function courierParcel(): BelongsTo
     {
         return $this->belongsTo(CourierParcel::class);
+    }
+
+    /**
+     * Payment transactions recorded for this medicine booking.
+     */
+    public function paymentTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class, 'payable_id')
+            ->where('payable_type', PaymentTransaction::SOURCE_MEDICINE_BOOKING)
+            ->orderByDesc('collected_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Determine whether this booking charge was waived ("Not Applicable").
+     */
+    public function isPaymentWaived(): bool
+    {
+        return Str::lower(trim((string) ($this->payment_type ?? ''))) === 'not applicable';
+    }
+
+    /**
+     * Resolve the total collected amount for this medicine booking.
+     */
+    public function collectedAmount(): float
+    {
+        if ($this->status === self::STATUS_CANCELLED || $this->isPaymentWaived()) {
+            return 0.0;
+        }
+
+        if ($this->paid_amount !== null) {
+            return round(max(0.0, (float) $this->paid_amount), 2);
+        }
+
+        if ($this->payment_status === self::PAYMENT_STATUS_PAID) {
+            return round(max(0.0, (float) ($this->amount ?? 0)), 2);
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Resolve the outstanding balance due (applies once medicines are dispensed/completed).
+     */
+    public function balanceDue(): float
+    {
+        if (! in_array($this->status, self::STOCK_DEDUCTED_STATUSES, true) || $this->isPaymentWaived()) {
+            return 0.0;
+        }
+
+        $total = round(max(0.0, (float) ($this->amount ?? 0)), 2);
+        if ($total <= 0.0) {
+            return 0.0;
+        }
+
+        if ($this->payment_status === self::PAYMENT_STATUS_PAID) {
+            return 0.0;
+        }
+
+        $paid = $this->paid_amount !== null ? max(0.0, (float) $this->paid_amount) : 0.0;
+
+        return round(max(0.0, $total - $paid), 2);
+    }
+
+    /**
+     * Determine whether this medicine booking currently has an outstanding balance due.
+     */
+    public function hasPendingBalance(): bool
+    {
+        return $this->balanceDue() > 0.0;
+    }
+
+    /**
+     * Exclude waived ("Not Applicable") medicine bookings.
+     *
+     * @param  Builder<MedicineBooking>  $query
+     * @return Builder<MedicineBooking>
+     */
+    public function scopeNotWaived(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('payment_type')
+                ->orWhereNotIn('payment_type', ['Not Applicable', 'not applicable', 'NOT APPLICABLE']);
+        });
+    }
+
+    /**
+     * Restrict to dispensed/completed medicine bookings with a pending balance due.
+     *
+     * @param  Builder<MedicineBooking>  $query
+     * @return Builder<MedicineBooking>
+     */
+    public function scopeWithPendingBalance(Builder $query): Builder
+    {
+        return $query
+            ->whereIn('status', self::STOCK_DEDUCTED_STATUSES)
+            ->notWaived()
+            ->where('payment_status', '!=', self::PAYMENT_STATUS_PAID)
+            ->whereNotNull('amount')
+            ->where('amount', '>', 0);
+    }
+
+    /**
+     * Sum collected revenue across an Eloquent MedicineBooking query without hydrating models.
+     *
+     * @param  Builder<MedicineBooking>  $query
+     */
+    public static function collectedRevenueForQuery(Builder $query): float
+    {
+        $nonCancelled = (clone $query)
+            ->where('status', '!=', self::STATUS_CANCELLED)
+            ->notWaived();
+
+        $tracked = (float) (clone $nonCancelled)
+            ->whereNotNull('paid_amount')
+            ->where('paid_amount', '>', 0)
+            ->sum('paid_amount');
+
+        $legacyPaid = (float) (clone $nonCancelled)
+            ->whereNull('paid_amount')
+            ->where('payment_status', self::PAYMENT_STATUS_PAID)
+            ->where('amount', '>', 0)
+            ->sum('amount');
+
+        return round($tracked + $legacyPaid, 2);
+    }
+
+    /**
+     * Compute total pending balance amount & bill count across an Eloquent MedicineBooking query.
+     *
+     * @param  Builder<MedicineBooking>  $query
+     * @return array{amount: float, count: int}
+     */
+    public static function pendingBalanceSummaryForQuery(Builder $query): array
+    {
+        $pending = (clone $query)->withPendingBalance();
+        $count = (clone $pending)->count();
+
+        if ($count === 0) {
+            return ['amount' => 0.0, 'count' => 0];
+        }
+
+        $billed = (float) (clone $pending)->sum('amount');
+        $paid = (float) (clone $pending)->sum('paid_amount');
+
+        return [
+            'amount' => round(max(0.0, $billed - $paid), 2),
+            'count' => $count,
+        ];
     }
 
     /**

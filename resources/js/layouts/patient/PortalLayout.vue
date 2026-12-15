@@ -70,14 +70,14 @@ const navItems = computed(() => [
         accent: false,
     },
     {
-        label: 'My Visits',
-        shortLabel: 'Visits',
+        label: 'My Appointments',
+        shortLabel: 'Appts',
         icon: 'pi pi-calendar',
         href: myAppointments().url,
         accent: false,
     },
     {
-        label: 'Book Visit',
+        label: 'Book Appointment',
         shortLabel: 'Book',
         icon: 'pi pi-plus-circle',
         href: bookAppointment().url,

@@ -247,6 +247,21 @@ class Patient extends Authenticatable
     }
 
     /**
+     * Scope a query to patients who currently have an unpaid or partially paid balance.
+     *
+     * @param  Builder<Patient>  $query
+     * @return Builder<Patient>
+     */
+    public function scopeWithPendingBalance(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereHas('appointments', fn (Builder $aq): Builder => $aq->withPendingBalance())
+                ->orWhereHas('medicineBookings', fn (Builder $mq): Builder => $mq->withPendingBalance())
+                ->orWhereHas('courierParcels', fn (Builder $pq): Builder => $pq->standalone()->withPendingBalance());
+        });
+    }
+
+    /**
      * Scope a query to search patients by any combination of first name,
      * last name, partial phone number, email, city, address, or ID.
      *

@@ -61,6 +61,8 @@ const props = withDefaults(
             retentionRate: number;
             totalPatients?: number;
             pendingDispense?: number;
+            pendingBalanceTotal?: number;
+            pendingBalanceCount?: number;
         };
         chartData: ChartPoint[];
         analyticsSummary: {
@@ -182,10 +184,13 @@ const heroStats = computed(() => [
         badgeSeverity: props.stats.frontDeskLoad > 0 ? 'warning' : 'success',
     },
     {
-        label: 'Revenue pulse',
+        label: 'Collected revenue',
         value: `₹${formatNumber(props.stats.referenceDateRevenue)}`,
         valueSuffix: '',
-        note: `₹${formatNumber(props.analyticsSummary.dailyRevenueAverage)} daily average`,
+        note:
+            (props.stats.pendingBalanceTotal ?? 0) > 0
+                ? `₹${formatNumber(props.stats.pendingBalanceTotal ?? 0)} pending balance (${props.stats.pendingBalanceCount ?? 0} bills)`
+                : `₹${formatNumber(props.analyticsSummary.dailyRevenueAverage)} daily average`,
         icon: 'pi pi-indian-rupee',
         iconColor: '#10b981',
         railColor: '#10b981',
@@ -361,22 +366,38 @@ const paymentChartData = computed(() => {
                   { method: 'UPI', amount: 0, count: 0 },
                   { method: 'Net Banking', amount: 0, count: 0 },
                   { method: 'Not Applicable', amount: 0, count: 0 },
-                  { method: 'Balance', amount: 0, count: 0 },
+                  { method: 'Pending Balance', amount: 0, count: 0 },
               ];
+
+    const methodColor = (method: string): string => {
+        const lower = method.toLowerCase();
+
+        if (lower.includes('balance')) {
+            return '#f59e0b';
+        }
+
+        if (lower.includes('cash')) {
+            return '#10b981';
+        }
+
+        if (lower.includes('upi')) {
+            return '#3b82f6';
+        }
+
+        if (lower.includes('net')) {
+            return '#8b5cf6';
+        }
+
+        return '#64748b';
+    };
 
     return {
         labels: rows.map((r) => r.method),
         datasets: [
             {
-                label: 'Revenue (₹)',
+                label: 'Amount (₹)',
                 data: rows.map((r) => r.amount),
-                backgroundColor: [
-                    '#10b981',
-                    '#3b82f6',
-                    '#8b5cf6',
-                    '#64748b',
-                    '#f59e0b',
-                ],
+                backgroundColor: rows.map((r) => methodColor(r.method)),
                 borderRadius: 6,
                 barThickness: 26,
             },
@@ -654,7 +675,7 @@ const quickShortcuts = [
                     <div>
                         <h3 class="panel-title">Session & Visit Mix</h3>
                         <p class="panel-subtitle">
-                            Morning vs Evening & New vs Follow-Up
+                            Last 30 days · Morning vs Evening & New vs Follow-Up
                         </p>
                     </div>
                 </div>
@@ -675,7 +696,7 @@ const quickShortcuts = [
                     <div>
                         <h3 class="panel-title">Collections by Payment Mode</h3>
                         <p class="panel-subtitle">
-                            Breakdown of recorded payments
+                            Last 30 days · Recorded payments & open balances
                         </p>
                     </div>
                 </div>

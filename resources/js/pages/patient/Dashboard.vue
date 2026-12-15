@@ -216,7 +216,7 @@ function formatToken(token: string | null): string {
                 <div class="visit-pass__top">
                     <span class="visit-pass__eyebrow">
                         <i class="pi pi-calendar"></i>
-                        Upcoming Visit
+                        Upcoming Appointment
                     </span>
                     <span class="visit-pass__session">
                         <i
@@ -275,7 +275,7 @@ function formatToken(token: string | null): string {
                         @click="router.visit(myAppointments().url)"
                     >
                         <i class="pi pi-sliders-h"></i>
-                        <span>Manage Visit</span>
+                        <span>Manage Appointment</span>
                     </button>
                 </div>
             </section>
@@ -285,7 +285,7 @@ function formatToken(token: string | null): string {
                     <i class="pi pi-calendar-plus"></i>
                 </div>
                 <div class="book-cta-card__copy">
-                    <h2>Ready for your next visit?</h2>
+                    <h2>Ready for your next appointment?</h2>
                     <p>
                         Reserve a morning or evening token in seconds — no
                         waiting in line at the desk.
@@ -293,7 +293,7 @@ function formatToken(token: string | null): string {
                 </div>
                 <Button
                     v-if="bookingEnabled"
-                    label="Book a Visit"
+                    label="Book an Appointment"
                     icon="pi pi-arrow-right"
                     icon-pos="right"
                     class="book-cta-card__btn"
@@ -320,7 +320,7 @@ function formatToken(token: string | null): string {
                     <span class="quick-tile__icon quick-tile__icon--teal">
                         <i class="pi pi-plus-circle"></i>
                     </span>
-                    <strong class="quick-tile__label">Book Visit</strong>
+                    <strong class="quick-tile__label">Book Appointment</strong>
                     <small class="quick-tile__hint">
                         {{ bookingEnabled ? 'Pick a slot' : 'Closed' }}
                     </small>
@@ -340,7 +340,7 @@ function formatToken(token: string | null): string {
                             {{ appointments.length }}
                         </span>
                     </span>
-                    <strong class="quick-tile__label">My Visits</strong>
+                    <strong class="quick-tile__label">My Appointments</strong>
                     <small class="quick-tile__hint">
                         {{
                             appointments.length > 0
@@ -408,7 +408,7 @@ function formatToken(token: string | null): string {
             <section v-if="appointments.length > 0" class="care-section">
                 <header class="care-section__header">
                     <div class="care-section__title-row">
-                        <h3>Your Upcoming Visits</h3>
+                        <h3>Your Upcoming Appointments</h3>
                         <span class="care-count-pill">{{
                             appointments.length
                         }}</span>
@@ -503,7 +503,7 @@ function formatToken(token: string | null): string {
             <!-- Recent Completed Visits -->
             <section v-if="pastAppointments.length > 0" class="care-section">
                 <header class="care-section__header">
-                    <h3>Recent Visits</h3>
+                    <h3>Recent Appointments</h3>
                     <button
                         type="button"
                         class="care-text-link"
@@ -541,7 +541,7 @@ function formatToken(token: string | null): string {
                             v-if="!visit.diagnosis && !visit.treatment"
                             class="past-row__line past-row__line--muted"
                         >
-                            Visit completed
+                            Appointment completed
                         </p>
                     </article>
                 </div>
@@ -553,12 +553,12 @@ function formatToken(token: string | null): string {
             v-model:visible="cancelDialogVisible"
             modal
             dismissable-mask
-            header="Cancel Visit"
+            header="Cancel Appointment"
             :style="{ width: '420px', maxWidth: '94vw' }"
         >
             <p class="cancel-dialog-text">
                 Are you sure you want to cancel your
-                <strong>{{ cancellingVisit?.session }}</strong> visit (<strong
+                <strong>{{ cancellingVisit?.session }}</strong> appointment (<strong
                     >Token #{{
                         formatToken(cancellingVisit?.number ?? null)
                     }}</strong
@@ -570,7 +570,7 @@ function formatToken(token: string | null): string {
                 <div class="cancel-dialog-actions">
                     <Button
                         type="button"
-                        label="Keep Visit"
+                        label="Keep Appointment"
                         severity="secondary"
                         outlined
                         class="care-btn"

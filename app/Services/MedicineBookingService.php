@@ -8,6 +8,7 @@ use App\Models\CourierParcel;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Models\PaymentTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class MedicineBookingService
 {
+    public function __construct(
+        private readonly BalancePaymentService $balancePaymentService,
+    ) {}
+
     /**
      * Update/dispense a medicine booking with atomic MedicineStock inventory delta handling.
      *
@@ -138,13 +143,37 @@ class MedicineBookingService
                 ? (string) $validated['payment_status']
                 : ($lockedBooking->payment_status ?? 'unpaid');
 
-            if ($paymentType !== null && in_array(Str::lower($paymentType), ['unpaid', 'balance'], true)) {
-                $paymentStatus = 'unpaid';
+            if (
+                $paymentType !== null
+                && in_array(Str::lower($paymentType), ['unpaid', 'balance'], true)
+                && ! in_array($paymentStatus, [MedicineBooking::PAYMENT_STATUS_UNPAID, MedicineBooking::PAYMENT_STATUS_PARTIAL], true)
+            ) {
+                $paymentStatus = MedicineBooking::PAYMENT_STATUS_UNPAID;
             }
 
             $amount = array_key_exists('amount', $validated)
                 ? ($validated['amount'] !== null && $validated['amount'] !== '' ? $validated['amount'] : null)
                 : $lockedBooking->amount;
+
+            $hasPaidAmount = array_key_exists('paid_amount', $validated);
+            $paidAmount = $hasPaidAmount
+                ? ($validated['paid_amount'] !== null && $validated['paid_amount'] !== '' ? round(max(0.0, (float) $validated['paid_amount']), 2) : null)
+                : $lockedBooking->paid_amount;
+
+            $hasSettledAt = array_key_exists('payment_settled_at', $validated);
+            $paymentSettledAt = $hasSettledAt
+                ? $validated['payment_settled_at']
+                : $lockedBooking->payment_settled_at;
+
+            if (! $hasPaidAmount && array_key_exists('amount', $validated) && $amount !== null) {
+                $reconciled = $this->balancePaymentService->reconcileEditedAmount($lockedBooking, (float) $amount);
+                if ($reconciled !== null) {
+                    $paidAmount = $reconciled['paid_amount'];
+                    $paymentStatus = $reconciled['payment_status'];
+                    $paymentType = $reconciled['payment_type'];
+                    $paymentSettledAt = $reconciled['payment_settled_at'];
+                }
+            }
 
             $nextFollowUpDate = array_key_exists('follow_up_date', $validated)
                 ? ($validated['follow_up_date'] ?: null)
@@ -175,8 +204,10 @@ class MedicineBookingService
                     ? (filled($validated['delivery_address']) ? trim((string) $validated['delivery_address']) : null)
                     : $lockedBooking->delivery_address,
                 'amount' => $amount,
+                'paid_amount' => $paidAmount,
                 'payment_type' => $paymentType,
                 'payment_status' => $paymentStatus,
+                'payment_settled_at' => $paymentSettledAt,
                 'stock_deducted' => $shouldDeductStock && ! empty($storedMedicines),
                 'fulfilled_by_user_id' => $shouldDeductStock ? $staff->id : $lockedBooking->fulfilled_by_user_id,
                 'fulfilled_at' => $shouldDeductStock
@@ -213,16 +244,22 @@ class MedicineBookingService
                 ? MedicineBooking::STATUS_DISPATCHED
                 : MedicineBooking::STATUS_COMPLETED;
 
-            $paymentType = trim((string) ($validated['payment_type'] ?? 'Cash'));
-            $paymentStatus = in_array(Str::lower($paymentType), ['unpaid', 'balance'], true)
-                ? 'unpaid'
-                : 'paid';
+            $previouslyPaid = $lockedBooking->collectedAmount();
+            $resolvedPayment = $this->balancePaymentService->resolveCounterPayment(
+                totalAmount: (float) $validated['amount'],
+                paymentType: (string) ($validated['payment_type'] ?? 'Cash'),
+                paidNow: isset($validated['paid_amount']) ? (float) $validated['paid_amount'] : null,
+                receivedMethod: isset($validated['paid_payment_method']) ? (string) $validated['paid_payment_method'] : null,
+                previouslyPaid: $previouslyPaid,
+            );
 
             $payload = [
                 'status' => $targetStatus,
                 'amount' => $validated['amount'],
-                'payment_type' => $paymentType,
-                'payment_status' => $paymentStatus,
+                'paid_amount' => $resolvedPayment['paid_amount'],
+                'payment_type' => $resolvedPayment['payment_type'],
+                'payment_status' => $resolvedPayment['payment_status'],
+                'payment_settled_at' => $resolvedPayment['payment_settled_at'],
             ];
 
             if (array_key_exists('medicines', $validated)) {
@@ -238,6 +275,18 @@ class MedicineBookingService
             }
 
             $updated = $this->fulfill($lockedBooking, $payload, $staff);
+
+            if ($resolvedPayment['transaction_amount'] > 0.0 && $resolvedPayment['transaction_method'] !== null) {
+                $this->balancePaymentService->logTransaction(
+                    patientId: $updated->patient_id ? (int) $updated->patient_id : null,
+                    source: PaymentTransaction::SOURCE_MEDICINE_BOOKING,
+                    recordId: $updated->id,
+                    amount: $resolvedPayment['transaction_amount'],
+                    paymentMethod: $resolvedPayment['transaction_method'],
+                    staff: $staff,
+                    kind: PaymentTransaction::KIND_INITIAL,
+                );
+            }
 
             if ($isCourier) {
                 $this->sendToCourierParcel($updated, syncExisting: true);
@@ -317,7 +366,12 @@ class MedicineBookingService
                 'parcel_status' => $parcelStatus,
                 'parcel_date' => BookingSetting::clinicToday()->toDateString(),
                 'amount' => $lockedBooking->amount ?? 0,
-                'payment_status' => $lockedBooking->payment_status === 'paid' ? 'paid' : 'unpaid',
+                'paid_amount' => $lockedBooking->collectedAmount(),
+                'payment_type' => $lockedBooking->payment_type,
+                'payment_status' => in_array($lockedBooking->payment_status, ['paid', 'partial'], true)
+                    ? $lockedBooking->payment_status
+                    : 'unpaid',
+                'payment_settled_at' => $lockedBooking->payment_settled_at,
                 'medicines' => $medicineLabels,
                 'address' => $address,
                 'complaints' => $lockedBooking->complaints,
@@ -767,7 +821,7 @@ class MedicineBookingService
      */
     public function pendingDeskBookings(int $limit = 100): array
     {
-        return MedicineBooking::query()
+        $bookings = MedicineBooking::query()
             ->where('status', MedicineBooking::STATUS_PENDING)
             ->with([
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
@@ -780,8 +834,20 @@ class MedicineBookingService
             ->orderBy('created_at')
             ->orderBy('id')
             ->limit($limit)
-            ->get()
-            ->map(fn (MedicineBooking $booking): array => $this->transformBooking($booking))
+            ->get();
+
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals(
+            $bookings->pluck('patient_id')->filter()->all(),
+        );
+
+        return $bookings
+            ->map(function (MedicineBooking $booking) use ($balanceTotals): array {
+                $patientBalance = $booking->patient_id !== null
+                    ? ($balanceTotals[(int) $booking->patient_id] ?? null)
+                    : null;
+
+                return $this->transformBooking($booking, false, $patientBalance);
+            })
             ->values()
             ->all();
     }
@@ -789,10 +855,14 @@ class MedicineBookingService
     /**
      * Transform a MedicineBooking model for the Admin Vue workspaces and Booking Desk popup.
      *
+     * @param  array{total_due: float, due_count: int}|null  $patientBalance
      * @return array<string, mixed>
      */
-    public function transformBooking(MedicineBooking $booking, bool $detailed = false): array
-    {
+    public function transformBooking(
+        MedicineBooking $booking,
+        bool $detailed = false,
+        ?array $patientBalance = null,
+    ): array {
         $patient = $booking->patient;
         $fallbackAddress = collect([
             $patient?->effectiveAddress(),
@@ -850,8 +920,12 @@ class MedicineBookingService
             'followUpDateLabel' => $booking->follow_up_date?->format('d M Y'),
             'followUpReminderBlocked' => (bool) $booking->follow_up_reminder_blocked,
             'amount' => $booking->amount !== null ? (string) $booking->amount : null,
+            'paidAmount' => $booking->collectedAmount(),
+            'balanceDue' => $booking->balanceDue(),
             'paymentType' => $booking->payment_type,
             'paymentStatus' => $booking->payment_status,
+            'patientBalanceDue' => $patientBalance['total_due'] ?? 0.0,
+            'patientBalanceCount' => $patientBalance['due_count'] ?? 0,
             'stockDeducted' => (bool) $booking->stock_deducted,
             'medicinesCount' => count($medicines),
             'courierParcelId' => $booking->courier_parcel_id,

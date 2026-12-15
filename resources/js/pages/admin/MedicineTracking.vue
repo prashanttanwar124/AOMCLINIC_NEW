@@ -12,6 +12,7 @@ import { useToast } from 'primevue/usetoast';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
@@ -40,7 +41,12 @@ type AppointmentListItem = {
     status: string;
     medicineStatus: boolean;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentType: string | null;
+    paymentStatus?: string;
+    patientBalanceDue?: number;
+    patientBalanceCount?: number;
     daysPrescription: number | null;
     followUpDate: string | null;
     diagnosis: string | null;
@@ -95,8 +101,12 @@ type TrackingBookingItem = {
     medicationInstructions: string | null;
     staffNotes: string | null;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentType: string | null;
     paymentStatus: string;
+    patientBalanceDue?: number;
+    patientBalanceCount?: number;
     courierParcelId: number | null;
     medicinesCount: number;
     bookedByLabel: string;
@@ -220,6 +230,36 @@ const basePaymentTypes = [
     'Balance',
 ];
 
+const partialPaymentMethods = ['Cash', 'UPI', 'Net Banking'] as const;
+
+const balanceDialogVisible = ref(false);
+const balanceDialogPatientId = ref<number | null>(null);
+const balanceDialogPatientName = ref<string>('');
+
+function openPatientBalanceDialog(
+    patientId: number | null | undefined,
+    patientName: string,
+): void {
+    if (!patientId) {
+        return;
+    }
+
+    balanceDialogPatientId.value = patientId;
+    balanceDialogPatientName.value = patientName;
+    balanceDialogVisible.value = true;
+}
+
+function reloadAfterBalanceSettled(): void {
+    router.reload({
+        only: [
+            'appointments',
+            'selectedAppointment',
+            'medicineBookings',
+            'selectedMedicineBooking',
+        ],
+    });
+}
+
 const quickFillSuggestions = ref<QuickFillOption[]>([]);
 
 // ================================================================
@@ -235,6 +275,23 @@ const form = useForm({
     medicines: [] as PrescribedMedicine[],
     amount: 0,
     payment_type: 'Cash',
+    paid_amount: 0,
+    paid_payment_method: 'Cash',
+});
+
+const isAppointmentBalanceMode = computed(
+    () => form.payment_type.trim().toLowerCase() === 'balance',
+);
+
+const appointmentRemainingBalance = computed(() => {
+    if (!isAppointmentBalanceMode.value) {
+        return 0;
+    }
+
+    const total = Math.max(0, Number(form.amount) || 0);
+    const paid = Math.max(0, Number(form.paid_amount) || 0);
+
+    return Math.max(0, Math.round((total - paid) * 100) / 100);
 });
 
 const paymentTypeOptions = computed(() => {
@@ -314,8 +371,25 @@ const bookingForm = useForm({
     medicines: [] as PrescribedMedicine[],
     amount: 0,
     payment_type: 'Cash',
+    paid_amount: 0,
+    paid_payment_method: 'Cash',
     delivery_address: '',
     staff_notes: '',
+});
+
+const isBookingBalanceMode = computed(
+    () => bookingForm.payment_type.trim().toLowerCase() === 'balance',
+);
+
+const bookingRemainingBalance = computed(() => {
+    if (!isBookingBalanceMode.value) {
+        return 0;
+    }
+
+    const total = Math.max(0, Number(bookingForm.amount) || 0);
+    const paid = Math.max(0, Number(bookingForm.paid_amount) || 0);
+
+    return Math.max(0, Math.round((total - paid) * 100) / 100);
 });
 
 const bookingPaymentTypeOptions = computed(() => {
@@ -496,6 +570,8 @@ watch(
                 medicines: nextMedicines,
                 amount: appointment.amount ? Number(appointment.amount) : 0,
                 payment_type: appointment.paymentType || 'Cash',
+                paid_amount: 0,
+                paid_payment_method: 'Cash',
             };
 
             if (appointment.id === oldAppointment?.id && form.isDirty) {
@@ -524,6 +600,8 @@ watch(
                 medicines: [],
                 amount: 0,
                 payment_type: 'Cash',
+                paid_amount: 0,
+                paid_payment_method: 'Cash',
             });
             form.reset();
             quickFillSelected.value = [];
@@ -545,6 +623,8 @@ watch(
                 medicines: nextMedicines,
                 amount: booking.amount ? Number(booking.amount) : 0,
                 payment_type: booking.paymentType || 'Cash',
+                paid_amount: 0,
+                paid_payment_method: 'Cash',
                 delivery_address: booking.deliveryAddress || '',
                 staff_notes: booking.staffNotes || '',
             };
@@ -575,6 +655,8 @@ watch(
                 medicines: [],
                 amount: 0,
                 payment_type: 'Cash',
+                paid_amount: 0,
+                paid_payment_method: 'Cash',
                 delivery_address: '',
                 staff_notes: '',
             });
@@ -795,6 +877,22 @@ function handleAmountInput(event: {
     if (!Number.isNaN(parsed) && parsed >= 0) {
         form.amount = parsed;
     }
+}
+
+function handlePartialPaidInput(event: {
+    value: string | number | null | undefined;
+}): void {
+    const parsed = Number(event.value);
+
+    form.paid_amount = !Number.isNaN(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function handleBookingPartialPaidInput(event: {
+    value: string | number | null | undefined;
+}): void {
+    const parsed = Number(event.value);
+
+    bookingForm.paid_amount = !Number.isNaN(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 function handleQuantityInput(
@@ -1035,7 +1133,18 @@ function submitForm(): void {
         document.activeElement.blur();
     }
 
-    form.patch(updateMedicineAction(props.selectedAppointment.id).url, {
+    form.transform((data) => ({
+        medicines: data.medicines,
+        amount: data.amount,
+        payment_type: data.payment_type,
+        ...(data.payment_type.trim().toLowerCase() === 'balance' &&
+        Number(data.paid_amount) > 0
+            ? {
+                  paid_amount: Number(data.paid_amount),
+                  paid_payment_method: data.paid_payment_method || 'Cash',
+              }
+            : {}),
+    })).patch(updateMedicineAction(props.selectedAppointment.id).url, {
         preserveScroll: true,
         headers: getEchoHeaders(),
         onSuccess: () => {
@@ -1063,8 +1172,18 @@ function submitBookingForm(): void {
 
     bookingForm
         .transform((data) => ({
-            ...data,
             medicines: data.medicines.filter((m) => m.name.trim() !== ''),
+            amount: data.amount,
+            payment_type: data.payment_type,
+            delivery_address: data.delivery_address,
+            staff_notes: data.staff_notes,
+            ...(data.payment_type.trim().toLowerCase() === 'balance' &&
+            Number(data.paid_amount) > 0
+                ? {
+                      paid_amount: Number(data.paid_amount),
+                      paid_payment_method: data.paid_payment_method || 'Cash',
+                  }
+                : {}),
         }))
         .patch(
             updateTrackingBookingAction(props.selectedMedicineBooking.id).url,
@@ -1407,6 +1526,53 @@ function submitBookingForm(): void {
                                     }}
                                 </span>
                             </div>
+                        </div>
+
+                        <!-- Previous Pending Balance Banner for Selected Appointment Patient -->
+                        <div
+                            v-if="
+                                (selectedAppointment.patientBalanceDue ?? 0) > 0
+                            "
+                            class="past-balance-banner"
+                        >
+                            <div class="past-balance-banner__copy">
+                                <i class="pi pi-wallet"></i>
+                                <span>
+                                    Previous pending balance:
+                                    <strong>
+                                        {{
+                                            formatCurrencyValue(
+                                                selectedAppointment.patientBalanceDue ??
+                                                    0,
+                                            )
+                                        }}
+                                    </strong>
+                                    ({{
+                                        selectedAppointment.patientBalanceCount ??
+                                        1
+                                    }}
+                                    {{
+                                        (selectedAppointment.patientBalanceCount ??
+                                            1) === 1
+                                            ? 'bill'
+                                            : 'bills'
+                                    }})
+                                </span>
+                            </div>
+                            <Button
+                                type="button"
+                                label="Collect Balance"
+                                icon="pi pi-wallet"
+                                size="small"
+                                severity="warn"
+                                outlined
+                                @click="
+                                    openPatientBalanceDialog(
+                                        selectedAppointment.patientId,
+                                        selectedAppointment.patientName,
+                                    )
+                                "
+                            />
                         </div>
 
                         <div class="clinical-grid">
@@ -1992,6 +2158,143 @@ function submitBookingForm(): void {
                                         :message="form.errors.payment_type"
                                     />
                                 </div>
+
+                                <!-- Optional Upfront Partial Payment When Balance Selected -->
+                                <div
+                                    v-if="isAppointmentBalanceMode"
+                                    class="partial-balance-box"
+                                >
+                                    <div class="partial-balance-box__head">
+                                        <span
+                                            class="partial-balance-box__title"
+                                        >
+                                            <i class="pi pi-wallet"></i>
+                                            Partial Payment Received Now
+                                            (Optional)
+                                        </span>
+                                        <span class="partial-balance-box__due">
+                                            Remaining Balance:
+                                            <strong>
+                                                {{
+                                                    formatCurrencyValue(
+                                                        appointmentRemainingBalance,
+                                                    )
+                                                }}
+                                            </strong>
+                                        </span>
+                                    </div>
+                                    <div class="partial-balance-box__grid">
+                                        <div class="billing-field">
+                                            <div class="partial-label-row">
+                                                <label
+                                                    for="appointment-paid-now"
+                                                >
+                                                    Paid Now (₹)
+                                                </label>
+                                                <div class="partial-quick-btns">
+                                                    <button
+                                                        type="button"
+                                                        class="partial-quick-btn"
+                                                        :class="{
+                                                            'is-active':
+                                                                Number(
+                                                                    form.paid_amount,
+                                                                ) === 0,
+                                                        }"
+                                                        @click="
+                                                            form.paid_amount = 0
+                                                        "
+                                                    >
+                                                        ₹0 Full Balance
+                                                    </button>
+                                                    <button
+                                                        v-if="form.amount >= 2"
+                                                        type="button"
+                                                        class="partial-quick-btn"
+                                                        @click="
+                                                            form.paid_amount =
+                                                                Math.floor(
+                                                                    form.amount /
+                                                                        2,
+                                                                )
+                                                        "
+                                                    >
+                                                        50%
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <InputNumber
+                                                input-id="appointment-paid-now"
+                                                v-model="form.paid_amount"
+                                                mode="decimal"
+                                                prefix="₹ "
+                                                :min="0"
+                                                :max="
+                                                    Math.max(
+                                                        0,
+                                                        form.amount - 0.01,
+                                                    )
+                                                "
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="2"
+                                                placeholder="₹ 0"
+                                                fluid
+                                                @input="handlePartialPaidInput"
+                                            />
+                                            <InputError
+                                                :message="
+                                                    form.errors.paid_amount
+                                                "
+                                            />
+                                        </div>
+
+                                        <div
+                                            v-if="Number(form.paid_amount) > 0"
+                                            class="billing-field"
+                                        >
+                                            <span class="billing-field__label">
+                                                Received Via
+                                                <span class="required">*</span>
+                                            </span>
+                                            <div
+                                                class="payment-method-pills payment-method-pills--compact"
+                                            >
+                                                <button
+                                                    v-for="method in partialPaymentMethods"
+                                                    :key="method"
+                                                    type="button"
+                                                    class="payment-method-pill"
+                                                    :class="{
+                                                        'is-active':
+                                                            form.paid_payment_method ===
+                                                            method,
+                                                    }"
+                                                    @click="
+                                                        form.paid_payment_method =
+                                                            method
+                                                    "
+                                                >
+                                                    <component
+                                                        :is="
+                                                            paymentIcon(method)
+                                                        "
+                                                        :size="14"
+                                                        :stroke-width="2"
+                                                        class="payment-method-pill__icon"
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span>{{ method }}</span>
+                                                </button>
+                                            </div>
+                                            <InputError
+                                                :message="
+                                                    form.errors
+                                                        .paid_payment_method
+                                                "
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="billing-footer">
@@ -2394,6 +2697,54 @@ function submitBookingForm(): void {
                                     }}
                                 </span>
                             </div>
+                        </div>
+
+                        <!-- Previous Pending Balance Banner for Selected Booking Patient -->
+                        <div
+                            v-if="
+                                (selectedMedicineBooking.patientBalanceDue ??
+                                    0) > 0
+                            "
+                            class="past-balance-banner"
+                        >
+                            <div class="past-balance-banner__copy">
+                                <i class="pi pi-wallet"></i>
+                                <span>
+                                    Previous pending balance:
+                                    <strong>
+                                        {{
+                                            formatCurrencyValue(
+                                                selectedMedicineBooking.patientBalanceDue ??
+                                                    0,
+                                            )
+                                        }}
+                                    </strong>
+                                    ({{
+                                        selectedMedicineBooking.patientBalanceCount ??
+                                        1
+                                    }}
+                                    {{
+                                        (selectedMedicineBooking.patientBalanceCount ??
+                                            1) === 1
+                                            ? 'bill'
+                                            : 'bills'
+                                    }})
+                                </span>
+                            </div>
+                            <Button
+                                type="button"
+                                label="Collect Balance"
+                                icon="pi pi-wallet"
+                                size="small"
+                                severity="warn"
+                                outlined
+                                @click="
+                                    openPatientBalanceDialog(
+                                        selectedMedicineBooking.patientId,
+                                        selectedMedicineBooking.patientName,
+                                    )
+                                "
+                            />
                         </div>
 
                         <div class="clinical-grid">
@@ -3101,6 +3452,154 @@ function submitBookingForm(): void {
                                     />
                                 </div>
 
+                                <!-- Optional Upfront Partial Payment When Balance Selected -->
+                                <div
+                                    v-if="isBookingBalanceMode"
+                                    class="partial-balance-box"
+                                >
+                                    <div class="partial-balance-box__head">
+                                        <span
+                                            class="partial-balance-box__title"
+                                        >
+                                            <i class="pi pi-wallet"></i>
+                                            Partial Payment Received Now
+                                            (Optional)
+                                        </span>
+                                        <span class="partial-balance-box__due">
+                                            Remaining Balance:
+                                            <strong>
+                                                {{
+                                                    formatCurrencyValue(
+                                                        bookingRemainingBalance,
+                                                    )
+                                                }}
+                                            </strong>
+                                        </span>
+                                    </div>
+                                    <div class="partial-balance-box__grid">
+                                        <div class="billing-field">
+                                            <div class="partial-label-row">
+                                                <label for="booking-paid-now">
+                                                    Paid Now (₹)
+                                                </label>
+                                                <div class="partial-quick-btns">
+                                                    <button
+                                                        type="button"
+                                                        class="partial-quick-btn"
+                                                        :class="{
+                                                            'is-active':
+                                                                Number(
+                                                                    bookingForm.paid_amount,
+                                                                ) === 0,
+                                                        }"
+                                                        @click="
+                                                            bookingForm.paid_amount = 0
+                                                        "
+                                                    >
+                                                        ₹0 Full Balance
+                                                    </button>
+                                                    <button
+                                                        v-if="
+                                                            bookingForm.amount >=
+                                                            2
+                                                        "
+                                                        type="button"
+                                                        class="partial-quick-btn"
+                                                        @click="
+                                                            bookingForm.paid_amount =
+                                                                Math.floor(
+                                                                    bookingForm.amount /
+                                                                        2,
+                                                                )
+                                                        "
+                                                    >
+                                                        50%
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <InputNumber
+                                                input-id="booking-paid-now"
+                                                v-model="
+                                                    bookingForm.paid_amount
+                                                "
+                                                mode="decimal"
+                                                prefix="₹ "
+                                                :min="0"
+                                                :max="
+                                                    Math.max(
+                                                        0,
+                                                        bookingForm.amount -
+                                                            0.01,
+                                                    )
+                                                "
+                                                :min-fraction-digits="0"
+                                                :max-fraction-digits="2"
+                                                placeholder="₹ 0"
+                                                fluid
+                                                @input="
+                                                    handleBookingPartialPaidInput
+                                                "
+                                            />
+                                            <InputError
+                                                :message="
+                                                    bookingForm.errors
+                                                        .paid_amount
+                                                "
+                                            />
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                Number(
+                                                    bookingForm.paid_amount,
+                                                ) > 0
+                                            "
+                                            class="billing-field"
+                                        >
+                                            <span class="billing-field__label">
+                                                Received Via
+                                                <span class="required">*</span>
+                                            </span>
+                                            <div
+                                                class="payment-method-pills payment-method-pills--compact"
+                                            >
+                                                <button
+                                                    v-for="method in partialPaymentMethods"
+                                                    :key="method"
+                                                    type="button"
+                                                    class="payment-method-pill"
+                                                    :class="{
+                                                        'is-active':
+                                                            bookingForm.paid_payment_method ===
+                                                            method,
+                                                    }"
+                                                    @click="
+                                                        bookingForm.paid_payment_method =
+                                                            method
+                                                    "
+                                                >
+                                                    <component
+                                                        :is="
+                                                            paymentIcon(method)
+                                                        "
+                                                        :size="14"
+                                                        :stroke-width="2"
+                                                        class="payment-method-pill__icon"
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span>{{ method }}</span>
+                                                </button>
+                                            </div>
+                                            <InputError
+                                                :message="
+                                                    bookingForm.errors
+                                                        .paid_payment_method
+                                                "
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="billing-field">
                                     <label for="booking-staff-notes">
                                         Internal Counter Note
@@ -3201,6 +3700,13 @@ function submitBookingForm(): void {
                 </article>
             </div>
         </section>
+
+        <CollectBalanceDialog
+            v-model:visible="balanceDialogVisible"
+            :patient-id="balanceDialogPatientId"
+            :patient-name="balanceDialogPatientName"
+            @settled="reloadAfterBalanceSettled"
+        />
     </div>
 </template>
 
@@ -4408,5 +4914,120 @@ function submitBookingForm(): void {
 
 .text-right {
     text-align: right;
+}
+
+.past-balance-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, #f59e0b 36%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 10%, var(--surface-card));
+}
+
+.past-balance-banner__copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    color: #b45309;
+}
+
+.past-balance-banner__copy strong {
+    color: #92400e;
+    font-weight: 800;
+}
+
+.partial-balance-box {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 10px;
+    border: 1px dashed color-mix(in srgb, #f59e0b 45%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 7%, var(--surface-card));
+}
+
+.partial-balance-box__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.partial-balance-box__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #b45309;
+}
+
+.partial-balance-box__due {
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+}
+
+.partial-balance-box__due strong {
+    color: #b45309;
+    font-weight: 800;
+}
+
+.partial-balance-box__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.partial-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.partial-quick-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.partial-quick-btn {
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color-secondary);
+    font-family: inherit;
+    font-size: 0.69rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.partial-quick-btn:hover,
+.partial-quick-btn.is-active {
+    border-color: #d97706;
+    background: #d97706;
+    color: #ffffff;
+}
+
+.payment-method-pills--compact {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 768px) {
+    .partial-balance-box__grid,
+    .payment-method-pills--compact {
+        grid-template-columns: 1fr;
+    }
 }
 </style>

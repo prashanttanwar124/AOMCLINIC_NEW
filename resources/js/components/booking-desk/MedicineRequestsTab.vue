@@ -18,8 +18,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (event: 'open-booking', booking: DeskMedicineBooking): void;
+    (event: 'collect-balance', patientId: number, patientName: string): void;
     (event: 'deleted'): void;
 }>();
+
+function formatDueCurrency(amount: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    }).format(amount);
+}
 
 const searchQuery = ref('');
 const deleteDialogVisible = ref(false);
@@ -168,6 +177,34 @@ function confirmDelete(): void {
                         </div>
 
                         <div class="mb-spotlight__badges">
+                            <button
+                                v-if="
+                                    spotlightBooking.patientId &&
+                                    (spotlightBooking.patientBalanceDue ?? 0) >
+                                        0
+                                "
+                                type="button"
+                                class="mb-due-chip"
+                                :title="`${spotlightBooking.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                @click.stop="
+                                    emit(
+                                        'collect-balance',
+                                        spotlightBooking.patientId,
+                                        spotlightBooking.patientName,
+                                    )
+                                "
+                            >
+                                <i class="pi pi-wallet"></i>
+                                <span>
+                                    Due
+                                    {{
+                                        formatDueCurrency(
+                                            spotlightBooking.patientBalanceDue ??
+                                                0,
+                                        )
+                                    }}
+                                </span>
+                            </button>
                             <Tag
                                 :value="spotlightBooking.fulfillmentLabel"
                                 :severity="
@@ -352,6 +389,32 @@ function confirmDelete(): void {
                             <div class="mb-queue-row__body">
                                 <div class="mb-queue-row__title-line">
                                     <h4>{{ item.patientName }}</h4>
+                                    <button
+                                        v-if="
+                                            item.patientId &&
+                                            (item.patientBalanceDue ?? 0) > 0
+                                        "
+                                        type="button"
+                                        class="mb-due-chip"
+                                        :title="`${item.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                        @click.stop="
+                                            emit(
+                                                'collect-balance',
+                                                item.patientId,
+                                                item.patientName,
+                                            )
+                                        "
+                                    >
+                                        <i class="pi pi-wallet"></i>
+                                        <span>
+                                            Due
+                                            {{
+                                                formatDueCurrency(
+                                                    item.patientBalanceDue ?? 0,
+                                                )
+                                            }}
+                                        </span>
+                                    </button>
                                     <span
                                         v-if="
                                             item.improvementPercentage !==
@@ -495,6 +558,32 @@ function confirmDelete(): void {
                         <div class="mb-queue-row__body">
                             <div class="mb-queue-row__title-line">
                                 <h4>{{ item.patientName }}</h4>
+                                <button
+                                    v-if="
+                                        item.patientId &&
+                                        (item.patientBalanceDue ?? 0) > 0
+                                    "
+                                    type="button"
+                                    class="mb-due-chip"
+                                    :title="`${item.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                    @click.stop="
+                                        emit(
+                                            'collect-balance',
+                                            item.patientId,
+                                            item.patientName,
+                                        )
+                                    "
+                                >
+                                    <i class="pi pi-wallet"></i>
+                                    <span>
+                                        Due
+                                        {{
+                                            formatDueCurrency(
+                                                item.patientBalanceDue ?? 0,
+                                            )
+                                        }}
+                                    </span>
+                                </button>
                                 <span
                                     v-if="
                                         item.improvementPercentage !== null &&
@@ -1233,6 +1322,39 @@ function confirmDelete(): void {
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
+}
+
+.mb-due-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 40%, transparent);
+    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+    color: var(--p-amber-700);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.mb-due-chip:hover {
+    background: color-mix(in srgb, var(--p-amber-500) 22%, transparent);
+    border-color: var(--p-amber-500);
+}
+
+.mb-due-chip i {
+    font-size: 0.7rem;
+}
+
+:global(.app-dark) .mb-due-chip,
+:global(.dark) .mb-due-chip {
+    color: var(--p-amber-300);
 }
 
 @media (max-width: 1024px) {

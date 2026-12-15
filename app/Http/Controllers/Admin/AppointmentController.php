@@ -36,7 +36,19 @@ class AppointmentController extends Controller
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
 
-        if (filled($datePreset) && ! filled($dateFrom) && ! filled($dateTo)) {
+        $hasNonDateFilter = filled($search)
+            || filled($status)
+            || filled($session)
+            || filled($appointmentType)
+            || filled($paymentType)
+            || filled($medicineStatus);
+
+        // Default unfiltered view to Last 30 Days so we never scan/sum the entire historical DB
+        if (! filled($datePreset) && ! filled($dateFrom) && ! filled($dateTo) && ! $hasNonDateFilter) {
+            $datePreset = 'last_30_days';
+        }
+
+        if (filled($datePreset) && $datePreset !== 'all' && ! filled($dateFrom) && ! filled($dateTo)) {
             $today = BookingSetting::clinicToday();
             [$dateFrom, $dateTo] = match ($datePreset) {
                 'today' => [$today->toDateString(), $today->toDateString()],
@@ -70,11 +82,11 @@ class AppointmentController extends Controller
         }
 
         if (filled($dateFrom)) {
-            $baseQuery->whereDate('appointment_date', '>=', $dateFrom);
+            $baseQuery->dateFrom($dateFrom);
         }
 
         if (filled($dateTo)) {
-            $baseQuery->whereDate('appointment_date', '<=', $dateTo);
+            $baseQuery->dateTo($dateTo);
         }
 
         if (filled($session)) {
@@ -90,8 +102,32 @@ class AppointmentController extends Controller
 
         if (filled($paymentType)) {
             if ($paymentType === 'unpaid') {
-                $baseQuery->where(function ($q) {
-                    $q->whereNull('amount')->orWhere('amount', '<=', 0);
+                $baseQuery->where(function ($q): void {
+                    $q->whereNull('amount')
+                        ->orWhere('amount', '<=', 0)
+                        ->orWhere(function ($tracked): void {
+                            $tracked
+                                ->whereNotNull('paid_amount')
+                                ->where('payment_status', '!=', 'paid');
+                        })
+                        ->orWhere(function ($legacy): void {
+                            $legacy
+                                ->whereNull('paid_amount')
+                                ->whereRaw("LOWER(COALESCE(payment_type, '')) IN ('balance', 'unpaid')");
+                        });
+                });
+            } elseif (Str::lower((string) $paymentType) === 'balance') {
+                $baseQuery->where(function ($q): void {
+                    $q->where(function ($tracked): void {
+                        $tracked
+                            ->whereNotNull('paid_amount')
+                            ->where('payment_status', '!=', 'paid')
+                            ->whereRaw("LOWER(COALESCE(payment_type, '')) != ?", ['not applicable']);
+                    })->orWhere(function ($legacy): void {
+                        $legacy
+                            ->whereNull('paid_amount')
+                            ->whereRaw("LOWER(COALESCE(payment_type, '')) IN ('balance', 'unpaid')");
+                    });
                 });
             } else {
                 $baseQuery->where('payment_type', $paymentType);
@@ -106,31 +142,32 @@ class AppointmentController extends Controller
             }
         }
 
-        // Compute status summary across the filtered dataset (before applying status filter)
+        // Compute status & billing summary via indexed Eloquent queries (never sum full unbounded DB)
+        $isUnboundedAllDates = ! filled($dateFrom) && ! filled($dateTo) && ! $hasNonDateFilter;
+        $totalCount = (clone $baseQuery)->count();
+        $pendingCount = (clone $baseQuery)->where('on_hold', false)->notCompleted()->count();
+        $onHoldCount = (clone $baseQuery)->where('on_hold', true)->notCompleted()->count();
+        $completeCount = max(0, $totalCount - $pendingCount - $onHoldCount);
+        $pendingBalance = Appointment::pendingBalanceSummaryForQuery($baseQuery);
+
         $summary = [
-            'total' => (clone $baseQuery)->count(),
-            'today' => Appointment::whereDate('appointment_date', BookingSetting::clinicToday()->toDateString())->count(),
-            'pending' => (clone $baseQuery)
-                ->where('on_hold', false)
-                ->whereRaw('LOWER(COALESCE(status, \'\')) != ?', ['complete'])
-                ->count(),
-            'on_hold' => (clone $baseQuery)
-                ->where('on_hold', true)
-                ->whereRaw('LOWER(COALESCE(status, \'\')) != ?', ['complete'])
-                ->count(),
-            'complete' => (clone $baseQuery)
-                ->whereRaw('LOWER(COALESCE(status, \'\')) = ?', ['complete'])
-                ->count(),
-            'revenue' => (float) (clone $baseQuery)->sum('amount'),
+            'total' => $totalCount,
+            'today' => Appointment::query()->onDate(BookingSetting::clinicToday())->count(),
+            'pending' => $pendingCount,
+            'on_hold' => $onHoldCount,
+            'complete' => $completeCount,
+            'revenue' => $isUnboundedAllDates ? null : Appointment::collectedRevenueForQuery($baseQuery),
+            'pending_balance' => $pendingBalance['amount'],
+            'pending_balance_count' => $pendingBalance['count'],
         ];
 
         $query = clone $baseQuery;
 
         if (filled($status)) {
             match ($status) {
-                'complete' => $query->whereRaw('LOWER(COALESCE(status, \'\')) = ?', ['complete']),
-                'on_hold' => $query->where('on_hold', true)->whereRaw('LOWER(COALESCE(status, \'\')) != ?', ['complete']),
-                'pending' => $query->where('on_hold', false)->whereRaw('LOWER(COALESCE(status, \'\')) != ?', ['complete']),
+                'complete' => $query->completed(),
+                'on_hold' => $query->where('on_hold', true)->notCompleted(),
+                'pending' => $query->where('on_hold', false)->notCompleted(),
                 default => null,
             };
         }
@@ -239,7 +276,10 @@ class AppointmentController extends Controller
                 'appointmentType' => $appointment->displayAppointmentType(),
                 'isNewPatient' => $appointment->isFirstTimeVisit(),
                 'amount' => $appointment->amount,
+                'paidAmount' => $appointment->collectedAmount(),
+                'balanceDue' => $appointment->balanceDue(),
                 'paymentType' => $appointment->payment_type,
+                'paymentStatus' => $appointment->effectivePaymentStatus(),
                 'medicineStatus' => (bool) $appointment->medicine_status,
                 'diagnosis' => $appointment->diagnosis,
                 'chiefComplaint' => $appointment->chief_complaint,
@@ -384,6 +424,10 @@ class AppointmentController extends Controller
                 'diagnosis' => $appointment->diagnosis ?? '-',
                 'days_prescription' => $appointment->days_prescription ?? 0,
                 'amount' => $appointment->amount ?? '0.00',
+                'paid_amount' => number_format($appointment->collectedAmount(), 2, '.', ''),
+                'balance_due' => number_format($appointment->balanceDue(), 2, '.', ''),
+                'payment_type' => $appointment->payment_type ?: 'Cash',
+                'payment_status' => Str::title($appointment->effectivePaymentStatus()),
             ],
             'clinic' => [
                 'clinic_name' => $clinic->clinic_name,

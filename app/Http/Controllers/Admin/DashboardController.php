@@ -7,6 +7,8 @@ use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Models\PaymentTransaction;
+use App\Services\BalancePaymentService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -14,6 +16,10 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly BalancePaymentService $balancePaymentService,
+    ) {}
+
     /**
      * Handle the incoming request.
      */
@@ -37,6 +43,8 @@ class DashboardController extends Controller
                     'retentionRate' => 0.0,
                     'totalPatients' => 0,
                     'pendingDispense' => 0,
+                    'pendingBalanceTotal' => 0,
+                    'pendingBalanceCount' => 0,
                 ],
                 'chartData' => [],
                 'analyticsSummary' => [
@@ -69,7 +77,7 @@ class DashboardController extends Controller
             ]);
         }
 
-        $hasTodayAppointments = Appointment::whereDate('appointment_date', $today)->exists();
+        $hasTodayAppointments = Appointment::query()->onDate($today)->exists();
 
         if ($hasTodayAppointments) {
             $referenceDate = $today;
@@ -78,12 +86,16 @@ class DashboardController extends Controller
             $referenceDate = $latestDateString ? Carbon::parse($latestDateString)->startOfDay() : $today;
         }
 
+        // Rolling 30-day operational window for dashboard analytics (never scans the full historical DB)
+        $windowStart = $referenceDate->copy()->subDays(29);
+        $windowQuery = Appointment::query()->betweenDates($windowStart, $referenceDate);
+
         // 2. Today's/Reference Date's Appointments
         $referenceAppointments = Appointment::with([
             'patient:id,name',
             'patient.appointments:id,patient_id,appointment_date,status',
         ])
-            ->whereDate('appointment_date', $referenceDate)
+            ->onDate($referenceDate)
             ->orderBy('appointment_order')
             ->get();
 
@@ -105,22 +117,41 @@ class DashboardController extends Controller
 
         $frontDeskLoadCount = $pendingQueueCount;
 
-        // 4. Calculate Patient Rating & Retention Rate
+        // 4. Calculate Patient Rating & Retention Rate (scoped to active patients in the last 30 days)
         $totalPatients = Patient::count();
-        $totalPatientsWithAppointments = Patient::has('appointments')->count();
-        $returningPatients = Patient::has('appointments', '>=', 2)->count();
-        $retentionRate = $totalPatientsWithAppointments > 0
-            ? ($returningPatients / $totalPatientsWithAppointments)
+        $activeWindowPatientIds = (clone $windowQuery)
+            ->whereNotNull('patient_id')
+            ->distinct()
+            ->pluck('patient_id')
+            ->all();
+
+        $activePatientsCount = count($activeWindowPatientIds);
+        $returningPatientsCount = $activePatientsCount > 0
+            ? Appointment::query()
+                ->whereIn('patient_id', $activeWindowPatientIds)
+                ->select('patient_id')
+                ->groupBy('patient_id')
+                ->havingRaw('COUNT(*) >= 2')
+                ->pluck('patient_id')
+                ->count()
+            : 0;
+
+        $retentionRate = $activePatientsCount > 0
+            ? ($returningPatientsCount / $activePatientsCount)
             : 0;
 
         $ratingScore = round(min(5.0, 3.8 + ($retentionRate * 1.2)), 1);
         $satisfactionPercentage = (int) round(82 + ($retentionRate * 17));
 
-        // 5. Revenue Pulse (Total booked amount on reference date)
-        $referenceDateRevenue = (int) $referenceAppointments->sum(fn (Appointment $apt): float => (float) $apt->amount);
+        // 5. Revenue Pulse (Collected revenue on reference date, excluding unpaid Balance)
+        $referenceDateRevenue = (int) round((float) $referenceAppointments->sum(
+            fn (Appointment $apt): float => $apt->collectedAmount(),
+        ));
 
         $previousWeekDate = $referenceDate->copy()->subDays(7);
-        $previousWeekRevenue = (float) Appointment::whereDate('appointment_date', $previousWeekDate)->sum('amount');
+        $previousWeekRevenue = Appointment::collectedRevenueForQuery(
+            Appointment::query()->onDate($previousWeekDate),
+        );
 
         $revenueDiff = $referenceDateRevenue - $previousWeekRevenue;
         if ($previousWeekRevenue > 0) {
@@ -129,37 +160,50 @@ class DashboardController extends Controller
             $revenueGrowthPercent = $referenceDateRevenue > 0 ? 100.0 : 0.0;
         }
 
-        // 6. Clinic Analytics Graph (Last 7 active dates)
-        $activeDays = Appointment::select('appointment_date')
-            ->groupBy('appointment_date')
-            ->orderBy('appointment_date', 'desc')
+        // 6. Clinic Analytics Graph (Last 7 active dates, fetched in one indexed query)
+        $activeDays = Appointment::query()
+            ->betweenDates($referenceDate->copy()->subDays(90), $referenceDate)
+            ->select('appointment_date')
+            ->distinct()
+            ->orderByDesc('appointment_date')
             ->limit(7)
-            ->get()
             ->pluck('appointment_date')
             ->reverse()
             ->values();
 
         if ($activeDays->isEmpty()) {
+            $activeDays = Appointment::query()
+                ->select('appointment_date')
+                ->distinct()
+                ->orderByDesc('appointment_date')
+                ->limit(7)
+                ->pluck('appointment_date')
+                ->reverse()
+                ->values();
+        }
+
+        if ($activeDays->isEmpty()) {
             $activeDays = collect(range(6, 0))->map(fn (int $daysAgo) => $today->copy()->subDays($daysAgo));
         }
 
-        $chartData = [];
-        foreach ($activeDays as $activeDay) {
-            $parsedDay = Carbon::parse($activeDay);
-            $dayAppointmentsQuery = Appointment::whereDate('appointment_date', $parsedDay);
+        $parsedActiveDays = $activeDays->map(fn ($day) => Carbon::parse($day)->startOfDay());
+        $chartRowsByDate = Appointment::query()
+            ->betweenDates($parsedActiveDays->first(), $parsedActiveDays->last())
+            ->select(['id', 'appointment_date', 'slot', 'amount', 'paid_amount', 'payment_type', 'payment_status'])
+            ->get()
+            ->groupBy(fn (Appointment $apt): string => $apt->appointment_date?->toDateString() ?? '');
 
-            $dayRevenue = (int) (clone $dayAppointmentsQuery)->sum('amount');
-            $dayAppointments = (int) (clone $dayAppointmentsQuery)->count();
-            $morningCount = (int) (clone $dayAppointmentsQuery)->where('slot', Appointment::SLOT_MORNING)->count();
-            $eveningCount = (int) (clone $dayAppointmentsQuery)->where('slot', Appointment::SLOT_EVENING)->count();
+        $chartData = [];
+        foreach ($parsedActiveDays as $parsedDay) {
+            $dayRows = $chartRowsByDate->get($parsedDay->toDateString(), collect());
 
             $chartData[] = [
                 'label' => $parsedDay->format('d M'),
                 'shortDay' => $parsedDay->format('D'),
-                'revenue' => $dayRevenue,
-                'appointments' => $dayAppointments,
-                'morning' => $morningCount,
-                'evening' => $eveningCount,
+                'revenue' => (int) round((float) $dayRows->sum(fn (Appointment $apt): float => $apt->collectedAmount())),
+                'appointments' => $dayRows->count(),
+                'morning' => $dayRows->where('slot', Appointment::SLOT_MORNING)->count(),
+                'evening' => $dayRows->where('slot', Appointment::SLOT_EVENING)->count(),
             ];
         }
 
@@ -178,27 +222,77 @@ class DashboardController extends Controller
         $peakAppointments = $peakAppointmentsItem ? $peakAppointmentsItem['appointments'] : 0;
         $peakAppointmentsDay = $peakAppointmentsItem ? $peakAppointmentsItem['label'] : '-';
 
-        // 7. Breakdown Analytics (Session Split, Visit Type Split, Payment Methods)
-        $morningTotal = Appointment::where('slot', Appointment::SLOT_MORNING)->count();
-        $eveningTotal = Appointment::where('slot', Appointment::SLOT_EVENING)->count();
+        // 7. Breakdown Analytics (Last 30 Days: Session Split, Visit Type Split, Payment Methods & Open Pending Balance)
+        $morningTotal = (clone $windowQuery)->where('slot', Appointment::SLOT_MORNING)->count();
+        $eveningTotal = (clone $windowQuery)->where('slot', Appointment::SLOT_EVENING)->count();
 
-        $newVisitTotal = Appointment::whereRaw('LOWER(appointment_type) LIKE ?', ['%new%'])->count();
-        $followUpTotal = Appointment::whereRaw('LOWER(appointment_type) LIKE ?', ['%follow%'])->count();
+        $newVisitTotal = (clone $windowQuery)->where('appointment_type', 'like', '%new%')->count();
+        $followUpTotal = (clone $windowQuery)->where('appointment_type', 'like', '%follow%')->count();
 
-        $paymentRows = Appointment::query()
-            ->selectRaw("COALESCE(NULLIF(payment_type, ''), 'Pending') as method, COUNT(*) as count, COALESCE(SUM(amount), 0) as total")
-            ->whereNotNull('amount')
-            ->where('amount', '>', 0)
-            ->groupBy('method')
-            ->orderByDesc('total')
+        $clinicPendingBalance = $this->balancePaymentService->clinicPendingBalanceSummary();
+
+        $methodBuckets = [];
+        $addMethodBucket = function (?string $rawMethod, float $amount, int $count) use (&$methodBuckets): void {
+            if ($amount <= 0.0 || $count <= 0) {
+                return;
+            }
+
+            $method = trim((string) $rawMethod) ?: 'Cash';
+            if (! isset($methodBuckets[$method])) {
+                $methodBuckets[$method] = ['amount' => 0.0, 'count' => 0];
+            }
+
+            $methodBuckets[$method]['amount'] += $amount;
+            $methodBuckets[$method]['count'] += $count;
+        };
+
+        PaymentTransaction::query()
+            ->where('payable_type', PaymentTransaction::SOURCE_APPOINTMENT)
+            ->where('collected_at', '>=', $windowStart->copy()->startOfDay())
+            ->select('payment_method')
+            ->selectRaw('COUNT(*) as cnt, SUM(amount) as total_amount')
+            ->groupBy('payment_method')
             ->get()
-            ->map(fn ($row): array => [
-                'method' => (string) $row->method,
-                'count' => (int) $row->count,
-                'amount' => (int) round((float) $row->total),
+            ->each(fn (PaymentTransaction $row) => $addMethodBucket($row->payment_method, (float) $row->total_amount, (int) $row->cnt));
+
+        (clone $windowQuery)
+            ->notWaived()
+            ->whereNotNull('paid_amount')
+            ->where('paid_amount', '>', 0)
+            ->doesntHave('paymentTransactions')
+            ->select('payment_type')
+            ->selectRaw('COUNT(*) as cnt, SUM(paid_amount) as total_amount')
+            ->groupBy('payment_type')
+            ->get()
+            ->each(fn (Appointment $row) => $addMethodBucket($row->payment_type, (float) $row->total_amount, (int) $row->cnt));
+
+        (clone $windowQuery)
+            ->legacyCollected()
+            ->doesntHave('paymentTransactions')
+            ->select('payment_type')
+            ->selectRaw('COUNT(*) as cnt, SUM(amount) as total_amount')
+            ->groupBy('payment_type')
+            ->get()
+            ->each(fn (Appointment $row) => $addMethodBucket($row->payment_type, (float) $row->total_amount, (int) $row->cnt));
+
+        $paymentRows = collect($methodBuckets)
+            ->map(fn (array $bucket, string $method): array => [
+                'method' => $method,
+                'count' => $bucket['count'],
+                'amount' => (int) round($bucket['amount']),
             ])
-            ->values()
-            ->all();
+            ->sortByDesc('amount')
+            ->values();
+
+        if ($clinicPendingBalance['total_due'] > 0.0) {
+            $paymentRows->push([
+                'method' => 'Pending Balance',
+                'count' => $clinicPendingBalance['due_count'],
+                'amount' => (int) round($clinicPendingBalance['total_due']),
+            ]);
+        }
+
+        $paymentRows = $paymentRows->all();
 
         // 8. Low Stock Pharmacy Alerts
         $lowStockMedicines = MedicineStock::with(['medicine:id,name', 'category:id,name', 'size:id,name'])
@@ -246,6 +340,8 @@ class DashboardController extends Controller
                 'retentionRate' => round($retentionRate * 100, 1),
                 'totalPatients' => $totalPatients,
                 'pendingDispense' => $pendingDispenseCount,
+                'pendingBalanceTotal' => round($clinicPendingBalance['total_due'], 2),
+                'pendingBalanceCount' => $clinicPendingBalance['due_count'],
             ],
             'chartData' => $chartData,
             'analyticsSummary' => [

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +21,10 @@ use Illuminate\Support\Str;
     'slot',
     'appointment_type',
     'payment_type',
+    'payment_status',
+    'payment_settled_at',
     'amount',
+    'paid_amount',
     'purpose_of_appointment',
     'chief_complaint',
     'present_complaint',
@@ -87,6 +92,7 @@ class Appointment extends Model
      */
     protected $attributes = [
         'payment_type' => 'Cash',
+        'payment_status' => 'unpaid',
         'medicine_status' => false,
         'follow_up' => 0,
         'follow_up_message_sent' => false,
@@ -106,6 +112,8 @@ class Appointment extends Model
         return [
             'appointment_date' => 'date',
             'follow_up_day' => 'date',
+            'paid_amount' => 'decimal:2',
+            'payment_settled_at' => 'datetime',
             'follow_up_message_sent' => 'boolean',
             'follow_up_reminder_blocked' => 'boolean',
             'medicine_status' => 'boolean',
@@ -257,6 +265,301 @@ class Appointment extends Model
         return $this->hasMany(AppointmentRubricChart::class)
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /**
+     * Payment transactions recorded for this appointment.
+     */
+    public function paymentTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class, 'payable_id')
+            ->where('payable_type', PaymentTransaction::SOURCE_APPOINTMENT)
+            ->orderByDesc('collected_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Determine whether this appointment fee was waived ("Not Applicable").
+     */
+    public function isPaymentWaived(): bool
+    {
+        return Str::lower(trim((string) ($this->payment_type ?? ''))) === 'not applicable';
+    }
+
+    /**
+     * Resolve the total collected amount (handling both tracked and legacy/factory rows).
+     */
+    public function collectedAmount(): float
+    {
+        if ($this->isPaymentWaived()) {
+            return 0.0;
+        }
+
+        if ($this->paid_amount !== null) {
+            return round(max(0.0, (float) $this->paid_amount), 2);
+        }
+
+        $method = Str::lower(trim((string) ($this->payment_type ?? '')));
+        if (in_array($method, ['balance', 'unpaid'], true)) {
+            return 0.0;
+        }
+
+        return round(max(0.0, (float) ($this->amount ?? 0)), 2);
+    }
+
+    /**
+     * Resolve the outstanding balance due for this appointment.
+     */
+    public function balanceDue(): float
+    {
+        $total = round(max(0.0, (float) ($this->amount ?? 0)), 2);
+
+        if ($total <= 0.0 || $this->isPaymentWaived()) {
+            return 0.0;
+        }
+
+        if ($this->paid_amount !== null) {
+            if ($this->payment_status === 'paid') {
+                return 0.0;
+            }
+
+            return round(max(0.0, $total - max(0.0, (float) $this->paid_amount)), 2);
+        }
+
+        $method = Str::lower(trim((string) ($this->payment_type ?? '')));
+
+        return in_array($method, ['balance', 'unpaid'], true) ? $total : 0.0;
+    }
+
+    /**
+     * Resolve effective payment status (`paid`, `partial`, or `unpaid`).
+     */
+    public function effectivePaymentStatus(): string
+    {
+        if ($this->isPaymentWaived()) {
+            return 'paid';
+        }
+
+        $total = round(max(0.0, (float) ($this->amount ?? 0)), 2);
+        if ($total <= 0.0) {
+            return 'unpaid';
+        }
+
+        $due = $this->balanceDue();
+        if ($due <= 0.0) {
+            return 'paid';
+        }
+
+        return $this->collectedAmount() > 0.0 ? 'partial' : 'unpaid';
+    }
+
+    /**
+     * Determine whether this appointment currently has an outstanding balance due.
+     */
+    public function hasPendingBalance(): bool
+    {
+        return $this->balanceDue() > 0.0;
+    }
+
+    /**
+     * Filter appointments to an exact clinic date using the `appointment_date` index on MySQL.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeOnDate(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $dateString = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            return $query->whereDate('appointment_date', $dateString);
+        }
+
+        return $query->where('appointment_date', $dateString);
+    }
+
+    /**
+     * Filter appointments from a starting date (inclusive) using the `appointment_date` index on MySQL.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeDateFrom(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $dateString = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            return $query->whereDate('appointment_date', '>=', $dateString);
+        }
+
+        return $query->where('appointment_date', '>=', $dateString);
+    }
+
+    /**
+     * Filter appointments up to an ending date (inclusive) using the `appointment_date` index on MySQL.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeDateTo(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $dateString = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            return $query->whereDate('appointment_date', '<=', $dateString);
+        }
+
+        return $query->where('appointment_date', '<=', $dateString);
+    }
+
+    /**
+     * Filter appointments within an inclusive date range using the `appointment_date` index.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeBetweenDates(Builder $query, CarbonInterface|string $from, CarbonInterface|string $to): Builder
+    {
+        return $query->dateFrom($from)->dateTo($to);
+    }
+
+    /**
+     * Filter completed appointments while preserving index usage on `status`.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeCompleted(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['complete', 'Complete', 'COMPLETE']);
+    }
+
+    /**
+     * Filter non-completed appointments while preserving index usage on `status`.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeNotCompleted(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('status')
+                ->orWhereNotIn('status', ['complete', 'Complete', 'COMPLETE']);
+        });
+    }
+
+    /**
+     * Exclude waived ("Not Applicable") appointments.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeNotWaived(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('payment_type')
+                ->orWhereNotIn('payment_type', ['Not Applicable', 'not applicable', 'NOT APPLICABLE']);
+        });
+    }
+
+    /**
+     * Restrict to appointments with a positive billable amount.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeHasPositiveAmount(Builder $query): Builder
+    {
+        return $query
+            ->whereNotNull('amount')
+            ->whereNotIn('amount', ['', '0', '0.0', '0.00'])
+            ->where('amount', '>', 0);
+    }
+
+    /**
+     * Restrict to legacy/untracked rows (paid_amount IS NULL) that count as collected revenue.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeLegacyCollected(Builder $query): Builder
+    {
+        return $query
+            ->notWaived()
+            ->hasPositiveAmount()
+            ->whereNull('paid_amount')
+            ->where(function (Builder $q): void {
+                $q->whereNull('payment_type')
+                    ->orWhereNotIn('payment_type', ['Balance', 'balance', 'Unpaid', 'unpaid']);
+            });
+    }
+
+    /**
+     * Restrict to appointments with an unpaid or partially paid balance due.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function scopeWithPendingBalance(Builder $query): Builder
+    {
+        return $query
+            ->notWaived()
+            ->hasPositiveAmount()
+            ->where(function (Builder $q): void {
+                $q->where(function (Builder $tracked): void {
+                    $tracked
+                        ->whereNotNull('paid_amount')
+                        ->whereIn('payment_status', ['unpaid', 'partial']);
+                })->orWhere(function (Builder $legacy): void {
+                    $legacy
+                        ->whereNull('paid_amount')
+                        ->whereIn('payment_type', ['Balance', 'balance', 'Unpaid', 'unpaid']);
+                });
+            });
+    }
+
+    /**
+     * Sum collected revenue across an Eloquent Appointment query without hydrating models.
+     *
+     * @param  Builder<Appointment>  $query
+     */
+    public static function collectedRevenueForQuery(Builder $query): float
+    {
+        $tracked = (float) (clone $query)
+            ->notWaived()
+            ->whereNotNull('paid_amount')
+            ->where('paid_amount', '>', 0)
+            ->sum('paid_amount');
+
+        $legacy = (float) (clone $query)
+            ->legacyCollected()
+            ->sum('amount');
+
+        return round($tracked + $legacy, 2);
+    }
+
+    /**
+     * Compute total pending balance amount & bill count across an Eloquent Appointment query.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return array{amount: float, count: int}
+     */
+    public static function pendingBalanceSummaryForQuery(Builder $query): array
+    {
+        $pending = (clone $query)->withPendingBalance();
+        $count = (clone $pending)->count();
+
+        if ($count === 0) {
+            return ['amount' => 0.0, 'count' => 0];
+        }
+
+        $billed = (float) (clone $pending)->sum('amount');
+        $paid = (float) (clone $pending)->sum('paid_amount');
+
+        return [
+            'amount' => round(max(0.0, $billed - $paid), 2),
+            'count' => $count,
+        ];
     }
 
     /**

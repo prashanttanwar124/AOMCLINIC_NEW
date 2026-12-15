@@ -30,6 +30,8 @@ type Props = {
         follow_up_date: string | null;
         medication_instructions: string | null;
         amount: string;
+        paid_amount?: string;
+        balance_due?: string;
         payment_type: string;
         payment_status: string;
     };
@@ -90,14 +92,34 @@ const registrationLine = computed<string>(() => {
     return parts.join(' • ');
 });
 
-const formattedAmount = computed(() =>
-    new Intl.NumberFormat('en-IN', {
+function formatInr(value: number): string {
+    return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-    }).format(Number(props.booking.amount || 0)),
+    }).format(value);
+}
+
+const formattedTotalAmount = computed(() =>
+    formatInr(Number(props.booking.amount || 0)),
 );
+
+const balanceDueNumber = computed(() =>
+    Math.max(0, Number(props.booking.balance_due ?? 0)),
+);
+
+const hasBalanceDue = computed(() => balanceDueNumber.value > 0);
+
+const formattedReceivedAmount = computed(() =>
+    formatInr(
+        props.booking.paid_amount !== undefined
+            ? Number(props.booking.paid_amount || 0)
+            : Number(props.booking.amount || 0),
+    ),
+);
+
+const formattedBalanceDue = computed(() => formatInr(balanceDueNumber.value));
 
 function handlePrint(): void {
     window.print();
@@ -324,15 +346,33 @@ function handleClose(): void {
                         <div class="amount-received-card">
                             <span class="amount-label">AMOUNT RECEIVED</span>
                             <h2 class="amount-value">
-                                {{ formattedAmount }}
+                                {{ formattedReceivedAmount }}
                             </h2>
                             <span class="amount-status-line">
                                 {{ props.booking.payment_type }} ·
                                 {{ props.booking.payment_status }}
                             </span>
+                            <div
+                                v-if="hasBalanceDue"
+                                class="amount-balance-breakdown"
+                            >
+                                <div class="amount-balance-row">
+                                    <span>Total Bill</span>
+                                    <strong>{{ formattedTotalAmount }}</strong>
+                                </div>
+                                <div
+                                    class="amount-balance-row amount-balance-row--due"
+                                >
+                                    <span>Balance Due</span>
+                                    <strong>{{ formattedBalanceDue }}</strong>
+                                </div>
+                            </div>
                             <p class="amount-description">
-                                This receipt confirms payment collected for the
-                                medicine booking and dispensing handover.
+                                {{
+                                    hasBalanceDue
+                                        ? 'This receipt reflects the payment collected so far. The remaining balance is due at the clinic.'
+                                        : 'This receipt confirms payment collected for the medicine booking and dispensing handover.'
+                                }}
                             </p>
                         </div>
                     </div>
@@ -680,6 +720,30 @@ function handleClose(): void {
     font-weight: 700;
     color: #0f766e;
     text-transform: capitalize;
+}
+
+.amount-balance-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0.25rem 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 5px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+}
+
+.amount-balance-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: #475569;
+}
+
+.amount-balance-row--due {
+    color: #b45309;
+    font-weight: 700;
 }
 
 .amount-description {

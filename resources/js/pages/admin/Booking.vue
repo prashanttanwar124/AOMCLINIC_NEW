@@ -16,6 +16,7 @@ import type {
     DeskSession,
     DeskTab,
 } from '@/components/booking-desk/types';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import http, { pushToast } from '@/lib/http';
 import { booking, dashboard } from '@/routes';
@@ -145,6 +146,10 @@ const detailDialogVisible = ref(false);
 
 const selectedMedicineBooking = ref<DeskMedicineBooking | null>(null);
 const medicineDialogVisible = ref(false);
+
+const balanceDialogVisible = ref(false);
+const balancePatientId = ref<number | null>(null);
+const balancePatientName = ref<string | null>(null);
 
 const initialSelectedMedicineId = ref<number | null>(
     typeof window !== 'undefined'
@@ -316,6 +321,20 @@ function openDetails(appointment: AppointmentCard): void {
 function openMedicineDetails(bookingItem: DeskMedicineBooking): void {
     selectedMedicineBooking.value = bookingItem;
     medicineDialogVisible.value = true;
+}
+
+function openCollectBalance(patientId: number, patientName: string): void {
+    balancePatientId.value = patientId;
+    balancePatientName.value = patientName;
+    balanceDialogVisible.value = true;
+}
+
+function onBalanceSettled(): void {
+    reloadAppointments();
+
+    if (props.medicineBookings !== undefined) {
+        reloadMedicineRequests();
+    }
 }
 
 function reloadAppointments(): void {
@@ -549,6 +568,7 @@ if (echoIsConfigured()) {
             :selected-booking-id="selectedMedicineBooking?.id ?? null"
             :today-appointment-patient-ids="todayAppointmentPatientIds"
             @open-booking="openMedicineDetails"
+            @collect-balance="openCollectBalance"
             @deleted="reloadMedicineRequests"
         />
 
@@ -565,6 +585,7 @@ if (echoIsConfigured()) {
             @open-details="openDetails"
             @toggle-hold="toggleHold"
             @open-medicines-tab="selectDeskTab('Medicines')"
+            @collect-balance="openCollectBalance"
             @deleted="reloadAppointments"
         />
 
@@ -574,6 +595,7 @@ if (echoIsConfigured()) {
             :appointment="selectedAppointment"
             save-to-current-appointment
             @saved="reloadAppointments"
+            @balance-settled="onBalanceSettled"
         />
 
         <MedicineBookingDetailsDialog
@@ -589,6 +611,14 @@ if (echoIsConfigured()) {
                 )
             "
             @saved="reloadMedicineRequests"
+            @balance-settled="onBalanceSettled"
+        />
+
+        <CollectBalanceDialog
+            v-model:visible="balanceDialogVisible"
+            :patient-id="balancePatientId"
+            :patient-name="balancePatientName"
+            @settled="onBalanceSettled"
         />
     </div>
 </template>

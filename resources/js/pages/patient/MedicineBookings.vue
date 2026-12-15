@@ -59,6 +59,8 @@ type MedicineBookingItem = {
     followUpDate: string | null;
     medicationInstructions: string | null;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentStatus: string;
     paymentType: string | null;
     canCancel: boolean;
@@ -372,16 +374,18 @@ const progressPercent = (booking: MedicineBookingItem): number => {
     return 15;
 };
 
-const formatCurrency = (amount: string | null): string => {
-    if (!amount) {
+const formatCurrency = (amount: string | number | null | undefined): string => {
+    const num = Number(amount ?? 0);
+
+    if (!Number.isFinite(num) || num <= 0) {
         return '₹0';
     }
 
     return new Intl.NumberFormat('en-IN', {
         style: 'currency',
         currency: 'INR',
-        maximumFractionDigits: 0,
-    }).format(Number(amount));
+        maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+    }).format(num);
 };
 </script>
 
@@ -828,7 +832,9 @@ const formatCurrency = (amount: string | null): string => {
                             :value="
                                 item.paymentStatus === 'paid'
                                     ? `Paid (${item.paymentType || 'Clinic'})`
-                                    : 'Balance Due'
+                                    : item.paymentStatus === 'partial'
+                                      ? `Paid ${formatCurrency(item.paidAmount ?? 0)} · ${formatCurrency(item.balanceDue ?? 0)} Due`
+                                      : `Balance Due (${formatCurrency(item.balanceDue ?? item.amount)})`
                             "
                             :severity="
                                 item.paymentStatus === 'paid'

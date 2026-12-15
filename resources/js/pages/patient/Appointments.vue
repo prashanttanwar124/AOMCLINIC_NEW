@@ -85,7 +85,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        title: 'My Visits',
+        title: 'My Appointments',
     },
 });
 
@@ -474,17 +474,17 @@ function formatToken(token: string | number | null): string {
 
 <template>
     <div class="page-grid my-appointments-page">
-        <Head title="My Visits" />
+        <Head title="My Appointments" />
 
         <header class="care-page-header">
             <span class="care-page-header__eyebrow">
                 <i class="pi pi-calendar"></i>
-                Visit History &amp; Schedule
+                Appointment History &amp; Schedule
             </span>
-            <h1 class="care-page-header__title">My Visits</h1>
+            <h1 class="care-page-header__title">My Appointments</h1>
             <p class="care-page-header__sub">
                 View upcoming bookings, reschedule before session start, or
-                check past visit notes.
+                check past appointment notes.
             </p>
         </header>
 
@@ -693,7 +693,7 @@ function formatToken(token: string | number | null): string {
                     {{
                         selectedMember
                             ? 'Switch back to All Family or book a new appointment.'
-                            : 'Book a morning or evening token when you need a visit.'
+                            : 'Book a morning or evening token when you need an appointment.'
                     }}
                 </p>
                 <div class="appt-empty__actions">
@@ -785,8 +785,8 @@ function formatToken(token: string | number | null): string {
                 <p>
                     {{
                         selectedMember
-                            ? 'Switch back to All Family to view completed visits for everyone.'
-                            : 'Your completed clinic visits will appear here.'
+                            ? 'Switch back to All Family to view completed appointments for everyone.'
+                            : 'Your completed clinic appointments will appear here.'
                     }}
                 </p>
                 <Button
@@ -923,7 +923,7 @@ function formatToken(token: string | number | null): string {
 
                 <div class="field">
                     <label for="edit_reason" class="field-label">
-                        Reason for Visit
+                        Reason for Appointment
                         <span class="optional-label">(Optional)</span>
                     </label>
                     <QuickVisitReasons
@@ -932,7 +932,7 @@ function formatToken(token: string | number | null): string {
                         variant="patient"
                         compact
                         :invalid="!!editForm.errors.reason_for_visit"
-                        placeholder="Optional symptoms or reason for visit..."
+                        placeholder="Optional symptoms or reason for appointment..."
                     />
                     <InputError :message="editForm.errors.reason_for_visit" />
                 </div>

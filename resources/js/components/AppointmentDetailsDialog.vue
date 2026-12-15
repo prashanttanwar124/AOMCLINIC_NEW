@@ -14,6 +14,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { update as updateAction } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
 import { receipt } from '@/routes/admin/appointments';
 import { search as searchMedicinesAction } from '@/routes/admin/medicines';
@@ -146,6 +147,12 @@ type AppointmentCard = {
     appointmentSequence: number;
     appointmentType: string;
     amount: string | null;
+    paidAmount?: number;
+    balanceDue?: number;
+    paymentType?: string | null;
+    paymentStatus?: string | null;
+    patientBalanceDue?: number;
+    patientBalanceCount?: number;
     patientName: string;
     patientNumber: string | null;
     patientId?: number | null;
@@ -178,7 +185,29 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'update:visible', val: boolean): void;
     (e: 'saved', appointmentId: number): void;
+    (e: 'balance-settled'): void;
 }>();
+
+const balanceDialogVisible = ref(false);
+
+const effectiveDueAmount = computed<number>(() =>
+    Math.max(
+        Number(props.appointment?.patientBalanceDue ?? 0),
+        Number(props.appointment?.balanceDue ?? 0),
+    ),
+);
+
+function formatDueCurrency(amount: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    }).format(amount);
+}
+
+function onBalanceSettled(): void {
+    emit('balance-settled');
+}
 
 const dialogVisible = computed({
     get: () => props.visible,
@@ -927,11 +956,6 @@ const patientSummary = computed(() => {
         { label: 'Email', value: appointment.email, icon: 'pi pi-envelope' },
         { label: 'City', value: appointment.city, icon: 'pi pi-map' },
         {
-            label: 'Address',
-            value: appointment.address,
-            icon: 'pi pi-map-marker',
-        },
-        {
             label: 'Fee',
             value: formatCurrency(appointment.amount),
             icon: 'pi pi-money-bill',
@@ -1238,6 +1262,21 @@ function formatToken(sequence: number): string {
                 </div>
 
                 <div class="booking-detail-identity__actions">
+                    <button
+                        v-if="
+                            props.appointment.patientId &&
+                            effectiveDueAmount > 0
+                        "
+                        type="button"
+                        class="balance-due-toggle-btn"
+                        :title="`${props.appointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                        @click="balanceDialogVisible = true"
+                    >
+                        <i class="pi pi-wallet"></i>
+                        <span>
+                            Due {{ formatDueCurrency(effectiveDueAmount) }}
+                        </span>
+                    </button>
                     <button
                         type="button"
                         class="med-history-toggle-btn"
@@ -2039,6 +2078,13 @@ function formatToken(sequence: number): string {
                 </div>
             </div>
         </template>
+
+        <CollectBalanceDialog
+            v-model:visible="balanceDialogVisible"
+            :patient-id="props.appointment?.patientId ?? null"
+            :patient-name="props.appointment?.patientName ?? null"
+            @settled="onBalanceSettled"
+        />
     </Dialog>
 </template>
 
@@ -2130,8 +2176,37 @@ function formatToken(sequence: number): string {
 .booking-detail-identity__actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 0.5rem;
     flex-shrink: 0;
+}
+
+.balance-due-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 45%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+    color: var(--p-amber-700);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.balance-due-toggle-btn:hover {
+    background: color-mix(in srgb, var(--p-amber-500) 22%, transparent);
+    border-color: var(--p-amber-500);
+}
+
+:global(.app-dark) .balance-due-toggle-btn,
+:global(.dark) .balance-due-toggle-btn {
+    color: var(--p-amber-300);
 }
 
 .med-history-toggle-btn {

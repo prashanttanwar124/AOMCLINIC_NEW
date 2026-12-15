@@ -11,6 +11,7 @@ use App\Models\ClinicSetting;
 use App\Models\MedicineBooking;
 use App\Models\Patient;
 use App\Models\User;
+use App\Services\BalancePaymentService;
 use App\Services\MedicineBookingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class MedicineBookingController extends Controller
 {
     public function __construct(
         private readonly MedicineBookingService $medicineBookingService,
+        private readonly BalancePaymentService $balancePaymentService,
     ) {}
 
     /**
@@ -172,10 +174,17 @@ class MedicineBookingController extends Controller
         if (filled($paymentType)) {
             if ($paymentType === 'unpaid') {
                 $baseQuery->where(function ($q): void {
-                    $q->where('payment_status', 'unpaid')
+                    $q->whereIn('payment_status', [
+                        MedicineBooking::PAYMENT_STATUS_UNPAID,
+                        MedicineBooking::PAYMENT_STATUS_PARTIAL,
+                    ])
                         ->orWhereNull('amount')
                         ->orWhere('amount', '<=', 0);
                 });
+            } elseif (Str::lower((string) $paymentType) === 'balance') {
+                $baseQuery->whereIn('status', MedicineBooking::STOCK_DEDUCTED_STATUSES)
+                    ->where('payment_status', '!=', MedicineBooking::PAYMENT_STATUS_PAID)
+                    ->whereRaw("LOWER(COALESCE(payment_type, '')) != ?", ['not applicable']);
             } else {
                 $baseQuery->where('payment_type', $paymentType);
             }
@@ -183,6 +192,8 @@ class MedicineBookingController extends Controller
 
         $todayStart = BookingSetting::clinicToday()->setTimezone($appTimezone);
         $todayEnd = BookingSetting::clinicToday()->endOfDay()->setTimezone($appTimezone);
+
+        $pendingBalance = MedicineBooking::pendingBalanceSummaryForQuery($baseQuery);
 
         $summary = [
             'total' => (clone $baseQuery)->count(),
@@ -192,9 +203,9 @@ class MedicineBookingController extends Controller
             'dispatched' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_DISPATCHED)->count(),
             'completed' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_COMPLETED)->count(),
             'cancelled' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_CANCELLED)->count(),
-            'revenue' => (float) (clone $baseQuery)
-                ->where('status', '!=', MedicineBooking::STATUS_CANCELLED)
-                ->sum('amount'),
+            'revenue' => MedicineBooking::collectedRevenueForQuery($baseQuery),
+            'pending_balance' => $pendingBalance['amount'],
+            'pending_balance_count' => $pendingBalance['count'],
         ];
 
         $query = clone $baseQuery;
@@ -270,8 +281,14 @@ class MedicineBookingController extends Controller
             )
             : [];
 
+        $patientBalance = null;
+        if ($medicineBooking->patient_id !== null) {
+            $totals = $this->balancePaymentService->patientBalanceTotals([(int) $medicineBooking->patient_id]);
+            $patientBalance = $totals[(int) $medicineBooking->patient_id] ?? null;
+        }
+
         return response()->json([
-            'booking' => $this->medicineBookingService->transformBooking($medicineBooking, detailed: true),
+            'booking' => $this->medicineBookingService->transformBooking($medicineBooking, true, $patientBalance),
             'patientHistory' => $patientHistory,
             'clinicToday' => BookingSetting::clinicToday()->toDateString(),
         ]);
@@ -359,6 +376,8 @@ class MedicineBookingController extends Controller
                 'follow_up_date' => $medicineBooking->follow_up_date?->format('d M Y'),
                 'medication_instructions' => $medicineBooking->medication_instructions,
                 'amount' => $medicineBooking->amount !== null ? (string) $medicineBooking->amount : '0.00',
+                'paid_amount' => number_format($medicineBooking->collectedAmount(), 2, '.', ''),
+                'balance_due' => number_format($medicineBooking->balanceDue(), 2, '.', ''),
                 'payment_type' => $medicineBooking->payment_type ?: 'Cash',
                 'payment_status' => Str::title((string) $medicineBooking->payment_status),
             ],

@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
 import Tag from 'primevue/tag';
 import { ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
+import type {
+    BalanceSource,
+    BalanceTargetItem,
+} from '@/components/CollectBalanceDialog.vue';
+import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http from '@/lib/http';
 
 type TimelineItem = {
@@ -17,6 +23,8 @@ type TimelineItem = {
     improvement_percentage?: number | null;
     payment_type?: string | null;
     amount?: string | number | null;
+    paid_amount?: number | null;
+    balance_due?: number | null;
     slot?: string | null;
     parcel_status?: string | null;
     payment_status?: string | null;
@@ -56,11 +64,65 @@ const props = defineProps<{
     patientId: number | null;
 }>();
 
+const emit = defineEmits<{
+    (event: 'balance-settled'): void;
+}>();
+
 const visible = defineModel<boolean>('visible', { default: false });
 
 const loading = ref(false);
 const patientInfo = ref<PatientInfo | null>(null);
+const balanceSummary = ref<{ totalDue: number; dueCount: number }>({
+    totalDue: 0,
+    dueCount: 0,
+});
 const timelineData = ref<TimelineItem[]>([]);
+
+const collectDialogVisible = ref(false);
+const collectTarget = ref<BalanceTargetItem | null>(null);
+
+function formatCurrency(val: number | string | null | undefined): string {
+    const num = Number(val ?? 0);
+
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: Number.isInteger(num) ? 0 : 2,
+    }).format(Number.isNaN(num) ? 0 : num);
+}
+
+function mapTimelineSource(type: TimelineItem['type']): BalanceSource {
+    if (type === 'parcel') {
+        return 'courier_parcel';
+    }
+
+    return type;
+}
+
+function openCollectForPatient(): void {
+    collectTarget.value = null;
+    collectDialogVisible.value = true;
+}
+
+function openCollectForItem(item: TimelineItem): void {
+    collectTarget.value = {
+        source: mapTimelineSource(item.type),
+        recordId: item.id,
+        title: item.title,
+        subtitle: item.fulfillment_label || item.appointment_type || null,
+        dateLabel: item.date || '—',
+        totalAmount: Number(item.amount ?? 0),
+        paidAmount: Number(item.paid_amount ?? 0),
+        balanceDue: Number(item.balance_due ?? 0),
+        paymentStatus: item.payment_status ?? 'unpaid',
+    };
+    collectDialogVisible.value = true;
+}
+
+function handleBalanceSettled(): void {
+    void fetchHistory();
+    emit('balance-settled');
+}
 
 async function fetchHistory() {
     if (!props.patientId) {
@@ -74,6 +136,10 @@ async function fetchHistory() {
             PatientController.history({ patient: props.patientId }).url,
         );
         patientInfo.value = data.patient || null;
+        balanceSummary.value = data.balanceSummary || {
+            totalDue: 0,
+            dueCount: 0,
+        };
         timelineData.value = data.timeline || [];
     } catch (error) {
         console.error('Error fetching patient history:', error);
@@ -90,6 +156,7 @@ watch(
         } else if (!newVisible) {
             // Reset state on close
             patientInfo.value = null;
+            balanceSummary.value = { totalDue: 0, dueCount: 0 };
             timelineData.value = [];
         }
     },
@@ -190,6 +257,41 @@ function getParcelSeverity(
                         <i class="pi pi-envelope text-xs"></i>
                         <span>{{ patientInfo.email }}</span>
                     </div>
+                </div>
+
+                <!-- Pending Balance Alert Banner -->
+                <div
+                    v-if="balanceSummary.totalDue > 0"
+                    class="sidebar-balance-banner"
+                >
+                    <div class="sidebar-balance-banner__copy">
+                        <i class="pi pi-wallet"></i>
+                        <div>
+                            <strong
+                                >Pending Balance:
+                                {{
+                                    formatCurrency(balanceSummary.totalDue)
+                                }}</strong
+                            >
+                            <span>
+                                {{ balanceSummary.dueCount }}
+                                {{
+                                    balanceSummary.dueCount === 1
+                                        ? 'unpaid bill'
+                                        : 'unpaid bills'
+                                }}
+                            </span>
+                        </div>
+                    </div>
+                    <Button
+                        type="button"
+                        label="Collect"
+                        icon="pi pi-wallet"
+                        size="small"
+                        severity="warn"
+                        outlined
+                        @click="openCollectForPatient"
+                    />
                 </div>
 
                 <!-- Empty state -->
@@ -293,6 +395,17 @@ function getParcelSeverity(
                                         class="mini-tag font-semibold"
                                         rounded
                                     />
+                                    <Tag
+                                        v-if="(item.balance_due ?? 0) > 0"
+                                        :value="
+                                            (item.paid_amount ?? 0) > 0
+                                                ? `PARTIAL · ₹${item.balance_due} DUE`
+                                                : `BALANCE · ₹${item.balance_due} DUE`
+                                        "
+                                        severity="warn"
+                                        class="mini-tag"
+                                        rounded
+                                    />
                                 </template>
 
                                 <!-- Medicine Booking specific tags -->
@@ -336,6 +449,17 @@ function getParcelSeverity(
                                         :value="'₹' + item.amount"
                                         severity="secondary"
                                         class="mini-tag font-semibold"
+                                        rounded
+                                    />
+                                    <Tag
+                                        v-if="(item.balance_due ?? 0) > 0"
+                                        :value="
+                                            (item.paid_amount ?? 0) > 0
+                                                ? `PARTIAL · ₹${item.balance_due} DUE`
+                                                : `BALANCE · ₹${item.balance_due} DUE`
+                                        "
+                                        severity="warn"
+                                        class="mini-tag"
                                         rounded
                                     />
                                 </template>
@@ -727,12 +851,50 @@ function getParcelSeverity(
                                         />
                                     </div>
                                 </div>
+                                <!-- Inline Collect Balance Action -->
+                                <div
+                                    v-if="(item.balance_due ?? 0) > 0"
+                                    class="node-balance-action"
+                                >
+                                    <span class="node-balance-action__meta">
+                                        <template
+                                            v-if="(item.paid_amount ?? 0) > 0"
+                                        >
+                                            Paid
+                                            {{
+                                                formatCurrency(item.paid_amount)
+                                            }}
+                                            ·
+                                        </template>
+                                        Due
+                                        <strong>{{
+                                            formatCurrency(item.balance_due)
+                                        }}</strong>
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        :label="`Collect ${formatCurrency(item.balance_due)}`"
+                                        icon="pi pi-wallet"
+                                        size="small"
+                                        severity="warn"
+                                        outlined
+                                        @click="openCollectForItem(item)"
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </template>
         </div>
+
+        <CollectBalanceDialog
+            v-model:visible="collectDialogVisible"
+            :patient-id="props.patientId"
+            :patient-name="patientInfo?.name ?? null"
+            :initial-target="collectTarget"
+            @settled="handleBalanceSettled"
+        />
     </Drawer>
 </template>
 
@@ -1078,5 +1240,54 @@ function getParcelSeverity(
 .mini-tag {
     font-size: 0.65rem !important;
     padding: 0.15rem 0.4rem !important;
+}
+
+.sidebar-balance-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, #f59e0b 38%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 10%, var(--surface-card));
+}
+
+.sidebar-balance-banner__copy {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: #b45309;
+}
+
+.sidebar-balance-banner__copy strong {
+    display: block;
+    font-size: 0.84rem;
+    color: #92400e;
+}
+
+.sidebar-balance-banner__copy span {
+    display: block;
+    font-size: 0.72rem;
+    color: #b45309;
+}
+
+.node-balance-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--surface-border);
+}
+
+.node-balance-action__meta {
+    font-size: 0.78rem;
+    color: #b45309;
+}
+
+.node-balance-action__meta strong {
+    color: #92400e;
 }
 </style>

@@ -1123,8 +1123,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                         <div>
                             <strong>Consultation Completed</strong>
                             <p>
-                                Your visit is marked complete. Wishing you good
-                                health!
+                                Your appointment is marked complete. Wishing you
+                                good health!
                             </p>
                         </div>
                     </div>

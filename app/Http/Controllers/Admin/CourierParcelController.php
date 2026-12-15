@@ -10,6 +10,9 @@ use App\Models\CourierParcel;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Models\PaymentTransaction;
+use App\Models\User;
+use App\Services\BalancePaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +21,10 @@ use Inertia\Response;
 
 class CourierParcelController extends Controller
 {
+    public function __construct(
+        private readonly BalancePaymentService $balancePaymentService,
+    ) {}
+
     /**
      * Display a listing of courier parcels.
      */
@@ -45,7 +52,11 @@ class CourierParcelController extends Controller
         }
 
         if (filled($paymentStatus)) {
-            $query->where('payment_status', $paymentStatus);
+            if ($paymentStatus === 'unpaid') {
+                $query->where('payment_status', '!=', 'paid');
+            } else {
+                $query->where('payment_status', $paymentStatus);
+            }
         }
 
         $paginated = $query->orderByDesc('parcel_date')
@@ -71,6 +82,9 @@ class CourierParcelController extends Controller
                 'parcel_status' => $parcel->parcel_status,
                 'parcel_date' => $parcel->parcel_date?->toDateString(),
                 'amount' => $parcel->amount,
+                'paid_amount' => $parcel->collectedAmount(),
+                'balance_due' => $parcel->balanceDue(),
+                'payment_type' => $parcel->payment_type,
                 'payment_status' => $parcel->payment_status,
                 'medicines' => $parcel->medicines ?? [],
                 'address' => filled($parcel->address) ? $parcel->address : ($fallbackAddress !== '' ? $fallbackAddress : null),
@@ -99,13 +113,16 @@ class CourierParcelController extends Controller
             ->values()
             ->all();
 
+        $parcelBase = CourierParcel::query();
+        $pendingBalance = CourierParcel::pendingBalanceSummaryForQuery($parcelBase);
+
         $summary = [
-            'total' => CourierParcel::count(),
-            'delivered' => CourierParcel::where('parcel_status', 'delivered')->count(),
-            'in_progress' => CourierParcel::whereIn('parcel_status', ['order_received', 'packed', 'dispatched', 'in_transit'])->count(),
-            'unpaid_count' => CourierParcel::where('payment_status', 'unpaid')->count(),
-            'unpaid_amount' => (float) CourierParcel::where('payment_status', 'unpaid')->sum('amount'),
-            'paid_amount' => (float) CourierParcel::where('payment_status', 'paid')->sum('amount'),
+            'total' => (clone $parcelBase)->count(),
+            'delivered' => (clone $parcelBase)->where('parcel_status', 'delivered')->count(),
+            'in_progress' => (clone $parcelBase)->whereIn('parcel_status', ['order_received', 'packed', 'dispatched', 'in_transit'])->count(),
+            'unpaid_count' => $pendingBalance['count'],
+            'unpaid_amount' => $pendingBalance['amount'],
+            'paid_amount' => CourierParcel::collectedRevenueForQuery($parcelBase),
         ];
 
         return Inertia::render('admin/CourierParcels', [
@@ -127,6 +144,10 @@ class CourierParcelController extends Controller
     {
         $validated = $request->validated();
         $validated['instructions_given'] = (bool) ($validated['instructions_given'] ?? false);
+        $isPaid = ($validated['payment_status'] ?? 'unpaid') === 'paid';
+        $validated['paid_amount'] = $isPaid ? round((float) ($validated['amount'] ?? 0), 2) : 0.0;
+        $validated['payment_type'] = $isPaid ? 'Cash' : 'Balance';
+        $validated['payment_settled_at'] = $isPaid ? now() : null;
 
         if (blank($validated['address'] ?? null)) {
             $patient = Patient::with('parent')->find($validated['patient_id']);
@@ -143,6 +164,18 @@ class CourierParcelController extends Controller
         }
 
         $parcel = CourierParcel::query()->create($validated);
+
+        if ($isPaid && $parcel->collectedAmount() > 0.0 && $request->user() instanceof User) {
+            $this->balancePaymentService->logTransaction(
+                patientId: $parcel->patient_id ? (int) $parcel->patient_id : null,
+                source: PaymentTransaction::SOURCE_COURIER_PARCEL,
+                recordId: $parcel->id,
+                amount: $parcel->collectedAmount(),
+                paymentMethod: 'Cash',
+                staff: $request->user(),
+                kind: PaymentTransaction::KIND_INITIAL,
+            );
+        }
 
         $toast = [
             'type' => 'success',
@@ -161,16 +194,56 @@ class CourierParcelController extends Controller
     {
         $validated = $request->validated();
         $validated['instructions_given'] = (bool) ($validated['instructions_given'] ?? false);
+        $isPaid = ($validated['payment_status'] ?? 'unpaid') === 'paid';
+        $validated['paid_amount'] = $isPaid ? round((float) ($validated['amount'] ?? 0), 2) : 0.0;
+        $validated['payment_type'] = $isPaid ? 'Cash' : 'Balance';
+        $validated['payment_settled_at'] = $isPaid ? now() : null;
 
-        $updatedBookings = DB::transaction(function () use ($courierParcel, $validated): array {
+        $updatedBookings = DB::transaction(function () use ($courierParcel, $validated, $request): array {
             /** @var CourierParcel $lockedParcel */
             $lockedParcel = CourierParcel::query()
                 ->lockForUpdate()
                 ->findOrFail($courierParcel->id);
 
+            $previousPaid = $lockedParcel->collectedAmount();
+            $nextAmount = round(max(0.0, (float) ($validated['amount'] ?? $lockedParcel->amount ?? 0)), 2);
+            $nextPaymentStatus = (string) ($validated['payment_status'] ?? $lockedParcel->payment_status ?? 'unpaid');
+
+            $requestedPaymentType = $request->input('payment_type');
+            if ($nextPaymentStatus === 'paid') {
+                $validated['paid_amount'] = $nextAmount;
+                $validated['payment_type'] = is_string($requestedPaymentType)
+                    && $requestedPaymentType !== ''
+                    && strtolower($requestedPaymentType) !== 'balance'
+                    ? $requestedPaymentType
+                    : ($lockedParcel->payment_type && strtolower($lockedParcel->payment_type) !== 'balance'
+                        ? $lockedParcel->payment_type
+                        : 'Cash');
+                $validated['payment_settled_at'] = $lockedParcel->payment_settled_at ?? now();
+            } else {
+                $cappedPaid = min($previousPaid, $nextAmount);
+                $validated['paid_amount'] = $cappedPaid >= $nextAmount ? 0.0 : $cappedPaid;
+                $validated['payment_status'] = $validated['paid_amount'] > 0.0 ? 'partial' : 'unpaid';
+                $validated['payment_type'] = 'Balance';
+                $validated['payment_settled_at'] = null;
+            }
+
             $lockedParcel->update($validated);
 
-            $completedBookings = [];
+            if ($nextPaymentStatus === 'paid' && $nextAmount > $previousPaid && $request->user() instanceof User) {
+                $this->balancePaymentService->logTransaction(
+                    patientId: $lockedParcel->patient_id ? (int) $lockedParcel->patient_id : null,
+                    source: PaymentTransaction::SOURCE_COURIER_PARCEL,
+                    recordId: $lockedParcel->id,
+                    amount: round($nextAmount - $previousPaid, 2),
+                    paymentMethod: (string) ($validated['payment_type'] ?: 'Cash'),
+                    staff: $request->user(),
+                    kind: PaymentTransaction::KIND_SETTLEMENT,
+                    notes: 'Marked paid in Courier Parcels',
+                );
+            }
+
+            $touchedBookings = [];
 
             if ($lockedParcel->parcel_status === 'delivered') {
                 $linkedBookings = MedicineBooking::query()
@@ -184,11 +257,15 @@ class CourierParcelController extends Controller
                     $linkedBooking->update([
                         'status' => MedicineBooking::STATUS_COMPLETED,
                     ]);
-                    $completedBookings[] = $linkedBooking->fresh('patient:id,name,parent_id');
+                    $touchedBookings[$linkedBooking->id] = $linkedBooking->fresh('patient:id,name,parent_id');
                 }
             }
 
-            return $completedBookings;
+            foreach ($this->balancePaymentService->syncParcelToLinkedMedicineBookings($lockedParcel) as $syncedBooking) {
+                $touchedBookings[$syncedBooking->id] = $syncedBooking;
+            }
+
+            return array_values($touchedBookings);
         });
 
         foreach ($updatedBookings as $linkedBooking) {

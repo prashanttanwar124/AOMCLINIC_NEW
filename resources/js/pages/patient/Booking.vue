@@ -70,7 +70,7 @@ const props = defineProps<{
 
 defineOptions({
     layout: {
-        title: 'Book Visit',
+        title: 'Book Appointment',
     },
 });
 
@@ -465,7 +465,7 @@ const submit = async (): Promise<void> => {
 
 <template>
     <div class="booking-page">
-        <Head title="Book Visit" />
+        <Head title="Book Appointment" />
 
         <!-- Page Header -->
         <header class="care-page-header">
@@ -473,9 +473,11 @@ const submit = async (): Promise<void> => {
                 <div>
                     <span class="care-page-header__eyebrow">
                         <i class="pi pi-calendar-plus"></i>
-                        Schedule a Visit
+                        Schedule an Appointment
                     </span>
-                    <h1 class="care-page-header__title">Book Your Visit</h1>
+                    <h1 class="care-page-header__title">
+                        Book Your Appointment
+                    </h1>
                 </div>
                 <span
                     class="mobile-status-pill"
@@ -559,7 +561,7 @@ const submit = async (): Promise<void> => {
                     </strong>
                     <p class="care-alert-banner__text">
                         Please contact the clinic directly to schedule your
-                        visit.
+                        appointment.
                     </p>
                 </div>
             </div>
@@ -579,7 +581,7 @@ const submit = async (): Promise<void> => {
                     <div class="care-alert-banner__eyebrow-row">
                         <span class="care-alert-banner__eyebrow">
                             <span class="care-alert-banner__dot"></span>
-                            Active Visit Booked
+                            Active Appointment Booked
                         </span>
                         <span class="care-alert-banner__status-pill">
                             Token #{{ selectedPatientActiveAppointment.token }}
@@ -604,7 +606,7 @@ const submit = async (): Promise<void> => {
             </div>
 
             <Link :href="myAppointments()" class="care-alert-banner__cta">
-                <span>View My Visits</span>
+                <span>View My Appointments</span>
                 <i class="pi pi-arrow-right"></i>
             </Link>
         </section>
@@ -619,7 +621,7 @@ const submit = async (): Promise<void> => {
                         <div class="step-heading__copy">
                             <h3 class="step-title">Booking For</h3>
                             <p class="step-sub">
-                                Choose who this visit is being booked for
+                                Choose who this appointment is being booked for
                             </p>
                         </div>
                     </div>
@@ -908,7 +910,7 @@ const submit = async (): Promise<void> => {
                         }}</span>
                         <div class="step-heading__copy">
                             <h3 class="step-title">
-                                Reason for Visit
+                                Reason for Appointment
                                 <span class="optional-tag">Optional</span>
                             </h3>
                             <p class="step-sub">
@@ -923,7 +925,7 @@ const submit = async (): Promise<void> => {
                             v-model="form.reason_for_visit"
                             variant="patient"
                             :disabled="!bookingEnabled"
-                            placeholder="Share extra symptoms or reason for your visit (optional)..."
+                            placeholder="Share extra symptoms or reason for your appointment (optional)..."
                         />
                         <InputError :message="form.errors.reason_for_visit" />
                     </div>
@@ -972,7 +974,7 @@ const submit = async (): Promise<void> => {
 
                         <div class="ticket-detail-row">
                             <span class="ticket-detail-row__label">
-                                <i class="pi pi-calendar" /> Visit Date
+                                <i class="pi pi-calendar" /> Appointment Date
                             </span>
                             <strong class="ticket-detail-row__value">
                                 {{ selectedDate?.label ?? 'Not selected' }}
@@ -1023,7 +1025,7 @@ const submit = async (): Promise<void> => {
                     <div class="ticket-actions">
                         <Button
                             type="submit"
-                            label="Confirm Visit"
+                            label="Confirm Appointment"
                             icon="pi pi-check-circle"
                             class="confirm-visit-btn w-full"
                             :loading="form.processing"

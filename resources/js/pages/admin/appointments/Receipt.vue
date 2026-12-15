@@ -13,6 +13,10 @@ type Props = {
         diagnosis: string;
         days_prescription: number;
         amount: string;
+        paid_amount?: string;
+        balance_due?: string;
+        payment_type?: string;
+        payment_status?: string;
     };
     clinic: {
         clinic_name: string | null;
@@ -70,6 +74,18 @@ const registrationLine = computed<string>(() => {
 
     return parts.join(' • ');
 });
+
+const balanceDueNumber = computed<number>(() =>
+    Math.max(0, Number(props.appointment.balance_due ?? 0)),
+);
+
+const hasBalanceDue = computed<boolean>(() => balanceDueNumber.value > 0);
+
+const displayReceivedAmount = computed<string>(() =>
+    props.appointment.paid_amount !== undefined
+        ? props.appointment.paid_amount
+        : props.appointment.amount,
+);
 
 function handlePrint(): void {
     window.print();
@@ -239,6 +255,24 @@ function handleClose(): void {
                                         }}
                                     </span>
                                 </div>
+                                <div
+                                    v-if="props.appointment.payment_type"
+                                    class="details-row"
+                                >
+                                    <span class="details-label">Payment</span>
+                                    <span class="details-value">
+                                        {{ props.appointment.payment_type }}
+                                        <template
+                                            v-if="
+                                                props.appointment.payment_status
+                                            "
+                                        >
+                                            ({{
+                                                props.appointment.payment_status
+                                            }})
+                                        </template>
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
@@ -246,11 +280,33 @@ function handleClose(): void {
                         <div class="amount-received-card">
                             <span class="amount-label">AMOUNT RECEIVED</span>
                             <h2 class="amount-value">
-                                ₹{{ props.appointment.amount }}
+                                ₹{{ displayReceivedAmount }}
                             </h2>
+                            <div
+                                v-if="hasBalanceDue"
+                                class="amount-balance-breakdown"
+                            >
+                                <div class="amount-balance-row">
+                                    <span>Total Bill</span>
+                                    <strong>
+                                        ₹{{ props.appointment.amount }}
+                                    </strong>
+                                </div>
+                                <div
+                                    class="amount-balance-row amount-balance-row--due"
+                                >
+                                    <span>Balance Due</span>
+                                    <strong>
+                                        ₹{{ props.appointment.balance_due }}
+                                    </strong>
+                                </div>
+                            </div>
                             <p class="amount-description">
-                                This receipt confirms payment collected for the
-                                appointment and medicine handover process.
+                                {{
+                                    hasBalanceDue
+                                        ? 'This receipt reflects the payment collected so far. The remaining balance is due at the clinic.'
+                                        : 'This receipt confirms payment collected for the appointment and medicine handover process.'
+                                }}
                             </p>
                         </div>
                     </div>
@@ -531,6 +587,30 @@ function handleClose(): void {
     font-size: 2.25rem;
     font-weight: 800;
     color: #0f766e;
+}
+
+.amount-balance-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0.25rem 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 5px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+}
+
+.amount-balance-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: #475569;
+}
+
+.amount-balance-row--due {
+    color: #b45309;
+    font-weight: 700;
 }
 
 .amount-description {

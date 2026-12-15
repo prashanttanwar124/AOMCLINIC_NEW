@@ -23,8 +23,17 @@ const emit = defineEmits<{
     (event: 'open-details', appointment: AppointmentCard): void;
     (event: 'toggle-hold', appointment: AppointmentCard): void;
     (event: 'open-medicines-tab'): void;
+    (event: 'collect-balance', patientId: number, patientName: string): void;
     (event: 'deleted'): void;
 }>();
+
+function formatDueCurrency(amount: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    }).format(amount);
+}
 
 const searchQuery = ref('');
 const deleteDialogVisible = ref(false);
@@ -145,6 +154,34 @@ function confirmDelete(): void {
                         </div>
 
                         <div class="spotlight-badges">
+                            <button
+                                v-if="
+                                    props.currentAppointment.patientId &&
+                                    (props.currentAppointment
+                                        .patientBalanceDue ?? 0) > 0
+                                "
+                                type="button"
+                                class="desk-due-chip"
+                                :title="`${props.currentAppointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                @click.stop="
+                                    emit(
+                                        'collect-balance',
+                                        props.currentAppointment.patientId,
+                                        props.currentAppointment.patientName,
+                                    )
+                                "
+                            >
+                                <i class="pi pi-wallet"></i>
+                                <span>
+                                    Due
+                                    {{
+                                        formatDueCurrency(
+                                            props.currentAppointment
+                                                .patientBalanceDue ?? 0,
+                                        )
+                                    }}
+                                </span>
+                            </button>
                             <button
                                 v-if="
                                     props.currentAppointment.patientId &&
@@ -313,6 +350,34 @@ function confirmDelete(): void {
                                     <button
                                         v-if="
                                             appointment.patientId &&
+                                            (appointment.patientBalanceDue ??
+                                                0) > 0
+                                        "
+                                        type="button"
+                                        class="desk-due-chip"
+                                        :title="`${appointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                        @click.stop="
+                                            emit(
+                                                'collect-balance',
+                                                appointment.patientId,
+                                                appointment.patientName,
+                                            )
+                                        "
+                                    >
+                                        <i class="pi pi-wallet"></i>
+                                        <span>
+                                            Due
+                                            {{
+                                                formatDueCurrency(
+                                                    appointment.patientBalanceDue ??
+                                                        0,
+                                                )
+                                            }}
+                                        </span>
+                                    </button>
+                                    <button
+                                        v-if="
+                                            appointment.patientId &&
                                             pendingMedicinePatientIdSet.has(
                                                 appointment.patientId,
                                             )
@@ -438,6 +503,33 @@ function confirmDelete(): void {
                         <div class="queue-row__body">
                             <div class="queue-row__title-line">
                                 <h4>{{ appointment.patientName }}</h4>
+                                <button
+                                    v-if="
+                                        appointment.patientId &&
+                                        (appointment.patientBalanceDue ?? 0) > 0
+                                    "
+                                    type="button"
+                                    class="desk-due-chip"
+                                    :title="`${appointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                                    @click.stop="
+                                        emit(
+                                            'collect-balance',
+                                            appointment.patientId,
+                                            appointment.patientName,
+                                        )
+                                    "
+                                >
+                                    <i class="pi pi-wallet"></i>
+                                    <span>
+                                        Due
+                                        {{
+                                            formatDueCurrency(
+                                                appointment.patientBalanceDue ??
+                                                    0,
+                                            )
+                                        }}
+                                    </span>
+                                </button>
                                 <Tag
                                     v-if="appointment.isNewPatient"
                                     value="New"
@@ -1015,6 +1107,39 @@ function confirmDelete(): void {
 
 .desk-delete-copy strong {
     color: var(--text-color);
+}
+
+.desk-due-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--p-amber-500) 40%, transparent);
+    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+    color: var(--p-amber-700);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.desk-due-chip:hover {
+    background: color-mix(in srgb, var(--p-amber-500) 22%, transparent);
+    border-color: var(--p-amber-500);
+}
+
+.desk-due-chip i {
+    font-size: 0.7rem;
+}
+
+:global(.app-dark) .desk-due-chip,
+:global(.dark) .desk-due-chip {
+    color: var(--p-amber-300);
 }
 
 @media (max-width: 1024px) {

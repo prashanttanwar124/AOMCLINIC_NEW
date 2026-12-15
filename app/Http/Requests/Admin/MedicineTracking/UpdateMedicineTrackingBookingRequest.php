@@ -2,8 +2,12 @@
 
 namespace App\Http\Requests\Admin\MedicineTracking;
 
+use App\Models\PaymentTransaction;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateMedicineTrackingBookingRequest extends FormRequest
 {
@@ -15,6 +19,16 @@ class UpdateMedicineTrackingBookingRequest extends FormRequest
         $merged = [
             'payment_type' => $this->filled('payment_type') ? trim((string) $this->input('payment_type')) : null,
         ];
+
+        if ($this->has('paid_amount')) {
+            $merged['paid_amount'] = $this->filled('paid_amount') ? $this->input('paid_amount') : null;
+        }
+
+        if ($this->has('paid_payment_method')) {
+            $merged['paid_payment_method'] = $this->filled('paid_payment_method')
+                ? trim((string) $this->input('paid_payment_method'))
+                : null;
+        }
 
         if ($this->has('delivery_address')) {
             $merged['delivery_address'] = $this->filled('delivery_address')
@@ -54,8 +68,46 @@ class UpdateMedicineTrackingBookingRequest extends FormRequest
             'medicines.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'amount' => ['required', 'numeric', 'min:0', 'max:999999.99'],
             'payment_type' => ['required', 'string', 'max:50'],
+            'paid_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999.99'],
+            'paid_payment_method' => ['sometimes', 'nullable', 'string', Rule::in(PaymentTransaction::SETTLEMENT_METHODS)],
             'delivery_address' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'staff_notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /**
+     * Validate partial payment bounds when payment_type is Balance.
+     *
+     * @return array<int, \Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $paymentType = Str::lower(trim((string) $this->input('payment_type', '')));
+                $totalAmount = (float) $this->input('amount', 0);
+                $paidAmount = $this->filled('paid_amount') ? (float) $this->input('paid_amount') : 0.0;
+
+                if ($paymentType === 'balance' && $paidAmount > 0.0) {
+                    if ($paidAmount >= $totalAmount) {
+                        $validator->errors()->add(
+                            'paid_amount',
+                            'Partial payment must be less than the total bill amount. Select Cash, UPI, or Net Banking for full payment.',
+                        );
+                    }
+
+                    if (! $this->filled('paid_payment_method')) {
+                        $validator->errors()->add(
+                            'paid_payment_method',
+                            'Please choose how the partial amount was received (Cash, UPI, or Net Banking).',
+                        );
+                    }
+                }
+            },
         ];
     }
 }
