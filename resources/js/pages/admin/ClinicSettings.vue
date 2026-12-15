@@ -431,7 +431,7 @@ function submitSettings(): void {
             <div class="logo-column">
                 <article class="page-card form-section-card logo-card">
                     <h3 class="card-title">Clinic Logo</h3>
-                    <p class="card-subtitle">Upload clinic branding logo for the printed receipts.</p>
+                    <p class="card-subtitle">Upload clinic branding logo for Care Space, headers, and printed receipts.</p>
                     <Divider class="my-3" />
 
                     <div class="logo-upload-container">
@@ -445,13 +445,13 @@ function submitSettings(): void {
                             <div v-else class="logo-upload-placeholder">
                                 <i class="pi pi-image upload-icon"></i>
                                 <span>Click to Upload Logo</span>
-                                <span class="upload-hint">PNG, JPG, or SVG, up to 2MB</span>
+                                <span class="upload-hint">PNG, JPG, or WebP, up to 2MB</span>
                             </div>
                         </div>
                         <input
                             ref="logoFileInput"
                             type="file"
-                            accept="image/*"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
                             class="hidden-file-input"
                             @change="handleFileChange"
                         />
@@ -659,6 +659,7 @@ function submitSettings(): void {
 .logo-preview-box {
     width: 100%;
     aspect-ratio: 16/9;
+    padding: 0.75rem;
     border: 2px dashed var(--surface-border);
     border-radius: 6px;
     display: flex;

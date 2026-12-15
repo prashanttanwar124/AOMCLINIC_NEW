@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { dashboard as adminDashboard } from '@/routes';
 import { dashboard as patientDashboard } from '@/routes/patient';
@@ -34,6 +34,24 @@ const clinicSubtext = computed(
         'Healing Consciously',
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
+const logoImgRef = ref<HTMLImageElement | null>(null);
+const isWideLogo = ref(false);
+
+function detectLogoAspect(img: HTMLImageElement | null): void {
+    if (!img || !img.naturalHeight) {
+        return;
+    }
+
+    isWideLogo.value = img.naturalWidth / img.naturalHeight >= 2;
+}
+
+function handleLogoLoad(event: Event): void {
+    detectLogoAspect(event.target as HTMLImageElement | null);
+}
+
+watch(clinicLogoUrl, () => {
+    isWideLogo.value = false;
+});
 
 const backHref = computed(() => {
     if (page.props.auth?.patient) {
@@ -73,6 +91,10 @@ const timeString = ref(formatTime());
 let timer: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
+    if (logoImgRef.value?.complete) {
+        detectLogoAspect(logoImgRef.value);
+    }
+
     timer = setInterval(() => {
         timeString.value = formatTime();
     }, 1000);
@@ -95,20 +117,27 @@ onUnmounted(() => {
                 <Link :href="backHref" class="live-brand">
                     <img
                         v-if="clinicLogoUrl"
+                        ref="logoImgRef"
                         :src="clinicLogoUrl"
                         :alt="clinicName"
                         class="live-brand__logo"
+                        :class="{ 'is-wide': isWideLogo }"
+                        @load="handleLogoLoad"
                     />
                     <span v-else class="live-brand__mark" aria-hidden="true">
                         <i class="pi pi-heart-fill"></i>
                     </span>
-                    <span class="live-brand__text">
+                    <span
+                        v-if="!clinicLogoUrl || !isWideLogo"
+                        class="live-brand__text"
+                    >
                         <span class="live-brand__name-row">
                             <strong>{{ clinicName }}</strong>
                             <span class="live-brand__badge">Live</span>
                         </span>
                         <small>{{ clinicSubtext }}</small>
                     </span>
+                    <span v-else class="live-brand__badge">Live</span>
                 </Link>
 
                 <div class="live-topbar__right">
@@ -205,13 +234,25 @@ onUnmounted(() => {
 }
 
 .live-brand__logo {
+    display: block;
     width: 2.4rem;
     height: 2.4rem;
+    padding: 0.16rem;
     border-radius: 11px;
-    object-fit: cover;
+    object-fit: contain;
     border: 1px solid var(--live-border);
     background: #ffffff;
     flex-shrink: 0;
+}
+
+.live-brand__logo.is-wide {
+    width: auto;
+    height: 2.45rem;
+    max-width: 11.5rem;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 .live-brand__mark {
@@ -401,6 +442,11 @@ onUnmounted(() => {
     .live-topbar__inner {
         padding: 0.65rem 1rem;
         flex-wrap: wrap;
+    }
+
+    .live-brand__logo.is-wide {
+        height: 2rem;
+        max-width: 9.5rem;
     }
 
     .live-topbar__right {

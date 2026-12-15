@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import Toast from 'primevue/toast';
-import { computed } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
     create as bookAppointment,
     index as myAppointments,
@@ -39,6 +39,31 @@ const clinicSubtext = computed(
         'Healing Consciously',
 );
 const clinicLogoUrl = computed(() => clinic.value.logoUrl ?? null);
+const logoImgRef = ref<HTMLImageElement | null>(null);
+const isWideLogo = ref(false);
+
+function detectLogoAspect(img: HTMLImageElement | null): void {
+    if (!img || !img.naturalHeight) {
+        return;
+    }
+
+    isWideLogo.value = img.naturalWidth / img.naturalHeight >= 2;
+}
+
+function handleLogoLoad(event: Event): void {
+    detectLogoAspect(event.target as HTMLImageElement | null);
+}
+
+onMounted(() => {
+    if (logoImgRef.value?.complete) {
+        detectLogoAspect(logoImgRef.value);
+    }
+});
+
+watch(clinicLogoUrl, () => {
+    isWideLogo.value = false;
+});
+
 const currentPath = computed(() => page.url);
 
 const firstName = computed(() => {
@@ -132,14 +157,20 @@ const isActiveRoute = (href: string): boolean => {
                 <Link :href="dashboard()" class="care-brand">
                     <img
                         v-if="clinicLogoUrl"
+                        ref="logoImgRef"
                         :src="clinicLogoUrl"
                         :alt="clinicName"
                         class="care-brand__logo"
+                        :class="{ 'is-wide': isWideLogo }"
+                        @load="handleLogoLoad"
                     />
                     <span v-else class="care-brand__mark" aria-hidden="true">
                         <i class="pi pi-heart-fill"></i>
                     </span>
-                    <span class="care-brand__text">
+                    <span
+                        v-if="!clinicLogoUrl || !isWideLogo"
+                        class="care-brand__text"
+                    >
                         <strong>{{ clinicName }}</strong>
                         <small>{{ clinicSubtext }}</small>
                     </span>
@@ -273,13 +304,25 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-brand__logo {
+    display: block;
     width: 2.35rem;
     height: 2.35rem;
+    padding: 0.16rem;
     border-radius: 11px;
-    object-fit: cover;
+    object-fit: contain;
     border: 1px solid var(--care-border);
     background: #ffffff;
     flex-shrink: 0;
+}
+
+.care-brand__logo.is-wide {
+    width: auto;
+    height: 2.35rem;
+    max-width: 11.5rem;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
 }
 
 .care-brand__mark {
@@ -451,6 +494,11 @@ const isActiveRoute = (href: string): boolean => {
 @media (max-width: 900px) {
     .care-topbar__inner {
         padding: 0.65rem 1rem;
+    }
+
+    .care-brand__logo.is-wide {
+        height: 2rem;
+        max-width: 9.5rem;
     }
 
     .care-desktop-nav {

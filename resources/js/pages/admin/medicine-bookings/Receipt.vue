@@ -522,11 +522,10 @@ function handleClose(): void {
 .clinic-logo-banner {
     height: 3.85rem;
     width: auto;
-    max-width: 270px;
+    max-width: 280px;
     object-fit: contain;
     object-position: left center;
     display: block;
-    margin-left: -0.45rem;
 }
 
 .clinic-brand-row {
