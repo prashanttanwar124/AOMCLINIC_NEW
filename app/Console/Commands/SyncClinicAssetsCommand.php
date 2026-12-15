@@ -18,7 +18,7 @@ class SyncClinicAssetsCommand extends Command
 {
     public const LOGO_SOURCE_PATH = 'resources/assets/clinic/aom-clinic-logo-hd.png';
 
-    public const LOGO_STORAGE_PATH = 'clinic/aom-clinic-logo-hd.png';
+    public const LOGO_STORAGE_PATH = 'clinic/aom-clinic-logo-v2.png';
 
     public const LEGACY_RUBRIC_SOURCE_PATH = 'resources/assets/clinic/legacy-rubric-chart.jpg';
 

@@ -390,7 +390,7 @@ function handleClose(): void {
                                         }}
                                     </h1>
                                     <span class="clinic-tagline">
-                                        WE TAKE CARE OF YOUR HEALTH
+                                        HEALING CONSCIOUSLY
                                     </span>
                                 </div>
                             </div>
