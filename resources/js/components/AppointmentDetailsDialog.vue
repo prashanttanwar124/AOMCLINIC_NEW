@@ -423,12 +423,6 @@ const FORM_SECTIONS: FormSection[] = [
                 wide: true,
             },
             {
-                key: 'treatment',
-                label: 'Treatment Notes',
-                type: 'textarea',
-                wide: true,
-            },
-            {
                 key: 'medicines',
                 label: 'Prescribed Medicines (Multiple)',
                 type: 'chips',
@@ -457,7 +451,14 @@ const FORM_SECTIONS: FormSection[] = [
         title: 'Rubric Chart',
         icon: 'pi pi-images',
         kind: 'rubric-chart',
-        fields: [],
+        fields: [
+            {
+                key: 'treatment',
+                label: 'Treatment Notes',
+                type: 'textarea',
+                wide: true,
+            },
+        ],
     },
 ];
 
@@ -638,8 +639,8 @@ const errorSectionCount = computed(
 );
 
 function sectionHasData(section: FormSection): boolean {
-    if (section.kind === 'rubric-chart') {
-        return activeRubricChartsCount.value > 0;
+    if (section.kind === 'rubric-chart' && activeRubricChartsCount.value > 0) {
+        return true;
     }
 
     return section.fields.some((field) => {
@@ -1442,16 +1443,33 @@ function formatToken(sequence: number): string {
                     />
 
                     <form
-                        v-show="activeFormSection.kind !== 'rubric-chart'"
+                        v-show="activeFormSection.fields.length > 0"
                         class="booking-modal-form"
+                        :class="{
+                            'is-rubric-section':
+                                activeFormSection.kind === 'rubric-chart',
+                        }"
                         @submit.prevent="submitForm(true)"
                     >
                         <div
                             :key="activeFormSection.title"
                             class="booking-form-card"
                         >
-                            <header class="booking-form-card__header">
-                                <h4>{{ activeFormSection.title }}</h4>
+                            <header
+                                v-if="
+                                    activeFormSection.kind !== 'rubric-chart' ||
+                                    sectionHasError(activeFormSection)
+                                "
+                                class="booking-form-card__header"
+                            >
+                                <h4
+                                    v-if="
+                                        activeFormSection.kind !==
+                                        'rubric-chart'
+                                    "
+                                >
+                                    {{ activeFormSection.title }}
+                                </h4>
                                 <span
                                     v-if="sectionHasError(activeFormSection)"
                                     class="booking-form-card__error-pill"
@@ -2606,6 +2624,11 @@ function formatToken(sequence: number): string {
     border: none;
     padding: 0 0 1.25rem;
     background: transparent;
+}
+
+.booking-modal-form.is-rubric-section {
+    padding-top: 1rem;
+    border-top: 1px solid var(--surface-border);
 }
 
 .booking-modal-form-pane .booking-form-card__header {
