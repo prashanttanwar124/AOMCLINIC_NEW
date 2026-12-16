@@ -85,12 +85,6 @@ class MedicineBookingService
                         $existingQty = $existingQuantities[$idKey] ?? 0;
                         $diff = $quantity - $existingQty;
 
-                        if ($diff > 0 && $stock->quantity < $diff) {
-                            throw ValidationException::withMessages([
-                                'medicines' => "Insufficient stock for {$item['name']} ({$stock->quantity} available).",
-                            ]);
-                        }
-
                         if ($diff !== 0) {
                             $stock->update([
                                 'quantity' => $stock->quantity - $diff,

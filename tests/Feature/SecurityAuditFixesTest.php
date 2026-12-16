@@ -217,7 +217,7 @@ test('dependent logged into patient dashboard cannot view parent clinical histor
         );
 });
 
-test('pharmacy medicine tracking prevents dispensing more than available stock without inflating inventory', function () {
+test('pharmacy medicine tracking deducts into negative stock accurately without inflating inventory', function () {
     $staff = User::factory()->create();
     $patient = Patient::factory()->create();
     $category = Category::factory()->create(['name' => '200C']);
@@ -244,10 +244,22 @@ test('pharmacy medicine tracking prevents dispensing more than available stock w
         ],
         'amount' => 250,
         'payment_type' => 'Cash',
-    ])->assertSessionHasErrors('medicines');
+    ])->assertSessionHasNoErrors()
+        ->assertRedirect(route('admin.medicine-tracking'));
 
-    expect($stock->fresh()->quantity)->toBe(3)
-        ->and($apt->fresh()->medicine_status)->toBeFalse();
+    expect($stock->fresh()->quantity)->toBe(-7)
+        ->and($apt->fresh()->medicine_status)->toBeTrue();
+
+    // Updating dispensed quantity downward restores exact delta (-7 + 6 = -1) without inflating stock
+    $this->actingAs($staff)->patch(route('admin.medicine-tracking.update', $apt), [
+        'medicines' => [
+            ['name' => 'Belladonna', 'category' => '200C', 'size' => '30ml', 'quantity' => 4],
+        ],
+        'amount' => 250,
+        'payment_type' => 'Cash',
+    ])->assertSessionHasNoErrors();
+
+    expect($stock->fresh()->quantity)->toBe(-1);
 });
 
 test('booking desk rejects negative or non-numeric consultation amounts', function () {

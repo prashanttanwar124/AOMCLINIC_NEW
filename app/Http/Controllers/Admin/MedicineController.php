@@ -279,7 +279,7 @@ class MedicineController extends Controller
     public function updateQuantity(Request $request, MedicineStock $medicine): RedirectResponse
     {
         $validated = $request->validate([
-            'quantity' => ['required', 'integer', 'min:0'],
+            'quantity' => ['required', 'integer'],
         ]);
 
         $medicine->update([

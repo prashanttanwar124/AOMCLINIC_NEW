@@ -257,19 +257,6 @@ test('medicine tracking Medicine Bookings tab lists only doctor-prescribed ready
             ->has('selectedMedicineBooking.medicines', 1)
         );
 
-    // Reject insufficient stock cleanly
-    $this->actingAs($staff)
-        ->patch(route('admin.medicine-tracking.bookings.update', $readyBooking), [
-            'medicines' => [
-                ['name' => 'NUX VOMICA', 'category' => '30C', 'size' => '2 dram', 'quantity' => 50],
-            ],
-            'amount' => 400,
-            'payment_type' => 'Cash',
-        ])
-        ->assertSessionHasErrors('medicines');
-
-    expect($stock->fresh()->quantity)->toBe(10);
-
     // Dispense with Balance (marks unpaid) and deduct stock
     $this->actingAs($staff)
         ->patch(route('admin.medicine-tracking.bookings.update', $readyBooking), [
@@ -537,4 +524,87 @@ test('dispensing from medicine tracking rejects cancelled and already completed 
     expect($stock->fresh()->quantity)->toBe(10)
         ->and($cancelledBooking->fresh()->status)->toBe(MedicineBooking::STATUS_CANCELLED)
         ->and($completedBooking->fresh()->status)->toBe(MedicineBooking::STATUS_COMPLETED);
+});
+
+test('medicine tracking allows dispensing into negative stock for appointments and medicine bookings', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $medicine = Medicine::create(['name' => 'SL FOR 30 DAYS']);
+    $category = Category::create(['name' => '0']);
+    $size = Size::create(['name' => '30 days']);
+    $stock = MedicineStock::create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => 0,
+    ]);
+
+    $firstAppointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+    ]);
+
+    $secondAppointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+    ]);
+
+    // 0 -> -1 on first appointment dispense
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.update', $firstAppointment), [
+            'medicines' => [
+                ['name' => 'SL FOR 30 DAYS', 'category' => '0', 'size' => '30 days', 'quantity' => 1],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('admin.medicine-tracking'));
+
+    expect($stock->fresh()->quantity)->toBe(-1)
+        ->and($firstAppointment->fresh()->medicine_status)->toBeTrue();
+
+    // -1 -> -2 on second appointment dispense
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.update', $secondAppointment), [
+            'medicines' => [
+                ['name' => 'SL FOR 30 DAYS', 'category' => '0', 'size' => '30 days', 'quantity' => 1],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('admin.medicine-tracking'));
+
+    expect($stock->fresh()->quantity)->toBe(-2)
+        ->and($secondAppointment->fresh()->medicine_status)->toBeTrue();
+
+    // -2 -> -3 on medicine booking dispense
+    $readyBooking = MedicineBooking::factory()->ready()->create([
+        'patient_id' => $patient->id,
+        'fulfillment_type' => MedicineBooking::FULFILLMENT_PICKUP,
+        'medicines' => [
+            ['id' => "{$medicine->id} | {$category->id} | {$size->id}", 'label' => 'SL FOR 30 DAYS | 0 | 30 days', 'name' => 'SL FOR 30 DAYS', 'category' => '0', 'size' => '30 days', 'quantity' => 1],
+        ],
+    ]);
+
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $readyBooking), [
+            'medicines' => [
+                ['name' => 'SL FOR 30 DAYS', 'category' => '0', 'size' => '30 days', 'quantity' => 1],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('admin.medicine-tracking', ['tab' => 'bookings']));
+
+    expect($stock->fresh()->quantity)->toBe(-3)
+        ->and($readyBooking->fresh()->status)->toBe(MedicineBooking::STATUS_COMPLETED)
+        ->and($readyBooking->fresh()->stock_deducted)->toBeTrue();
 });

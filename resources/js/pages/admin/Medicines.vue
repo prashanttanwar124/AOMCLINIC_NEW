@@ -420,14 +420,18 @@ function selectVariation(variation: Medicine): void {
 }
 
 function stepTempQuantity(delta: number): void {
-    tempQuantity.value = Math.max(0, (Number(tempQuantity.value) || 0) + delta);
+    tempQuantity.value = (Number(tempQuantity.value) || 0) + delta;
 }
 
 function handleTempQuantityInput(event: InputNumberInputEvent): void {
+    if (event.value === null || event.value === '') {
+        return;
+    }
+
     const parsed = Number(event.value);
 
-    if (!Number.isNaN(parsed) && parsed >= 0) {
-        tempQuantity.value = Math.max(0, Math.trunc(parsed));
+    if (!Number.isNaN(parsed)) {
+        tempQuantity.value = Math.trunc(parsed);
     }
 }
 
@@ -444,7 +448,7 @@ function saveQuantity(medicineId: number, overrideQuantity?: number): void {
     router.patch(
         medicinesRoutes.quantity.update(medicineId).url,
         {
-            quantity: Math.max(0, nextQty),
+            quantity: Math.trunc(Number(nextQty) || 0),
         },
         {
             preserveScroll: true,
@@ -457,7 +461,7 @@ function saveQuantity(medicineId: number, overrideQuantity?: number): void {
 }
 
 function quickStepVariation(variation: Medicine, delta: number): void {
-    const nextQty = Math.max(0, variation.quantity + delta);
+    const nextQty = variation.quantity + delta;
 
     if (selectedMedicine.value?.id === variation.id) {
         tempQuantity.value = nextQty;
@@ -878,7 +882,7 @@ function getInitials(name: string): string {
 }
 
 function getStockStatusLabel(quantity: number): string {
-    if (quantity === 0) {
+    if (quantity <= 0) {
         return 'Out of stock';
     }
 
@@ -892,7 +896,7 @@ function getStockStatusLabel(quantity: number): string {
 function getStockStatusSeverity(
     quantity: number,
 ): 'danger' | 'warn' | 'success' {
-    if (quantity === 0) {
+    if (quantity <= 0) {
         return 'danger';
     }
 
@@ -1745,7 +1749,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                     <button
                                         type="button"
                                         class="qty-step-icon-btn"
-                                        :disabled="tempQuantity <= 0"
                                         title="Decrease by 1"
                                         @click="stepTempQuantity(-1)"
                                     >
@@ -1754,7 +1757,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                     <InputNumber
                                         v-model="tempQuantity"
                                         input-id="medicine-quantity"
-                                        :min="0"
                                         :use-grouping="false"
                                         fluid
                                         class="medicine-quantity-input"
@@ -1939,9 +1941,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                                 type="button"
                                                 class="mini-step-btn"
                                                 :disabled="
-                                                    variation.quantity <= 0 ||
                                                     updatingQuantityId ===
-                                                        variation.id
+                                                    variation.id
                                                 "
                                                 title="Decrease by 1"
                                                 @click="

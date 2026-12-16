@@ -624,7 +624,7 @@ test('updating medicines on an already dispensed appointment reconciles medicine
     expect($stockA->fresh()->quantity)->toBe(10)
         ->and($stockB->fresh()->quantity)->toBe(7);
 
-    // Increasing B beyond available stock fails with validation error and rolls back cleanly
+    // Increasing B beyond available stock deducts cleanly into negative stock (7 - (50 - 3) = -40)
     $this->actingAs($user)
         ->patch(route('booking.update', $appointment), [
             'chief_complaint' => 'Fever',
@@ -635,9 +635,10 @@ test('updating medicines on an already dispensed appointment reconciles medicine
             ],
             'amount' => '400.00',
         ])
-        ->assertSessionHasErrors('medicines');
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
 
-    expect($stockB->fresh()->quantity)->toBe(7);
+    expect($stockB->fresh()->quantity)->toBe(-40);
 });
 
 test('appointment update enforces 255 char max on varchar columns while allowing long text columns and requires manage patients permission', function () {

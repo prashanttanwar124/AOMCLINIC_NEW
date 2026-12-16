@@ -1575,54 +1575,6 @@ function submitBookingForm(): void {
                             />
                         </div>
 
-                        <div class="clinical-grid">
-                            <div class="clinical-item">
-                                <span class="clinical-item__icon">
-                                    <i class="pi pi-heart"></i>
-                                </span>
-                                <div class="clinical-item__body">
-                                    <span class="clinical-item__label">
-                                        Diagnosis
-                                    </span>
-                                    <p
-                                        class="clinical-item__text"
-                                        :class="{
-                                            'is-empty':
-                                                !selectedAppointment.diagnosis,
-                                        }"
-                                    >
-                                        {{
-                                            selectedAppointment.diagnosis ||
-                                            'Not specified'
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="clinical-item">
-                                <span class="clinical-item__icon">
-                                    <i class="pi pi-file-edit"></i>
-                                </span>
-                                <div class="clinical-item__body">
-                                    <span class="clinical-item__label">
-                                        Treatment Plan
-                                    </span>
-                                    <p
-                                        class="clinical-item__text"
-                                        :class="{
-                                            'is-empty':
-                                                !selectedAppointment.treatment,
-                                        }"
-                                    >
-                                        {{
-                                            selectedAppointment.treatment ||
-                                            'Not specified'
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
                         <div
                             v-if="selectedAppointment.medicationInstructions"
                             class="instructions-callout"
@@ -1961,23 +1913,6 @@ function submitBookingForm(): void {
                                                     )
                                                 "
                                             />
-                                        </div>
-
-                                        <div
-                                            v-if="
-                                                historyItem.diagnosis ||
-                                                historyItem.treatment
-                                            "
-                                            class="history-record__notes"
-                                        >
-                                            <span v-if="historyItem.diagnosis">
-                                                <strong>Diagnosis:</strong>
-                                                {{ historyItem.diagnosis }}
-                                            </span>
-                                            <span v-if="historyItem.treatment">
-                                                <strong>Treatment:</strong>
-                                                {{ historyItem.treatment }}
-                                            </span>
                                         </div>
 
                                         <div
@@ -3212,8 +3147,6 @@ function submitBookingForm(): void {
                                         <div
                                             v-if="
                                                 entry.complaints.length > 0 ||
-                                                entry.diagnosis ||
-                                                entry.treatment ||
                                                 entry.instructions
                                             "
                                             class="history-record__notes"
@@ -3224,14 +3157,6 @@ function submitBookingForm(): void {
                                             >
                                                 <strong>{{ c.label }}:</strong>
                                                 {{ c.text }}
-                                            </span>
-                                            <span v-if="entry.diagnosis">
-                                                <strong>Diagnosis:</strong>
-                                                {{ entry.diagnosis }}
-                                            </span>
-                                            <span v-if="entry.treatment">
-                                                <strong>Treatment:</strong>
-                                                {{ entry.treatment }}
                                             </span>
                                             <span v-if="entry.instructions">
                                                 <strong>Instructions:</strong>

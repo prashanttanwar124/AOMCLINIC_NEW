@@ -22,7 +22,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -722,14 +721,6 @@ class CurrentAppointmentController extends Controller
 
             if (! $stock) {
                 continue;
-            }
-
-            if ($diff > 0 && $stock->quantity < $diff) {
-                $medicineName = $stock->medicine?->name ?? 'medicine';
-
-                throw ValidationException::withMessages([
-                    'medicines' => "Insufficient stock for {$medicineName} ({$stock->quantity} available).",
-                ]);
             }
 
             $stock->update([

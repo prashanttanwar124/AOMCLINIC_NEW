@@ -515,6 +515,85 @@ const toast = useToast();
 
 const EDITABLE_KEYS = Object.keys(emptyEditable()) as EditableKey[];
 
+const VITAL_KEYS = [
+    'temperature',
+    'weight',
+    'blood_pressure',
+    'pulse_rate',
+    'spo2',
+    'medical_history',
+    'medical_history_other',
+    'notes',
+] as const;
+
+type VitalKey = (typeof VITAL_KEYS)[number];
+type VitalFields = Pick<EditableAppointment, VitalKey>;
+
+const VITAL_KEY_SET = new Set<EditableKey>(VITAL_KEYS);
+
+function extractVitals(
+    source: Partial<EditableAppointment> | null | undefined,
+): VitalFields {
+    return {
+        temperature: source?.temperature ?? '',
+        weight: source?.weight ?? '',
+        blood_pressure: source?.blood_pressure ?? '',
+        pulse_rate: source?.pulse_rate ?? '',
+        spo2: source?.spo2 ?? '',
+        medical_history: Array.isArray(source?.medical_history)
+            ? [...source.medical_history]
+            : [],
+        medical_history_other: source?.medical_history_other ?? '',
+        notes: source?.notes ?? '',
+    };
+}
+
+function cloneEditableValue(
+    key: EditableKey,
+    value: EditableAppointment[EditableKey],
+): EditableAppointment[EditableKey] {
+    if (key === 'medical_history') {
+        return Array.isArray(value) ? [...value] : [];
+    }
+
+    if (key === 'medicines') {
+        return Array.isArray(value)
+            ? value.map((item) =>
+                  typeof item === 'object' && item !== null
+                      ? { ...item }
+                      : item,
+              )
+            : [];
+    }
+
+    return value;
+}
+
+function isEditableValueEqual(
+    key: EditableKey,
+    left: EditableAppointment[EditableKey],
+    right: EditableAppointment[EditableKey],
+): boolean {
+    if (key === 'medicines' || key === 'medical_history') {
+        const leftArr = Array.isArray(left) ? left : [];
+        const rightArr = Array.isArray(right) ? right : [];
+
+        return (
+            leftArr.length === rightArr.length &&
+            JSON.stringify(leftArr) === JSON.stringify(rightArr)
+        );
+    }
+
+    if (key === 'amount') {
+        return (
+            parseAmountValue(left as string | number | null | undefined) ===
+            parseAmountValue(right as string | number | null | undefined)
+        );
+    }
+
+    return left === right;
+}
+
 const form = reactive<
     EditableAppointment & {
         errors: Record<string, string>;
@@ -527,6 +606,9 @@ const form = reactive<
 });
 
 let formDefaults: EditableAppointment = emptyEditable();
+const currentAppointmentVitals = ref<VitalFields>(extractVitals(null));
+const currentVitalsBaseline = ref<VitalFields>(extractVitals(null));
+const loadedVitalsAppointmentId = ref<number | null>(null);
 
 function parseAmountValue(
     value: string | number | null | undefined,
@@ -542,27 +624,18 @@ function parseAmountValue(
 
 const isDirty = computed(() =>
     EDITABLE_KEYS.some((key) => {
-        if (key === 'medicines' || key === 'medical_history') {
-            const current = form[key] || [];
-            const defaults = formDefaults[key] || [];
+        const currentValue =
+            isViewingPastVisitForCurrent.value && VITAL_KEY_SET.has(key)
+                ? currentAppointmentVitals.value[key as VitalKey]
+                : form[key];
 
-            if (current.length !== defaults.length) {
-                return true;
-            }
-
-            return JSON.stringify(current) !== JSON.stringify(defaults);
-        }
-
-        if (key === 'amount') {
-            return (
-                parseAmountValue(form.amount) !==
-                parseAmountValue(formDefaults.amount)
-            );
-        }
-
-        return form[key] !== formDefaults[key];
+        return !isEditableValueEqual(key, currentValue, formDefaults[key]);
     }),
 );
+
+function isVitalFieldReadOnly(key: EditableKey): boolean {
+    return isViewingPastVisitForCurrent.value && VITAL_KEY_SET.has(key);
+}
 
 function isMedicalHistoryChecked(condition: string): boolean {
     return Array.isArray(form.medical_history)
@@ -571,6 +644,10 @@ function isMedicalHistoryChecked(condition: string): boolean {
 }
 
 function toggleMedicalHistoryCondition(condition: string): void {
+    if (isVitalFieldReadOnly('medical_history')) {
+        return;
+    }
+
     const current = Array.isArray(form.medical_history)
         ? [...form.medical_history]
         : [];
@@ -589,9 +666,18 @@ function toggleMedicalHistoryCondition(condition: string): void {
 }
 
 function formData(): EditableAppointment {
-    return Object.fromEntries(
+    const base = Object.fromEntries(
         EDITABLE_KEYS.map((key) => [key, form[key]]),
     ) as EditableAppointment;
+
+    if (isViewingPastVisitForCurrent.value) {
+        return {
+            ...base,
+            ...extractVitals(currentAppointmentVitals.value),
+        };
+    }
+
+    return base;
 }
 
 const activeFormSectionIndex = ref(0);
@@ -735,6 +821,64 @@ const activeHistoryAppointment = computed<AppointmentHistoryItem | null>(() => {
     );
 });
 
+const isViewingPastVisitForCurrent = computed<boolean>(() =>
+    Boolean(
+        props.saveToCurrentAppointment &&
+            props.appointment &&
+            activeHistoryAppointmentId.value &&
+            activeHistoryAppointmentId.value !== props.appointment.id,
+    ),
+);
+
+const currentAppointmentVitalsSummary = computed<string[]>(() => {
+    if (!isViewingPastVisitForCurrent.value) {
+        return [];
+    }
+
+    const current = currentAppointmentVitals.value;
+    const parts: string[] = [];
+
+    if (current.temperature) {
+        parts.push(`Temp: ${current.temperature}`);
+    }
+
+    if (current.weight) {
+        parts.push(`Weight: ${current.weight}`);
+    }
+
+    if (current.blood_pressure) {
+        parts.push(`BP: ${current.blood_pressure}`);
+    }
+
+    if (current.pulse_rate) {
+        parts.push(`Pulse: ${current.pulse_rate}`);
+    }
+
+    if (current.spo2) {
+        parts.push(`SpO2: ${current.spo2}`);
+    }
+
+    if (
+        Array.isArray(current.medical_history) &&
+        current.medical_history.length > 0
+    ) {
+        const historyList = current.medical_history
+            .map((item) =>
+                item === 'Others' && current.medical_history_other
+                    ? `Others (${current.medical_history_other})`
+                    : item,
+            )
+            .join(', ');
+        parts.push(`History: ${historyList}`);
+    }
+
+    if (current.notes) {
+        parts.push(`Notes: ${current.notes}`);
+    }
+
+    return parts;
+});
+
 const rubricChartCounts = reactive<Record<number, number>>({});
 
 const activeRubricAppointmentId = computed<number>(
@@ -786,19 +930,123 @@ function onRubricChartCountChange(payload: {
     });
 }
 
+function resolveDefaultHistoryId(appointment: AppointmentCard): number {
+    const currentHistoryItem = sortedHistory.value.find(
+        (h) => h.id === appointment.id,
+    );
+
+    if (currentHistoryItem) {
+        return currentHistoryItem.id;
+    }
+
+    const todayHistoryItem = sortedHistory.value.find(
+        (h) => h.appointmentDate === todayIso,
+    );
+
+    return todayHistoryItem?.id ?? appointment.id;
+}
+
+function syncFormFromHistory(
+    historyApt: AppointmentHistoryItem | null,
+    options: { resetVitalsFromCurrent?: boolean } = {},
+): void {
+    if (!historyApt) {
+        return;
+    }
+
+    const baseDefaults =
+        props.saveToCurrentAppointment && props.appointment
+            ? props.appointment.editable
+            : historyApt.editable;
+
+    formDefaults = {
+        ...emptyEditable(),
+        ...baseDefaults,
+        medical_history: Array.isArray(baseDefaults.medical_history)
+            ? [...baseDefaults.medical_history]
+            : [],
+    };
+
+    const currentAppointmentId = props.appointment?.id ?? null;
+    let vitalsOverride: VitalFields | null = null;
+
+    if (props.saveToCurrentAppointment && props.appointment) {
+        const isNewOrReset =
+            options.resetVitalsFromCurrent ||
+            loadedVitalsAppointmentId.value !== currentAppointmentId;
+
+        if (isNewOrReset) {
+            const freshCurrentVitals = extractVitals(
+                props.appointment.editable,
+            );
+            currentAppointmentVitals.value = freshCurrentVitals;
+            currentVitalsBaseline.value = extractVitals(
+                props.appointment.editable,
+            );
+            loadedVitalsAppointmentId.value = currentAppointmentId;
+        }
+
+        if (historyApt.id === currentAppointmentId) {
+            vitalsOverride = extractVitals(currentAppointmentVitals.value);
+        }
+    } else {
+        loadedVitalsAppointmentId.value = null;
+    }
+
+    Object.assign(
+        form,
+        emptyEditable(),
+        historyApt.editable,
+        {
+            medical_history: Array.isArray(historyApt.editable.medical_history)
+                ? [...historyApt.editable.medical_history]
+                : [],
+        },
+        vitalsOverride ?? {},
+    );
+    form.errors = {};
+}
+
+watch(
+    () => props.visible,
+    (visible) => {
+        if (!visible) {
+            loadedVitalsAppointmentId.value = null;
+
+            return;
+        }
+
+        if (!props.appointment) {
+            return;
+        }
+
+        const defaultHistoryId = resolveDefaultHistoryId(props.appointment);
+        activeFormSectionIndex.value = 0;
+
+        if (activeHistoryAppointmentId.value !== defaultHistoryId) {
+            loadedVitalsAppointmentId.value = null;
+            activeHistoryAppointmentId.value = defaultHistoryId;
+        } else {
+            syncFormFromHistory(activeHistoryAppointment.value, {
+                resetVitalsFromCurrent: true,
+            });
+        }
+    },
+);
+
 watch(
     () => props.appointment,
     (appointment, oldAppointment) => {
         if (!appointment) {
+            loadedVitalsAppointmentId.value = null;
+
             return;
         }
 
         if (appointment.id !== oldAppointment?.id) {
-            const todayHistoryItem = sortedHistory.value.find(
-                (h) => h.appointmentDate === todayIso,
-            );
+            loadedVitalsAppointmentId.value = null;
             activeHistoryAppointmentId.value =
-                todayHistoryItem?.id ?? appointment.id;
+                resolveDefaultHistoryId(appointment);
             activeFormSectionIndex.value = 0;
         }
     },
@@ -812,37 +1060,80 @@ watch(
             return;
         }
 
-        if (historyApt.id === oldHistoryApt?.id && isDirty.value) {
+        const currentAppointmentId = props.appointment?.id ?? null;
+
+        if (historyApt.id === oldHistoryApt?.id) {
+            const baseDefaults =
+                props.saveToCurrentAppointment && props.appointment
+                    ? props.appointment.editable
+                    : historyApt.editable;
+
+            if (props.saveToCurrentAppointment && props.appointment) {
+                for (const vitalKey of VITAL_KEYS) {
+                    const incomingVital = cloneEditableValue(
+                        vitalKey,
+                        props.appointment.editable[vitalKey],
+                    );
+
+                    if (
+                        isEditableValueEqual(
+                            vitalKey,
+                            currentAppointmentVitals.value[vitalKey],
+                            currentVitalsBaseline.value[vitalKey],
+                        )
+                    ) {
+                        (
+                            currentAppointmentVitals.value as Record<
+                                VitalKey,
+                                unknown
+                            >
+                        )[vitalKey] = incomingVital;
+                    }
+
+                    (currentVitalsBaseline.value as Record<VitalKey, unknown>)[
+                        vitalKey
+                    ] = cloneEditableValue(
+                        vitalKey,
+                        props.appointment.editable[vitalKey],
+                    );
+                }
+            }
+
             for (const key of EDITABLE_KEYS) {
-                if (form[key] === formDefaults[key]) {
+                if (
+                    isViewingPastVisitForCurrent.value &&
+                    VITAL_KEY_SET.has(key)
+                ) {
                     (form as Record<EditableKey, unknown>)[key] =
-                        historyApt.editable[key];
+                        cloneEditableValue(key, historyApt.editable[key]);
+                    (formDefaults as Record<EditableKey, unknown>)[key] =
+                        cloneEditableValue(key, baseDefaults[key]);
+
+                    continue;
+                }
+
+                if (isEditableValueEqual(key, form[key], formDefaults[key])) {
+                    (form as Record<EditableKey, unknown>)[key] =
+                        cloneEditableValue(key, historyApt.editable[key]);
                 }
 
                 (formDefaults as Record<EditableKey, unknown>)[key] =
-                    historyApt.editable[key];
+                    cloneEditableValue(key, baseDefaults[key]);
             }
 
             return;
         }
 
-        const baseDefaults =
-            props.saveToCurrentAppointment && props.appointment
-                ? props.appointment.editable
-                : historyApt.editable;
-        formDefaults = {
-            ...emptyEditable(),
-            ...baseDefaults,
-            medical_history: Array.isArray(baseDefaults.medical_history)
-                ? [...baseDefaults.medical_history]
-                : [],
-        };
-        Object.assign(form, emptyEditable(), historyApt.editable, {
-            medical_history: Array.isArray(historyApt.editable.medical_history)
-                ? [...historyApt.editable.medical_history]
-                : [],
-        });
-        form.errors = {};
+        if (
+            props.saveToCurrentAppointment &&
+            currentAppointmentId !== null &&
+            oldHistoryApt?.id === currentAppointmentId &&
+            loadedVitalsAppointmentId.value === currentAppointmentId
+        ) {
+            currentAppointmentVitals.value = extractVitals(form);
+        }
+
+        syncFormFromHistory(historyApt);
     },
     { immediate: true },
 );
@@ -1362,17 +1653,14 @@ function formatToken(sequence: number): string {
                         >Patient Appointments History</span
                     >
                     <span
-                        v-if="
-                            props.saveToCurrentAppointment &&
-                            activeHistoryAppointmentId &&
-                            activeHistoryAppointmentId !== props.appointment.id
-                        "
+                        v-if="isViewingPastVisitForCurrent"
                         class="history-save-target-badge"
                     >
                         <i class="pi pi-info-circle"></i>
                         Viewing past visit ({{
                             activeHistoryAppointment?.appointmentDateLabel
-                        }}) — edits will save to Today's Appointment
+                        }}) — edits save to Today's Appointment (current vitals
+                        kept)
                     </span>
                 </div>
                 <AdminScroller
@@ -1525,6 +1813,51 @@ function formatToken(sequence: number): string {
                                 </span>
                             </header>
 
+                            <div
+                                v-if="
+                                    isViewingPastVisitForCurrent &&
+                                    activeFormSection.title ===
+                                        'Vitals & Basic Info'
+                                "
+                                class="vitals-current-notice"
+                            >
+                                <div class="vitals-current-notice__row">
+                                    <div class="vitals-current-notice__title">
+                                        <i class="pi pi-info-circle"></i>
+                                        Viewing past visit ({{
+                                            activeHistoryAppointment?.appointmentDateLabel
+                                        }}) vitals (read-only) — Today's vitals
+                                        will be saved.
+                                    </div>
+                                    <button
+                                        v-if="props.appointment"
+                                        type="button"
+                                        class="vitals-current-notice__action"
+                                        @click="
+                                            activeHistoryAppointmentId =
+                                                props.appointment.id
+                                        "
+                                    >
+                                        Edit Today's Vitals
+                                    </button>
+                                </div>
+                                <div
+                                    v-if="
+                                        currentAppointmentVitalsSummary.length
+                                    "
+                                    class="vitals-current-notice__past"
+                                >
+                                    <strong>
+                                        Today's vitals (will be saved):
+                                    </strong>
+                                    {{
+                                        currentAppointmentVitalsSummary.join(
+                                            ' · ',
+                                        )
+                                    }}
+                                </div>
+                            </div>
+
                             <div class="booking-form-grid">
                                 <div
                                     v-for="field in activeFormSection.fields"
@@ -1589,6 +1922,9 @@ function formatToken(sequence: number): string {
                                         v-model="form[field.key] as string"
                                         rows="4"
                                         auto-resize
+                                        :disabled="
+                                            isVitalFieldReadOnly(field.key)
+                                        "
                                         :invalid="
                                             Boolean(fieldError(field.key))
                                         "
@@ -1615,6 +1951,11 @@ function formatToken(sequence: number): string {
                                                             condition,
                                                         ),
                                                 }"
+                                                :disabled="
+                                                    isVitalFieldReadOnly(
+                                                        field.key,
+                                                    )
+                                                "
                                                 :aria-pressed="
                                                     isMedicalHistoryChecked(
                                                         condition,
@@ -1654,6 +1995,11 @@ function formatToken(sequence: number): string {
                                                 id="field-medical_history_other"
                                                 v-model="
                                                     form.medical_history_other as string
+                                                "
+                                                :disabled="
+                                                    isVitalFieldReadOnly(
+                                                        'medical_history_other',
+                                                    )
                                                 "
                                                 placeholder="Specify other medical history..."
                                                 @update:model-value="
@@ -1766,6 +2112,9 @@ function formatToken(sequence: number): string {
                                         v-else
                                         :id="`field-${field.key}`"
                                         v-model="form[field.key] as string"
+                                        :disabled="
+                                            isVitalFieldReadOnly(field.key)
+                                        "
                                         :invalid="
                                             Boolean(fieldError(field.key))
                                         "
@@ -2427,6 +2776,65 @@ function formatToken(sequence: number): string {
     border: 1px solid color-mix(in srgb, var(--p-primary-500) 30%, transparent);
 }
 
+.vitals-current-notice {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-bottom: 0.9rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 28%, transparent);
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 7%,
+        var(--surface-card)
+    );
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--text-color);
+}
+
+.vitals-current-notice__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.vitals-current-notice__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+    color: var(--p-primary-700);
+}
+
+.vitals-current-notice__action {
+    flex-shrink: 0;
+    border: 1px solid color-mix(in srgb, var(--p-primary-500) 40%, transparent);
+    background: var(--surface-card);
+    color: var(--p-primary-700);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.22rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.vitals-current-notice__action:hover {
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 12%,
+        var(--surface-card)
+    );
+}
+
+.vitals-current-notice__past {
+    color: var(--text-color-secondary);
+}
+
 .history-chip__today-badge {
     display: inline-block;
     margin-left: 0.35rem;
@@ -2787,9 +3195,14 @@ function formatToken(sequence: number): string {
     transition: all 0.15s ease;
 }
 
-.modal-med-history-chip:hover {
+.modal-med-history-chip:hover:not(:disabled) {
     border-color: var(--p-primary-400);
     background: var(--surface-card);
+}
+
+.modal-med-history-chip:disabled {
+    cursor: default;
+    opacity: 0.78;
 }
 
 .modal-med-history-chip.is-selected {

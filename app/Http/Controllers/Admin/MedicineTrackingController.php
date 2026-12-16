@@ -21,7 +21,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -344,12 +343,6 @@ class MedicineTrackingController extends Controller
                     $quantityReduction = (int) $item['quantity'];
                     $existingReduction = $existingQuantities[$idKey] ?? 0;
                     $diff = $quantityReduction - $existingReduction;
-
-                    if ($diff > 0 && $stock->quantity < $diff) {
-                        throw ValidationException::withMessages([
-                            'medicines' => "Insufficient stock for {$item['name']} ({$stock->quantity} available).",
-                        ]);
-                    }
 
                     if ($diff !== 0) {
                         $stock->update([

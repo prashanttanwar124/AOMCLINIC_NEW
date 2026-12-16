@@ -481,3 +481,34 @@ test('storing existing medicine variation updates quantity without resetting qua
         ->and($stock->quantity_reduction)->toBe(3)
         ->and(Medicine::where('name', 'Arnica')->count())->toBe(1);
 });
+
+test('staff can adjust negative medicine stock quantities and view them as out of stock', function () {
+    $user = User::factory()->create();
+    $category = Category::factory()->create(['name' => '0']);
+    $size = Size::factory()->create(['name' => '30 days']);
+    $medicine = Medicine::factory()->create(['name' => 'SL FOR 30 DAYS']);
+
+    $stock = MedicineStock::factory()->create([
+        'medicine_id' => $medicine->id,
+        'category_id' => $category->id,
+        'size_id' => $size->id,
+        'quantity' => -2,
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('admin.medicines.quantity.update', $stock), [
+            'quantity' => -1,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($stock->fresh()->quantity)->toBe(-1);
+
+    $this->actingAs($user)
+        ->get(route('admin.medicines', ['stock_status' => 'out_of_stock']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.outOfStockCount', 1)
+            ->where('medicines.data.0.variations.0.quantity', -1)
+        );
+});
