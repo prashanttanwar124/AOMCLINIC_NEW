@@ -7,7 +7,6 @@ import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import Divider from 'primevue/divider';
 import InputNumber from 'primevue/inputnumber';
-import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
@@ -30,6 +29,8 @@ import {
 import { search as searchMedicinesRoute } from '@/routes/admin/medicines';
 
 type DispensedMedicine = {
+    id: string;
+    label: string;
     name: string;
     category: string;
     size: string;
@@ -61,10 +62,11 @@ const FORM_SECTIONS: FormSection[] = [
         icon: 'pi pi-clipboard',
         errorKeys: [
             'medicines',
+            'medication_instructions',
+            'staff_notes',
             'days_prescription',
             'follow_up_date',
             'amount',
-            'medication_instructions',
         ],
     },
     {
@@ -75,9 +77,9 @@ const FORM_SECTIONS: FormSection[] = [
     },
     {
         key: 'delivery',
-        title: 'Delivery & Notes',
+        title: 'Delivery & Courier',
         icon: 'pi pi-truck',
-        errorKeys: ['delivery_address', 'staff_notes'],
+        errorKeys: ['delivery_address'],
     },
 ];
 
@@ -126,7 +128,6 @@ const confirmCancelStep = ref(false);
 
 let fetchToken = 0;
 
-const quickAddValue = ref<MedicineSearchOption | string | null>(null);
 const medicineSuggestions = ref<MedicineSearchOption[]>([]);
 
 const dispenseForm = reactive<{
@@ -243,13 +244,6 @@ const filteredHistory = computed(() => {
         return haystack.includes(query);
     });
 });
-
-const totalMedicineUnits = computed(() =>
-    dispenseForm.medicines.reduce(
-        (sum, med) => sum + Math.max(1, Number(med.quantity || 1)),
-        0,
-    ),
-);
 
 function formatDate(dateStr: string): string {
     const parsed = parseIsoDate(dateStr);
@@ -380,7 +374,8 @@ function sectionHasData(section: FormSection): boolean {
             dispenseForm.medicines.length > 0 ||
             Boolean(dispenseForm.days_prescription) ||
             dispenseForm.amount !== null ||
-            Boolean(dispenseForm.medication_instructions.trim())
+            Boolean(dispenseForm.medication_instructions.trim()) ||
+            Boolean(dispenseForm.staff_notes.trim())
         );
     }
 
@@ -394,9 +389,7 @@ function sectionHasData(section: FormSection): boolean {
 
     if (section.key === 'delivery') {
         return Boolean(
-            dispenseForm.delivery_address.trim() ||
-                dispenseForm.staff_notes.trim() ||
-                current?.courierParcelId,
+            dispenseForm.delivery_address.trim() || current?.courierParcelId,
         );
     }
 
@@ -480,13 +473,76 @@ function handleAmountInput(event: {
     dispenseForm.amount = Number.isNaN(parsed) ? null : parsed;
 }
 
+function buildMedicineLabel(
+    name: string,
+    category: string,
+    size: string,
+): string {
+    return [name.trim().toUpperCase(), category.trim(), size.trim()]
+        .filter((part) => part !== '')
+        .join(' | ');
+}
+
+function normalizeMedicineItem(
+    raw:
+        | DispensedMedicine
+        | MedicineSearchOption
+        | ClinicalHistoryMedicine
+        | string,
+): DispensedMedicine | null {
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+
+        if (!trimmed) {
+            return null;
+        }
+
+        const parts = trimmed.split('|').map((part) => part.trim());
+        const name = parts[0] || trimmed;
+        const category = parts[1] || '';
+        const size = parts[2] || '';
+
+        return {
+            id: trimmed,
+            label: trimmed,
+            name,
+            category,
+            size,
+            quantity: 1,
+        };
+    }
+
+    const name = (raw.name || raw.label || '').trim();
+
+    if (!name) {
+        return null;
+    }
+
+    const category = (raw.category || '').trim();
+    const size = (
+        ('sizeName' in raw ? raw.sizeName : raw.size) ||
+        ''
+    ).trim();
+    const label =
+        (raw.label || '').trim() || buildMedicineLabel(name, category, size);
+    const id = String(raw.id || label).trim() || label;
+    const quantity =
+        'quantity' in raw ? Math.max(1, Number(raw.quantity || 1)) : 1;
+
+    return {
+        id,
+        label,
+        name,
+        category,
+        size,
+        quantity,
+    };
+}
+
 function hydrateForm(booking: DeskMedicineBooking): void {
-    dispenseForm.medicines = (booking.medicines ?? []).map((med) => ({
-        name: med.name || med.label,
-        category: med.category || '',
-        size: med.size || '',
-        quantity: Math.max(1, Number(med.quantity || 1)),
-    }));
+    dispenseForm.medicines = (booking.medicines ?? [])
+        .map((med) => normalizeMedicineItem(med))
+        .filter((med): med is DispensedMedicine => med !== null);
     const defaultDays = booking.daysPrescription ?? booking.requestedDays ?? null;
     dispenseForm.days_prescription = defaultDays;
     dispenseForm.follow_up_date =
@@ -510,7 +566,6 @@ function hydrateForm(booking: DeskMedicineBooking): void {
     dispenseForm.staff_notes = booking.staffNotes ?? '';
     dispenseForm.errors = {};
     confirmCancelStep.value = false;
-    quickAddValue.value = null;
 }
 
 async function loadBookingDetails(bookingId: number): Promise<void> {
@@ -599,6 +654,36 @@ function medicineKey(name: string, category: string, size: string): string {
     return `${name.trim().toLowerCase()}|${category.trim().toLowerCase()}|${size.trim().toLowerCase()}`;
 }
 
+const medicinesChips = computed<DispensedMedicine[]>({
+    get: () => dispenseForm.medicines,
+    set: (
+        value: Array<DispensedMedicine | MedicineSearchOption | string>,
+    ) => {
+        const seen = new Set<string>();
+        const normalized: DispensedMedicine[] = [];
+
+        for (const item of value) {
+            const med = normalizeMedicineItem(item);
+
+            if (!med) {
+                continue;
+            }
+
+            const key = medicineKey(med.name, med.category, med.size);
+
+            if (seen.has(key)) {
+                continue;
+            }
+
+            seen.add(key);
+            normalized.push(med);
+        }
+
+        dispenseForm.medicines = normalized;
+        clearFieldError('medicines');
+    },
+});
+
 async function searchMedicines(event: { query: string }): Promise<void> {
     const query = event.query.trim();
 
@@ -612,78 +697,38 @@ async function searchMedicines(event: { query: string }): Promise<void> {
     }
 }
 
-function onQuickMedicineSelected(event: {
-    value: MedicineSearchOption;
-}): void {
-    const picked = event.value;
+function addSingleMedicineFromHistory(med: ClinicalHistoryMedicine): void {
+    const normalized = normalizeMedicineItem(med);
 
-    if (!picked || !picked.name) {
+    if (!normalized) {
         return;
     }
 
     const key = medicineKey(
-        picked.name,
-        picked.category || '',
-        picked.sizeName || '',
+        normalized.name,
+        normalized.category,
+        normalized.size,
     );
-    const existing = dispenseForm.medicines.find(
+    const exists = dispenseForm.medicines.some(
         (m) => medicineKey(m.name, m.category, m.size) === key,
     );
 
-    if (existing) {
-        existing.quantity += 1;
-    } else {
-        dispenseForm.medicines.push({
-            name: picked.name,
-            category: picked.category || '',
-            size: picked.sizeName || '',
-            quantity: 1,
-        });
-    }
-
-    clearFieldError('medicines');
-    quickAddValue.value = null;
-}
-
-function removeMedicineRow(index: number): void {
-    dispenseForm.medicines.splice(index, 1);
-    clearFieldError('medicines');
-}
-
-function addSingleMedicineFromHistory(med: ClinicalHistoryMedicine): void {
-    const name = (med.name || med.label || '').trim();
-
-    if (!name) {
-        return;
-    }
-
-    const key = medicineKey(name, med.category || '', med.size || '');
-    const existing = dispenseForm.medicines.find(
-        (m) => medicineKey(m.name, m.category, m.size) === key,
-    );
-
-    if (existing) {
-        existing.quantity += 1;
+    if (exists) {
         pushToast(toast, {
             type: 'info',
-            message: `Increased ${name} qty to ${existing.quantity}.`,
+            message: `${normalized.label} is already added.`,
         });
 
         return;
     }
 
-    dispenseForm.medicines.push({
-        name,
-        category: med.category || '',
-        size: med.size || '',
-        quantity: Math.max(1, med.quantity || 1),
-    });
+    dispenseForm.medicines = [...dispenseForm.medicines, normalized];
     clearFieldError('medicines');
     activeSectionIndex.value = 0;
 
     pushToast(toast, {
         type: 'success',
-        message: `Added ${med.label || name}.`,
+        message: `Added ${normalized.label}.`,
     });
 }
 
@@ -692,30 +737,37 @@ function repeatFromHistory(entry: ClinicalHistoryEntry): void {
         return;
     }
 
-    let addedCount = 0;
+    const existingKeys = new Set(
+        dispenseForm.medicines.map((m) =>
+            medicineKey(m.name, m.category, m.size),
+        ),
+    );
+    const toAdd: DispensedMedicine[] = [];
 
     for (const med of entry.medicines) {
-        const name = (med.name || med.label || '').trim();
+        const normalized = normalizeMedicineItem(med);
 
-        if (!name) {
+        if (!normalized) {
             continue;
         }
 
-        const key = medicineKey(name, med.category || '', med.size || '');
-        const exists = dispenseForm.medicines.some(
-            (m) => medicineKey(m.name, m.category, m.size) === key,
+        const key = medicineKey(
+            normalized.name,
+            normalized.category,
+            normalized.size,
         );
 
-        if (!exists) {
-            dispenseForm.medicines.push({
-                name,
-                category: med.category || '',
-                size: med.size || '',
-                quantity: Math.max(1, med.quantity || 1),
-            });
-            addedCount += 1;
+        if (!existingKeys.has(key)) {
+            toAdd.push(normalized);
+            existingKeys.add(key);
         }
     }
+
+    if (toAdd.length > 0) {
+        dispenseForm.medicines = [...dispenseForm.medicines, ...toAdd];
+    }
+
+    const addedCount = toAdd.length;
 
     if (entry.daysPrescription && !dispenseForm.days_prescription) {
         onPrescriptionDaysChange(entry.daysPrescription);
@@ -1217,7 +1269,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                             </div>
 
                             <div class="booking-form-grid">
-                                <!-- Medicines Picker + Table -->
+                                <!-- Prescribed Medicines (Multiple) — 1:1 Match with AppointmentDetailsDialog -->
                                 <div
                                     class="booking-field booking-field--wide"
                                     :class="{
@@ -1228,23 +1280,26 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                 >
                                     <div class="booking-field__label-row">
                                         <label for="mb_dialog_medicines">
-                                            Medicines
+                                            Prescribed Medicines (Multiple)
                                         </label>
                                     </div>
 
                                     <AutoComplete
                                         input-id="mb_dialog_medicines"
-                                        v-model="quickAddValue"
+                                        v-model="medicinesChips"
                                         :suggestions="medicineSuggestions"
-                                        option-label="label"
+                                        multiple
                                         dropdown
                                         fluid
+                                        force-selection
+                                        option-label="label"
+                                        data-key="id"
                                         :invalid="
                                             Boolean(fieldError('medicines'))
                                         "
                                         placeholder="Search medicine name, potency (200C), or size (30ml)..."
+                                        class="w-full"
                                         @complete="searchMedicines"
-                                        @option-select="onQuickMedicineSelected"
                                     >
                                         <template #option="slotProps">
                                             <div class="mb-suggestion-row">
@@ -1280,136 +1335,96 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                         <i class="pi pi-exclamation-circle"></i>
                                         {{ fieldError('medicines') }}
                                     </small>
+                                </div>
 
-                                    <div
-                                        v-if="
-                                            dispenseForm.medicines.length === 0
+                                <!-- Medication Instructions -->
+                                <div
+                                    class="booking-field booking-field--wide"
+                                    :class="{
+                                        'booking-field--error': Boolean(
+                                            fieldError(
+                                                'medication_instructions',
+                                            ),
+                                        ),
+                                    }"
+                                >
+                                    <div class="booking-field__label-row">
+                                        <label for="mb_dialog_instructions">
+                                            Medication Instructions
+                                        </label>
+                                    </div>
+                                    <Textarea
+                                        id="mb_dialog_instructions"
+                                        v-model="
+                                            dispenseForm.medication_instructions
                                         "
-                                        class="mb-empty-meds"
+                                        rows="3"
+                                        auto-resize
+                                        :invalid="
+                                            Boolean(
+                                                fieldError(
+                                                    'medication_instructions',
+                                                ),
+                                            )
+                                        "
+                                        placeholder="e.g. 4 pills twice daily before meals..."
+                                        @update:model-value="
+                                            clearFieldError(
+                                                'medication_instructions',
+                                            )
+                                        "
+                                    />
+                                    <small
+                                        v-if="
+                                            fieldError(
+                                                'medication_instructions',
+                                            )
+                                        "
+                                        class="booking-field__error"
                                     >
-                                        <i class="pi pi-inbox"></i>
-                                        <span>
-                                            No medicines added yet — search
-                                            above or click
-                                            <strong>Repeat Rx</strong> from
-                                            Medicine History.
-                                        </span>
-                                    </div>
+                                        <i class="pi pi-exclamation-circle"></i>
+                                        {{
+                                            fieldError(
+                                                'medication_instructions',
+                                            )
+                                        }}
+                                    </small>
+                                </div>
 
-                                    <div v-else class="mb-med-table-wrap">
-                                        <table class="mb-med-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>Medicine</th>
-                                                    <th style="width: 10rem">
-                                                        Potency / Size
-                                                    </th>
-                                                    <th style="width: 7.5rem">
-                                                        Qty
-                                                    </th>
-                                                    <th
-                                                        style="width: 2.5rem"
-                                                        class="text-center"
-                                                    ></th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr
-                                                    v-for="(
-                                                        med, idx
-                                                    ) in dispenseForm.medicines"
-                                                    :key="idx"
-                                                >
-                                                    <td>
-                                                        <div
-                                                            class="mb-med-name-row"
-                                                        >
-                                                            <span
-                                                                class="mb-med-index"
-                                                            >
-                                                                {{ idx + 1 }}
-                                                            </span>
-                                                            <strong
-                                                                class="mb-med-name"
-                                                            >
-                                                                {{ med.name }}
-                                                            </strong>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <div
-                                                            class="mb-med-tags"
-                                                        >
-                                                            <Tag
-                                                                v-if="
-                                                                    med.category
-                                                                "
-                                                                :value="
-                                                                    med.category
-                                                                "
-                                                                severity="secondary"
-                                                                class="mb-tag"
-                                                            />
-                                                            <Tag
-                                                                v-if="med.size"
-                                                                :value="
-                                                                    med.size
-                                                                "
-                                                                severity="contrast"
-                                                                class="mb-tag"
-                                                            />
-                                                            <span
-                                                                v-if="
-                                                                    !med.category &&
-                                                                    !med.size
-                                                                "
-                                                                class="mb-muted-inline"
-                                                            >
-                                                                —
-                                                            </span>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <div
-                                                            class="mb-qty-stepper"
-                                                        >
-                                                            <InputNumber
-                                                                v-model="
-                                                                    med.quantity
-                                                                "
-                                                                :min="1"
-                                                                :max="999"
-                                                                :use-grouping="
-                                                                    false
-                                                                "
-                                                                show-buttons
-                                                                button-layout="horizontal"
-                                                                increment-button-icon="pi pi-plus"
-                                                                decrement-button-icon="pi pi-minus"
-                                                                fluid
-                                                            />
-                                                        </div>
-                                                    </td>
-                                                    <td class="text-center">
-                                                        <Button
-                                                            type="button"
-                                                            icon="pi pi-trash"
-                                                            severity="danger"
-                                                            text
-                                                            rounded
-                                                            size="small"
-                                                            aria-label="Remove medicine"
-                                                            @click="
-                                                                removeMedicineRow(
-                                                                    idx,
-                                                                )
-                                                            "
-                                                        />
-                                                    </td>
-                                                </tr>
-                                            </tbody>
-                                        </table>
+                                <!-- Doctor Note (for Medicine Tracking) -->
+                                <div
+                                    class="booking-field booking-field--wide"
+                                    :class="{
+                                        'booking-field--error': Boolean(
+                                            fieldError('staff_notes'),
+                                        ),
+                                    }"
+                                >
+                                    <div class="booking-field__label-row">
+                                        <label for="mb_dialog_staff_notes">
+                                            Doctor Note (for Medicine Tracking)
+                                        </label>
                                     </div>
+                                    <Textarea
+                                        id="mb_dialog_staff_notes"
+                                        v-model="dispenseForm.staff_notes"
+                                        rows="3"
+                                        auto-resize
+                                        :invalid="
+                                            Boolean(fieldError('staff_notes'))
+                                        "
+                                        placeholder="Internal note for Medicine Tracking / Pharmacy (not shown to patient)..."
+                                        @update:model-value="
+                                            clearFieldError('staff_notes')
+                                        "
+                                    />
+                                    <small
+                                        v-if="fieldError('staff_notes')"
+                                        class="booking-field__error"
+                                    >
+                                        <i class="pi pi-exclamation-circle"></i>
+                                        {{ fieldError('staff_notes') }}
+                                    </small>
                                 </div>
 
                                 <!-- Prescription Days -->
@@ -1539,7 +1554,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     </small>
                                 </div>
 
-                                <!-- Amount -->
+                                <!-- Fee / Amount -->
                                 <div
                                     class="booking-field"
                                     :class="{
@@ -1550,8 +1565,12 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                 >
                                     <div class="booking-field__label-row">
                                         <label for="mb_dialog_amount">
-                                            Amount (₹)
-                                            <span class="booking-field__required">*</span>
+                                            Fee / Amount
+                                            <span
+                                                class="booking-field__required"
+                                            >
+                                                *
+                                            </span>
                                         </label>
                                     </div>
                                     <InputNumber
@@ -1576,77 +1595,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     >
                                         <i class="pi pi-exclamation-circle"></i>
                                         {{ fieldError('amount') }}
-                                    </small>
-                                </div>
-
-                                <!-- Internal Counter Note (Quick Access) -->
-                                <div class="booking-field">
-                                    <div class="booking-field__label-row">
-                                        <label for="mb_dialog_quick_staff_note">
-                                            Internal Counter Note
-                                        </label>
-                                    </div>
-                                    <InputText
-                                        id="mb_dialog_quick_staff_note"
-                                        v-model="dispenseForm.staff_notes"
-                                        placeholder="Handoff note for counter / pharmacy..."
-                                        @update:model-value="
-                                            clearFieldError('staff_notes')
-                                        "
-                                    />
-                                </div>
-
-                                <!-- Medication Instructions -->
-                                <div
-                                    class="booking-field booking-field--wide"
-                                    :class="{
-                                        'booking-field--error': Boolean(
-                                            fieldError(
-                                                'medication_instructions',
-                                            ),
-                                        ),
-                                    }"
-                                >
-                                    <div class="booking-field__label-row">
-                                        <label for="mb_dialog_instructions">
-                                            Medication Instructions
-                                        </label>
-                                    </div>
-                                    <Textarea
-                                        id="mb_dialog_instructions"
-                                        v-model="
-                                            dispenseForm.medication_instructions
-                                        "
-                                        rows="3"
-                                        auto-resize
-                                        :invalid="
-                                            Boolean(
-                                                fieldError(
-                                                    'medication_instructions',
-                                                ),
-                                            )
-                                        "
-                                        placeholder="e.g. 4 pills twice daily before meals..."
-                                        @update:model-value="
-                                            clearFieldError(
-                                                'medication_instructions',
-                                            )
-                                        "
-                                    />
-                                    <small
-                                        v-if="
-                                            fieldError(
-                                                'medication_instructions',
-                                            )
-                                        "
-                                        class="booking-field__error"
-                                    >
-                                        <i class="pi pi-exclamation-circle"></i>
-                                        {{
-                                            fieldError(
-                                                'medication_instructions',
-                                            )
-                                        }}
                                     </small>
                                 </div>
                             </div>
@@ -1841,10 +1789,10 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                             </div>
                         </div>
 
-                        <!-- TAB 3: DELIVERY & NOTES -->
+                        <!-- TAB 3: DELIVERY & COURIER -->
                         <div v-else class="booking-form-card">
                             <header class="booking-form-card__header">
-                                <h4>Delivery &amp; Notes</h4>
+                                <h4>Delivery &amp; Courier</h4>
                                 <Tag
                                     :value="activeBooking.fulfillmentLabel"
                                     :severity="
@@ -1949,41 +1897,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     >
                                         <i class="pi pi-exclamation-circle"></i>
                                         {{ fieldError('delivery_address') }}
-                                    </small>
-                                </div>
-
-                                <div
-                                    class="booking-field booking-field--wide"
-                                    :class="{
-                                        'booking-field--error': Boolean(
-                                            fieldError('staff_notes'),
-                                        ),
-                                    }"
-                                >
-                                    <div class="booking-field__label-row">
-                                        <label for="mb_dialog_staff_notes">
-                                            Internal Note for Counter / Pharmacy
-                                        </label>
-                                    </div>
-                                    <Textarea
-                                        id="mb_dialog_staff_notes"
-                                        v-model="dispenseForm.staff_notes"
-                                        rows="3"
-                                        auto-resize
-                                        :invalid="
-                                            Boolean(fieldError('staff_notes'))
-                                        "
-                                        placeholder="Internal handoff note (not shown to patient)..."
-                                        @update:model-value="
-                                            clearFieldError('staff_notes')
-                                        "
-                                    />
-                                    <small
-                                        v-if="fieldError('staff_notes')"
-                                        class="booking-field__error"
-                                    >
-                                        <i class="pi pi-exclamation-circle"></i>
-                                        {{ fieldError('staff_notes') }}
                                     </small>
                                 </div>
                             </div>
@@ -2297,9 +2210,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                 ? 'medicine'
                                 : 'medicines'
                         }}
-                        <template v-if="totalMedicineUnits > 0">
-                            ({{ totalMedicineUnits }} qty)
-                        </template>
                         <template v-if="dispenseForm.days_prescription">
                             · {{ dispenseForm.days_prescription }} days
                         </template>
@@ -3112,7 +3022,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     color: var(--text-color-secondary);
 }
 
-/* Medicines Picker & Table */
+/* Medicines Picker */
 .mb-suggestion-row {
     display: flex;
     align-items: center;
@@ -3124,104 +3034,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 .mb-suggestion-row__label {
     font-weight: 700;
     font-size: 0.85rem;
-}
-
-.mb-empty-meds {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.55rem;
-    padding: 1rem 0.9rem;
-    border: 1px dashed var(--surface-border);
-    border-radius: 8px;
-    background: var(--surface-50);
-    color: var(--text-color-secondary);
-    font-size: 0.84rem;
-}
-
-.mb-med-table-wrap {
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    overflow-x: auto;
-    background: var(--surface-card);
-}
-
-.mb-med-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.mb-med-table th {
-    padding: 0.5rem 0.75rem;
-    text-align: left;
-    font-size: 0.71rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-color-secondary);
-    background: var(--surface-50);
-    border-bottom: 1px solid var(--surface-border);
-}
-
-.mb-med-table td {
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    vertical-align: middle;
-}
-
-.mb-med-table tbody tr:last-child td {
-    border-bottom: none;
-}
-
-.mb-med-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.mb-med-index {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.4rem;
-    height: 1.4rem;
-    border-radius: 999px;
-    background: var(--surface-100);
-    color: var(--text-color-secondary);
-    font-size: 0.74rem;
-    font-weight: 700;
-    flex-shrink: 0;
-}
-
-.mb-med-name {
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-.mb-med-tags {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    flex-wrap: wrap;
-}
-
-.mb-tag {
-    font-size: 0.7rem !important;
-    padding: 0.14rem 0.45rem !important;
-    white-space: nowrap;
-}
-
-.mb-qty-stepper :deep(.p-inputnumber-input) {
-    text-align: center;
-    padding: 0.35rem 0.25rem;
-    font-size: 0.84rem;
-    width: 2.5rem;
-}
-
-.mb-qty-stepper :deep(.p-inputnumber-button) {
-    width: 1.85rem;
-    padding: 0;
 }
 
 .mb-day-pills {

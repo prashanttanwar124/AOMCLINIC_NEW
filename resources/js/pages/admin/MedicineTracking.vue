@@ -17,7 +17,6 @@ import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
-import { getImprovementMeta } from '@/lib/improvement';
 import { dashboard } from '@/routes';
 import { medicineTracking } from '@/routes/admin';
 import { update as updateMedicineAction } from '@/routes/admin/medicine-tracking';
@@ -474,10 +473,6 @@ const bookingMedicinesError = computed(() =>
     firstMedicineError(
         bookingForm.errors as Record<string, string | undefined>,
     ),
-);
-
-const selectedBookingImprovementMeta = computed(() =>
-    getImprovementMeta(props.selectedMedicineBooking?.improvementPercentage),
 );
 
 // ================================================================
@@ -2257,44 +2252,15 @@ function submitBookingForm(): void {
                                     {{ item.patientName }}
                                 </span>
                                 <span class="queue-directory-item__meta">
-                                    <template
-                                        v-if="
-                                            item.improvementPercentage !== null
-                                        "
-                                    >
-                                        <span
-                                            class="queue-better-text"
-                                            :style="{
-                                                color: getImprovementMeta(
-                                                    item.improvementPercentage,
-                                                )?.text,
-                                            }"
-                                        >
-                                            {{ item.improvementPercentage }}%
-                                            better
-                                        </span>
-                                    </template>
                                     <template v-if="item.age">
-                                        <template
-                                            v-if="
-                                                item.improvementPercentage !==
-                                                null
-                                            "
-                                        >
-                                            ·
-                                        </template>
                                         {{ item.age }}y
                                     </template>
                                     <template v-if="item.isDependent">
-                                        · Dep.
+                                        <template v-if="item.age"> · </template>
+                                        Dep.
                                     </template>
                                     <template
-                                        v-if="
-                                            item.improvementPercentage ===
-                                                null &&
-                                            !item.age &&
-                                            !item.isDependent
-                                        "
+                                        v-if="!item.age && !item.isDependent"
                                     >
                                         {{ item.createdAtLabel }}
                                     </template>
@@ -2521,89 +2487,6 @@ function submitBookingForm(): void {
                                     )
                                 "
                             />
-                        </div>
-
-                        <div class="clinical-grid">
-                            <div class="clinical-item">
-                                <span class="clinical-item__icon">
-                                    <i class="pi pi-chart-line"></i>
-                                </span>
-                                <div class="clinical-item__body">
-                                    <div class="improvement-meter__top">
-                                        <span class="clinical-item__label">
-                                            Feeling Better
-                                        </span>
-                                        <span
-                                            v-if="
-                                                selectedMedicineBooking.improvementPercentage !==
-                                                    null &&
-                                                selectedBookingImprovementMeta
-                                            "
-                                            class="improvement-meter__pill"
-                                            :style="{
-                                                background:
-                                                    selectedBookingImprovementMeta.bg,
-                                                borderColor:
-                                                    selectedBookingImprovementMeta.border,
-                                                color: selectedBookingImprovementMeta.text,
-                                            }"
-                                        >
-                                            {{
-                                                selectedMedicineBooking.improvementPercentage
-                                            }}% ·
-                                            {{
-                                                selectedBookingImprovementMeta.label
-                                            }}
-                                        </span>
-                                    </div>
-                                    <div
-                                        v-if="
-                                            selectedMedicineBooking.improvementPercentage !==
-                                                null &&
-                                            selectedBookingImprovementMeta
-                                        "
-                                        class="improvement-meter__track"
-                                    >
-                                        <div
-                                            class="improvement-meter__fill"
-                                            :style="{
-                                                width: `${selectedMedicineBooking.improvementPercentage}%`,
-                                                background:
-                                                    selectedBookingImprovementMeta.color,
-                                            }"
-                                        ></div>
-                                    </div>
-                                    <p
-                                        v-else
-                                        class="clinical-item__text is-empty"
-                                    >
-                                        Not reported
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div class="clinical-item">
-                                <span class="clinical-item__icon">
-                                    <i class="pi pi-comment"></i>
-                                </span>
-                                <div class="clinical-item__body">
-                                    <span class="clinical-item__label">
-                                        New Complaints (if any)
-                                    </span>
-                                    <p
-                                        class="clinical-item__text"
-                                        :class="{
-                                            'is-empty':
-                                                !selectedMedicineBooking.complaints,
-                                        }"
-                                    >
-                                        {{
-                                            selectedMedicineBooking.complaints ||
-                                            'No new complaints — repeat ongoing medicine'
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
                         </div>
 
                         <div
@@ -2887,20 +2770,10 @@ function submitBookingForm(): void {
                                         </div>
 
                                         <div
-                                            v-if="
-                                                entry.complaints.length > 0 ||
-                                                entry.instructions
-                                            "
+                                            v-if="entry.instructions"
                                             class="history-record__notes"
                                         >
-                                            <span
-                                                v-for="c in entry.complaints"
-                                                :key="c.label"
-                                            >
-                                                <strong>{{ c.label }}:</strong>
-                                                {{ c.text }}
-                                            </span>
-                                            <span v-if="entry.instructions">
+                                            <span>
                                                 <strong>Instructions:</strong>
                                                 {{ entry.instructions }}
                                             </span>
@@ -3688,10 +3561,6 @@ function submitBookingForm(): void {
     text-overflow: ellipsis;
 }
 
-.queue-better-text {
-    font-weight: 700;
-}
-
 .queue-directory-item__right {
     display: flex;
     flex-direction: column;
@@ -3840,112 +3709,11 @@ function submitBookingForm(): void {
     color: var(--text-secondary-color);
 }
 
-.clinical-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-}
-
 @media (max-width: 640px) {
-    .clinical-grid {
-        grid-template-columns: 1fr;
-    }
-
     .patient-summary-rx {
         width: 100%;
         align-items: flex-start;
     }
-}
-
-.clinical-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.7rem;
-    padding: 0.8rem 0.95rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 55%,
-        var(--surface-card)
-    );
-}
-
-.clinical-item__icon {
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--primary-color);
-    display: grid;
-    place-items: center;
-    font-size: 0.85rem;
-    flex-shrink: 0;
-}
-
-.clinical-item__body {
-    display: grid;
-    gap: 0.18rem;
-    min-width: 0;
-    flex: 1 1 auto;
-    width: 100%;
-}
-
-.clinical-item__label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-secondary-color);
-}
-
-.clinical-item__text {
-    margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.45;
-    color: var(--text-color);
-    white-space: pre-line;
-    word-break: break-word;
-}
-
-.clinical-item__text.is-empty {
-    color: var(--text-secondary-color);
-    font-style: italic;
-}
-
-.improvement-meter__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.improvement-meter__pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.5rem;
-    border-radius: 999px;
-    border: 1px solid transparent;
-    font-size: 0.72rem;
-    font-weight: 800;
-    white-space: nowrap;
-}
-
-.improvement-meter__track {
-    margin-top: 0.38rem;
-    width: 100%;
-    height: 0.44rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--surface-border) 80%, transparent);
-    overflow: hidden;
-}
-
-.improvement-meter__fill {
-    height: 100%;
-    border-radius: 999px;
-    transition: width 0.25s ease;
 }
 
 .instructions-callout {

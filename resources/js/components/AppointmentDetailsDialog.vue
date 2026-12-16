@@ -1307,6 +1307,8 @@ const patientSummary = computed(() => {
 });
 
 // All-in-one Scrollable Medicine History Panel State
+const PRESET_DAYS = [4, 15, 30];
+
 const medicineHistoryOpen = ref(true);
 const medicineHistoryEntries = ref<MedicineHistoryEntry[]>([]);
 const medicineHistoryLoading = ref(false);
@@ -1446,6 +1448,85 @@ watch([medicineHistoryOpen, medicineHistoryLoading], () => {
         historyScrollerRef.value?.update();
     });
 });
+
+function sourceLabel(source: MedicineHistoryEntry['source']): string {
+    if (source === 'appointment') {
+        return 'Visit';
+    }
+
+    if (source === 'parcel') {
+        return 'Parcel';
+    }
+
+    return 'Order';
+}
+
+function sourceIcon(source: MedicineHistoryEntry['source']): string {
+    if (source === 'appointment') {
+        return 'pi pi-calendar';
+    }
+
+    if (source === 'parcel') {
+        return 'pi pi-box';
+    }
+
+    return 'pi pi-shopping-bag';
+}
+
+function addSingleMedicineFromHistory(med: MedicineHistoryItem): void {
+    const label = String(med.label || med.id || '').trim();
+
+    if (!label) {
+        return;
+    }
+
+    const currentMedicines: MedicineHistoryItem[] = (form.medicines || []).map(
+        (m: any) => (typeof m === 'string' ? { id: m, label: m } : m),
+    );
+    const idKey = String(med.id ?? '')
+        .trim()
+        .toLowerCase();
+    const labelKey = label.toLowerCase();
+
+    const exists = currentMedicines.some((m) => {
+        const curId = String(m.id ?? '')
+            .trim()
+            .toLowerCase();
+        const curLabel = String(m.label ?? '')
+            .trim()
+            .toLowerCase();
+
+        return (
+            (idKey !== '' && curId === idKey) ||
+            (labelKey !== '' && curLabel === labelKey)
+        );
+    });
+
+    if (exists) {
+        pushToast(toast, {
+            type: 'info',
+            message: `${label} is already added.`,
+        });
+
+        return;
+    }
+
+    form.medicines = [...currentMedicines, { ...med }];
+    clearFieldError('medicines');
+
+    const examIdx = FORM_SECTIONS.findIndex((section) =>
+        section.fields.some((f) => f.key === 'medicines'),
+    );
+
+    if (examIdx >= 0 && activeFormSectionIndex.value !== examIdx) {
+        selectFormSection(examIdx);
+    }
+
+    pushToast(toast, {
+        type: 'success',
+        message: `Added ${label}.`,
+    });
+}
 
 function repeatPrescription(entry: MedicineHistoryEntry): void {
     if (!entry.medicines.length) {
@@ -1888,6 +1969,30 @@ function formatToken(sequence: number): string {
                                         <label :for="`field-${field.key}`">
                                             {{ field.label }}
                                         </label>
+                                        <div
+                                            v-if="
+                                                field.key ===
+                                                'days_prescription'
+                                            "
+                                            class="mb-day-pills"
+                                        >
+                                            <button
+                                                v-for="d in PRESET_DAYS"
+                                                :key="d"
+                                                type="button"
+                                                class="mb-day-pill"
+                                                :class="{
+                                                    'is-active':
+                                                        form.days_prescription ===
+                                                        d,
+                                                }"
+                                                @click="
+                                                    onPrescriptionDaysChange(d)
+                                                "
+                                            >
+                                                {{ d }}d
+                                            </button>
+                                        </div>
                                         <button
                                             v-if="field.key === 'follow_up_day'"
                                             type="button"
@@ -2342,6 +2447,7 @@ function formatToken(sequence: number): string {
                             class="med-history-card"
                             :class="{
                                 'is-parcel': entry.source === 'parcel',
+                                'is-order': entry.source === 'medicine_booking',
                                 'is-current':
                                     entry.source === 'appointment' &&
                                     entry.sourceId === props.appointment?.id,
@@ -2365,24 +2471,10 @@ function formatToken(sequence: number): string {
                                 </div>
                                 <span
                                     class="med-history-card__source"
-                                    :class="
-                                        entry.source === 'parcel'
-                                            ? 'is-parcel'
-                                            : 'is-appointment'
-                                    "
+                                    :class="`is-${entry.source}`"
                                 >
-                                    <i
-                                        :class="
-                                            entry.source === 'parcel'
-                                                ? 'pi pi-box'
-                                                : 'pi pi-calendar'
-                                        "
-                                    ></i>
-                                    {{
-                                        entry.source === 'parcel'
-                                            ? 'Parcel'
-                                            : 'Visit'
-                                    }}
+                                    <i :class="sourceIcon(entry.source)"></i>
+                                    {{ sourceLabel(entry.source) }}
                                 </span>
                             </div>
 
@@ -2402,13 +2494,16 @@ function formatToken(sequence: number): string {
                                 v-if="entry.medicines.length > 0"
                                 class="med-history-card__medicines"
                             >
-                                <span
-                                    v-for="med in entry.medicines"
-                                    :key="`${entry.key}-${med.id}`"
-                                    class="med-history-chip"
+                                <button
+                                    v-for="(med, mIdx) in entry.medicines"
+                                    :key="`${entry.key}-${med.id}-${mIdx}`"
+                                    type="button"
+                                    class="med-history-chip med-history-chip--clickable"
+                                    title="Click to add this medicine"
+                                    @click="addSingleMedicineFromHistory(med)"
                                 >
                                     {{ med.label }}
-                                </span>
+                                </button>
                             </div>
 
                             <div
@@ -3429,7 +3524,7 @@ function formatToken(sequence: number): string {
 
 .medicine-history-filters {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     gap: 0.3rem;
     padding: 0.2rem;
     border-radius: 8px;
@@ -3589,6 +3684,14 @@ function formatToken(sequence: number): string {
     border-left-color: #d97706;
 }
 
+.med-history-card.is-order {
+    border-left: 3px solid #0284c7;
+}
+
+.med-history-card.is-order:hover {
+    border-left-color: #0369a1;
+}
+
 .med-history-card__top {
     display: flex;
     align-items: center;
@@ -3645,6 +3748,11 @@ function formatToken(sequence: number): string {
     color: #b45309;
 }
 
+.med-history-card__source.is-medicine_booking {
+    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
+    color: #0369a1;
+}
+
 .med-history-card__subrow {
     display: flex;
     align-items: center;
@@ -3680,6 +3788,7 @@ function formatToken(sequence: number): string {
 .med-history-chip {
     display: inline-flex;
     align-items: center;
+    gap: 0.25rem;
     padding: 0.24rem 0.55rem;
     border-radius: 6px;
     background: color-mix(
@@ -3690,10 +3799,56 @@ function formatToken(sequence: number): string {
     border: 1px solid
         color-mix(in srgb, var(--p-primary-500) 24%, var(--surface-border));
     color: var(--text-color);
+    font-family: inherit;
     font-size: 0.73rem;
     font-weight: 700;
     line-height: 1.28;
     word-break: break-word;
+}
+
+.med-history-chip--clickable {
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.med-history-chip--clickable:hover {
+    border-color: var(--p-primary-500);
+    background: color-mix(
+        in srgb,
+        var(--p-primary-500) 16%,
+        var(--surface-card)
+    );
+    color: var(--p-primary-700);
+}
+
+.mb-day-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.mb-day-pill {
+    padding: 0.12rem 0.46rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    color: var(--text-color-secondary);
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.mb-day-pill:hover {
+    border-color: var(--p-primary-400);
+    color: var(--p-primary-700);
+}
+
+.mb-day-pill.is-active {
+    background: var(--p-primary-500);
+    border-color: var(--p-primary-500);
+    color: #ffffff;
 }
 
 .med-history-card__notes {
