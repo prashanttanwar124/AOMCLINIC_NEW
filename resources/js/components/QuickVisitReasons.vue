@@ -496,16 +496,16 @@ const handleTextareaUpdate = (value: string | undefined): void => {
     color: var(--text-color-secondary, #475569);
 }
 
-/* Patient portal variant: extra-crisp contrast & slightly larger typography */
+/* Patient portal variant: crisp contrast matching the unified patient Care Space scale */
 .quick-visit-reasons--patient .quick-visit-reasons__hint {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     color: #3f5750;
 }
 
 .quick-visit-reasons--patient .quick-reason-card {
     border-color: #d4e6de;
     background: #f8fbf9;
-    padding: 0.75rem 0.85rem;
+    padding: 0.68rem 0.78rem;
 }
 
 .quick-visit-reasons--patient .quick-reason-card:hover:not(:disabled):not(.is-active) {
@@ -529,7 +529,7 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 }
 
 .quick-visit-reasons--patient .quick-reason-card__title {
-    font-size: 0.94rem;
+    font-size: 0.88rem;
     color: #13221e;
 }
 
@@ -538,7 +538,7 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 }
 
 .quick-visit-reasons--patient .quick-reason-card__sub {
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     color: #435751;
 }
 
@@ -567,7 +567,15 @@ const handleTextareaUpdate = (value: string | undefined): void => {
     }
 
     .quick-visit-reasons--patient .quick-reason-card {
-        padding: 0.66rem 0.76rem;
+        padding: 0.64rem 0.74rem;
+    }
+
+    .quick-visit-reasons--patient .quick-reason-card__title {
+        font-size: 0.86rem;
+    }
+
+    .quick-visit-reasons--patient .quick-reason-card__sub {
+        font-size: 0.75rem;
     }
 }
 </style>

@@ -378,11 +378,11 @@ const isActiveRoute = (href: string): boolean => {
 .care-desktop-nav__link {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.58rem 1.05rem;
+    gap: 0.45rem;
+    padding: 0.54rem 1rem;
     border-radius: 999px;
     text-decoration: none;
-    font-size: 0.96rem;
+    font-size: 0.92rem;
     font-weight: 700;
     color: var(--care-muted);
     transition: all 0.16s ease;
@@ -436,7 +436,7 @@ const isActiveRoute = (href: string): boolean => {
 }
 
 .care-user-pill__name {
-    font-size: 0.94rem;
+    font-size: 0.88rem;
     font-weight: 700;
     color: var(--care-ink);
 }
@@ -445,13 +445,13 @@ const isActiveRoute = (href: string): boolean => {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.55rem 0.9rem;
+    padding: 0.52rem 0.88rem;
     border-radius: 999px;
     border: 1px solid var(--care-border);
     background: #ffffff;
     color: var(--care-muted);
     font-family: inherit;
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;

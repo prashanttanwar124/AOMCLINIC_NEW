@@ -1481,7 +1481,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .alert-strip__label {
     display: block;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -1489,23 +1489,23 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .alert-strip__text {
-    margin: 0.2rem 0 0;
-    font-size: 1rem;
+    margin: 0.18rem 0 0;
+    font-size: 0.9rem;
     color: #13221e;
-    line-height: 1.5;
+    line-height: 1.48;
 }
 
 .alert-strip__action {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    min-height: 2.65rem;
-    padding: 0.55rem 1rem;
+    gap: 0.42rem;
+    min-height: 2.45rem;
+    padding: 0.48rem 0.92rem;
     border-radius: 999px;
     border: none;
     background: #0f766e;
     color: #ffffff;
-    font-size: 0.92rem;
+    font-size: 0.86rem;
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
@@ -1566,25 +1566,26 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .session-toolbar__heading h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.65rem;
     font-weight: 800;
     color: #13221e;
     letter-spacing: -0.025em;
+    line-height: 1.18;
 }
 
 .session-toolbar__sub {
-    margin: 0.25rem 0 0;
-    font-size: 0.96rem;
+    margin: 0.2rem 0 0;
+    font-size: 0.88rem;
     font-weight: 600;
     color: #435751;
     display: flex;
     align-items: center;
-    gap: 0.48rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
 }
 
 .session-toolbar__sub i {
-    font-size: 0.9rem;
+    font-size: 0.84rem;
     color: #0f766e;
     margin-right: 0.2rem;
 }
@@ -1596,18 +1597,18 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .session-state-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
-    padding: 0.28rem 0.78rem;
+    gap: 0.35rem;
+    padding: 0.22rem 0.68rem;
     border-radius: 999px;
-    font-size: 0.82rem;
+    font-size: 0.74rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
 .session-state-pill--sm {
-    padding: 0.22rem 0.62rem;
-    font-size: 0.78rem;
+    padding: 0.18rem 0.54rem;
+    font-size: 0.72rem;
 }
 
 .session-state-pill--live {
@@ -1657,14 +1658,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .session-segmented__btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.48rem;
-    min-height: 2.65rem;
-    padding: 0.52rem 1.05rem;
+    gap: 0.42rem;
+    min-height: 2.45rem;
+    padding: 0.45rem 0.92rem;
     border-radius: 999px;
     border: none;
     background: transparent;
     color: #435751;
-    font-size: 0.96rem;
+    font-size: 0.88rem;
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
@@ -1718,8 +1719,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .card-kicker {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.86rem;
+    gap: 0.4rem;
+    font-size: 0.8rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -1762,12 +1763,12 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .now-serving-hero__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.48rem;
-    font-size: 0.86rem;
+    gap: 0.44rem;
+    font-size: 0.78rem;
     font-weight: 800;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    padding: 0.36rem 0.85rem;
+    padding: 0.3rem 0.75rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.2);
 }
@@ -1781,7 +1782,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .now-serving-hero__sync {
-    font-size: 0.88rem;
+    font-size: 0.8rem;
     font-weight: 700;
     opacity: 0.92;
 }
@@ -1793,7 +1794,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .now-serving-hero__label {
     display: block;
-    font-size: 0.92rem;
+    font-size: 0.84rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -1801,7 +1802,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .now-serving-hero__number {
-    font-size: clamp(3.8rem, 8vw, 5.5rem);
+    font-size: clamp(3.6rem, 7.5vw, 5.2rem);
     font-weight: 900;
     line-height: 1.05;
     letter-spacing: -0.04em;
@@ -1810,32 +1811,32 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .now-serving-hero__empty-icon {
-    width: 3.6rem;
-    height: 3.6rem;
-    border-radius: 16px;
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: 15px;
     background: rgba(255, 255, 255, 0.2);
     display: grid;
     place-items: center;
-    font-size: 1.65rem;
-    margin: 0 auto 0.75rem;
+    font-size: 1.5rem;
+    margin: 0 auto 0.7rem;
 }
 
 .now-serving-hero__empty-title {
-    font-size: 1.8rem;
+    font-size: 1.42rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.3rem;
 }
 
 .now-serving-hero__hint {
     margin: 0;
-    font-size: 1.02rem;
+    font-size: 0.92rem;
     font-weight: 700;
     opacity: 0.96;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
+    gap: 0.42rem;
 }
 
 .now-serving-hero__footer {
@@ -1856,7 +1857,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 0.92rem;
+    font-size: 0.84rem;
     font-weight: 700;
     opacity: 0.96;
 }
@@ -1893,14 +1894,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .hero-metric__val {
-    font-size: 1.32rem;
+    font-size: 1.2rem;
     font-weight: 900;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
 }
 
 .hero-metric__lbl {
-    font-size: 0.8rem;
+    font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1909,10 +1910,10 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 /* Personal Live Token Card */
 .personal-token-card {
-    padding: 1.45rem;
+    padding: 1.35rem;
     display: flex;
     flex-direction: column;
-    gap: 1.1rem;
+    gap: 1rem;
     justify-content: space-between;
 }
 
@@ -1924,8 +1925,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-token-card__title h2 {
-    margin: 0.22rem 0 0;
-    font-size: 1.25rem;
+    margin: 0.18rem 0 0;
+    font-size: 1.1rem;
     font-weight: 800;
     color: #13221e;
 }
@@ -1933,16 +1934,16 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .family-token-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.45rem;
 }
 
 .family-token-chip {
-    padding: 0.45rem 0.88rem;
+    padding: 0.36rem 0.78rem;
     border-radius: 999px;
     border: 1.5px solid #d4e6de;
     background: #f2f8f5;
     color: #13221e;
-    font-size: 0.92rem;
+    font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
     font-family: inherit;
@@ -1956,7 +1957,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-token-hero {
-    padding: 1.2rem 1rem;
+    padding: 1.1rem 1rem;
     border-radius: 16px;
     background: #f2f8f5;
     border: 1px dashed #99d5c8;
@@ -1965,7 +1966,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .personal-token-hero__label {
     display: block;
-    font-size: 0.84rem;
+    font-size: 0.76rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -1974,7 +1975,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .personal-token-hero__number {
     display: block;
-    font-size: 3.15rem;
+    font-size: 2.75rem;
     font-weight: 900;
     line-height: 1.05;
     color: #0f766e;
@@ -1990,17 +1991,17 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-stat-box {
-    padding: 0.88rem 0.95rem;
+    padding: 0.8rem 0.9rem;
     border-radius: 14px;
     background: #f8fbfa;
     border: 1px solid #dce8e2;
     display: flex;
     flex-direction: column;
-    gap: 0.24rem;
+    gap: 0.2rem;
 }
 
 .personal-stat-box__label {
-    font-size: 0.82rem;
+    font-size: 0.74rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2008,7 +2009,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-stat-box__val {
-    font-size: 1.4rem;
+    font-size: 1.24rem;
     font-weight: 900;
     color: #13221e;
     font-variant-numeric: tabular-nums;
@@ -2017,11 +2018,11 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .personal-callout {
     display: flex;
     align-items: flex-start;
-    gap: 0.7rem;
-    padding: 0.95rem 1.05rem;
+    gap: 0.65rem;
+    padding: 0.85rem 0.95rem;
     border-radius: 14px;
-    font-size: 0.96rem;
-    line-height: 1.5;
+    font-size: 0.88rem;
+    line-height: 1.48;
 }
 
 .personal-callout i {
@@ -2076,35 +2077,35 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .queue-board-card__header h2 {
     margin: 0;
-    font-size: 1.24rem;
+    font-size: 1.08rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .queue-board-card__header p {
-    margin: 0.2rem 0 0;
-    font-size: 0.94rem;
+    margin: 0.15rem 0 0;
+    font-size: 0.85rem;
     color: #435751;
 }
 
 .queue-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
     flex-wrap: wrap;
 }
 
 .queue-tab {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    min-height: 2.65rem;
-    padding: 0.48rem 0.98rem;
+    gap: 0.45rem;
+    min-height: 2.45rem;
+    padding: 0.42rem 0.88rem;
     border-radius: 999px;
     border: 1.5px solid #dce8e2;
     background: #ffffff;
     color: #435751;
-    font-size: 0.94rem;
+    font-size: 0.88rem;
     font-weight: 700;
     cursor: pointer;
     font-family: inherit;
@@ -2129,9 +2130,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .queue-tab__count {
-    font-size: 0.84rem;
+    font-size: 0.74rem;
     font-weight: 800;
-    padding: 0.1rem 0.5rem;
+    padding: 0.08rem 0.44rem;
     border-radius: 999px;
     background: rgba(15, 118, 110, 0.1);
     color: inherit;
@@ -2191,12 +2192,12 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-tile__pos {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.35rem;
+    height: 2.35rem;
     border-radius: 10px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.98rem;
+    font-size: 0.92rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -2229,25 +2230,25 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-tile__title-row strong {
-    font-size: 1.08rem;
+    font-size: 0.98rem;
     font-weight: 800;
     color: #13221e;
     font-variant-numeric: tabular-nums;
 }
 
 .own-badge {
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.16rem 0.55rem;
+    padding: 0.14rem 0.48rem;
     border-radius: 999px;
     background: #0f766e;
     color: #ffffff;
 }
 
 .token-tile__eta {
-    font-size: 0.9rem;
+    font-size: 0.82rem;
     font-weight: 600;
     color: #435751;
 }
@@ -2258,9 +2259,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-tile__status {
-    font-size: 0.84rem;
+    font-size: 0.76rem;
     font-weight: 800;
-    padding: 0.28rem 0.72rem;
+    padding: 0.24rem 0.64rem;
     border-radius: 999px;
     background: #f1f5f9;
     color: #334155;
@@ -2287,13 +2288,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .completed-token-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.48rem;
-    padding: 0.6rem 1rem;
-    border-radius: 12px;
+    gap: 0.44rem;
+    padding: 0.52rem 0.88rem;
+    border-radius: 11px;
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     color: #166534;
-    font-size: 0.96rem;
+    font-size: 0.88rem;
     font-weight: 700;
 }
 
@@ -2305,31 +2306,31 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 /* Empty Queue State */
 .queue-empty {
     text-align: center;
-    padding: 2.5rem 1rem;
+    padding: 2.25rem 1rem;
 }
 
 .queue-empty__icon {
-    width: 3.5rem;
-    height: 3.5rem;
+    width: 3.3rem;
+    height: 3.3rem;
     border-radius: 50%;
     background: #f2f8f5;
     color: #0f766e;
     display: grid;
     place-items: center;
-    font-size: 1.5rem;
-    margin: 0 auto 0.75rem;
+    font-size: 1.4rem;
+    margin: 0 auto 0.7rem;
 }
 
 .queue-empty__title {
     margin: 0;
-    font-size: 1.14rem;
+    font-size: 1.06rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .queue-empty__sub {
-    margin: 0.3rem 0 0;
-    font-size: 0.98rem;
+    margin: 0.28rem 0 0;
+    font-size: 0.88rem;
     color: #435751;
 }
 
@@ -2375,7 +2376,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .schedule-status-card__title {
     margin: 0;
-    font-size: 1.55rem;
+    font-size: 1.32rem;
     font-weight: 800;
     color: #13221e;
     letter-spacing: -0.025em;
@@ -2384,9 +2385,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .schedule-status-card__copy {
     margin: 0;
     max-width: 34rem;
-    font-size: 1.04rem;
+    font-size: 0.92rem;
     color: #435751;
-    line-height: 1.55;
+    line-height: 1.5;
 }
 
 .schedule-compare-grid {
@@ -2432,14 +2433,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .schedule-slot-tile__name {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.94rem;
+    gap: 0.42rem;
+    font-size: 0.86rem;
     font-weight: 700;
     color: #435751;
 }
 
 .schedule-slot-tile__time {
-    font-size: 1.12rem;
+    font-size: 1rem;
     font-weight: 800;
     color: #13221e;
 }
@@ -2483,7 +2484,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-square-badge span {
-    font-size: 0.76rem;
+    font-size: 0.7rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -2491,7 +2492,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-square-badge strong {
-    font-size: 2.25rem;
+    font-size: 1.95rem;
     font-weight: 900;
     font-variant-numeric: tabular-nums;
 }
@@ -2499,23 +2500,23 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .booked-token-preview__details {
     display: flex;
     flex-direction: column;
-    gap: 0.28rem;
+    gap: 0.24rem;
 }
 
 .booked-token-preview__details strong {
-    font-size: 1.2rem;
+    font-size: 1.06rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .booked-token-preview__details span {
-    font-size: 1rem;
+    font-size: 0.9rem;
     font-weight: 700;
     color: #0f766e;
 }
 
 .booked-token-preview__details small {
-    font-size: 0.92rem;
+    font-size: 0.84rem;
     color: #435751;
     line-height: 1.45;
 }
@@ -2529,6 +2530,19 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 @media (max-width: 640px) {
     .session-toolbar {
         padding: 1rem;
+    }
+
+    .session-toolbar__heading h1 {
+        font-size: 1.42rem;
+    }
+
+    .session-segmented__btn,
+    .queue-tab {
+        font-size: 0.84rem;
+    }
+
+    .schedule-status-card__title {
+        font-size: 1.2rem;
     }
 
     .session-toolbar__right {

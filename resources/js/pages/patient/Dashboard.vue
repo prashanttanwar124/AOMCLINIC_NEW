@@ -617,25 +617,25 @@ function formatToken(token: string | null): string {
 }
 
 .care-greeting__clinic {
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 800;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: #0f766e;
 }
 
 .care-greeting__title {
     margin: 0;
-    font-size: 1.85rem;
+    font-size: 1.72rem;
     font-weight: 800;
     color: #13221e;
     letter-spacing: -0.025em;
-    line-height: 1.2;
+    line-height: 1.18;
 }
 
 .care-greeting__sub {
-    margin: 0.2rem 0 0;
-    font-size: 1.05rem;
+    margin: 0.12rem 0 0;
+    font-size: 0.94rem;
     color: #435751;
 }
 
@@ -649,18 +649,18 @@ function formatToken(token: string | null): string {
 .care-profile-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
-    padding: 0.28rem 0.7rem;
+    gap: 0.36rem;
+    padding: 0.24rem 0.65rem;
     border-radius: 999px;
     background: #ffffff;
     border: 1px solid #d7e3df;
     color: #364b46;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     font-weight: 600;
 }
 
 .care-profile-pill i {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
     color: #0f766e;
 }
 
@@ -692,34 +692,34 @@ function formatToken(token: string | null): string {
 .visit-pass__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.88rem;
+    gap: 0.4rem;
+    font-size: 0.78rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.96;
+    opacity: 0.94;
 }
 
 .visit-pass__session {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.85rem;
+    gap: 0.36rem;
+    padding: 0.26rem 0.72rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.22);
-    font-size: 0.92rem;
+    font-size: 0.8rem;
     font-weight: 800;
 }
 
 .visit-pass__main {
     display: flex;
     align-items: center;
-    gap: 1.15rem;
+    gap: 1.1rem;
 }
 
 .visit-pass__token-box {
-    min-width: 5.1rem;
-    padding: 0.72rem 0.95rem;
+    min-width: 4.85rem;
+    padding: 0.65rem 0.85rem;
     border-radius: 16px;
     background: rgba(255, 255, 255, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.32);
@@ -731,14 +731,14 @@ function formatToken(token: string | null): string {
 }
 
 .visit-pass__token-label {
-    font-size: 0.76rem;
+    font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     opacity: 0.94;
 }
 
 .visit-pass__token-num {
-    font-size: 2.25rem;
+    font-size: 2rem;
     font-weight: 900;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
@@ -747,24 +747,24 @@ function formatToken(token: string | null): string {
 .visit-pass__details {
     display: flex;
     flex-direction: column;
-    gap: 0.28rem;
+    gap: 0.22rem;
     min-width: 0;
 }
 
 .visit-pass__date {
-    font-size: 1.28rem;
+    font-size: 1.14rem;
     font-weight: 800;
     letter-spacing: -0.015em;
 }
 
 .visit-pass__for {
-    font-size: 0.98rem;
+    font-size: 0.88rem;
     font-weight: 700;
     opacity: 0.96;
 }
 
 .visit-pass__reason {
-    font-size: 0.95rem;
+    font-size: 0.85rem;
     opacity: 0.92;
     white-space: nowrap;
     overflow: hidden;
@@ -781,12 +781,12 @@ function formatToken(token: string | null): string {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    min-height: 3rem;
-    padding: 0.78rem 1rem;
-    border-radius: 14px;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 13px;
     font-family: inherit;
-    font-size: 0.98rem;
+    font-size: 0.9rem;
     font-weight: 800;
     cursor: pointer;
     border: none;
@@ -837,23 +837,23 @@ function formatToken(token: string | null): string {
 }
 
 .book-cta-card__copy h2 {
-    margin: 0 0 0.3rem;
-    font-size: 1.42rem;
+    margin: 0 0 0.25rem;
+    font-size: 1.24rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .book-cta-card__copy p {
     margin: 0;
-    font-size: 1.02rem;
-    line-height: 1.55;
+    font-size: 0.92rem;
+    line-height: 1.5;
     color: #435751;
 }
 
 .book-cta-card__btn {
-    border-radius: 14px !important;
-    min-height: 3.2rem;
-    font-size: 1.06rem !important;
+    border-radius: 13px !important;
+    min-height: 2.85rem;
+    font-size: 0.94rem !important;
     font-weight: 700 !important;
     width: 100%;
     max-width: 17rem;
@@ -898,12 +898,12 @@ function formatToken(token: string | null): string {
 
 .quick-tile__icon {
     position: relative;
-    width: 3.1rem;
-    height: 3.1rem;
-    border-radius: 14px;
+    width: 2.9rem;
+    height: 2.9rem;
+    border-radius: 13px;
     display: grid;
     place-items: center;
-    font-size: 1.4rem;
+    font-size: 1.25rem;
 }
 
 .quick-tile__icon--teal {
@@ -930,13 +930,13 @@ function formatToken(token: string | null): string {
     position: absolute;
     top: -0.25rem;
     right: -0.25rem;
-    min-width: 1.4rem;
-    height: 1.4rem;
-    padding: 0 0.35rem;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.32rem;
     border-radius: 999px;
     background: #0f766e;
     color: #ffffff;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-weight: 800;
     display: grid;
     place-items: center;
@@ -955,13 +955,13 @@ function formatToken(token: string | null): string {
 }
 
 .quick-tile__label {
-    font-size: 0.98rem;
+    font-size: 0.92rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .quick-tile__hint {
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: #435751;
 }
@@ -988,19 +988,19 @@ function formatToken(token: string | null): string {
 
 .care-section__header h3 {
     margin: 0;
-    font-size: 1.18rem;
+    font-size: 1.06rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .care-count-pill {
-    min-width: 1.65rem;
-    height: 1.65rem;
-    padding: 0 0.45rem;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.42rem;
     border-radius: 999px;
     background: #e2f1ea;
     color: #0f766e;
-    font-size: 0.85rem;
+    font-size: 0.76rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -1015,7 +1015,7 @@ function formatToken(token: string | null): string {
     background: transparent;
     color: #0f766e;
     font-family: inherit;
-    font-size: 0.96rem;
+    font-size: 0.88rem;
     font-weight: 800;
     cursor: pointer;
     padding: 0.3rem 0.1rem;
@@ -1048,12 +1048,12 @@ function formatToken(token: string | null): string {
 }
 
 .visit-row__token {
-    width: 3.45rem;
-    height: 3.45rem;
-    border-radius: 14px;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 13px;
     display: grid;
     place-items: center;
-    font-size: 1.12rem;
+    font-size: 1rem;
     font-weight: 900;
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
@@ -1085,26 +1085,26 @@ function formatToken(token: string | null): string {
 }
 
 .visit-row__title-line strong {
-    font-size: 1.08rem;
+    font-size: 1rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .care-tag {
-    font-size: 0.82rem !important;
-    padding: 0.2rem 0.6rem !important;
+    font-size: 0.75rem !important;
+    padding: 0.16rem 0.52rem !important;
 }
 
 .visit-row__sub {
     margin: 0;
-    font-size: 0.94rem;
+    font-size: 0.84rem;
     font-weight: 700;
     color: #0f766e;
 }
 
 .visit-row__reason {
     margin: 0;
-    font-size: 0.94rem;
+    font-size: 0.85rem;
     color: #435751;
     white-space: nowrap;
     overflow: hidden;
@@ -1123,7 +1123,7 @@ function formatToken(token: string | null): string {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    font-size: 0.9rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: #475569;
     padding-top: 0.55rem;
@@ -1133,12 +1133,12 @@ function formatToken(token: string | null): string {
 .care-btn {
     width: auto !important;
     white-space: nowrap;
-    border-radius: 12px !important;
-    min-height: 2.75rem !important;
-    font-size: 0.95rem !important;
+    border-radius: 11px !important;
+    min-height: 2.55rem !important;
+    font-size: 0.88rem !important;
     font-weight: 700 !important;
-    padding-left: 0.95rem !important;
-    padding-right: 0.95rem !important;
+    padding-left: 0.88rem !important;
+    padding-right: 0.88rem !important;
 }
 
 /* Past Visits */
@@ -1154,25 +1154,25 @@ function formatToken(token: string | null): string {
 }
 
 .past-row__top strong {
-    font-size: 1.06rem;
+    font-size: 0.98rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .past-row__for {
-    font-size: 0.88rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: #0f766e;
     background: #eef7f3;
-    padding: 0.22rem 0.65rem;
+    padding: 0.18rem 0.58rem;
     border-radius: 999px;
 }
 
 .past-row__line {
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 0.88rem;
     color: #1e293b;
-    line-height: 1.5;
+    line-height: 1.48;
 }
 
 .past-row__line span {
@@ -1186,8 +1186,8 @@ function formatToken(token: string | null): string {
 
 .cancel-dialog-text {
     margin: 0;
-    font-size: 1.04rem;
-    line-height: 1.6;
+    font-size: 0.94rem;
+    line-height: 1.55;
     color: #1e293b;
 }
 
@@ -1201,7 +1201,7 @@ function formatToken(token: string | null): string {
 
 @media (max-width: 640px) {
     .care-greeting__title {
-        font-size: 1.68rem;
+        font-size: 1.46rem;
     }
 
     .book-cta-card__btn {

@@ -1014,10 +1014,10 @@ function formatToken(token: string | number | null): string {
 .appt-btn {
     width: auto !important;
     white-space: nowrap;
-    min-height: 2.85rem !important;
-    font-size: 0.98rem !important;
+    min-height: 2.6rem !important;
+    font-size: 0.88rem !important;
     font-weight: 700 !important;
-    border-radius: 12px !important;
+    border-radius: 11px !important;
 }
 
 .appt-bar {
@@ -1026,13 +1026,13 @@ function formatToken(token: string | number | null): string {
     justify-content: space-between;
     gap: 0.9rem;
     flex-wrap: wrap;
-    padding: 0.95rem 1.15rem;
+    padding: 0.9rem 1.1rem;
 }
 
 .appt-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.28rem;
     padding: 0.28rem;
     border-radius: 12px;
     background: var(--surface-ground);
@@ -1043,16 +1043,16 @@ function formatToken(token: string | number | null): string {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.55rem 1.05rem;
+    gap: 0.45rem;
+    min-height: 2.65rem;
+    padding: 0.45rem 0.95rem;
     border: none;
     border-radius: 10px;
     background: transparent;
     color: #435751;
     font-family: inherit;
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: 0.92rem;
+    font-weight: 800;
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -1067,12 +1067,12 @@ function formatToken(token: string | number | null): string {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.55rem;
-    height: 1.55rem;
-    padding: 0 0.42rem;
+    min-width: 1.45rem;
+    height: 1.45rem;
+    padding: 0 0.38rem;
     border-radius: 9999px;
     background: var(--surface-100);
-    font-size: 0.84rem;
+    font-size: 0.74rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
@@ -1110,8 +1110,8 @@ function formatToken(token: string | number | null): string {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 3.9rem;
-    height: 3.9rem;
+    width: 3.55rem;
+    height: 3.55rem;
     flex-shrink: 0;
     border-radius: 12px;
     background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
@@ -1129,14 +1129,14 @@ function formatToken(token: string | number | null): string {
 }
 
 .appt-card__token-label {
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     opacity: 0.9;
 }
 
 .appt-card__token strong {
-    font-size: 1.38rem;
+    font-size: 1.2rem;
     font-weight: 900;
     line-height: 1.05;
     font-variant-numeric: tabular-nums;
@@ -1147,7 +1147,7 @@ function formatToken(token: string | number | null): string {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.25rem;
 }
 
 .appt-card__title-row {
@@ -1159,26 +1159,26 @@ function formatToken(token: string | number | null): string {
 
 .appt-card__title-row h4 {
     margin: 0;
-    font-size: 1.12rem;
+    font-size: 1.02rem;
     font-weight: 800;
     color: #13221e;
 }
 
 .appt-tag {
-    font-size: 0.82rem !important;
-    padding: 0.2rem 0.58rem !important;
+    font-size: 0.75rem !important;
+    padding: 0.16rem 0.52rem !important;
 }
 
 .appt-card__meta {
     margin: 0;
-    font-size: 0.96rem;
+    font-size: 0.84rem;
     color: #435751;
     line-height: 1.45;
 }
 
 .appt-card__reason {
-    margin: 0.15rem 0 0;
-    font-size: 0.96rem;
+    margin: 0.12rem 0 0;
+    font-size: 0.88rem;
     color: #1e293b;
     line-height: 1.45;
 }
@@ -1194,24 +1194,24 @@ function formatToken(token: string | number | null): string {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.45rem 0.8rem;
+    padding: 0.4rem 0.72rem;
     border-radius: 10px;
     background: var(--surface-100);
     color: #475569;
-    font-size: 0.88rem;
+    font-size: 0.82rem;
     font-weight: 700;
     white-space: nowrap;
 }
 
 /* Past Cards */
 .past-card {
-    padding: 1.05rem 1.15rem;
+    padding: 1rem 1.15rem;
     border: 1px solid var(--surface-border);
     border-radius: 14px;
     background: var(--surface-ground);
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.55rem;
 }
 
 .past-card__header {
@@ -1227,11 +1227,11 @@ function formatToken(token: string | number | null): string {
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
-    font-size: 1.08rem;
+    font-size: 1rem;
 }
 
 .past-card__patient {
-    font-size: 0.94rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: #0f766e;
 }
@@ -1244,9 +1244,9 @@ function formatToken(token: string | number | null): string {
 
 .past-card__line {
     margin: 0;
-    font-size: 1rem;
+    font-size: 0.88rem;
     color: #1e293b;
-    line-height: 1.55;
+    line-height: 1.48;
 }
 
 .past-card__line span {
@@ -1271,19 +1271,19 @@ function formatToken(token: string | number | null): string {
 }
 
 .appt-empty i {
-    font-size: 1.8rem;
+    font-size: 1.65rem;
     opacity: 0.7;
 }
 
 .appt-empty strong {
-    font-size: 1.12rem;
+    font-size: 1.06rem;
     color: #13221e;
 }
 
 .appt-empty p {
     margin: 0;
-    font-size: 0.98rem;
-    line-height: 1.5;
+    font-size: 0.9rem;
+    line-height: 1.48;
 }
 
 /* Edit Form */
@@ -1307,14 +1307,14 @@ function formatToken(token: string | number | null): string {
 }
 
 .field-label {
-    font-size: 0.96rem;
-    font-weight: 700;
+    font-size: 0.86rem;
+    font-weight: 800;
     color: #13221e;
 }
 
 .optional-label {
     margin-left: 0.3rem;
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: #5b716a;
 }
@@ -1375,26 +1375,26 @@ function formatToken(token: string | number | null): string {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.2rem;
-    padding: 0.7rem 0.55rem;
+    gap: 0.16rem;
+    padding: 0.6rem 0.5rem;
     border-radius: 10px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-color);
     font-family: inherit;
-    font-size: 0.96rem;
+    font-size: 0.88rem;
     font-weight: 700;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
 }
 
 .edit-token-pill__range {
-    font-size: 1rem;
+    font-size: 0.92rem;
     font-weight: 800;
 }
 
 .edit-token-pill__meta {
-    font-size: 0.84rem;
+    font-size: 0.74rem;
     font-weight: 600;
     opacity: 0.86;
 }
@@ -1411,14 +1411,14 @@ function formatToken(token: string | number | null): string {
 
 .edit-empty-note {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 0.86rem;
     color: #435751;
 }
 
 .cancel-text {
     margin: 0;
-    font-size: 1.04rem;
-    line-height: 1.6;
+    font-size: 0.94rem;
+    line-height: 1.55;
     color: #1e293b;
 }
 
@@ -1442,6 +1442,8 @@ function formatToken(token: string | number | null): string {
 
     .appt-tab {
         flex: 1;
+        padding: 0.45rem 0.65rem;
+        font-size: 0.84rem;
     }
 
     .appt-bar .appt-btn {
@@ -1496,8 +1498,8 @@ function formatToken(token: string | number | null): string {
 .family-filter-bar__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.88rem;
+    gap: 0.35rem;
+    font-size: 0.8rem;
     font-weight: 800;
     color: #435751;
     text-transform: uppercase;
@@ -1508,7 +1510,7 @@ function formatToken(token: string | number | null): string {
 .family-filter-chips {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
     flex: 1;
     min-width: 0;
@@ -1517,15 +1519,15 @@ function formatToken(token: string | number | null): string {
 .family-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    min-height: 2.7rem;
-    padding: 0.42rem 0.85rem 0.42rem 0.45rem;
+    gap: 0.4rem;
+    min-height: 2.35rem;
+    padding: 0.3rem 0.72rem 0.3rem 0.38rem;
     border-radius: 999px;
     border: 1.5px solid var(--surface-border);
     background: var(--surface-card);
     color: #13221e;
     font-family: inherit;
-    font-size: 0.96rem;
+    font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -1557,14 +1559,14 @@ function formatToken(token: string | number | null): string {
 }
 
 .family-chip__avatar {
-    width: 1.85rem;
-    height: 1.85rem;
+    width: 1.5rem;
+    height: 1.5rem;
     border-radius: 999px;
     display: grid;
     place-items: center;
     background: var(--surface-100);
     color: #435751;
-    font-size: 0.84rem;
+    font-size: 0.74rem;
     font-weight: 800;
     flex-shrink: 0;
 }
@@ -1576,20 +1578,20 @@ function formatToken(token: string | number | null): string {
 
 .family-chip__self {
     font-style: normal;
-    font-size: 0.86rem;
+    font-size: 0.76rem;
     font-weight: 600;
     opacity: 0.82;
-    margin-left: 0.15rem;
+    margin-left: 0.12rem;
 }
 
 .family-chip__count {
-    min-width: 1.5rem;
-    height: 1.5rem;
-    padding: 0 0.4rem;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.36rem;
     border-radius: 999px;
     background: var(--surface-100);
     color: #334155;
-    font-size: 0.84rem;
+    font-size: 0.74rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -1648,27 +1650,33 @@ function formatToken(token: string | number | null): string {
     display: inline-flex;
     align-items: center;
     gap: 0.38rem;
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 800;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: #0f766e;
 }
 
 .care-page-header__title {
     margin: 0;
-    font-size: 1.8rem;
+    font-size: 1.72rem;
     font-weight: 800;
     color: #13221e;
     letter-spacing: -0.025em;
-    line-height: 1.2;
+    line-height: 1.18;
 }
 
 .care-page-header__sub {
-    margin: 0.18rem 0 0;
-    font-size: 1.02rem;
-    line-height: 1.5;
+    margin: 0.12rem 0 0;
+    font-size: 0.94rem;
+    line-height: 1.45;
     color: #435751;
+}
+
+@media (max-width: 640px) {
+    .care-page-header__title {
+        font-size: 1.46rem;
+    }
 }
 
 @media (min-width: 901px) {
