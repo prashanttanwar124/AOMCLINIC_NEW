@@ -65,7 +65,7 @@ class StorePatientMedicineBookingRequest extends FormRequest
                 MedicineBooking::FULFILLMENT_PICKUP,
                 MedicineBooking::FULFILLMENT_COURIER,
             ])],
-            'improvement_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'improvement_percentage' => ['required', 'integer', 'min:0', 'max:100'],
             'delivery_address' => $isCourier
                 ? ['required', 'string', 'max:1000']
                 : ['nullable', 'string', 'max:1000'],
@@ -83,6 +83,7 @@ class StorePatientMedicineBookingRequest extends FormRequest
     {
         return [
             'delivery_address.required' => 'Please enter your delivery address for courier dispatch.',
+            'improvement_percentage.required' => 'Please select how much better you are feeling.',
             'improvement_percentage.min' => 'Improvement percentage must be between 0% and 100%.',
             'improvement_percentage.max' => 'Improvement percentage must be between 0% and 100%.',
         ];

@@ -941,9 +941,6 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
                     <div class="now-serving-hero__center">
                         <template v-if="runningToken">
-                            <span class="now-serving-hero__label">
-                                Consultation Room Token
-                            </span>
                             <div class="now-serving-hero__number">
                                 #{{ formatToken(runningToken) }}
                             </div>
@@ -1210,13 +1207,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
             <!-- Queue Pipeline Board -->
             <section class="surface-card queue-board-card">
                 <div class="queue-board-card__header">
-                    <div>
-                        <h2>{{ selectedSession }} Queue Board</h2>
-                        <p>
-                            Live order of tokens for today's
-                            {{ selectedSession.toLowerCase() }} session
-                        </p>
-                    </div>
+                    <h2>Queue</h2>
 
                     <div class="queue-tabs" role="tablist">
                         <button

@@ -314,6 +314,7 @@ const submit = (): void => {
     form.post(AppointmentBookingController.store().url, {
         preserveScroll: true,
         onError: () => {
+            router.reload({ only: ['dateOptions'] });
             void refreshSelectedPatientStatus();
         },
     });

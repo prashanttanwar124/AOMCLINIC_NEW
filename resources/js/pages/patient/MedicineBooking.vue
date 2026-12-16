@@ -195,11 +195,21 @@ const enableCustomDays = (): void => {
     useCustomDays.value = true;
 };
 
+watch(
+    () => form.improvement_percentage,
+    (value) => {
+        if (value !== null) {
+            delete form.errors.improvement_percentage;
+        }
+    },
+);
+
 const canSubmit = computed(() => {
     if (
         form.processing ||
         !form.patient_id ||
-        selectedPatientActiveBooking.value
+        selectedPatientActiveBooking.value ||
+        form.improvement_percentage === null
     ) {
         return false;
     }
@@ -236,6 +246,14 @@ const submit = async (): Promise<void> => {
         router.visit(myMedicineBookings({ query: { filter: 'active' } }).url);
     } catch (error) {
         form.errors = extractErrors(error);
+        const firstError = Object.values(form.errors)[0];
+
+        if (firstError) {
+            pushToast(toast, {
+                type: 'warning',
+                message: firstError,
+            });
+        }
     } finally {
         form.processing = false;
     }
@@ -634,8 +652,12 @@ const stepNumber = (base: number): number =>
                             <ImprovementBar
                                 v-model="form.improvement_percentage"
                                 label="How much better are you feeling?"
-                                subtitle="Slide or tap a quick percentage"
+                                subtitle=""
                                 variant="patient"
+                                required
+                                :invalid="
+                                    Boolean(form.errors.improvement_percentage)
+                                "
                             />
                             <InputError
                                 :message="form.errors.improvement_percentage"
@@ -851,9 +873,20 @@ const stepNumber = (base: number): number =>
                         }}
                     </strong>
                     <small>
-                        {{ selectedPatient?.shortName || 'Self' }}
-                        <template v-if="form.improvement_percentage !== null">
-                            · {{ form.improvement_percentage }}% better
+                        <template v-if="form.improvement_percentage === null">
+                            Select % feeling better
+                        </template>
+                        <template
+                            v-else-if="
+                                form.fulfillment_type === 'courier' &&
+                                !form.delivery_address.trim()
+                            "
+                        >
+                            Enter delivery address
+                        </template>
+                        <template v-else>
+                            {{ selectedPatient?.shortName || 'Self' }} ·
+                            {{ form.improvement_percentage }}% better
                         </template>
                     </small>
                 </div>

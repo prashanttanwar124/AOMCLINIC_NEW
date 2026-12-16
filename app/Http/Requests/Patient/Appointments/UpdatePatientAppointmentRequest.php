@@ -155,36 +155,50 @@ class UpdatePatientAppointmentRequest extends FormRequest
                 $selectedToken = (int) $this->input('appointment_number');
 
                 $otherAppointmentsInSlot = Appointment::query()
+                    ->select(['appointment_order', 'patient_id'])
                     ->onDate($newDate)
                     ->where('slot', $newSlot)
-                    ->where('id', '!=', $appointment->id);
-                $bookedWithinCapacity = $capacity > 0
-                    ? (clone $otherAppointmentsInSlot)
-                        ->whereBetween('appointment_order', [1, $capacity])
-                        ->distinct('appointment_order')
-                        ->count('appointment_order')
-                    : 0;
+                    ->where('id', '!=', $appointment->id)
+                    ->get();
+
+                $bookedOrders = $otherAppointmentsInSlot
+                    ->pluck('appointment_order')
+                    ->map(fn (mixed $order): int => (int) $order)
+                    ->filter(fn (int $order): bool => $order >= 1)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $bookedWithinCapacity = collect($bookedOrders)
+                    ->filter(fn (int $order): bool => $order <= $capacity)
+                    ->count();
 
                 if ($capacity < 1 || $bookedWithinCapacity >= $capacity) {
                     $validator->errors()->add('appointment_session', 'Selected slot is already full.');
                 }
 
-                if ((clone $otherAppointmentsInSlot)
-                    ->where('patient_id', $appointment->patient_id)
-                    ->exists()) {
+                if ($otherAppointmentsInSlot->contains('patient_id', $appointment->patient_id)) {
                     $validator->errors()->add(
                         'appointment_number',
                         'This patient already has an appointment booked for this session.',
                     );
                 }
 
-                if ($selectedToken > $capacity || (clone $otherAppointmentsInSlot)
-                    ->where('appointment_order', $selectedToken)
-                    ->exists()) {
+                if ($selectedToken > $capacity) {
                     $validator->errors()->add(
                         'appointment_number',
                         'Selected token is no longer available. Please choose another token.',
                     );
+                } elseif ($capacity >= 1 && $bookedWithinCapacity < $capacity) {
+                    $resolvedToken = Appointment::resolveAvailableTokenInGroup($selectedToken, $capacity, $bookedOrders);
+
+                    if ($resolvedToken === null) {
+                        ['start' => $groupStart, 'end' => $groupEnd] = Appointment::tokenGroupBounds($selectedToken, $capacity);
+                        $validator->errors()->add(
+                            'appointment_number',
+                            "Token group {$groupStart}–{$groupEnd} is now full. Please select another available group.",
+                        );
+                    }
                 }
             },
         ];

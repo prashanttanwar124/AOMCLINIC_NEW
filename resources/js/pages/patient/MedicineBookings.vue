@@ -395,17 +395,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 
         <!-- Page Header + Real 2-Page Care Space Switcher -->
         <header class="medicine-hero-bar">
-            <div class="medicine-hero-bar__copy">
-                <span class="care-page-header__eyebrow">
-                    <i class="pi pi-list-check"></i>
-                    Medicine Orders &amp; History
-                </span>
-                <h1 class="care-page-header__title">My Medicine Bookings</h1>
-                <p class="care-page-header__sub">
-                    Track live order progress, dispensed medicines, dosage
-                    instructions, and past refills.
-                </p>
-            </div>
+            <h1 class="care-page-header__title">My Medicine Bookings</h1>
 
             <nav
                 class="medicine-segmented-switcher"

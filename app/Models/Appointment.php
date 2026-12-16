@@ -86,6 +86,11 @@ class Appointment extends Model
     public const SLOT_EVENING = 'E';
 
     /**
+     * Number of sequential tokens grouped together in the patient booking UI.
+     */
+    public const TOKEN_GROUP_SIZE = 5;
+
+    /**
      * The model's default values for attributes.
      *
      * @var array<string, mixed>
@@ -138,6 +143,56 @@ class Appointment extends Model
     public static function sessionLabelForSlot(?string $slot): string
     {
         return $slot === self::SLOT_EVENING ? 'Evening' : 'Morning';
+    }
+
+    /**
+     * Get the inclusive [start, end] token bounds for the patient token group containing the given token.
+     *
+     * @return array{start: int, end: int}
+     */
+    public static function tokenGroupBounds(int $token, int $capacity): array
+    {
+        $start = intdiv(max($token, 1) - 1, self::TOKEN_GROUP_SIZE) * self::TOKEN_GROUP_SIZE + 1;
+        $end = min($start + self::TOKEN_GROUP_SIZE - 1, max($capacity, 0));
+
+        return [
+            'start' => $start,
+            'end' => $end,
+        ];
+    }
+
+    /**
+     * Resolve the requested token if available, or fall back to the next open token in the same group.
+     *
+     * @param  array<int, int>  $bookedTokens
+     */
+    public static function resolveAvailableTokenInGroup(int $requestedToken, int $capacity, array $bookedTokens): ?int
+    {
+        if ($capacity < 1 || $requestedToken < 1 || $requestedToken > $capacity) {
+            return null;
+        }
+
+        $bookedLookup = array_flip($bookedTokens);
+
+        if (! isset($bookedLookup[$requestedToken])) {
+            return $requestedToken;
+        }
+
+        ['start' => $groupStart, 'end' => $groupEnd] = self::tokenGroupBounds($requestedToken, $capacity);
+
+        for ($candidate = $requestedToken + 1; $candidate <= $groupEnd; $candidate++) {
+            if (! isset($bookedLookup[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        for ($candidate = $groupStart; $candidate < $requestedToken; $candidate++) {
+            if (! isset($bookedLookup[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**

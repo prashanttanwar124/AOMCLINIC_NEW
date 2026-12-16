@@ -152,11 +152,20 @@ function memberInitial(name: string): string {
 }
 
 let isPageActive = true;
+let lastAppointmentsReloadAt = 0;
 
-useEchoPublic('live-queue', 'QueueUpdated', () => {
-    if (!isPageActive) {
+const reloadAppointmentsData = (force = false): void => {
+    if (!isPageActive || editForm.processing) {
         return;
     }
+
+    const now = Date.now();
+
+    if (!force && now - lastAppointmentsReloadAt < 3000) {
+        return;
+    }
+
+    lastAppointmentsReloadAt = now;
 
     router.reload({
         only: [
@@ -166,6 +175,10 @@ useEchoPublic('live-queue', 'QueueUpdated', () => {
             'bookingEnabled',
         ],
     });
+};
+
+useEchoPublic('live-queue', 'QueueUpdated', () => {
+    reloadAppointmentsData(true);
 });
 
 // Edit / Reschedule Dialog State
@@ -174,10 +187,18 @@ const editingVisit = ref<UpcomingAppointment | null>(null);
 const nowMs = ref(Date.now());
 let istTimer: ReturnType<typeof setInterval> | null = null;
 
+const handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible') {
+        nowMs.value = Date.now();
+        reloadAppointmentsData();
+    }
+};
+
 onMounted(() => {
     istTimer = setInterval(() => {
         nowMs.value = Date.now();
     }, 15000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
 onUnmounted(() => {
@@ -186,9 +207,12 @@ onUnmounted(() => {
     if (istTimer) {
         clearInterval(istTimer);
     }
+
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
 type TokenGroupOption = {
+    groupStart: number;
     label: string;
     token: number;
     isCurrent: boolean;
@@ -335,6 +359,7 @@ const editTokenGroupOptions = computed<TokenGroupOption[]>(() => {
         const groupEnd = groupStart + 4;
 
         return {
+            groupStart,
             label:
                 minToken === maxToken
                     ? `${minToken}`
@@ -382,6 +407,21 @@ watch(
             );
 
             if (!matchingGroup) {
+                if (editForm.appointment_number !== null) {
+                    const selectedGroupStart =
+                        Math.floor((editForm.appointment_number - 1) / 5) * 5 +
+                        1;
+                    const sameGroup = groups.find(
+                        (g) => g.groupStart === selectedGroupStart,
+                    );
+
+                    if (sameGroup) {
+                        editForm.appointment_number = sameGroup.token;
+
+                        return;
+                    }
+                }
+
                 const ownGroup = groups.find((g) => g.isCurrent);
                 editForm.appointment_number =
                     ownGroup?.token ?? groups[0]?.token ?? null;
@@ -395,6 +435,20 @@ watch(
         );
 
         if (!stillValid) {
+            if (editForm.appointment_number !== null) {
+                const selectedGroupStart =
+                    Math.floor((editForm.appointment_number - 1) / 5) * 5 + 1;
+                const sameGroup = groups.find(
+                    (g) => g.groupStart === selectedGroupStart,
+                );
+
+                if (sameGroup) {
+                    editForm.appointment_number = sameGroup.token;
+
+                    return;
+                }
+            }
+
             editForm.appointment_number = groups[0]?.token ?? null;
         }
     },
@@ -419,6 +473,7 @@ function openEditDialog(visit: UpcomingAppointment): void {
     editForm.appointment_number = visit.sequence;
     editForm.reason_for_visit = visit.reason ?? '';
     editDialogVisible.value = true;
+    reloadAppointmentsData(true);
 }
 
 function submitEdit(): void {
@@ -431,6 +486,9 @@ function submitEdit(): void {
         onSuccess: () => {
             editDialogVisible.value = false;
             editingVisit.value = null;
+        },
+        onError: () => {
+            reloadAppointmentsData(true);
         },
     });
 }
@@ -476,15 +534,7 @@ function formatToken(token: string | number | null): string {
         <Head title="My Appointments" />
 
         <header class="care-page-header">
-            <span class="care-page-header__eyebrow">
-                <i class="pi pi-calendar"></i>
-                Appointment History &amp; Schedule
-            </span>
             <h1 class="care-page-header__title">My Appointments</h1>
-            <p class="care-page-header__sub">
-                View upcoming bookings, reschedule before session start, or
-                check past appointment notes.
-            </p>
         </header>
 
         <!-- Top Bar -->

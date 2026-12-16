@@ -68,7 +68,7 @@ test('patient can book clinic pickup medicine with improvement percentage for se
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $dependent->id,
             'fulfillment_type' => 'courier',
-            'improvement_percentage' => null,
+            'improvement_percentage' => 0,
             'delivery_address' => 'Flat 4B, Green Park, Virar',
             'requested_days' => 30,
             'complaints' => 'Migraine, Headache, Vertigo & Acidity',
@@ -88,7 +88,7 @@ test('patient can book clinic pickup medicine with improvement percentage for se
     expect($depBooking)->not->toBeNull()
         ->and($depBooking->booked_by_patient_id)->toBe($parent->id)
         ->and($depBooking->fulfillment_type)->toBe(MedicineBooking::FULFILLMENT_COURIER)
-        ->and($depBooking->improvement_percentage)->toBeNull()
+        ->and($depBooking->improvement_percentage)->toBe(0)
         ->and($depBooking->delivery_address)->toBe('Flat 4B, Green Park, Virar')
         ->and($depBooking->requested_days)->toBe(30);
 
@@ -103,6 +103,7 @@ test('patient cannot book medicine for an unrelated patient', function () {
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $stranger->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 50,
             'requested_days' => 15,
         ])
         ->assertUnprocessable()
@@ -123,6 +124,7 @@ test('patient cannot place a second active medicine booking for the same family 
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $patient->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 50,
             'requested_days' => 15,
         ])
         ->assertUnprocessable()
@@ -135,6 +137,7 @@ test('patient cannot place a second active medicine booking for the same family 
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $patient->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 75,
             'requested_days' => 15,
         ])
         ->assertOk();
@@ -184,10 +187,30 @@ test('patient cannot cancel another family medicine booking', function () {
     expect($otherBooking->fresh()->status)->toBe(MedicineBooking::STATUS_PENDING);
 });
 
-test('patient medicine booking validates courier address and improvement percentage bounds without requiring pickup date or session', function () {
+test('patient medicine booking requires improvement percentage and validates courier address and bounds', function () {
     $patient = Patient::factory()->create();
 
-    // Pickup succeeds without any date or session
+    // Missing or null improvement percentage is rejected
+    $this->actingAs($patient, 'patient')
+        ->postJson(route('patient.medicines.store'), [
+            'patient_id' => $patient->id,
+            'fulfillment_type' => 'pickup',
+            'requested_days' => 15,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('improvement_percentage');
+
+    $this->actingAs($patient, 'patient')
+        ->postJson(route('patient.medicines.store'), [
+            'patient_id' => $patient->id,
+            'fulfillment_type' => 'pickup',
+            'improvement_percentage' => null,
+            'requested_days' => 15,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('improvement_percentage');
+
+    // Out-of-bounds improvement percentage is rejected
     $this->actingAs($patient, 'patient')
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $patient->id,
@@ -201,11 +224,13 @@ test('patient medicine booking validates courier address and improvement percent
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $patient->id,
             'fulfillment_type' => 'courier',
+            'improvement_percentage' => 50,
             'delivery_address' => '',
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('delivery_address');
 
+    // Pickup succeeds with valid improvement percentage and without any date or session
     $this->actingAs($patient, 'patient')
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $patient->id,
@@ -354,6 +379,7 @@ test('dependent cannot view, book, or cancel parent or sibling medicine bookings
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $parent->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 50,
             'requested_days' => 15,
         ])
         ->assertUnprocessable()
@@ -363,6 +389,7 @@ test('dependent cannot view, book, or cancel parent or sibling medicine bookings
         ->postJson(route('patient.medicines.store'), [
             'patient_id' => $sibling->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 50,
             'requested_days' => 15,
         ])
         ->assertUnprocessable()

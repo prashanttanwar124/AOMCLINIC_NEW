@@ -13,6 +13,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -47,65 +48,68 @@ class AppointmentBookingController extends Controller
         $validated = $request->validated();
         $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE)->startOfDay();
         $appointmentDateString = $appointmentDate->toDateString();
+        $slot = Appointment::slotForSession($validated['appointment_session']);
 
-        $appointment = DB::transaction(function () use ($validated, $appointmentDateString): Appointment {
-            $slot = Appointment::slotForSession($validated['appointment_session']);
-            $selectedToken = (int) $validated['appointment_number'];
-            $patientId = (int) $validated['patient_id'];
+        $appointment = Cache::lock("appointment-slot:{$appointmentDateString}:{$slot}", 10)->block(
+            5,
+            fn (): Appointment => DB::transaction(function () use ($validated, $appointmentDateString, $slot): Appointment {
+                $selectedToken = (int) $validated['appointment_number'];
+                $patientId = (int) $validated['patient_id'];
 
-            Patient::query()->whereKey($patientId)->lockForUpdate()->firstOrFail();
+                Patient::query()->whereKey($patientId)->lockForUpdate()->firstOrFail();
 
-            $existingUpcoming = Appointment::activeUpcomingForPatient($patientId, lockForUpdate: true);
+                $existingUpcoming = Appointment::activeUpcomingForPatient($patientId, lockForUpdate: true);
 
-            if ($existingUpcoming !== null) {
-                throw ValidationException::withMessages([
-                    'appointment_number' => $existingUpcoming->activeBookingConflictMessage('complete or cancel it'),
-                ]);
-            }
+                if ($existingUpcoming !== null) {
+                    throw ValidationException::withMessages([
+                        'appointment_number' => $existingUpcoming->activeBookingConflictMessage('complete or cancel it'),
+                    ]);
+                }
 
-            $slotAppointments = Appointment::query()
-                ->select('appointment_order', 'patient_id')
-                ->onDate($appointmentDateString)
-                ->where('slot', $slot)
-                ->lockForUpdate()
-                ->get();
+                $slotAppointments = Appointment::query()
+                    ->select('appointment_order', 'patient_id')
+                    ->onDate($appointmentDateString)
+                    ->where('slot', $slot)
+                    ->lockForUpdate()
+                    ->get();
 
-            if ($slotAppointments->contains('patient_id', $patientId)) {
-                throw ValidationException::withMessages([
-                    'appointment_number' => 'This patient already has an appointment booked for this session.',
-                ]);
-            }
+                if ($slotAppointments->contains('patient_id', $patientId)) {
+                    throw ValidationException::withMessages([
+                        'appointment_number' => 'This patient already has an appointment booked for this session.',
+                    ]);
+                }
 
-            if ($slotAppointments->contains('appointment_order', $selectedToken)) {
-                throw ValidationException::withMessages([
-                    'appointment_number' => 'Selected token is no longer available. Please choose another token.',
-                ]);
-            }
+                if ($slotAppointments->contains('appointment_order', $selectedToken)) {
+                    throw ValidationException::withMessages([
+                        'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                    ]);
+                }
 
-            $hasPriorAppointment = Appointment::query()
-                ->where('patient_id', $patientId)
-                ->exists();
-            $appointmentType = ! empty($validated['appointment_type'])
-                ? Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString()
-                : ($hasPriorAppointment ? 'Follow Up' : 'New');
+                $hasPriorAppointment = Appointment::query()
+                    ->where('patient_id', $patientId)
+                    ->exists();
+                $appointmentType = ! empty($validated['appointment_type'])
+                    ? Str::of($validated['appointment_type'])->replace('_', ' ')->title()->toString()
+                    : ($hasPriorAppointment ? 'Follow Up' : 'New');
 
-            try {
-                return Appointment::query()->create([
-                    'patient_id' => $patientId,
-                    'appointment_date' => $appointmentDateString,
-                    'appointment_number' => (string) $selectedToken,
-                    'appointment_order' => $selectedToken,
-                    'slot' => $slot,
-                    'appointment_type' => $appointmentType,
-                    'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
-                    'status' => 'pending',
-                ]);
-            } catch (UniqueConstraintViolationException) {
-                throw ValidationException::withMessages([
-                    'appointment_number' => 'Selected token is no longer available. Please choose another token.',
-                ]);
-            }
-        });
+                try {
+                    return Appointment::query()->create([
+                        'patient_id' => $patientId,
+                        'appointment_date' => $appointmentDateString,
+                        'appointment_number' => (string) $selectedToken,
+                        'appointment_order' => $selectedToken,
+                        'slot' => $slot,
+                        'appointment_type' => $appointmentType,
+                        'purpose_of_appointment' => $validated['reason_for_visit'] ?? null,
+                        'status' => 'pending',
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    throw ValidationException::withMessages([
+                        'appointment_number' => 'Selected token is no longer available. Please choose another token.',
+                    ]);
+                }
+            }),
+        );
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
 

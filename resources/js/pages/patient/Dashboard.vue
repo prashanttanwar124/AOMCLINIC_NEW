@@ -68,12 +68,6 @@ defineOptions({
 
 const page = usePage();
 const currentPatientName = computed(() => page.props.auth.patient?.name ?? '');
-const clinicName = computed(
-    () =>
-        (page.props.clinic as { name?: string } | undefined)?.name ||
-        (page.props.name as string) ||
-        'Your Care Space',
-);
 const firstName = computed(() => {
     const full = currentPatientName.value.trim();
 
@@ -150,13 +144,9 @@ function formatToken(token: string | null): string {
 
         <!-- Clean Greeting Header -->
         <header class="care-greeting">
-            <span class="care-greeting__clinic">{{ clinicName }}</span>
             <h1 class="care-greeting__title">
                 {{ greetingText }}{{ firstName ? `, ${firstName}` : '' }}
             </h1>
-            <p class="care-greeting__sub">
-                Wishing you a calm, healthy day ahead.
-            </p>
             <div
                 v-if="
                     patientProfile &&
@@ -275,11 +265,8 @@ function formatToken(token: string | null): string {
                     <i class="pi pi-calendar-plus"></i>
                 </div>
                 <div class="book-cta-card__copy">
-                    <h2>Ready for your next appointment?</h2>
-                    <p>
-                        Reserve a morning or evening token in seconds — no
-                        waiting in line at the desk.
-                    </p>
+                    <h2>No upcoming appointment</h2>
+                    <p>Book a morning or evening token online.</p>
                 </div>
                 <Button
                     v-if="bookingEnabled"

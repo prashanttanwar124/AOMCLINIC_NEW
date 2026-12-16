@@ -1,10 +1,17 @@
 <?php
 
+use App\Events\IntercomMessageAcknowledged;
+use App\Events\IntercomMessageSent;
+use App\Events\MedicineBookingUpdated;
 use App\Events\QueueUpdated;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Patient;
 use Carbon\Carbon;
+use Illuminate\Broadcasting\Broadcasters\NullBroadcaster;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Contracts\Broadcasting\ShouldRescue;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -85,27 +92,115 @@ test('patient booking stores the selected available token for the chosen slot', 
     });
 });
 
-test('patient booking rejects a token that is already taken for the selected slot', function () {
+test('patient booking automatically assigns the next open token in the same group when the requested token was just booked', function () {
+    Event::fake([
+        QueueUpdated::class,
+    ]);
+
     $patient = Patient::factory()->create();
 
     BookingSetting::query()->create([
-        'morning_slot_capacity' => 5,
-        'evening_slot_capacity' => 5,
+        'morning_slot_capacity' => 10,
+        'evening_slot_capacity' => 10,
         'booking_enabled' => true,
         'booking_open_days' => 3,
     ]);
 
     Appointment::factory()->create([
         'appointment_date' => today()->toDateString(),
-        'appointment_number' => '3',
-        'appointment_order' => 3,
+        'appointment_number' => '1',
+        'appointment_order' => 1,
         'slot' => Appointment::SLOT_MORNING,
     ]);
+
+    $response = $this->actingAs($patient, 'patient')->postJson(route('patient.appointments.store'), [
+        'appointment_date' => today()->toDateString(),
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+        'appointment_type' => 'new',
+        'reason_for_visit' => 'Need a same-day review',
+    ]);
+
+    $response->assertSuccessful()
+        ->assertJsonPath('toast.type', 'success');
+
+    expect($response->json('toast.message'))
+        ->toContain('Token #1 was just booked')
+        ->toContain('Token #2');
+
+    $appointment = Appointment::query()->whereBelongsTo($patient)->first();
+
+    expect($appointment)->not->toBeNull()
+        ->and($appointment->appointment_number)->toBe('2')
+        ->and((int) $appointment->appointment_order)->toBe(2);
+
+    // Another patient still holding stale token 1 gets token 3 next
+    $thirdPatient = Patient::factory()->create();
+
+    $this->actingAs($thirdPatient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => today()->toDateString(),
+            'appointment_session' => 'morning',
+            'appointment_number' => 1,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($thirdPatient)->first()?->appointment_order)->toBe(3);
+});
+
+test('patient booking wraps to an earlier open token in the same group when later tokens in that group are taken', function () {
+    $patient = Patient::factory()->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 10,
+        'evening_slot_capacity' => 10,
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    foreach ([1, 3, 4, 5] as $token) {
+        Appointment::factory()->create([
+            'appointment_date' => today()->toDateString(),
+            'appointment_number' => (string) $token,
+            'appointment_order' => $token,
+            'slot' => Appointment::SLOT_MORNING,
+        ]);
+    }
+
+    $this->actingAs($patient, 'patient')
+        ->post(route('patient.appointments.store'), [
+            'appointment_date' => today()->toDateString(),
+            'appointment_session' => 'morning',
+            'appointment_number' => 5,
+        ])
+        ->assertRedirect(route('patient.dashboard', absolute: false));
+
+    expect(Appointment::query()->whereBelongsTo($patient)->first()?->appointment_order)->toBe(2);
+});
+
+test('patient booking rejects when every token in the selected token group is already taken', function () {
+    $patient = Patient::factory()->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 10,
+        'evening_slot_capacity' => 10,
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    foreach (range(1, 5) as $token) {
+        Appointment::factory()->create([
+            'appointment_date' => today()->toDateString(),
+            'appointment_number' => (string) $token,
+            'appointment_order' => $token,
+            'slot' => Appointment::SLOT_MORNING,
+        ]);
+    }
 
     $response = $this->actingAs($patient, 'patient')->post(route('patient.appointments.store'), [
         'appointment_date' => today()->toDateString(),
         'appointment_session' => 'morning',
-        'appointment_number' => 3,
+        'appointment_number' => 1,
         'appointment_type' => 'new',
         'reason_for_visit' => 'Need a same-day review',
     ]);
@@ -113,6 +208,55 @@ test('patient booking rejects a token that is already taken for the selected slo
     $response->assertSessionHasErrors('appointment_number');
 
     expect(Appointment::query()->whereBelongsTo($patient)->count())->toBe(0);
+});
+
+test('patient reschedule automatically assigns the next open token in the same group when requested token was just booked', function () {
+    $this->travelTo(Carbon::parse('2026-07-10 09:15:00'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 10,
+        'evening_slot_capacity' => 10,
+        'morning_opening_time' => '10:00:00',
+        'evening_opening_time' => '17:00:00',
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $patient = Patient::factory()->create();
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+    ]);
+
+    // Someone else already took Evening token 1
+    Appointment::factory()->create([
+        'appointment_date' => '2026-07-10',
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_EVENING,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($patient, 'patient')
+        ->patch(route('patient.appointments.update', $appointment), [
+            'appointment_date' => '2026-07-10',
+            'appointment_session' => 'evening',
+            'appointment_number' => 1,
+            'reason_for_visit' => 'Moving to evening',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $fresh = $appointment->fresh();
+
+    expect($fresh->slot)->toBe(Appointment::SLOT_EVENING)
+        ->and($fresh->appointment_number)->toBe('2')
+        ->and((int) $fresh->appointment_order)->toBe(2);
 });
 
 test('patient booking is blocked for closed clinic slots', function () {
@@ -1362,4 +1506,52 @@ test('locked appointment cancel refuses completed appointments', function () {
         ->assertSessionHasErrors('appointment');
 
     expect(Appointment::query()->whereKey($completed->id)->exists())->toBeTrue();
+});
+
+test('patient booking still succeeds when reverb broadcast server is offline or unreachable', function () {
+    $failingBroadcaster = new class extends NullBroadcaster
+    {
+        public function broadcast(array $channels, $event, array $payload = []): void
+        {
+            throw new BroadcastException(
+                'Pusher error: cURL error 7: Failed to connect to 127.0.0.1:8080 after 0 ms: Could not connect to server.'
+            );
+        }
+    };
+
+    Broadcast::extend('failing-reverb', fn () => $failingBroadcaster);
+    config([
+        'broadcasting.default' => 'failing-reverb',
+        'broadcasting.connections.failing-reverb' => ['driver' => 'failing-reverb'],
+    ]);
+    Broadcast::forgetDrivers();
+
+    $patient = Patient::factory()->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 5,
+        'evening_slot_capacity' => 5,
+        'booking_enabled' => true,
+        'booking_open_days' => 3,
+    ]);
+
+    $response = $this->actingAs($patient, 'patient')->postJson(route('patient.appointments.store'), [
+        'appointment_date' => today()->toDateString(),
+        'appointment_session' => 'morning',
+        'appointment_number' => 1,
+    ]);
+
+    $response->assertSuccessful()
+        ->assertJsonPath('toast.type', 'success');
+
+    expect(Appointment::query()->whereBelongsTo($patient)->count())->toBe(1);
+
+    foreach ([
+        QueueUpdated::class,
+        MedicineBookingUpdated::class,
+        IntercomMessageSent::class,
+        IntercomMessageAcknowledged::class,
+    ] as $eventClass) {
+        expect(is_subclass_of($eventClass, ShouldRescue::class))->toBeTrue();
+    }
 });

@@ -40,6 +40,7 @@ type AppointmentTypeOption = {
 };
 
 type TokenGroupOption = {
+    groupStart: number;
     label: string;
     token: number;
     count: number;
@@ -77,21 +78,58 @@ defineOptions({
 const toast = useToast();
 const nowMs = ref(Date.now());
 let istTimer: ReturnType<typeof setInterval> | null = null;
+let availabilityPollTimer: ReturnType<typeof setInterval> | null = null;
 let isPageActive = true;
+let lastAvailabilityReloadAt = 0;
 
 const refreshIstClock = (): void => {
     nowMs.value = Date.now();
 };
 
+const reloadAvailability = (force = false): void => {
+    if (!isPageActive || form.processing) {
+        return;
+    }
+
+    const now = Date.now();
+
+    if (!force && now - lastAvailabilityReloadAt < 3000) {
+        return;
+    }
+
+    lastAvailabilityReloadAt = now;
+
+    router.reload({
+        only: [
+            'bookablePatients',
+            'dateOptions',
+            'bookingEnabled',
+            'noticeEnabled',
+            'noticeText',
+        ],
+    });
+};
+
+const handleWindowFocus = (): void => {
+    refreshIstClock();
+    reloadAvailability();
+};
+
 const handleVisibilityChange = (): void => {
     if (document.visibilityState === 'visible') {
         refreshIstClock();
+        reloadAvailability();
     }
 };
 
 onMounted(() => {
     istTimer = setInterval(refreshIstClock, 15000);
-    window.addEventListener('focus', refreshIstClock);
+    availabilityPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            reloadAvailability();
+        }
+    }, 20000);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
@@ -102,7 +140,11 @@ onUnmounted(() => {
         clearInterval(istTimer);
     }
 
-    window.removeEventListener('focus', refreshIstClock);
+    if (availabilityPollTimer) {
+        clearInterval(availabilityPollTimer);
+    }
+
+    window.removeEventListener('focus', handleWindowFocus);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
@@ -142,19 +184,7 @@ const effectiveDateOptions = computed<DateOption[]>(() => {
 });
 
 useEchoPublic('live-queue', 'QueueUpdated', () => {
-    if (!isPageActive) {
-        return;
-    }
-
-    router.reload({
-        only: [
-            'bookablePatients',
-            'dateOptions',
-            'bookingEnabled',
-            'noticeEnabled',
-            'noticeText',
-        ],
-    });
+    reloadAvailability(true);
 });
 
 const form = reactive({
@@ -287,6 +317,7 @@ const tokenGroupOptions = computed<TokenGroupOption[]>(() => {
         );
 
         return {
+            groupStart,
             label: `${groupStart}–${groupEnd}`,
             token: minToken,
             count: availableTokens.length,
@@ -328,11 +359,27 @@ watch([() => form.appointment_date, () => form.appointment_session], () => {
 watch(
     tokenGroupOptions,
     (options) => {
+        const currentToken = form.appointment_number;
         const validGroupTokens = options.map((option) => option.token);
 
-        if (!validGroupTokens.includes(form.appointment_number ?? -1)) {
-            form.appointment_number = options[0]?.token ?? null;
+        if (currentToken !== null && validGroupTokens.includes(currentToken)) {
+            return;
         }
+
+        if (currentToken !== null) {
+            const currentGroupStart = Math.floor((currentToken - 1) / 5) * 5 + 1;
+            const sameGroup = options.find(
+                (option) => option.groupStart === currentGroupStart,
+            );
+
+            if (sameGroup) {
+                form.appointment_number = sameGroup.token;
+
+                return;
+            }
+        }
+
+        form.appointment_number = options[0]?.token ?? null;
     },
     { immediate: true },
 );
@@ -457,6 +504,19 @@ const submit = async (): Promise<void> => {
         router.visit(data.redirect ?? dashboard().url);
     } catch (error) {
         form.errors = extractErrors(error);
+        const firstError = Object.values(form.errors)[0];
+
+        if (firstError) {
+            pushToast(toast, {
+                type: 'warning',
+                message: firstError,
+            });
+        }
+
+        form.processing = false;
+        reloadAvailability(true);
+
+        return;
     } finally {
         form.processing = false;
     }
@@ -470,15 +530,7 @@ const submit = async (): Promise<void> => {
         <!-- Page Header -->
         <header class="care-page-header">
             <div class="care-page-header__row">
-                <div>
-                    <span class="care-page-header__eyebrow">
-                        <i class="pi pi-calendar-plus"></i>
-                        Schedule an Appointment
-                    </span>
-                    <h1 class="care-page-header__title">
-                        Book Your Appointment
-                    </h1>
-                </div>
+                <h1 class="care-page-header__title">Book Appointment</h1>
                 <span
                     class="mobile-status-pill"
                     :class="{ 'is-ready': canSubmit }"
@@ -494,10 +546,6 @@ const submit = async (): Promise<void> => {
                     <template v-else>Select slot</template>
                 </span>
             </div>
-            <p class="care-page-header__sub">
-                Pick a day, session, and token group — your token is reserved
-                instantly.
-            </p>
         </header>
 
         <!-- Desktop Guided Progress Strip -->
@@ -618,12 +666,7 @@ const submit = async (): Promise<void> => {
                 <div v-if="hasMultiplePatients" class="booking-step">
                     <div class="step-heading">
                         <span class="step-badge">1</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">Booking For</h3>
-                            <p class="step-sub">
-                                Choose who this appointment is being booked for
-                            </p>
-                        </div>
+                        <h3 class="step-title">Booking For</h3>
                     </div>
 
                     <Select
@@ -704,13 +747,7 @@ const submit = async (): Promise<void> => {
                         <span class="step-badge">{{
                             hasMultiplePatients ? 2 : 1
                         }}</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">Date &amp; Session</h3>
-                            <p class="step-sub">
-                                Choose an open clinic day and morning or evening
-                                slot
-                            </p>
-                        </div>
+                        <h3 class="step-title">Date &amp; Session</h3>
                         <span
                             v-if="selectedDateShort"
                             class="step-selected-chip"
@@ -841,13 +878,7 @@ const submit = async (): Promise<void> => {
                         <span class="step-badge">{{
                             hasMultiplePatients ? 3 : 2
                         }}</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">Token Group</h3>
-                            <p class="step-sub">
-                                Choose a group of 5 — earliest open token is
-                                automatically assigned
-                            </p>
-                        </div>
+                        <h3 class="step-title">Token Group</h3>
                         <span
                             v-if="form.appointment_number"
                             class="step-selected-chip"
@@ -908,16 +939,10 @@ const submit = async (): Promise<void> => {
                         <span class="step-badge">{{
                             hasMultiplePatients ? 4 : 3
                         }}</span>
-                        <div class="step-heading__copy">
-                            <h3 class="step-title">
-                                Reason for Appointment
-                                <span class="optional-tag">Optional</span>
-                            </h3>
-                            <p class="step-sub">
-                                Select one or more symptom groups, or write a
-                                brief note for the doctor
-                            </p>
-                        </div>
+                        <h3 class="step-title">
+                            Reason for Appointment
+                            <span class="optional-tag">Optional</span>
+                        </h3>
                     </div>
 
                     <div class="note-body">
@@ -1041,11 +1066,6 @@ const submit = async (): Promise<void> => {
                             class="w-full"
                             @click="router.visit(dashboard().url)"
                         />
-
-                        <p class="ticket-reassurance">
-                            <i class="pi pi-bolt"></i>
-                            Instant booking with real-time queue tracking
-                        </p>
                     </div>
                 </section>
             </aside>
@@ -1292,6 +1312,7 @@ const submit = async (): Promise<void> => {
 }
 
 .step-selected-chip {
+    margin-left: auto;
     font-size: 0.8rem;
     font-weight: 800;
     padding: 0.2rem 0.65rem;

@@ -9,6 +9,8 @@ const props = withDefaults(
         subtitle?: string;
         variant?: 'patient' | 'admin';
         inputId?: string;
+        required?: boolean;
+        invalid?: boolean;
     }>(),
     {
         label: 'How much better are you feeling?',
@@ -16,6 +18,8 @@ const props = withDefaults(
             'Slide the bar or tap a quick percentage for ongoing medicine',
         variant: 'patient',
         inputId: 'improvement-percentage-slider',
+        required: false,
+        invalid: false,
     },
 );
 
@@ -84,14 +88,23 @@ const clearValue = (): void => {
 <template>
     <div
         class="improvement-bar"
-        :class="[`improvement-bar--${variant}`, { 'is-unset': !hasValue }]"
+        :class="[
+            `improvement-bar--${variant}`,
+            { 'is-unset': !hasValue, 'is-invalid': invalid },
+        ]"
     >
         <div class="improvement-bar__top">
             <div class="improvement-bar__title-wrap">
                 <label :for="inputId" class="improvement-bar__label">
                     <i class="pi pi-chart-line"></i>
                     <span>{{ label }}</span>
-                    <span class="improvement-bar__opt">Optional</span>
+                    <span
+                        v-if="required"
+                        class="improvement-bar__req"
+                        aria-hidden="true"
+                        >*</span
+                    >
+                    <span v-else class="improvement-bar__opt">Optional</span>
                 </label>
                 <p v-if="subtitle" class="improvement-bar__sub">
                     {{ subtitle }}
@@ -112,6 +125,7 @@ const clearValue = (): void => {
                         <span>{{ meta.label }}</span>
                     </span>
                     <button
+                        v-if="!required"
                         type="button"
                         class="improvement-bar__clear"
                         title="Clear percentage"
@@ -205,6 +219,10 @@ const clearValue = (): void => {
     padding: 0.8rem 0.9rem;
 }
 
+.improvement-bar.is-invalid {
+    border-color: #dc2626;
+}
+
 .improvement-bar__top {
     display: flex;
     align-items: center;
@@ -238,6 +256,11 @@ const clearValue = (): void => {
 .improvement-bar__label i {
     color: #0f766e;
     font-size: 0.88rem;
+}
+
+.improvement-bar__req {
+    color: #dc2626;
+    font-weight: 800;
 }
 
 .improvement-bar__opt {
