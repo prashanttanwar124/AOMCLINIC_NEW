@@ -1269,7 +1269,20 @@ function submitPatientForm(): void {
                                     </span>
                                 </div>
                                 <div class="patient-noshow-toggles">
-                                    <label class="patient-noshow-toggle">
+                                    <label
+                                        class="patient-noshow-toggle"
+                                        :class="{
+                                            'is-active': Boolean(
+                                                selectedPatient.noShowFlagged,
+                                            ),
+                                        }"
+                                    >
+                                        <span
+                                            class="patient-noshow-toggle__label"
+                                        >
+                                            <i class="pi pi-flag"></i>
+                                            <span>Red Badge</span>
+                                        </span>
                                         <ToggleSwitch
                                             :model-value="
                                                 Boolean(
@@ -1280,6 +1293,7 @@ function submitPatientForm(): void {
                                                 updatingNoShowPatientId ===
                                                 selectedPatient.id
                                             "
+                                            class="patient-danger-switch"
                                             @update:model-value="
                                                 (val: boolean) =>
                                                     togglePatientNoShowControl(
@@ -1289,12 +1303,24 @@ function submitPatientForm(): void {
                                                     )
                                             "
                                         />
-                                        <span>Red Badge</span>
                                     </label>
                                     <label
                                         class="patient-noshow-toggle"
+                                        :class="{
+                                            'is-active': Boolean(
+                                                selectedPatient.bookingBlocked,
+                                            ),
+                                        }"
                                         title="Blocks online appointments & medicine bookings for the full family account (including all linked dependents)"
                                     >
+                                        <span
+                                            class="patient-noshow-toggle__label"
+                                        >
+                                            <i class="pi pi-ban"></i>
+                                            <span>
+                                                Block Full Account Online
+                                            </span>
+                                        </span>
                                         <ToggleSwitch
                                             :model-value="
                                                 Boolean(
@@ -1305,6 +1331,7 @@ function submitPatientForm(): void {
                                                 updatingNoShowPatientId ===
                                                 selectedPatient.id
                                             "
+                                            class="patient-danger-switch"
                                             @update:model-value="
                                                 (val: boolean) =>
                                                     togglePatientNoShowControl(
@@ -1314,7 +1341,6 @@ function submitPatientForm(): void {
                                                     )
                                             "
                                         />
-                                        <span>Block Full Account Online</span>
                                     </label>
                                 </div>
                             </div>
@@ -3604,18 +3630,84 @@ function submitPatientForm(): void {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.9rem;
-    margin-top: 0.45rem;
+    gap: 0.55rem;
+    margin-top: 0.55rem;
 }
 
 .patient-noshow-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
-    font-size: 0.78rem;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.34rem 0.52rem 0.34rem 0.68rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    font-size: 0.77rem;
     font-weight: 700;
+    line-height: 1;
     color: var(--text-color);
     cursor: pointer;
     user-select: none;
+    white-space: nowrap;
+    transition:
+        border-color 0.16s ease,
+        background-color 0.16s ease,
+        color 0.16s ease;
+}
+
+.patient-noshow-toggle:hover {
+    border-color: color-mix(in srgb, var(--primary-color) 40%, var(--surface-border));
+}
+
+.patient-noshow-toggle.is-active {
+    border-color: rgba(220, 38, 38, 0.36);
+    background: color-mix(in srgb, #dc2626 7%, var(--surface-card));
+    color: #b91c1c;
+}
+
+.patient-noshow-toggle__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    line-height: 1.2;
+}
+
+.patient-noshow-toggle__label i {
+    font-size: 0.72rem;
+    color: var(--text-secondary-color);
+}
+
+.patient-noshow-toggle.is-active .patient-noshow-toggle__label i {
+    color: #dc2626;
+}
+
+.patient-danger-switch {
+    display: inline-flex !important;
+    align-items: center;
+    flex-shrink: 0;
+    width: 2.35rem !important;
+    height: 1.32rem !important;
+}
+
+.patient-danger-switch :deep(.p-toggleswitch-slider) {
+    border-radius: 999px;
+}
+
+.patient-danger-switch :deep(.p-toggleswitch-handle) {
+    width: 0.92rem !important;
+    height: 0.92rem !important;
+    margin-block-start: -0.46rem !important;
+    inset-inline-start: 0.2rem !important;
+}
+
+.patient-danger-switch.p-toggleswitch-checked :deep(.p-toggleswitch-slider) {
+    background: #dc2626 !important;
+    border-color: #dc2626 !important;
+}
+
+.patient-danger-switch.p-toggleswitch-checked :deep(.p-toggleswitch-handle) {
+    inset-inline-start: calc(2.35rem - 0.92rem - 0.2rem) !important;
+    background: #ffffff !important;
 }
 </style>

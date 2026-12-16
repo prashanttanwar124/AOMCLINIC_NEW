@@ -1238,19 +1238,29 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Controls" style="min-width: 13.5rem">
+                    <Column header="Controls" style="min-width: 13.75rem">
                         <template #body="{ data }">
                             <div
                                 v-if="data.patientId"
                                 class="table-toggle-stack"
                                 @click.stop
                             >
-                                <label class="table-toggle-item">
+                                <label
+                                    class="control-toggle-pill"
+                                    :class="{
+                                        'is-active': data.noShowFlagged,
+                                    }"
+                                >
+                                    <span class="control-toggle-pill__label">
+                                        <i class="pi pi-flag"></i>
+                                        <span>Red Badge</span>
+                                    </span>
                                     <ToggleSwitch
                                         :model-value="data.noShowFlagged"
                                         :disabled="
                                             isUpdatingPatient(data.patientId)
                                         "
+                                        class="danger-toggle-switch"
                                         @update:model-value="
                                             (val: boolean) =>
                                                 togglePatientFlag(
@@ -1259,17 +1269,24 @@ const activePagination = computed(() =>
                                                 )
                                         "
                                     />
-                                    <span>Red Badge</span>
                                 </label>
                                 <label
-                                    class="table-toggle-item"
+                                    class="control-toggle-pill"
+                                    :class="{
+                                        'is-active': data.bookingBlocked,
+                                    }"
                                     title="Blocks online appointments & medicine bookings for the full family account (including all linked dependents)"
                                 >
+                                    <span class="control-toggle-pill__label">
+                                        <i class="pi pi-ban"></i>
+                                        <span>Block Account</span>
+                                    </span>
                                     <ToggleSwitch
                                         :model-value="data.bookingBlocked"
                                         :disabled="
                                             isUpdatingPatient(data.patientId)
                                         "
+                                        class="danger-toggle-switch"
                                         @update:model-value="
                                             (val: boolean) =>
                                                 togglePatientBlock(
@@ -1278,7 +1295,6 @@ const activePagination = computed(() =>
                                                 )
                                         "
                                     />
-                                    <span>Block Account</span>
                                 </label>
                             </div>
                             <span v-else class="text-muted-italic">—</span>
@@ -1427,24 +1443,37 @@ const activePagination = computed(() =>
                     <Column header="Red Badge" style="min-width: 11.5rem">
                         <template #body="{ data }">
                             <div class="control-cell" @click.stop>
-                                <label class="table-toggle-item">
+                                <label
+                                    class="control-toggle-pill control-toggle-pill--compact"
+                                    :class="{
+                                        'is-active': data.noShowFlagged,
+                                    }"
+                                >
+                                    <span class="control-toggle-pill__label">
+                                        <i class="pi pi-flag"></i>
+                                        <span
+                                            :class="
+                                                data.noShowFlagged
+                                                    ? 'toggle-state-on'
+                                                    : 'toggle-state-off'
+                                            "
+                                        >
+                                            {{
+                                                data.noShowFlagged
+                                                    ? 'ON'
+                                                    : 'OFF'
+                                            }}
+                                        </span>
+                                    </span>
                                     <ToggleSwitch
                                         :model-value="data.noShowFlagged"
                                         :disabled="isUpdatingPatient(data.id)"
+                                        class="danger-toggle-switch"
                                         @update:model-value="
                                             (val: boolean) =>
                                                 togglePatientFlag(data.id, val)
                                         "
                                     />
-                                    <span
-                                        :class="
-                                            data.noShowFlagged
-                                                ? 'toggle-state-on'
-                                                : 'toggle-state-off'
-                                        "
-                                    >
-                                        {{ data.noShowFlagged ? 'ON' : 'OFF' }}
-                                    </span>
                                 </label>
                                 <span
                                     v-if="data.noShowFlaggedAtLabel"
@@ -1463,30 +1492,37 @@ const activePagination = computed(() =>
                         <template #body="{ data }">
                             <div class="control-cell" @click.stop>
                                 <label
-                                    class="table-toggle-item"
+                                    class="control-toggle-pill control-toggle-pill--compact"
+                                    :class="{
+                                        'is-active': data.bookingBlocked,
+                                    }"
                                     title="Blocks online appointments & medicine bookings for the full family account (including all linked dependents)"
                                 >
+                                    <span class="control-toggle-pill__label">
+                                        <i class="pi pi-ban"></i>
+                                        <span
+                                            :class="
+                                                data.bookingBlocked
+                                                    ? 'toggle-state-on'
+                                                    : 'toggle-state-off'
+                                            "
+                                        >
+                                            {{
+                                                data.bookingBlocked
+                                                    ? 'Blocked'
+                                                    : 'Allowed'
+                                            }}
+                                        </span>
+                                    </span>
                                     <ToggleSwitch
                                         :model-value="data.bookingBlocked"
                                         :disabled="isUpdatingPatient(data.id)"
+                                        class="danger-toggle-switch"
                                         @update:model-value="
                                             (val: boolean) =>
                                                 togglePatientBlock(data.id, val)
                                         "
                                     />
-                                    <span
-                                        :class="
-                                            data.bookingBlocked
-                                                ? 'toggle-state-on'
-                                                : 'toggle-state-off'
-                                        "
-                                    >
-                                        {{
-                                            data.bookingBlocked
-                                                ? 'Blocked'
-                                                : 'Allowed'
-                                        }}
-                                    </span>
                                 </label>
                                 <span
                                     v-if="data.bookingBlockedAtLabel"
@@ -2186,29 +2222,108 @@ const activePagination = computed(() =>
 .table-toggle-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.38rem;
+    gap: 0.42rem;
+    width: 12.25rem;
 }
 
-.table-toggle-item {
-    display: inline-flex;
+.control-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.34rem;
+}
+
+.control-toggle-pill {
+    display: flex;
     align-items: center;
-    gap: 0.45rem;
+    justify-content: space-between;
+    gap: 0.7rem;
+    width: 100%;
+    padding: 0.34rem 0.5rem 0.34rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    color: var(--text-color);
     font-size: 0.77rem;
     font-weight: 700;
-    color: var(--text-color);
+    line-height: 1;
     cursor: pointer;
     user-select: none;
     white-space: nowrap;
+    transition:
+        border-color 0.16s ease,
+        background-color 0.16s ease,
+        color 0.16s ease;
+}
+
+.control-toggle-pill:hover {
+    border-color: color-mix(in srgb, var(--primary-color) 40%, var(--surface-border));
+}
+
+.control-toggle-pill--compact {
+    width: auto;
+    min-width: 7.75rem;
+}
+
+.control-toggle-pill.is-active {
+    border-color: rgba(220, 38, 38, 0.36);
+    background: color-mix(in srgb, #dc2626 7%, var(--surface-card));
+    color: #b91c1c;
+}
+
+.control-toggle-pill__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    line-height: 1.2;
+}
+
+.control-toggle-pill__label i {
+    font-size: 0.72rem;
+    color: var(--text-secondary-color);
+}
+
+.control-toggle-pill.is-active .control-toggle-pill__label i {
+    color: #dc2626;
+}
+
+.danger-toggle-switch {
+    display: inline-flex !important;
+    align-items: center;
+    flex-shrink: 0;
+    width: 2.35rem !important;
+    height: 1.32rem !important;
+}
+
+.danger-toggle-switch :deep(.p-toggleswitch-slider) {
+    border-radius: 999px;
+}
+
+.danger-toggle-switch :deep(.p-toggleswitch-handle) {
+    width: 0.92rem !important;
+    height: 0.92rem !important;
+    margin-block-start: -0.46rem !important;
+    inset-inline-start: 0.2rem !important;
+}
+
+.danger-toggle-switch.p-toggleswitch-checked :deep(.p-toggleswitch-slider) {
+    background: #dc2626 !important;
+    border-color: #dc2626 !important;
+}
+
+.danger-toggle-switch.p-toggleswitch-checked :deep(.p-toggleswitch-handle) {
+    inset-inline-start: calc(2.35rem - 0.92rem - 0.2rem) !important;
+    background: #ffffff !important;
 }
 
 .toggle-state-on {
-    color: #dc2626;
+    color: #b91c1c;
     font-weight: 800;
 }
 
 .toggle-state-off {
     color: var(--text-secondary-color);
-    font-weight: 600;
+    font-weight: 700;
 }
 
 .text-muted-italic {

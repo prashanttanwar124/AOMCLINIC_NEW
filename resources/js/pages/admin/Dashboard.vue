@@ -2383,7 +2383,7 @@ const snapshotSessionCounts = computed(() => {
     justify-content: space-between;
     gap: 0.72rem;
     padding: 1.12rem 1.22rem;
-    border-radius: 16px;
+    border-radius: var(--content-border-radius, 12px);
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     text-decoration: none;
@@ -2680,7 +2680,7 @@ const snapshotSessionCounts = computed(() => {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 0;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: var(--content-border-radius, 12px);
 }
 
 .dash-pulse-item {
@@ -2813,7 +2813,7 @@ const snapshotSessionCounts = computed(() => {
     flex-direction: column;
     gap: 0.95rem;
     padding: 1.25rem 1.35rem;
-    border-radius: 16px;
+    border-radius: var(--content-border-radius, 12px);
 }
 
 .dash-panel__header {
@@ -2925,7 +2925,7 @@ const snapshotSessionCounts = computed(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
     padding: 0.75rem 0.95rem;
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--surface-ground);
     border: 1px solid var(--surface-border);
 }
@@ -3330,7 +3330,7 @@ const snapshotSessionCounts = computed(() => {
     flex-direction: column;
     gap: 0.55rem;
     padding: 0.85rem 0.95rem;
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--surface-ground);
     border: 1px solid var(--surface-border);
 }
@@ -3646,7 +3646,7 @@ const snapshotSessionCounts = computed(() => {
     gap: 0.55rem;
     min-height: 9rem;
     padding: 1rem;
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--surface-ground);
     border: 1px dashed var(--surface-border);
     color: var(--text-secondary-color);
@@ -3674,7 +3674,7 @@ const snapshotSessionCounts = computed(() => {
 .dash-snapshot-panel {
     padding: 0;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: var(--content-border-radius, 12px);
 }
 
 .dash-snapshot-header {
