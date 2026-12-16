@@ -651,6 +651,7 @@ function getRoleSeverity(
             <form
                 id="admin-user-form"
                 class="dialog-form"
+                autocomplete="off"
                 @submit.prevent="submitForm"
             >
                 <div class="field">
@@ -677,6 +678,7 @@ function getRoleSeverity(
                         id="email"
                         v-model="form.email"
                         type="email"
+                        autocomplete="off"
                         required
                         fluid
                         placeholder="staff@clinic.com"
@@ -706,7 +708,7 @@ function getRoleSeverity(
                 </div>
 
                 <div class="field">
-                    <label for="password" class="form-label">
+                    <label for="staff_account_secret" class="form-label">
                         Password
                         <span v-if="!isEditMode" class="required">*</span>
                         <span v-else class="form-label__hint">
@@ -714,8 +716,9 @@ function getRoleSeverity(
                         </span>
                     </label>
                     <PasswordInput
-                        id="password"
+                        input-id="staff_account_secret"
                         v-model="form.password"
+                        disable-autofill
                         :required="!isEditMode"
                         placeholder="••••••••"
                         :invalid="!!form.errors.password"

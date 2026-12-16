@@ -1803,6 +1803,7 @@ function submitPatientForm(): void {
             <form
                 id="admin-patient-form"
                 class="dialog-form"
+                autocomplete="off"
                 @submit.prevent="submitPatientForm"
             >
                 <!-- Patient Type Toggle (Primary vs Dependent) -->
@@ -1977,6 +1978,7 @@ function submitPatientForm(): void {
                                 id="patient_email"
                                 v-model="patientForm.email"
                                 type="email"
+                                autocomplete="off"
                                 fluid
                                 placeholder="patient@example.com"
                                 :invalid="!!patientForm.errors.email"
@@ -1985,7 +1987,10 @@ function submitPatientForm(): void {
                         </div>
 
                         <div class="field">
-                            <label for="patient_password" class="form-label">
+                            <label
+                                for="patient_portal_secret"
+                                class="form-label"
+                            >
                                 Portal Password
                                 <span class="form-label__hint">
                                     {{
@@ -1996,9 +2001,9 @@ function submitPatientForm(): void {
                                 </span>
                             </label>
                             <PasswordInput
-                                id="patient_password"
+                                input-id="patient_portal_secret"
                                 v-model="patientForm.password"
-                                autocomplete="new-password"
+                                disable-autofill
                                 placeholder="••••••••"
                                 :invalid="!!patientForm.errors.password"
                             />
