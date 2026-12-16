@@ -81,7 +81,7 @@ class MedicineTrackingController extends Controller
                     ->where('id', '!=', $selectedAppointment->id)
                     ->orderByDesc('appointment_date')
                     ->orderByDesc('id')
-                    ->get(['id', 'appointment_date', 'medicines', 'treatment', 'diagnosis', 'days_prescription', 'amount', 'payment_type'])
+                    ->get(['id', 'appointment_date', 'medicines', 'treatment', 'diagnosis', 'medication_instructions', 'staff_notes', 'days_prescription', 'amount', 'payment_type'])
                     ->map(fn (Appointment $apt): array => [
                         'id' => $apt->id,
                         'date' => $apt->appointment_date?->toDateString(),
@@ -89,6 +89,8 @@ class MedicineTrackingController extends Controller
                         'medicines' => $apt->parsedMedicines(),
                         'treatment' => $apt->treatment,
                         'diagnosis' => $apt->diagnosis,
+                        'medicationInstructions' => $apt->medication_instructions,
+                        'staffNotes' => $apt->staff_notes,
                         'daysPrescription' => $apt->days_prescription,
                         'amount' => $apt->amount,
                         'paymentType' => $apt->payment_type,
@@ -148,6 +150,7 @@ class MedicineTrackingController extends Controller
                 'diagnosis' => $apt->diagnosis,
                 'treatment' => $apt->treatment,
                 'medicationInstructions' => $apt->medication_instructions,
+                'staffNotes' => $apt->staff_notes,
             ];
         })->all();
 
@@ -241,6 +244,7 @@ class MedicineTrackingController extends Controller
                 'diagnosis' => $selectedAppointment->diagnosis,
                 'treatment' => $selectedAppointment->treatment,
                 'medicationInstructions' => $selectedAppointment->medication_instructions,
+                'staffNotes' => $selectedAppointment->staff_notes,
                 'medicines' => $selectedAppointment->parsedMedicines(),
             ];
         }

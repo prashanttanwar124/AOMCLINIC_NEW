@@ -58,6 +58,7 @@ type AppointmentDetails = {
     followUpDate: string | null;
     prescriptionDays: number | null;
     medicationInstructions: string | null;
+    staffNotes?: string | null;
     diagnosisNotes: string | null;
     treatmentNotes: string | null;
 };
@@ -93,6 +94,7 @@ type EditableAppointment = {
     diagnosis: string | null;
     treatment: string | null;
     medication_instructions: string | null;
+    staff_notes?: string | null;
     follow_up_day: string | null;
     days_prescription: number | null;
     amount: string | null;

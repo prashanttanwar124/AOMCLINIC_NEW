@@ -88,12 +88,38 @@ const formatTime = (): string => {
 };
 
 const timeString = ref(formatTime());
+const isFullscreen = ref(false);
+const canFullscreen = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
+
+function syncFullscreenState(): void {
+    isFullscreen.value = Boolean(document.fullscreenElement);
+}
+
+async function toggleFullscreen(): Promise<void> {
+    if (!canFullscreen.value) {
+        return;
+    }
+
+    try {
+        if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+        } else {
+            await document.exitFullscreen();
+        }
+    } catch {
+        // Ignore browser fullscreen permission errors
+    }
+}
 
 onMounted(() => {
     if (logoImgRef.value?.complete) {
         detectLogoAspect(logoImgRef.value);
     }
+
+    canFullscreen.value = Boolean(document.fullscreenEnabled);
+    syncFullscreenState();
+    document.addEventListener('fullscreenchange', syncFullscreenState);
 
     timer = setInterval(() => {
         timeString.value = formatTime();
@@ -101,6 +127,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    document.removeEventListener('fullscreenchange', syncFullscreenState);
+
     if (timer) {
         clearInterval(timer);
     }
@@ -140,7 +168,7 @@ onUnmounted(() => {
                     <span v-else class="live-brand__badge">Live</span>
                 </Link>
 
-                <div class="live-topbar__right">
+                <div class="live-topbar__status">
                     <div class="live-sync-pill" title="Real-time updates active">
                         <span class="live-sync-pill__dot"></span>
                         <span>Live Sync</span>
@@ -150,6 +178,33 @@ onUnmounted(() => {
                         <i class="pi pi-clock"></i>
                         <span>{{ timeString }}</span>
                     </div>
+                </div>
+
+                <div class="live-topbar__actions">
+                    <button
+                        v-if="canFullscreen"
+                        type="button"
+                        class="live-fullscreen-btn"
+                        :title="
+                            isFullscreen
+                                ? 'Exit Fullscreen'
+                                : 'Fullscreen TV Mode'
+                        "
+                        :aria-label="
+                            isFullscreen
+                                ? 'Exit Fullscreen'
+                                : 'Fullscreen TV Mode'
+                        "
+                        @click="toggleFullscreen"
+                    >
+                        <i
+                            :class="
+                                isFullscreen
+                                    ? 'pi pi-window-minimize'
+                                    : 'pi pi-window-maximize'
+                            "
+                        ></i>
+                    </button>
 
                     <Link :href="backHref" class="live-back-btn">
                         <i class="pi pi-arrow-left"></i>
@@ -169,12 +224,24 @@ onUnmounted(() => {
         <!-- Minimal Footer -->
         <footer class="live-footer">
             <div class="live-footer__inner">
-                <span>© {{ new Date().getFullYear() }} {{ clinicName }}</span>
+                <div class="live-footer__meta">
+                    <span>© {{ new Date().getFullYear() }} {{ clinicName }}</span>
+                    <span
+                        v-if="clinic.phone"
+                        class="live-footer__sep"
+                        aria-hidden="true"
+                        >·</span
+                    >
+                    <a
+                        v-if="clinic.phone"
+                        :href="`tel:${clinic.phone}`"
+                        class="live-footer__phone"
+                    >
+                        <i class="pi pi-phone"></i>
+                        <span>{{ clinic.phone }}</span>
+                    </a>
+                </div>
                 <ClinicConnectCredit variant="inline" />
-                <span v-if="clinic.phone" class="live-footer__phone">
-                    <i class="pi pi-phone"></i>
-                    {{ clinic.phone }}
-                </span>
             </div>
         </footer>
     </div>
@@ -216,9 +283,9 @@ onUnmounted(() => {
 }
 
 .live-topbar__inner {
-    max-width: 1140px;
+    max-width: 1480px;
     margin: 0 auto;
-    padding: 0.75rem 1.25rem;
+    padding: 0.78rem 1.75rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -313,7 +380,15 @@ onUnmounted(() => {
     text-overflow: ellipsis;
 }
 
-.live-topbar__right {
+.live-topbar__status {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.live-topbar__actions {
     display: flex;
     align-items: center;
     gap: 0.65rem;
@@ -333,6 +408,7 @@ onUnmounted(() => {
     color: #047857;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+    white-space: nowrap;
 }
 
 .live-sync-pill__dot {
@@ -371,11 +447,33 @@ onUnmounted(() => {
     font-weight: 800;
     color: var(--live-ink);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .live-clock-pill i {
     font-size: 0.92rem;
     color: var(--live-teal-600);
+}
+
+.live-fullscreen-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.45rem;
+    height: 2.45rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid var(--live-border);
+    color: var(--live-ink);
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.live-fullscreen-btn:hover {
+    border-color: var(--live-teal-600);
+    color: var(--live-teal-700);
+    background: var(--live-teal-50);
 }
 
 .live-back-btn {
@@ -390,6 +488,7 @@ onUnmounted(() => {
     font-size: 0.92rem;
     font-weight: 700;
     text-decoration: none;
+    white-space: nowrap;
     transition: all 0.16s ease;
 }
 
@@ -402,33 +501,45 @@ onUnmounted(() => {
 .live-main {
     flex: 1;
     width: 100%;
-    padding: 1.5rem 1.25rem 2.5rem;
+    padding: 1.35rem 1.75rem 2.25rem;
     box-sizing: border-box;
 }
 
 .live-main__container {
-    max-width: 1140px;
+    max-width: 1480px;
     margin: 0 auto;
     width: 100%;
 }
 
 .live-footer {
     border-top: 1px solid var(--live-border);
-    background: rgba(255, 255, 255, 0.72);
-    padding: 1rem 1.25rem;
+    background: rgba(255, 255, 255, 0.8);
+    padding: 0.95rem 1.75rem;
 }
 
 .live-footer__inner {
-    max-width: 1140px;
+    max-width: 1480px;
     margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.85rem;
     flex-wrap: wrap;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 600;
     color: var(--live-muted);
+}
+
+.live-footer__meta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.live-footer__sep {
+    color: #cbd5e1;
 }
 
 .live-footer__phone {
@@ -436,31 +547,91 @@ onUnmounted(() => {
     align-items: center;
     gap: 0.35rem;
     color: var(--live-teal-700);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.live-footer__phone:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 @media (max-width: 768px) {
     .live-topbar__inner {
-        padding: 0.6rem 0.95rem;
+        padding: 0.6rem 0.9rem;
         flex-wrap: wrap;
+        row-gap: 0.55rem;
+        column-gap: 0.6rem;
+    }
+
+    .live-brand {
+        order: 1;
+        flex: 1 1 auto;
     }
 
     .live-brand__logo.is-wide {
-        height: 2.85rem;
-        max-width: min(72vw, 13.5rem);
+        height: 2.35rem;
+        max-width: min(46vw, 10.5rem);
     }
 
-    .live-topbar__right {
+    .live-brand__badge {
+        display: none;
+    }
+
+    .live-topbar__actions {
+        order: 2;
+        margin-left: auto;
+    }
+
+    .live-back-btn {
+        padding: 0.4rem 0.78rem;
+        font-size: 0.8rem;
+        gap: 0.35rem;
+    }
+
+    .live-topbar__status {
+        order: 3;
         width: 100%;
+        margin-left: 0;
         justify-content: space-between;
-        gap: 0.5rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--live-border);
+    }
+
+    .live-sync-pill {
+        padding: 0.3rem 0.68rem;
+        font-size: 0.72rem;
+        gap: 0.38rem;
+    }
+
+    .live-clock-pill {
+        padding: 0.3rem 0.72rem;
+        font-size: 0.8rem;
+        gap: 0.35rem;
+    }
+
+    .live-clock-pill i {
+        font-size: 0.78rem;
+    }
+
+    .live-fullscreen-btn {
+        display: none;
     }
 
     .live-main {
-        padding: 1.1rem 0.9rem 2rem;
+        padding: 0.9rem 0.8rem 1.75rem;
+    }
+
+    .live-footer {
+        padding: 0.85rem 0.95rem;
     }
 
     .live-footer__inner {
+        flex-direction: column;
+        align-items: center;
         justify-content: center;
+        text-align: center;
+        gap: 0.5rem;
     }
 }
 </style>

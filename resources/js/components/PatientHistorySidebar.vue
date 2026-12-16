@@ -36,6 +36,7 @@ type TimelineItem = {
     diagnosis?: string | null;
     treatment?: string | null;
     medication_instructions?: string | null;
+    staff_notes?: string | null;
     medicines: any[];
     vitals?: {
         weight?: string | number | null;
@@ -619,7 +620,7 @@ function getParcelSeverity(
                                         class="detail-field"
                                     >
                                         <span class="detail-label"
-                                            >Treatment Notes:</span
+                                            >Rubric Chart Data:</span
                                         >
                                         <p class="detail-val">
                                             {{ item.treatment }}
@@ -639,6 +640,19 @@ function getParcelSeverity(
                                         </p>
                                     </div>
                                     <div
+                                        v-if="item.staff_notes"
+                                        class="detail-field mt-1"
+                                    >
+                                        <span
+                                            class="detail-label"
+                                            style="font-size: 0.65rem"
+                                            >Doctor Note:</span
+                                        >
+                                        <p class="detail-val text-xs">
+                                            {{ item.staff_notes }}
+                                        </p>
+                                    </div>
+                                    <div
                                         v-if="
                                             !item.purpose &&
                                             !item.complaint &&
@@ -649,6 +663,7 @@ function getParcelSeverity(
                                             !item.diagnosis &&
                                             !item.treatment &&
                                             !item.medication_instructions &&
+                                            !item.staff_notes &&
                                             (!item.medicines ||
                                                 !item.medicines.length)
                                         "

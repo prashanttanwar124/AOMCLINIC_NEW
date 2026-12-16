@@ -413,6 +413,7 @@ class CurrentAppointmentController extends Controller
                 'diagnosis' => $apt->diagnosis,
                 'treatment' => $apt->treatment,
                 'medication_instructions' => $apt->medication_instructions,
+                'staff_notes' => $apt->staff_notes,
                 'follow_up_day' => $apt->follow_up_day?->toDateString(),
                 'follow_up_reminder_blocked' => (bool) $apt->follow_up_reminder_blocked,
                 'days_prescription' => $apt->days_prescription,
@@ -505,6 +506,7 @@ class CurrentAppointmentController extends Controller
                 'followUpDate' => $this->formatDate($appointment->follow_up_day),
                 'prescriptionDays' => $appointment->days_prescription,
                 'medicationInstructions' => $appointment->medication_instructions,
+                'staffNotes' => $appointment->staff_notes,
                 'diagnosisNotes' => $appointment->diagnosis,
                 'treatmentNotes' => $appointment->treatment,
                 'vitals' => $appointment->vital ? [
@@ -549,6 +551,7 @@ class CurrentAppointmentController extends Controller
                 'diagnosis' => $appointment->diagnosis,
                 'treatment' => $appointment->treatment,
                 'medication_instructions' => $appointment->medication_instructions,
+                'staff_notes' => $appointment->staff_notes,
                 'follow_up_day' => $appointment->follow_up_day?->toDateString(),
                 'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
                 'days_prescription' => $appointment->days_prescription,

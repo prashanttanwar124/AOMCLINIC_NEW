@@ -52,6 +52,7 @@ type AppointmentListItem = {
     diagnosis: string | null;
     treatment: string | null;
     medicationInstructions: string | null;
+    staffNotes?: string | null;
 };
 
 type PrescribedMedicine = {
@@ -72,6 +73,8 @@ type PreviousPrescription = {
     medicines: PrescribedMedicine[];
     treatment: string | null;
     diagnosis: string | null;
+    medicationInstructions?: string | null;
+    staffNotes?: string | null;
     daysPrescription: number | null;
     amount: string | null;
     paymentType: string | null;
@@ -1587,6 +1590,19 @@ function submitBookingForm(): void {
                                 {{ selectedAppointment.medicationInstructions }}
                             </p>
                         </div>
+
+                        <div
+                            v-if="selectedAppointment.staffNotes"
+                            class="staff-note-callout"
+                        >
+                            <span class="staff-note-callout__label">
+                                <i class="pi pi-bookmark"></i>
+                                Doctor / Counter Note
+                            </span>
+                            <p class="staff-note-callout__text">
+                                {{ selectedAppointment.staffNotes }}
+                            </p>
+                        </div>
                     </article>
 
                     <!-- Cards 2 & 3 wrapped in a single form -->
@@ -1913,6 +1929,29 @@ function submitBookingForm(): void {
                                                     )
                                                 "
                                             />
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                historyItem.medicationInstructions ||
+                                                historyItem.staffNotes
+                                            "
+                                            class="history-record__notes"
+                                        >
+                                            <span
+                                                v-if="
+                                                    historyItem.medicationInstructions
+                                                "
+                                            >
+                                                <strong>Instructions:</strong>
+                                                {{
+                                                    historyItem.medicationInstructions
+                                                }}
+                                            </span>
+                                            <span v-if="historyItem.staffNotes">
+                                                <strong>Doctor Note:</strong>
+                                                {{ historyItem.staffNotes }}
+                                            </span>
                                         </div>
 
                                         <div

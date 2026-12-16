@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
     'diagnosis',
     'treatment',
     'medication_instructions',
+    'staff_notes',
     'medicines',
     'medicine_status',
     'past_history',

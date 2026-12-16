@@ -48,6 +48,7 @@ class UpdateAppointmentRequest extends FormRequest
         'diagnosis',
         'treatment',
         'medication_instructions',
+        'staff_notes',
         'amount',
     ];
 
@@ -64,6 +65,7 @@ class UpdateAppointmentRequest extends FormRequest
         'history_of_vaccination',
         'diagnosis',
         'treatment',
+        'staff_notes',
     ];
 
     /**

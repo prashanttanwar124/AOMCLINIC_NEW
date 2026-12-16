@@ -170,6 +170,12 @@ const visiblePatientAppointment = computed<PatientApt | null>(() => {
 const pendingQueue = computed(() =>
     activeQueue.value.filter((q) => q.status === 'pending'),
 );
+const nextUpItem = computed<QueueItem | null>(
+    () => pendingQueue.value[0] ?? null,
+);
+const remainingPendingQueue = computed<QueueItem[]>(() =>
+    pendingQueue.value.slice(1),
+);
 const heldQueue = computed(() =>
     activeQueue.value.filter((q) => q.status === 'on_hold'),
 );
@@ -717,6 +723,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                 <Button
                     icon="pi pi-refresh"
                     label="Refresh"
+                    aria-label="Refresh queue"
+                    title="Refresh queue"
                     severity="secondary"
                     outlined
                     size="small"
@@ -922,495 +930,566 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
         <!-- STATE 2: Selected Session Is Actively Running -->
         <template v-else>
-            <!-- Hero Row: Now Serving + Personal Live Token -->
+            <!-- Big-Screen Split Stage: Now Serving (Left) + Queue Board (Right) -->
             <div
-                class="hero-grid"
+                class="live-stage"
                 :class="{ 'has-personal-token': visiblePatientAppointment }"
             >
-                <!-- Now Serving Hero Board -->
-                <section class="now-serving-hero">
-                    <div class="now-serving-hero__top">
-                        <span class="now-serving-hero__eyebrow">
-                            <span class="eyebrow-dot"></span>
-                            NOW SERVING · {{ selectedSession.toUpperCase() }}
-                        </span>
-                        <span class="now-serving-hero__sync">
-                            {{ lastSyncedLabel }}
-                        </span>
-                    </div>
-
-                    <div class="now-serving-hero__center">
-                        <template v-if="runningToken">
-                            <div class="now-serving-hero__number">
-                                #{{ formatToken(runningToken) }}
-                            </div>
-                            <p class="now-serving-hero__hint">
-                                <i class="pi pi-arrow-circle-right"></i>
-                                Token {{ formatToken(runningToken) }}, please
-                                proceed to the consultation room
-                            </p>
-                        </template>
-                        <template v-else>
-                            <div class="now-serving-hero__empty-icon">
-                                <i
-                                    :class="
-                                        activeQueue.length > 0
-                                            ? 'pi pi-check-circle'
-                                            : 'pi pi-hourglass'
-                                    "
-                                ></i>
-                            </div>
-                            <div class="now-serving-hero__empty-title">
-                                {{
-                                    activeQueue.length > 0
-                                        ? 'All Tokens Completed'
-                                        : 'Waiting for First Check-In'
-                                }}
-                            </div>
-                            <p class="now-serving-hero__hint">
-                                {{
-                                    activeQueue.length > 0
-                                        ? 'Every scheduled token for this session has been seen.'
-                                        : 'The queue is open and will update live as tokens check in.'
-                                }}
-                            </p>
-                        </template>
-                    </div>
-
-                    <!-- Progress & Live Stats Strip -->
-                    <div class="now-serving-hero__footer">
-                        <div class="hero-progress">
-                            <div class="hero-progress__labels">
-                                <span>Session Progress</span>
-                                <strong>
-                                    {{ completedQueue.length }} /
-                                    {{ activeQueue.length }} seen ({{
-                                        sessionProgressPercent
-                                    }}%)
-                                </strong>
-                            </div>
-                            <div class="hero-progress__track">
-                                <div
-                                    class="hero-progress__fill"
-                                    :style="{
-                                        width: `${sessionProgressPercent}%`,
-                                    }"
-                                ></div>
-                            </div>
-                        </div>
-
-                        <div class="hero-metrics-row">
-                            <div class="hero-metric">
-                                <span class="hero-metric__val">{{
-                                    pendingQueue.length
-                                }}</span>
-                                <span class="hero-metric__lbl">Waiting</span>
-                            </div>
-                            <div class="hero-metric">
-                                <span class="hero-metric__val">{{
-                                    completedQueue.length
-                                }}</span>
-                                <span class="hero-metric__lbl">Completed</span>
-                            </div>
-                            <div
-                                v-if="heldQueue.length > 0"
-                                class="hero-metric"
-                            >
-                                <span class="hero-metric__val">{{
-                                    heldQueue.length
-                                }}</span>
-                                <span class="hero-metric__lbl">On Hold</span>
-                            </div>
-                            <div class="hero-metric">
-                                <span class="hero-metric__val">
-                                    ~{{
-                                        getExpectedTime(
-                                            pendingQueue.length *
-                                                averageTimePerPatient,
-                                        )
-                                    }}
-                                </span>
-                                <span class="hero-metric__lbl">Est. Finish</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Patient Personal Live Token Card -->
-                <section
-                    v-if="visiblePatientAppointment"
-                    class="surface-card personal-token-card"
-                >
-                    <div class="personal-token-card__header">
-                        <div class="personal-token-card__title">
-                            <span class="card-kicker">
-                                <i class="pi pi-ticket"></i>
-                                Your Live Token
+                <div class="live-stage__primary">
+                    <!-- Now Serving Hero Board -->
+                    <section class="now-serving-hero">
+                        <div class="now-serving-hero__top">
+                            <span class="now-serving-hero__eyebrow">
+                                <span class="eyebrow-dot"></span>
+                                NOW SERVING · {{ selectedSession.toUpperCase() }}
                             </span>
-                            <h2 v-if="visiblePatientAppointment.patientName">
-                                {{ visiblePatientAppointment.patientName }}
-                            </h2>
-                        </div>
-                        <Tag
-                            :value="
-                                getStatusLabel(visiblePatientAppointment.status)
-                            "
-                            :severity="
-                                getStatusSeverity(
-                                    visiblePatientAppointment.status,
-                                )
-                            "
-                            rounded
-                        />
-                    </div>
-
-                    <!-- Family / Multi-Appointment Switcher -->
-                    <div
-                        v-if="allPatientAppointments.length > 1"
-                        class="family-token-chips"
-                    >
-                        <button
-                            v-for="(apt, idx) in allPatientAppointments"
-                            :key="apt.id"
-                            type="button"
-                            class="family-token-chip"
-                            :class="{
-                                'is-active': selectedPatientAptIndex === idx,
-                            }"
-                            @click="selectPatientAppointment(idx, apt)"
-                        >
-                            #{{ formatToken(apt.token) }}
-                            <span v-if="apt.patientName">
-                                · {{ apt.patientName }}
+                            <span class="now-serving-hero__sync">
+                                {{ lastSyncedLabel }}
                             </span>
-                        </button>
-                    </div>
-
-                    <!-- Big Token Display -->
-                    <div class="personal-token-hero">
-                        <span class="personal-token-hero__label">
-                            Token Number
-                        </span>
-                        <strong class="personal-token-hero__number">
-                            #{{ formatToken(visiblePatientAppointment.token) }}
-                        </strong>
-                    </div>
-
-                    <!-- Contextual Callout Based on Live Status -->
-                    <div
-                        v-if="visiblePatientAppointment.status === 'running'"
-                        class="personal-callout personal-callout--running"
-                    >
-                        <i class="pi pi-bell"></i>
-                        <div>
-                            <strong>It's your turn now!</strong>
-                            <p>
-                                Please head directly to the consultation room.
-                            </p>
                         </div>
-                    </div>
 
-                    <div
-                        v-else-if="
-                            visiblePatientAppointment.status === 'complete'
-                        "
-                        class="personal-callout personal-callout--complete"
-                    >
-                        <i class="pi pi-check-circle"></i>
-                        <div>
-                            <strong>Consultation Completed</strong>
-                            <p>
-                                Your appointment is marked complete. Wishing you
-                                good health!
-                            </p>
-                        </div>
-                    </div>
-
-                    <div
-                        v-else-if="visiblePatientAppointment.onHold"
-                        class="personal-callout personal-callout--hold"
-                    >
-                        <i class="pi pi-pause-circle"></i>
-                        <div>
-                            <strong>Your token is on hold</strong>
-                            <p>
-                                Please check in at the front desk to resume your
-                                place in the queue.
-                            </p>
-                        </div>
-                    </div>
-
-                    <template v-else>
-                        <div class="personal-stats-pair">
-                            <div class="personal-stat-box">
-                                <span class="personal-stat-box__label">
-                                    Ahead of You
+                        <div class="now-serving-hero__center">
+                            <template v-if="runningToken">
+                                <span class="now-serving-hero__label">
+                                    Current Token
                                 </span>
-                                <strong class="personal-stat-box__val">
+                                <div class="now-serving-hero__number">
+                                    #{{ formatToken(runningToken) }}
+                                </div>
+                                <p class="now-serving-hero__hint">
+                                    <i class="pi pi-arrow-circle-right"></i>
+                                    Token {{ formatToken(runningToken) }}, please
+                                    proceed to the consultation room
+                                </p>
+                            </template>
+                            <template v-else>
+                                <div class="now-serving-hero__empty-icon">
+                                    <i
+                                        :class="
+                                            activeQueue.length > 0
+                                                ? 'pi pi-check-circle'
+                                                : 'pi pi-hourglass'
+                                        "
+                                    ></i>
+                                </div>
+                                <div class="now-serving-hero__empty-title">
                                     {{
-                                        visiblePatientAppointment.queuePosition ===
-                                        0
-                                            ? 'Next!'
-                                            : visiblePatientAppointment.queuePosition
+                                        activeQueue.length > 0
+                                            ? 'All Tokens Completed'
+                                            : 'Waiting for First Check-In'
                                     }}
-                                </strong>
-                            </div>
-                            <div class="personal-stat-box">
-                                <span class="personal-stat-box__label">
-                                    Est. Call Time
-                                </span>
-                                <strong class="personal-stat-box__val">
-                                    ~{{
-                                        getExpectedTime(
-                                            visiblePatientAppointment.queuePosition *
-                                                getAverageTimeForSession(
-                                                    visiblePatientAppointment.session,
-                                                ),
-                                            visiblePatientAppointment.session,
-                                        )
+                                </div>
+                                <p class="now-serving-hero__hint">
+                                    {{
+                                        activeQueue.length > 0
+                                            ? 'Every scheduled token for this session has been seen.'
+                                            : 'The queue is open and will update live as tokens check in.'
                                     }}
-                                </strong>
-                            </div>
+                                </p>
+                            </template>
                         </div>
 
-                        <div class="personal-callout personal-callout--waiting">
-                            <i class="pi pi-info-circle"></i>
-                            <p>
-                                <template
-                                    v-if="
-                                        visiblePatientAppointment.queuePosition ===
-                                        0
-                                    "
+                        <!-- Progress & Live Stats Strip -->
+                        <div class="now-serving-hero__footer">
+                            <div class="hero-progress">
+                                <div class="hero-progress__labels">
+                                    <span>Session Progress</span>
+                                    <strong>
+                                        {{ completedQueue.length }} /
+                                        {{ activeQueue.length }} seen ({{
+                                            sessionProgressPercent
+                                        }}%)
+                                    </strong>
+                                </div>
+                                <div class="hero-progress__track">
+                                    <div
+                                        class="hero-progress__fill"
+                                        :style="{
+                                            width: `${sessionProgressPercent}%`,
+                                        }"
+                                    ></div>
+                                </div>
+                            </div>
+
+                            <div
+                                class="hero-metrics-row"
+                                :class="{ 'is-three': heldQueue.length === 0 }"
+                            >
+                                <div class="hero-metric">
+                                    <span class="hero-metric__val">{{
+                                        pendingQueue.length
+                                    }}</span>
+                                    <span class="hero-metric__lbl">Waiting</span>
+                                </div>
+                                <div class="hero-metric">
+                                    <span class="hero-metric__val">{{
+                                        completedQueue.length
+                                    }}</span>
+                                    <span class="hero-metric__lbl">Completed</span>
+                                </div>
+                                <div
+                                    v-if="heldQueue.length > 0"
+                                    class="hero-metric"
                                 >
-                                    You are <strong>next in line</strong>.
-                                    Please stay near the consultation room.
-                                </template>
-                                <template v-else>
-                                    Stay nearby in the lobby — Token
-                                    <strong>{{
-                                        formatToken(
-                                            visiblePatientAppointment.token,
-                                        )
-                                    }}</strong>
-                                    is #{{
-                                        visiblePatientAppointment.queuePosition +
-                                        1
-                                    }}
-                                    in line.
-                                </template>
-                            </p>
+                                    <span class="hero-metric__val">{{
+                                        heldQueue.length
+                                    }}</span>
+                                    <span class="hero-metric__lbl">On Hold</span>
+                                </div>
+                                <div class="hero-metric">
+                                    <span class="hero-metric__val">
+                                        ~{{
+                                            getExpectedTime(
+                                                pendingQueue.length *
+                                                    averageTimePerPatient,
+                                            )
+                                        }}
+                                    </span>
+                                    <span class="hero-metric__lbl">Est. Finish</span>
+                                </div>
+                            </div>
                         </div>
-                    </template>
-                </section>
-            </div>
+                    </section>
 
-            <!-- Queue Pipeline Board -->
-            <section class="surface-card queue-board-card">
-                <div class="queue-board-card__header">
-                    <h2>Queue</h2>
+                    <!-- Patient Personal Live Token Card -->
+                    <section
+                        v-if="visiblePatientAppointment"
+                        class="surface-card personal-token-card"
+                    >
+                        <div class="personal-token-card__header">
+                            <div class="personal-token-card__title">
+                                <span class="card-kicker">
+                                    <i class="pi pi-ticket"></i>
+                                    Your Live Token
+                                </span>
+                                <h2 v-if="visiblePatientAppointment.patientName">
+                                    {{ visiblePatientAppointment.patientName }}
+                                </h2>
+                            </div>
+                            <Tag
+                                :value="
+                                    getStatusLabel(
+                                        visiblePatientAppointment.status,
+                                    )
+                                "
+                                :severity="
+                                    getStatusSeverity(
+                                        visiblePatientAppointment.status,
+                                    )
+                                "
+                                rounded
+                            />
+                        </div>
 
-                    <div class="queue-tabs" role="tablist">
-                        <button
-                            type="button"
-                            role="tab"
-                            :aria-selected="activeQueueTab === 'pending'"
-                            class="queue-tab"
-                            :class="{
-                                'is-active': activeQueueTab === 'pending',
-                            }"
-                            @click="activeQueueTab = 'pending'"
+                        <!-- Family / Multi-Appointment Switcher -->
+                        <div
+                            v-if="allPatientAppointments.length > 1"
+                            class="family-token-chips"
                         >
-                            <span>Up Next</span>
-                            <span class="queue-tab__count">{{
-                                pendingQueue.length
-                            }}</span>
-                        </button>
-                        <button
-                            v-if="heldQueue.length > 0"
-                            type="button"
-                            role="tab"
-                            :aria-selected="activeQueueTab === 'on_hold'"
-                            class="queue-tab queue-tab--warn"
-                            :class="{
-                                'is-active': activeQueueTab === 'on_hold',
-                            }"
-                            @click="activeQueueTab = 'on_hold'"
+                            <button
+                                v-for="(apt, idx) in allPatientAppointments"
+                                :key="apt.id"
+                                type="button"
+                                class="family-token-chip"
+                                :class="{
+                                    'is-active':
+                                        selectedPatientAptIndex === idx,
+                                }"
+                                @click="selectPatientAppointment(idx, apt)"
+                            >
+                                #{{ formatToken(apt.token) }}
+                                <span v-if="apt.patientName">
+                                    · {{ apt.patientName }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <!-- Big Token Display -->
+                        <div class="personal-token-hero">
+                            <span class="personal-token-hero__label">
+                                Token Number
+                            </span>
+                            <strong class="personal-token-hero__number">
+                                #{{ formatToken(visiblePatientAppointment.token) }}
+                            </strong>
+                        </div>
+
+                        <!-- Contextual Callout Based on Live Status -->
+                        <div
+                            v-if="
+                                visiblePatientAppointment.status === 'running'
+                            "
+                            class="personal-callout personal-callout--running"
                         >
-                            <span>On Hold</span>
-                            <span class="queue-tab__count">{{
-                                heldQueue.length
-                            }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            :aria-selected="activeQueueTab === 'complete'"
-                            class="queue-tab"
-                            :class="{
-                                'is-active': activeQueueTab === 'complete',
-                            }"
-                            @click="activeQueueTab = 'complete'"
+                            <i class="pi pi-bell"></i>
+                            <div>
+                                <strong>It's your turn now!</strong>
+                                <p>
+                                    Please head directly to the consultation
+                                    room.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            v-else-if="
+                                visiblePatientAppointment.status === 'complete'
+                            "
+                            class="personal-callout personal-callout--complete"
                         >
-                            <span>Completed</span>
-                            <span class="queue-tab__count">{{
-                                completedQueue.length
-                            }}</span>
-                        </button>
-                    </div>
+                            <i class="pi pi-check-circle"></i>
+                            <div>
+                                <strong>Consultation Completed</strong>
+                                <p>
+                                    Your appointment is marked complete. Wishing
+                                    you good health!
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            v-else-if="visiblePatientAppointment.onHold"
+                            class="personal-callout personal-callout--hold"
+                        >
+                            <i class="pi pi-pause-circle"></i>
+                            <div>
+                                <strong>Your token is on hold</strong>
+                                <p>
+                                    Please check in at the front desk to resume
+                                    your place in the queue.
+                                </p>
+                            </div>
+                        </div>
+
+                        <template v-else>
+                            <div class="personal-stats-pair">
+                                <div class="personal-stat-box">
+                                    <span class="personal-stat-box__label">
+                                        Ahead of You
+                                    </span>
+                                    <strong class="personal-stat-box__val">
+                                        {{
+                                            visiblePatientAppointment.queuePosition ===
+                                            0
+                                                ? 'Next!'
+                                                : visiblePatientAppointment.queuePosition
+                                        }}
+                                    </strong>
+                                </div>
+                                <div class="personal-stat-box">
+                                    <span class="personal-stat-box__label">
+                                        Est. Call Time
+                                    </span>
+                                    <strong class="personal-stat-box__val">
+                                        ~{{
+                                            getExpectedTime(
+                                                visiblePatientAppointment.queuePosition *
+                                                    getAverageTimeForSession(
+                                                        visiblePatientAppointment.session,
+                                                    ),
+                                                visiblePatientAppointment.session,
+                                            )
+                                        }}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div
+                                class="personal-callout personal-callout--waiting"
+                            >
+                                <i class="pi pi-info-circle"></i>
+                                <p>
+                                    <template
+                                        v-if="
+                                            visiblePatientAppointment.queuePosition ===
+                                            0
+                                        "
+                                    >
+                                        You are <strong>next in line</strong>.
+                                        Please stay near the consultation room.
+                                    </template>
+                                    <template v-else>
+                                        Stay nearby in the lobby — Token
+                                        <strong>{{
+                                            formatToken(
+                                                visiblePatientAppointment.token,
+                                            )
+                                        }}</strong>
+                                        is #{{
+                                            visiblePatientAppointment.queuePosition +
+                                            1
+                                        }}
+                                        in line.
+                                    </template>
+                                </p>
+                            </div>
+                        </template>
+                    </section>
                 </div>
 
-                <!-- Up Next Queue Grid -->
-                <div v-if="activeQueueTab === 'pending'" class="queue-content">
-                    <div v-if="pendingQueue.length > 0" class="token-grid">
-                        <div
-                            v-for="(item, index) in pendingQueue"
-                            :key="item.token"
-                            class="token-tile"
-                            :class="{
-                                'is-next': index === 0,
-                                'is-own': item.isPatient,
-                            }"
-                        >
-                            <div class="token-tile__left">
-                                <span class="token-tile__pos">
-                                    {{ index + 1 }}
-                                </span>
-                                <div class="token-tile__info">
-                                    <div class="token-tile__title-row">
-                                        <strong>
-                                            Token {{ formatToken(item.token) }}
-                                        </strong>
-                                        <span
-                                            v-if="item.isPatient"
-                                            class="own-badge"
-                                        >
-                                            You
+                <!-- Queue Pipeline Board -->
+                <section class="surface-card queue-board-card live-stage__queue">
+                    <div class="queue-board-card__header">
+                        <h2>Queue</h2>
+
+                        <div class="queue-tabs" role="tablist">
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeQueueTab === 'pending'"
+                                class="queue-tab"
+                                :class="{
+                                    'is-active': activeQueueTab === 'pending',
+                                }"
+                                @click="activeQueueTab = 'pending'"
+                            >
+                                <span>Up Next</span>
+                                <span class="queue-tab__count">{{
+                                    pendingQueue.length
+                                }}</span>
+                            </button>
+                            <button
+                                v-if="heldQueue.length > 0"
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeQueueTab === 'on_hold'"
+                                class="queue-tab queue-tab--warn"
+                                :class="{
+                                    'is-active': activeQueueTab === 'on_hold',
+                                }"
+                                @click="activeQueueTab = 'on_hold'"
+                            >
+                                <span>On Hold</span>
+                                <span class="queue-tab__count">{{
+                                    heldQueue.length
+                                }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeQueueTab === 'complete'"
+                                class="queue-tab"
+                                :class="{
+                                    'is-active': activeQueueTab === 'complete',
+                                }"
+                                @click="activeQueueTab = 'complete'"
+                            >
+                                <span>Completed</span>
+                                <span class="queue-tab__count">{{
+                                    completedQueue.length
+                                }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Up Next Queue -->
+                    <div
+                        v-if="activeQueueTab === 'pending'"
+                        class="queue-content"
+                    >
+                        <template v-if="nextUpItem">
+                            <!-- Featured Next-in-Line Spotlight -->
+                            <div
+                                class="next-spotlight"
+                                :class="{ 'is-own': nextUpItem.isPatient }"
+                            >
+                                <div class="next-spotlight__left">
+                                    <span class="next-spotlight__badge">
+                                        #{{ formatToken(nextUpItem.token) }}
+                                    </span>
+                                    <div class="next-spotlight__info">
+                                        <div class="next-spotlight__title-row">
+                                            <strong>
+                                                Token
+                                                {{
+                                                    formatToken(
+                                                        nextUpItem.token,
+                                                    )
+                                                }}
+                                            </strong>
+                                            <span
+                                                v-if="nextUpItem.isPatient"
+                                                class="own-badge"
+                                            >
+                                                You
+                                            </span>
+                                        </div>
+                                        <span class="next-spotlight__sub">
+                                            Next in line — please stay ready
+                                            near the consultation room
                                         </span>
                                     </div>
+                                </div>
+                                <span
+                                    class="token-tile__status"
+                                    :class="
+                                        nextUpItem.isPatient
+                                            ? 'is-own'
+                                            : 'is-next'
+                                    "
+                                >
+                                    {{
+                                        nextUpItem.isPatient
+                                            ? 'Your Token'
+                                            : 'Up Next'
+                                    }}
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="remainingPendingQueue.length > 0"
+                                class="token-grid"
+                            >
+                                <div
+                                    v-for="(
+                                        item, index
+                                    ) in remainingPendingQueue"
+                                    :key="item.token"
+                                    class="token-tile"
+                                    :class="{
+                                        'is-own': item.isPatient,
+                                    }"
+                                >
+                                    <div class="token-tile__left">
+                                        <span class="token-tile__pos">
+                                            {{ index + 2 }}
+                                        </span>
+                                        <div class="token-tile__info">
+                                            <div class="token-tile__title-row">
+                                                <strong>
+                                                    Token
+                                                    {{
+                                                        formatToken(item.token)
+                                                    }}
+                                                </strong>
+                                                <span
+                                                    v-if="item.isPatient"
+                                                    class="own-badge"
+                                                >
+                                                    You
+                                                </span>
+                                            </div>
+                                            <span class="token-tile__eta">
+                                                Est.
+                                                {{
+                                                    getExpectedTime(
+                                                        (index + 1) *
+                                                            averageTimePerPatient,
+                                                        selectedSession,
+                                                    )
+                                                }}
+                                            </span>
+                                        </div>
+                                    </div>
                                     <span
-                                        v-if="index === 0"
-                                        class="token-tile__eta token-tile__eta--next"
+                                        class="token-tile__status"
+                                        :class="item.isPatient ? 'is-own' : ''"
                                     >
-                                        Next in line
-                                    </span>
-                                    <span v-else class="token-tile__eta">
-                                        Est.
                                         {{
-                                            getExpectedTime(
-                                                index * averageTimePerPatient,
-                                                selectedSession,
-                                            )
+                                            item.isPatient
+                                                ? 'Your Token'
+                                                : 'Waiting'
                                         }}
                                     </span>
                                 </div>
                             </div>
-                            <span
-                                class="token-tile__status"
-                                :class="
-                                    item.isPatient
-                                        ? 'is-own'
-                                        : index === 0
-                                          ? 'is-next'
-                                          : ''
-                                "
-                            >
-                                {{
-                                    index === 0
-                                        ? 'Up Next'
-                                        : item.isPatient
-                                          ? 'Your Token'
-                                          : 'Waiting'
-                                }}
-                            </span>
+                        </template>
+                        <div v-else class="queue-empty">
+                            <div class="queue-empty__icon">
+                                <i class="pi pi-check-circle"></i>
+                            </div>
+                            <p class="queue-empty__title">
+                                No tokens waiting right now
+                            </p>
+                            <p class="queue-empty__sub">
+                                There are currently no pending tokens in the
+                                {{ selectedSession.toLowerCase() }} waiting
+                                list.
+                            </p>
                         </div>
                     </div>
-                    <div v-else class="queue-empty">
-                        <div class="queue-empty__icon">
-                            <i class="pi pi-check-circle"></i>
-                        </div>
-                        <p class="queue-empty__title">
-                            No tokens waiting right now
-                        </p>
-                        <p class="queue-empty__sub">
-                            There are currently no pending tokens in the
-                            {{ selectedSession.toLowerCase() }} waiting list.
-                        </p>
-                    </div>
-                </div>
 
-                <!-- On Hold Queue Grid -->
-                <div
-                    v-else-if="activeQueueTab === 'on_hold'"
-                    class="queue-content"
-                >
-                    <div v-if="heldQueue.length > 0" class="token-grid">
-                        <div
-                            v-for="item in heldQueue"
-                            :key="item.token"
-                            class="token-tile token-tile--held"
-                            :class="{ 'is-own': item.isPatient }"
-                        >
-                            <div class="token-tile__left">
-                                <span
-                                    class="token-tile__pos token-tile__pos--held"
-                                >
-                                    <i class="pi pi-pause"></i>
-                                </span>
-                                <div class="token-tile__info">
-                                    <div class="token-tile__title-row">
-                                        <strong>
-                                            Token {{ formatToken(item.token) }}
-                                        </strong>
-                                        <span
-                                            v-if="item.isPatient"
-                                            class="own-badge"
-                                        >
-                                            You
+                    <!-- On Hold Queue Grid -->
+                    <div
+                        v-else-if="activeQueueTab === 'on_hold'"
+                        class="queue-content"
+                    >
+                        <div v-if="heldQueue.length > 0" class="token-grid">
+                            <div
+                                v-for="item in heldQueue"
+                                :key="item.token"
+                                class="token-tile token-tile--held"
+                                :class="{ 'is-own': item.isPatient }"
+                            >
+                                <div class="token-tile__left">
+                                    <span
+                                        class="token-tile__pos token-tile__pos--held"
+                                    >
+                                        <i class="pi pi-pause"></i>
+                                    </span>
+                                    <div class="token-tile__info">
+                                        <div class="token-tile__title-row">
+                                            <strong>
+                                                Token
+                                                {{ formatToken(item.token) }}
+                                            </strong>
+                                            <span
+                                                v-if="item.isPatient"
+                                                class="own-badge"
+                                            >
+                                                You
+                                            </span>
+                                        </div>
+                                        <span class="token-tile__eta">
+                                            Paused at front desk
                                         </span>
                                     </div>
-                                    <span class="token-tile__eta">
-                                        Paused at front desk
-                                    </span>
                                 </div>
+                                <Tag
+                                    value="On Hold"
+                                    severity="danger"
+                                    rounded
+                                />
                             </div>
-                            <Tag value="On Hold" severity="danger" rounded />
                         </div>
                     </div>
-                </div>
 
-                <!-- Completed Queue Grid -->
-                <div v-else class="queue-content">
-                    <div
-                        v-if="completedQueue.length > 0"
-                        class="completed-chips-grid"
-                    >
+                    <!-- Completed Queue Grid -->
+                    <div v-else class="queue-content">
                         <div
-                            v-for="item in completedQueue"
-                            :key="item.token"
-                            class="completed-token-chip"
-                            :class="{ 'is-own': item.isPatient }"
+                            v-if="completedQueue.length > 0"
+                            class="completed-chips-grid"
                         >
-                            <i class="pi pi-check-circle"></i>
-                            <strong>Token {{ formatToken(item.token) }}</strong>
-                            <span v-if="item.isPatient" class="own-badge">
-                                You
-                            </span>
+                            <div
+                                v-for="item in completedQueue"
+                                :key="item.token"
+                                class="completed-token-chip"
+                                :class="{ 'is-own': item.isPatient }"
+                            >
+                                <i class="pi pi-check-circle"></i>
+                                <strong>
+                                    Token {{ formatToken(item.token) }}
+                                </strong>
+                                <span v-if="item.isPatient" class="own-badge">
+                                    You
+                                </span>
+                            </div>
+                        </div>
+                        <div v-else class="queue-empty">
+                            <div class="queue-empty__icon">
+                                <i class="pi pi-clock"></i>
+                            </div>
+                            <p class="queue-empty__title">
+                                No completed tokens yet
+                            </p>
+                            <p class="queue-empty__sub">
+                                Completed tokens will appear here as
+                                consultations wrap up.
+                            </p>
                         </div>
                     </div>
-                    <div v-else class="queue-empty">
-                        <div class="queue-empty__icon">
-                            <i class="pi pi-clock"></i>
-                        </div>
-                        <p class="queue-empty__title">
-                            No completed tokens yet
-                        </p>
-                        <p class="queue-empty__sub">
-                            Completed tokens will appear here as consultations
-                            wrap up.
-                        </p>
-                    </div>
-                </div>
-            </section>
+                </section>
+            </div>
         </template>
     </div>
 </template>
@@ -1632,8 +1711,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .session-toolbar__right {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    flex-wrap: wrap;
+    gap: 0.75rem;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
 }
 
 .session-segmented {
@@ -1696,6 +1776,11 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .refresh-btn {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 2.65rem;
+    padding: 0.45rem 1.05rem !important;
     border-radius: 999px !important;
 }
 
@@ -1718,29 +1803,60 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     color: #0f766e;
 }
 
-/* Hero Grid (Running Session) */
-.hero-grid {
+/* Split Stage (Big Screen: 2 Columns | Tablet/Mobile: 1 Column) */
+.live-stage {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.25rem;
+    gap: 1.35rem;
     align-items: stretch;
 }
 
-.hero-grid.has-personal-token {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+.live-stage__primary {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
 }
 
-/* Now Serving Hero Card (matches Patient Dashboard boarding pass palette) */
+.live-stage__queue {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Now Serving Hero Card */
 .now-serving-hero {
-    border-radius: 22px;
-    padding: 1.5rem 1.65rem;
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 58%, #14b8a6 100%);
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    padding: 1.65rem 1.85rem;
+    background: linear-gradient(145deg, #0d6962 0%, #0d9488 56%, #14b8a6 100%);
     color: #ffffff;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1.4rem;
-    box-shadow: 0 18px 36px -14px rgba(15, 118, 110, 0.48);
+    gap: 1.5rem;
+    box-shadow: 0 20px 42px -16px rgba(15, 118, 110, 0.48);
+}
+
+.now-serving-hero::before {
+    content: '';
+    position: absolute;
+    inset: -30% -20% auto auto;
+    width: 24rem;
+    height: 24rem;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0) 70%
+    );
+    pointer-events: none;
+}
+
+.now-serving-hero > * {
+    position: relative;
+    z-index: 1;
 }
 
 .now-serving-hero__top {
@@ -1754,14 +1870,15 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .now-serving-hero__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.44rem;
-    font-size: 0.78rem;
+    gap: 0.48rem;
+    font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    padding: 0.3rem 0.75rem;
+    padding: 0.34rem 0.85rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .eyebrow-dot {
@@ -1773,89 +1890,101 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .now-serving-hero__sync {
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 700;
-    opacity: 0.92;
+    opacity: 0.9;
 }
 
 .now-serving-hero__center {
     text-align: center;
-    padding: 0.5rem 0;
+    padding: 0.85rem 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
 }
 
 .now-serving-hero__label {
     display: block;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    opacity: 0.92;
+    letter-spacing: 0.14em;
+    opacity: 0.84;
 }
 
 .now-serving-hero__number {
-    font-size: clamp(3.6rem, 7.5vw, 5.2rem);
+    font-size: clamp(4.25rem, 12vw, 6.25rem);
     font-weight: 900;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
-    margin: 0.25rem 0 0.55rem;
+    line-height: 1;
+    letter-spacing: -0.045em;
+    margin: 0.3rem 0 0.95rem;
     font-variant-numeric: tabular-nums;
+    text-shadow: 0 10px 28px rgba(6, 54, 49, 0.24);
 }
 
 .now-serving-hero__empty-icon {
-    width: 3.4rem;
-    height: 3.4rem;
-    border-radius: 15px;
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: 16px;
     background: rgba(255, 255, 255, 0.2);
     display: grid;
     place-items: center;
-    font-size: 1.5rem;
-    margin: 0 auto 0.7rem;
+    font-size: 1.65rem;
+    margin: 0 auto 0.8rem;
 }
 
 .now-serving-hero__empty-title {
-    font-size: 1.42rem;
+    font-size: 1.55rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-    margin-bottom: 0.3rem;
+    margin-bottom: 0.45rem;
 }
 
 .now-serving-hero__hint {
     margin: 0;
-    font-size: 0.92rem;
+    padding: 0.52rem 1.05rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 0.94rem;
     font-weight: 700;
-    opacity: 0.96;
+    line-height: 1.4;
+    opacity: 0.98;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.42rem;
+    gap: 0.48rem;
+    max-width: 100%;
 }
 
 .now-serving-hero__footer {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    gap: 1.05rem;
+    padding-top: 1.15rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .hero-progress {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.45rem;
 }
 
 .hero-progress__labels {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 0.84rem;
+    font-size: 0.86rem;
     font-weight: 700;
     opacity: 0.96;
 }
 
 .hero-progress__track {
     width: 100%;
-    height: 8px;
+    height: 9px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.22);
     overflow: hidden;
@@ -1870,33 +1999,38 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .hero-metrics-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
-    gap: 0.65rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+.hero-metrics-row.is-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .hero-metric {
-    padding: 0.72rem 0.85rem;
+    padding: 0.85rem 1rem;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.15);
     border: 1px solid rgba(255, 255, 255, 0.2);
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.2rem;
 }
 
 .hero-metric__val {
-    font-size: 1.2rem;
+    font-size: 1.42rem;
     font-weight: 900;
-    line-height: 1.15;
+    line-height: 1.12;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .hero-metric__lbl {
     font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    opacity: 0.92;
+    letter-spacing: 0.05em;
+    opacity: 0.9;
 }
 
 /* Personal Live Token Card */
@@ -2135,11 +2269,82 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .queue-content {
     padding: 1.25rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    flex: 1;
+}
+
+.next-spotlight {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.05rem 1.2rem;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+    border: 1.5px solid #99f6e4;
+    box-shadow: 0 6px 18px rgba(15, 118, 110, 0.07);
+}
+
+.next-spotlight.is-own {
+    border-color: #0f766e;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+}
+
+.next-spotlight__left {
+    display: flex;
+    align-items: center;
+    gap: 0.95rem;
+    min-width: 0;
+}
+
+.next-spotlight__badge {
+    min-width: 3.6rem;
+    height: 3.4rem;
+    padding: 0 0.7rem;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    color: #ffffff;
+    font-size: 1.25rem;
+    font-weight: 900;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 6px 14px rgba(15, 118, 110, 0.25);
+}
+
+.next-spotlight__info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.next-spotlight__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.next-spotlight__title-row strong {
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: #13221e;
+    font-variant-numeric: tabular-nums;
+}
+
+.next-spotlight__sub {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #0f766e;
+    line-height: 1.35;
 }
 
 .token-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
     gap: 0.8rem;
 }
 
@@ -2440,6 +2645,10 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin-top: 0.5rem;
 }
 
+.schedule-status-card__cta :deep(.p-button) {
+    width: auto !important;
+}
+
 /* Booked Token Preview (when session hasn't started yet) */
 .booked-token-preview {
     padding: 1.35rem 1.5rem;
@@ -2512,37 +2721,312 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     line-height: 1.45;
 }
 
-@media (max-width: 900px) {
-    .hero-grid.has-personal-token {
-        grid-template-columns: minmax(0, 1fr);
+@media (min-width: 1024px) {
+    .live-stage {
+        grid-template-columns: minmax(380px, 0.92fr) minmax(0, 1.08fr);
+        gap: 1.5rem;
+    }
+
+    .live-stage:not(.has-personal-token) .now-serving-hero {
+        flex: 1;
+        min-height: 520px;
+    }
+
+    .now-serving-hero {
+        padding: 1.85rem 2rem;
+    }
+
+    .now-serving-hero__number {
+        font-size: clamp(6.25rem, 8.2vw, 8.75rem);
+    }
+
+    .now-serving-hero__hint {
+        font-size: 0.98rem;
+    }
+
+    .hero-metric {
+        padding: 0.95rem 1.1rem;
+    }
+
+    .hero-metric__val {
+        font-size: 1.58rem;
+    }
+
+    .queue-board-card__header {
+        padding: 1.25rem 1.5rem;
+    }
+
+    .queue-board-card__header h2 {
+        font-size: 1.22rem;
+    }
+
+    .queue-content {
+        padding: 1.35rem 1.5rem;
+    }
+
+    .token-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .token-tile {
+        padding: 0.95rem 1.1rem;
+    }
+
+    .token-tile__pos {
+        width: 2.55rem;
+        height: 2.55rem;
+        font-size: 0.98rem;
+    }
+
+    .token-tile__title-row strong {
+        font-size: 1.08rem;
+    }
+
+    .token-tile__eta {
+        font-size: 0.86rem;
+    }
+}
+
+@media (min-width: 1440px) {
+    .live-stage {
+        grid-template-columns: minmax(480px, 0.94fr) minmax(0, 1.06fr);
+        gap: 1.75rem;
+    }
+
+    .live-stage:not(.has-personal-token) .now-serving-hero {
+        min-height: 590px;
+    }
+
+    .now-serving-hero {
+        padding: 2.15rem 2.35rem;
+    }
+
+    .now-serving-hero__number {
+        font-size: clamp(7.5rem, 9.2vw, 10.25rem);
+    }
+
+    .now-serving-hero__hint {
+        font-size: 1.06rem;
+        padding: 0.58rem 1.25rem;
+    }
+
+    .hero-metric__val {
+        font-size: 1.75rem;
+    }
+
+    .hero-metric__lbl {
+        font-size: 0.78rem;
+    }
+
+    .next-spotlight {
+        padding: 1.2rem 1.35rem;
+    }
+
+    .next-spotlight__badge {
+        min-width: 4.1rem;
+        height: 3.85rem;
+        font-size: 1.45rem;
+    }
+
+    .next-spotlight__title-row strong {
+        font-size: 1.3rem;
+    }
+
+    .next-spotlight__sub {
+        font-size: 0.92rem;
+    }
+
+    .token-tile__title-row strong {
+        font-size: 1.14rem;
     }
 }
 
 @media (max-width: 640px) {
+    .live-board {
+        gap: 0.9rem;
+    }
+
     .session-toolbar {
-        padding: 1rem;
+        padding: 0.9rem 0.95rem;
+        gap: 0.75rem;
+        border-radius: 16px;
+    }
+
+    .session-toolbar__left {
+        gap: 0.72rem;
+        align-items: flex-start;
+    }
+
+    .session-avatar {
+        width: 2.45rem;
+        height: 2.45rem;
+        border-radius: 12px;
+        font-size: 1.1rem;
     }
 
     .session-toolbar__heading h1 {
-        font-size: 1.42rem;
+        font-size: 1.24rem;
     }
 
-    .session-segmented__btn,
-    .queue-tab {
+    .session-toolbar__sub {
+        font-size: 0.8rem;
+        row-gap: 0.18rem;
+        column-gap: 0.6rem;
+    }
+
+    .sub-sep {
+        display: none;
+    }
+
+    .session-toolbar__right {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: nowrap;
+        gap: 0.55rem;
+    }
+
+    .session-segmented {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .session-segmented__btn {
+        justify-content: center;
+        padding: 0.4rem 0.55rem;
+        min-height: 2.3rem;
+        font-size: 0.82rem;
+        white-space: nowrap;
+    }
+
+    .refresh-btn {
+        width: 2.6rem !important;
+        height: 2.6rem;
+        min-height: 2.6rem;
+        padding: 0 !important;
+        justify-content: center;
+    }
+
+    .refresh-btn :deep(.p-button-label) {
+        display: none;
+    }
+
+    .now-serving-hero {
+        padding: 1.15rem;
+        gap: 1rem;
+        border-radius: 18px;
+    }
+
+    .now-serving-hero__eyebrow {
+        font-size: 0.72rem;
+        padding: 0.26rem 0.68rem;
+    }
+
+    .now-serving-hero__sync {
+        font-size: 0.75rem;
+    }
+
+    .now-serving-hero__center {
+        padding: 0.35rem 0;
+    }
+
+    .now-serving-hero__empty-icon {
+        width: 3.1rem;
+        height: 3.1rem;
+        font-size: 1.35rem;
+        margin-bottom: 0.55rem;
+    }
+
+    .now-serving-hero__empty-title {
+        font-size: 1.24rem;
+    }
+
+    .now-serving-hero__hint {
         font-size: 0.84rem;
+        padding: 0.5rem 0.85rem;
+    }
+
+    .now-serving-hero__footer {
+        gap: 0.8rem;
+        padding-top: 0.9rem;
+    }
+
+    .hero-progress__labels {
+        font-size: 0.78rem;
+    }
+
+    .hero-metrics-row,
+    .hero-metrics-row.is-three {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
+    }
+
+    .hero-metrics-row.is-three .hero-metric:last-child {
+        grid-column: 1 / -1;
+        flex-direction: row-reverse;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.72rem 0.95rem;
+    }
+
+    .hero-metric {
+        padding: 0.7rem 0.82rem;
+        border-radius: 12px;
+    }
+
+    .hero-metric__val {
+        font-size: 1.18rem;
+    }
+
+    .hero-metric__lbl {
+        font-size: 0.68rem;
     }
 
     .schedule-status-card__title {
         font-size: 1.2rem;
     }
 
-    .session-toolbar__right {
-        width: 100%;
-        justify-content: space-between;
+    .queue-board-card__header {
+        padding: 0.9rem 1rem;
+        gap: 0.65rem;
     }
 
-    .now-serving-hero {
-        padding: 1.25rem;
+    .queue-tab {
+        font-size: 0.78rem;
+        min-height: 2.15rem;
+        padding: 0.34rem 0.68rem;
+        gap: 0.35rem;
+    }
+
+    .queue-content {
+        padding: 0.9rem;
+        gap: 0.75rem;
+    }
+
+    .next-spotlight {
+        flex-wrap: nowrap;
+        padding: 0.85rem 0.9rem;
+        gap: 0.65rem;
+    }
+
+    .next-spotlight__left {
+        gap: 0.7rem;
+    }
+
+    .next-spotlight__badge {
+        min-width: 2.95rem;
+        height: 2.85rem;
+        font-size: 1.05rem;
+        border-radius: 11px;
+    }
+
+    .next-spotlight__title-row strong {
+        font-size: 1rem;
+    }
+
+    .next-spotlight__sub {
+        font-size: 0.76rem;
     }
 
     .schedule-compare-grid {
@@ -2551,14 +3035,11 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
     .token-grid {
         grid-template-columns: 1fr;
+        gap: 0.6rem;
     }
 
-    .queue-board-card__header {
-        padding: 1rem;
-    }
-
-    .queue-content {
-        padding: 1rem;
+    .token-tile {
+        padding: 0.75rem 0.85rem;
     }
 }
 </style>

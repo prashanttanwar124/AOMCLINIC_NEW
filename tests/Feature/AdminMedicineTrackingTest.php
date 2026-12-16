@@ -608,3 +608,53 @@ test('medicine tracking allows dispensing into negative stock for appointments a
         ->and($readyBooking->fresh()->status)->toBe(MedicineBooking::STATUS_COMPLETED)
         ->and($readyBooking->fresh()->stock_deducted)->toBeTrue();
 });
+
+test('doctor staff note saved on an appointment is visible in medicine tracking with medication instructions', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Aarti Kulkarni']);
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'medicine_status' => false,
+    ]);
+
+    $this->actingAs($staff)
+        ->patchJson(route('booking.update', $appointment), [
+            'chief_complaint' => 'Migraine',
+            'present_complaint' => 'Headache since morning',
+            'medication_instructions' => '4 pills 3 times a day',
+            'staff_notes' => 'Pack separate glass dropper bottle and confirm address',
+            'treatment' => 'Rubric chart details here',
+            'medicines' => [
+                ['id' => '1 | 1 | 1', 'label' => 'BELLADONNA | 30C | 2 dram', 'quantity' => 1],
+            ],
+            'amount' => '350.00',
+            'complete' => true,
+        ])
+        ->assertOk();
+
+    expect($appointment->fresh()->staff_notes)
+        ->toBe('Pack separate glass dropper bottle and confirm address');
+
+    $this->actingAs($staff)
+        ->get(route('admin.medicine-tracking', ['selected' => $appointment->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/MedicineTracking')
+            ->where('selectedAppointment.id', $appointment->id)
+            ->where('selectedAppointment.medicationInstructions', '4 pills 3 times a day')
+            ->where('selectedAppointment.staffNotes', 'Pack separate glass dropper bottle and confirm address')
+            ->where('appointments.0.staffNotes', 'Pack separate glass dropper bottle and confirm address')
+        );
+
+    $this->actingAs($patient, 'patient')
+        ->get(route('patient.appointments.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('appointments.0.staffNotes')
+            ->missing('appointments.0.staff_notes')
+        );
+});

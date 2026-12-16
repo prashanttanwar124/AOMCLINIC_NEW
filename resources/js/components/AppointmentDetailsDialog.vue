@@ -52,6 +52,7 @@ type AppointmentDetails = {
     followUpDate: string | null;
     prescriptionDays: number | null;
     medicationInstructions: string | null;
+    staffNotes?: string | null;
     diagnosisNotes: string | null;
     treatmentNotes: string | null;
 };
@@ -87,6 +88,7 @@ type EditableAppointment = {
     diagnosis: string | null;
     treatment: string | null;
     medication_instructions: string | null;
+    staff_notes?: string | null;
     follow_up_day: string | null;
     follow_up_reminder_blocked?: boolean;
     days_prescription: number | null;
@@ -248,6 +250,7 @@ type FormField = {
     label: string;
     type: FieldType;
     wide?: boolean;
+    placeholder?: string;
 };
 
 type FormSection = {
@@ -436,6 +439,14 @@ const FORM_SECTIONS: FormSection[] = [
                 wide: true,
             },
             {
+                key: 'staff_notes',
+                label: 'Doctor Note (for Medicine Tracking)',
+                type: 'textarea',
+                wide: true,
+                placeholder:
+                    'Internal note for Medicine Tracking / Pharmacy (not shown to patient)...',
+            },
+            {
                 key: 'days_prescription',
                 label: 'Prescription Days',
                 type: 'number',
@@ -455,7 +466,7 @@ const FORM_SECTIONS: FormSection[] = [
         fields: [
             {
                 key: 'treatment',
-                label: 'Treatment Notes',
+                label: 'Rubric Chart Data',
                 type: 'textarea',
                 wide: true,
             },
@@ -495,6 +506,7 @@ function emptyEditable(): EditableAppointment {
         diagnosis: '',
         treatment: '',
         medication_instructions: '',
+        staff_notes: '',
         follow_up_day: null,
         follow_up_reminder_blocked: false,
         days_prescription: null,
@@ -1928,7 +1940,9 @@ function formatToken(sequence: number): string {
                                         :invalid="
                                             Boolean(fieldError(field.key))
                                         "
-                                        :placeholder="field.label"
+                                        :placeholder="
+                                            field.placeholder ?? field.label
+                                        "
                                         @update:model-value="
                                             clearFieldError(field.key)
                                         "
@@ -2118,7 +2132,9 @@ function formatToken(sequence: number): string {
                                         :invalid="
                                             Boolean(fieldError(field.key))
                                         "
-                                        :placeholder="field.label"
+                                        :placeholder="
+                                            field.placeholder ?? field.label
+                                        "
                                         @update:model-value="
                                             clearFieldError(field.key)
                                         "
@@ -2421,7 +2437,9 @@ function formatToken(sequence: number): string {
                                         {{
                                             entry.source === 'parcel'
                                                 ? 'Notes:'
-                                                : 'Treatment:'
+                                                : entry.source === 'appointment'
+                                                  ? 'Rubric Chart Data:'
+                                                  : 'Doctor Note:'
                                         }}
                                     </strong>
                                     {{ entry.treatment }}

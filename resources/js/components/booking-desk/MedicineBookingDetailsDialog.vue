@@ -2235,7 +2235,13 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     {{ entry.diagnosis }}
                                 </p>
                                 <p v-if="entry.treatment">
-                                    <strong>Treatment:</strong>
+                                    <strong>
+                                        {{
+                                            entry.source === 'appointment'
+                                                ? 'Rubric Chart Data:'
+                                                : 'Doctor Note:'
+                                        }}
+                                    </strong>
                                     {{ entry.treatment }}
                                 </p>
                                 <p v-if="entry.instructions">
