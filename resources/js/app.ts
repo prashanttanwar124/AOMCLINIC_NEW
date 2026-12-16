@@ -192,6 +192,8 @@ createInertiaApp({
                 return null;
             case name === 'admin/medical-certificates/Print':
                 return null;
+            case name === 'admin/reports/EarningsReport':
+                return null;
             case name === 'patient/LiveStatus':
                 return LiveLayout;
             case name.startsWith('auth/'):

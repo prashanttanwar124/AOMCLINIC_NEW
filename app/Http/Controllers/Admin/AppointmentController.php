@@ -9,6 +9,8 @@ use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use App\Models\MedicineStock;
+use App\Models\Patient;
+use App\Services\EarningsReportService;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -288,7 +290,7 @@ class AppointmentController extends Controller
                 'patientNumber' => null,
                 'patientId' => $patient?->id,
                 'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
-                'maritalStatus' => $patient?->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+                'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),
                 'age' => $age,
                 'phone' => $phone,
                 'email' => $patient?->email,
@@ -406,6 +408,16 @@ class AppointmentController extends Controller
     private function formatDate(?CarbonInterface $date): ?string
     {
         return $date?->format('d M Y');
+    }
+
+    /**
+     * Show the printable / Save-as-PDF earnings report for appointments across a date range.
+     */
+    public function report(Request $request, EarningsReportService $reportService): Response
+    {
+        return Inertia::render('admin/reports/EarningsReport', [
+            'report' => $reportService->appointmentsReport($request),
+        ]);
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Models\MedicineBooking;
 use App\Models\Patient;
 use App\Models\User;
 use App\Services\BalancePaymentService;
+use App\Services\EarningsReportService;
 use App\Services\MedicineBookingService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -257,6 +258,16 @@ class MedicineBookingController extends Controller
             ],
             'perPageOptions' => $allowedPerPage,
             'clinicToday' => BookingSetting::clinicToday()->toDateString(),
+        ]);
+    }
+
+    /**
+     * Show the printable / Save-as-PDF earnings report for medicine bookings across a date range.
+     */
+    public function report(Request $request, EarningsReportService $reportService): Response
+    {
+        return Inertia::render('admin/reports/EarningsReport', [
+            'report' => $reportService->medicineBookingsReport($request),
         ]);
     }
 

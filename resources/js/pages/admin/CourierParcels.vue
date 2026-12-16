@@ -16,6 +16,8 @@ import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
+import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -24,7 +26,9 @@ import http from '@/lib/http';
 import { getIstDateString } from '@/lib/ist';
 import { dashboard } from '@/routes';
 import { courierParcels } from '@/routes/admin';
-import courierParcelsRoute from '@/routes/admin/courier-parcels';
+import courierParcelsRoute, {
+    report as courierParcelsReportRoute,
+} from '@/routes/admin/courier-parcels';
 
 type PatientDetails = {
     id: number;
@@ -128,6 +132,44 @@ const editingParcelId = ref<number | null>(null);
 
 const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
+const reportDialogVisible = ref(false);
+
+const activeReportFilterLabels = computed<string[]>(() => {
+    const labels: string[] = [];
+
+    if (statusFilter.value) {
+        labels.push(`Status: ${getStatusLabel(statusFilter.value)}`);
+    }
+
+    if (paymentStatusFilter.value) {
+        labels.push(
+            `Payment: ${getPaymentStatusLabel(paymentStatusFilter.value)}`,
+        );
+    }
+
+    if (searchFilter.value.trim()) {
+        labels.push(`Search: ${searchFilter.value.trim()}`);
+    }
+
+    return labels;
+});
+
+function handleGenerateEarningsReport(
+    payload: EarningsReportGeneratePayload,
+): void {
+    const query: Record<string, string | undefined> = {
+        date_from: payload.dateFrom,
+        date_to: payload.dateTo,
+    };
+
+    if (payload.includeActiveFilters) {
+        query.status = statusFilter.value || undefined;
+        query.payment_status = paymentStatusFilter.value || undefined;
+        query.search = searchFilter.value.trim() || undefined;
+    }
+
+    window.open(courierParcelsReportRoute({ query }).url, '_blank');
+}
 
 const selectedParcelId = ref<number | null>(props.parcels.data[0]?.id ?? null);
 
@@ -725,6 +767,15 @@ function formatCurrency(amount: string | number): string {
         <!-- Teleport Primary Action into Layout Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
+                <Button
+                    label="Print / PDF Report"
+                    icon="pi pi-print"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="btn-auto"
+                    @click="reportDialogVisible = true"
+                />
                 <Button
                     label="Add Courier Parcel"
                     icon="pi pi-plus"
@@ -2000,6 +2051,14 @@ function formatCurrency(amount: string | number): string {
         <PatientHistorySidebar
             v-model:visible="showHistorySidebar"
             :patient-id="historyPatientId"
+        />
+
+        <EarningsReportDialog
+            v-model:visible="reportDialogVisible"
+            report-title="Courier Parcels Earnings Report (Print / PDF)"
+            report-subtitle="Choose a From–To date range to print or save a PDF report of courier parcel earnings and patients."
+            :active-filter-labels="activeReportFilterLabels"
+            @generate="handleGenerateEarningsReport"
         />
     </div>
 </template>

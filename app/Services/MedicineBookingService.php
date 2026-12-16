@@ -894,7 +894,7 @@ class MedicineBookingService
             'parentName' => $patient?->parent?->name,
             'isDependent' => $patient?->parent_id !== null,
             'gender' => $patient?->gender ? Str::headline((string) $patient->gender) : null,
-            'maritalStatus' => $patient?->marital_status ? Str::headline((string) $patient->marital_status) : null,
+            'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),
             'age' => $patient?->date_of_birth?->age,
             'dateOfBirth' => $patient?->date_of_birth?->toDateString(),
             'phone' => $patient?->effectivePhone(),

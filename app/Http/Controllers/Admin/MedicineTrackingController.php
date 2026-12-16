@@ -12,6 +12,7 @@ use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
+use App\Models\Patient;
 use App\Models\PaymentTransaction;
 use App\Models\Size;
 use App\Models\User;
@@ -518,7 +519,7 @@ class MedicineTrackingController extends Controller
             'parentName' => $patient?->parent?->name,
             'isDependent' => $patient?->parent_id !== null,
             'gender' => $patient?->gender ? Str::headline((string) $patient->gender) : null,
-            'maritalStatus' => $patient?->marital_status ? Str::headline((string) $patient->marital_status) : null,
+            'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),
             'age' => $patient?->date_of_birth?->age,
             'phone' => $patient?->effectivePhone(),
             'city' => $patient?->effectiveCity(),

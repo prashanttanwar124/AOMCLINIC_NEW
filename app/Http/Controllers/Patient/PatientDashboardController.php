@@ -157,7 +157,7 @@ class PatientDashboardController extends Controller
             'bookingEnabled' => (bool) $settings->booking_enabled,
             'activeMedicineBookingsCount' => $activeMedicineBookingsCount,
             'patientProfile' => [
-                'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+                'maritalStatus' => Patient::formatMaritalStatus($patient->marital_status),
                 'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
                 'age' => $patient->date_of_birth?->age,
                 'city' => $patient->effectiveCity(),

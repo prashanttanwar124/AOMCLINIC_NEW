@@ -600,7 +600,7 @@ class PatientController extends Controller
                         'patientNumber' => null,
                         'patientId' => $patient->id,
                         'gender' => $patient->gender ? str($patient->gender)->headline()->toString() : null,
-                        'maritalStatus' => $patient->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+                        'maritalStatus' => Patient::formatMaritalStatus($patient->marital_status),
                         'age' => $age,
                         'phone' => $phone,
                         'email' => $patient->email,
@@ -728,7 +728,7 @@ class PatientController extends Controller
                 'countryCallingCode' => $patient->country_calling_code ?? $patient->parent?->country_calling_code ?? '91',
                 'gender' => $normalizedGender ? str($normalizedGender)->headline()->toString() : null,
                 'genderValue' => $normalizedGender,
-                'maritalStatus' => $normalizedMaritalStatus ? str($normalizedMaritalStatus)->headline()->toString() : null,
+                'maritalStatus' => Patient::formatMaritalStatus($normalizedMaritalStatus),
                 'maritalStatusValue' => $normalizedMaritalStatus,
                 'age' => $age,
                 'city' => $effectiveCity,
@@ -748,7 +748,7 @@ class PatientController extends Controller
                     'city' => $child->city ?: $patient->city,
                     'address' => $child->address ?: $patient->address,
                     'gender' => $child->gender ? str($child->gender)->headline()->toString() : null,
-                    'maritalStatus' => $child->marital_status ? str($child->marital_status)->headline()->toString() : null,
+                    'maritalStatus' => Patient::formatMaritalStatus($child->marital_status),
                     'age' => $child->date_of_birth?->age,
                 ])->all(),
                 'parent' => $patient->parent ? [
@@ -795,7 +795,7 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
-            'marital_status' => ['nullable', 'string', Rule::in(['single', 'married'])],
+            'marital_status' => ['nullable', 'string', Rule::in(Patient::MARITAL_STATUS_VALUES)],
             'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
@@ -900,7 +900,7 @@ class PatientController extends Controller
             'country_calling_code' => ['nullable', 'string', 'max:6'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', 'string', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
-            'marital_status' => ['nullable', 'string', Rule::in(['single', 'married'])],
+            'marital_status' => ['nullable', 'string', Rule::in(Patient::MARITAL_STATUS_VALUES)],
             'city' => [$isDependent ? 'nullable' : 'required', 'string', 'max:255', 'not_regex:/[<>]/'],
             'address' => [$isDependent ? 'nullable' : 'required', 'string', 'max:1000', 'not_regex:/[<>]/'],
             'password' => ['nullable', 'string', Password::default()],
@@ -1238,15 +1238,6 @@ class PatientController extends Controller
      */
     private function normalizeMaritalStatus(mixed $value): ?string
     {
-        if (! is_string($value)) {
-            return null;
-        }
-
-        $normalized = Str::of($value)
-            ->trim()
-            ->lower()
-            ->toString();
-
-        return $normalized === '' ? null : $normalized;
+        return Patient::normalizeMaritalStatus($value);
     }
 }

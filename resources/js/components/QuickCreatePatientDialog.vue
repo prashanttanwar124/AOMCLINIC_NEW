@@ -11,6 +11,7 @@ import PatientController from '@/actions/App/Http/Controllers/Admin/PatientContr
 import InputError from '@/components/InputError.vue';
 import PhoneNumberInput from '@/components/PhoneNumberInput.vue';
 import http, { extractErrors } from '@/lib/http';
+import { maritalStatusOptions } from '@/lib/maritalStatus';
 import { privacy as privacyRoute, terms as termsRoute } from '@/routes/legal';
 
 export type QuickCreatedPatient = {
@@ -66,11 +67,6 @@ const genderOptions = [
     { label: 'Male', value: 'male' },
     { label: 'Female', value: 'female' },
     { label: 'Other', value: 'other' },
-];
-
-const maritalStatusOptions = [
-    { label: 'Single', value: 'single' },
-    { label: 'Married', value: 'married' },
 ];
 
 function resetForm(): void {

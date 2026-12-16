@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'name',
@@ -33,6 +34,72 @@ class Patient extends Authenticatable
 {
     /** @use HasFactory<PatientFactory> */
     use HasFactory, Notifiable;
+
+    public const MARITAL_STATUS_UNMARRIED = 'unmarried';
+
+    public const MARITAL_STATUS_MARRIED = 'married';
+
+    public const MARITAL_STATUS_DIVORCED = 'divorced';
+
+    public const MARITAL_STATUS_WIDOWED = 'widowed';
+
+    public const MARITAL_STATUS_SEPARATED = 'separated';
+
+    /** @var list<string> */
+    public const MARITAL_STATUS_VALUES = [
+        self::MARITAL_STATUS_UNMARRIED,
+        self::MARITAL_STATUS_MARRIED,
+        self::MARITAL_STATUS_DIVORCED,
+        self::MARITAL_STATUS_WIDOWED,
+        self::MARITAL_STATUS_SEPARATED,
+    ];
+
+    /**
+     * Normalize case-variant, empty, or legacy ("single") marital status strings to canonical values.
+     */
+    public static function normalizeMaritalStatus(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $normalized = Str::of($value)
+            ->trim()
+            ->lower()
+            ->replace(['-', ' '], '_')
+            ->replaceMatches('/_+/', '_')
+            ->toString();
+
+        if ($normalized === '') {
+            return null;
+        }
+
+        return match ($normalized) {
+            'single', 'never_married' => self::MARITAL_STATUS_UNMARRIED,
+            default => $normalized,
+        };
+    }
+
+    /**
+     * Format a stored marital status value for clinical display across admin and patient UI.
+     */
+    public static function formatMaritalStatus(?string $value): ?string
+    {
+        $normalized = self::normalizeMaritalStatus($value);
+
+        if ($normalized === null) {
+            return null;
+        }
+
+        return match ($normalized) {
+            self::MARITAL_STATUS_UNMARRIED => 'Unmarried',
+            self::MARITAL_STATUS_MARRIED => 'Married',
+            self::MARITAL_STATUS_DIVORCED => 'Divorced',
+            self::MARITAL_STATUS_WIDOWED => 'Widowed',
+            self::MARITAL_STATUS_SEPARATED => 'Separated',
+            default => Str::headline($normalized),
+        };
+    }
 
     protected static function booted(): void
     {

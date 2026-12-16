@@ -21,6 +21,10 @@ import PhoneNumberInput from '@/components/PhoneNumberInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
+import {
+    maritalStatusOptions,
+    normalizeMaritalStatusValue,
+} from '@/lib/maritalStatus';
 import { dashboard } from '@/routes';
 import { patients as patientsRoute } from '@/routes/admin';
 import { privacy as privacyRoute, terms as termsRoute } from '@/routes/legal';
@@ -641,11 +645,6 @@ const genderOptions = [
     { label: 'Prefer not to say', value: 'prefer_not_to_say' },
 ];
 
-const maritalStatusOptions = [
-    { label: 'Single', value: 'single' },
-    { label: 'Married', value: 'married' },
-];
-
 const patientForm = useForm({
     name: '',
     phone: '',
@@ -757,12 +756,6 @@ function normalizeGenderValue(raw?: string | null): string | null {
     }
 
     return cleaned;
-}
-
-function normalizeMaritalStatusValue(raw?: string | null): string | null {
-    const cleaned = (raw ?? '').trim().toLowerCase();
-
-    return cleaned || null;
 }
 
 function openEditPatientDialog(patient: PatientCard): void {

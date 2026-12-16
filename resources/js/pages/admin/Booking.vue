@@ -683,6 +683,8 @@ if (echoIsConfigured()) {
 .desk-session-tabs {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 0.25rem;
     padding: 0.22rem;
     border-radius: 10px;
@@ -797,12 +799,27 @@ if (echoIsConfigured()) {
         gap: 0.65rem;
     }
 
+    .desk-date-chip__text {
+        white-space: normal;
+        line-height: 1.25;
+    }
+
     .desk-session-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.25rem;
         width: 100%;
     }
 
     .desk-session-tab {
-        flex: 1;
+        width: 100%;
+        min-width: 0;
+        padding: 0.5rem 0.55rem;
+        font-size: 0.82rem;
+    }
+
+    .desk-session-tab--medicine {
+        grid-column: 1 / -1;
     }
 
     .desk-kpis {

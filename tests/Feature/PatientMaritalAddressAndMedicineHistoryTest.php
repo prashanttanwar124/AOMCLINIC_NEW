@@ -37,16 +37,16 @@ test('staff can create primary and dependent patients with marital status via fo
             'parent_id' => $parent->id,
         ])
         ->assertOk()
-        ->assertJsonPath('patient.marital_status', 'single')
+        ->assertJsonPath('patient.marital_status', 'unmarried')
         ->assertJsonPath('patient.parent_id', $parent->id);
 
     $dependent = Patient::findOrFail($jsonResponse->json('patient.id'));
-    expect($dependent->marital_status)->toBe('single')
+    expect($dependent->marital_status)->toBe('unmarried')
         ->and($dependent->city)->toBe('Pune')
         ->and($dependent->address)->toBe('14 Mg Road');
 });
 
-test('marital status validation rejects unsupported values and allows updating or clearing', function () {
+test('marital status validation accepts clinical statuses, rejects unsupported values, and allows updating or clearing', function () {
     $user = User::factory()->create();
     $patient = Patient::factory()->create([
         'phone' => '9876522222',
@@ -59,24 +59,38 @@ test('marital status validation rejects unsupported values and allows updating o
         ->post(route('admin.patients.store'), [
             'name' => 'Invalid Status Patient',
             'phone' => '9876533333',
-            'marital_status' => 'widowed',
+            'marital_status' => 'complicated',
             'city' => 'Mumbai',
             'address' => '21 Link Road',
         ])
         ->assertSessionHasErrors('marital_status');
 
-    $this->actingAs($user)
-        ->patch(route('admin.patients.update', $patient), [
-            'name' => $patient->name,
-            'phone' => '9876522222',
-            'marital_status' => 'married',
-            'city' => 'Mumbai',
-            'address' => '21 Link Road',
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
+    foreach (['unmarried', 'married', 'divorced', 'widowed', 'separated'] as $status) {
+        $this->actingAs($user)
+            ->patch(route('admin.patients.update', $patient), [
+                'name' => $patient->name,
+                'phone' => '9876522222',
+                'marital_status' => $status,
+                'city' => 'Mumbai',
+                'address' => '21 Link Road',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
 
-    expect($patient->fresh()->marital_status)->toBe('married');
+        expect($patient->fresh()->marital_status)->toBe($status);
+    }
+
+    // Legacy "single" records display cleanly as "Unmarried" in admin registry
+    Patient::whereKey($patient->id)->update(['marital_status' => 'single']);
+
+    $this->actingAs($user)
+        ->get(route('admin.patients', ['id' => $patient->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Patients')
+            ->where('patients.data.0.maritalStatus', 'Unmarried')
+            ->where('patients.data.0.maritalStatusValue', 'unmarried')
+        );
 
     $this->actingAs($user)
         ->patch(route('admin.patients.update', $patient), [

@@ -15,6 +15,8 @@ import MedicineBookingDetailsDialog from '@/components/booking-desk/MedicineBook
 import type { DeskMedicineBooking } from '@/components/booking-desk/types';
 import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
+import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
+import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { getImprovementMeta } from '@/lib/improvement';
@@ -25,6 +27,7 @@ import {
     book as bookMedicineRoute,
     destroy as destroyBookingAction,
     receipt as receiptAction,
+    report as medicineBookingsReportRoute,
 } from '@/routes/admin/medicine-bookings';
 
 type BookingRow = DeskMedicineBooking;
@@ -465,6 +468,44 @@ const printReceipt = (id: number): void => {
     window.open(receiptAction(id).url, '_blank');
 };
 
+const reportDialogVisible = ref(false);
+
+const activeReportFilterLabels = computed<string[]>(() => {
+    const labels: string[] = [];
+
+    if (statusFilter.value) {
+        labels.push(`Status: ${compactStatusLabel(statusFilter.value)}`);
+    }
+
+    if (paymentTypeFilter.value) {
+        labels.push(`Payment: ${paymentTypeFilter.value}`);
+    }
+
+    if (searchQuery.value.trim()) {
+        labels.push(`Search: ${searchQuery.value.trim()}`);
+    }
+
+    return labels;
+});
+
+const handleGenerateEarningsReport = (
+    payload: EarningsReportGeneratePayload,
+): void => {
+    const query: Record<string, string | undefined> = {
+        date_from: payload.dateFrom,
+        date_to: payload.dateTo,
+        fulfillment: payload.fulfillment || undefined,
+    };
+
+    if (payload.includeActiveFilters) {
+        query.status = statusFilter.value || undefined;
+        query.payment_type = paymentTypeFilter.value || undefined;
+        query.search = searchQuery.value.trim() || undefined;
+    }
+
+    window.open(medicineBookingsReportRoute({ query }).url, '_blank');
+};
+
 const openDeleteDialog = (row: BookingRow): void => {
     bookingToDelete.value = row;
     deleteDialogVisible.value = true;
@@ -540,6 +581,15 @@ onBeforeUnmount(() => {
         <!-- Primary Actions in Admin Topbar (exact match to All Appointments) -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
+                <Button
+                    label="Print / PDF Report"
+                    icon="pi pi-print"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="btn-auto"
+                    @click="reportDialogVisible = true"
+                />
                 <Button
                     label="Pending Queue"
                     icon="pi pi-desktop"
@@ -1486,6 +1536,19 @@ onBeforeUnmount(() => {
             :patient-name="collectPatientName"
             :initial-target="collectInitialTarget"
             @settled="onDialogSaved"
+        />
+
+        <EarningsReportDialog
+            v-model:visible="reportDialogVisible"
+            report-title="Medicine Bookings Earnings Report (Print / PDF)"
+            report-subtitle="Choose a From–To date range and optional fulfillment mode to print or save a PDF earnings report."
+            :initial-date-from="formatDateIso(dateFromFilter)"
+            :initial-date-to="formatDateIso(dateToFilter)"
+            :initial-date-preset="datePresetFilter"
+            show-fulfillment-filter
+            :initial-fulfillment="fulfillmentFilter"
+            :active-filter-labels="activeReportFilterLabels"
+            @generate="handleGenerateEarningsReport"
         />
     </div>
 </template>

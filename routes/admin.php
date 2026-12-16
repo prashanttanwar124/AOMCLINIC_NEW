@@ -38,6 +38,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
 
         Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
         Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
+        Route::get('appointments/report', [AppointmentController::class, 'report'])->name('admin.appointments.report');
         Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
         Route::get('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'index'])->name('admin.appointments.rubric-charts.index');
         Route::post('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'store'])->name('admin.appointments.rubric-charts.store');
@@ -69,6 +70,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::get('medicine-bookings/book', [MedicineBookingController::class, 'create'])->name('admin.medicine-bookings.book');
         Route::post('medicine-bookings/book', [MedicineBookingController::class, 'store'])->name('admin.medicine-bookings.book.store');
         Route::get('medicine-bookings/all', [MedicineBookingController::class, 'all'])->name('admin.medicine-bookings.all');
+        Route::get('medicine-bookings/report', [MedicineBookingController::class, 'report'])->name('admin.medicine-bookings.report');
         Route::get('medicine-bookings/{medicineBooking}/details', [MedicineBookingController::class, 'details'])->name('admin.medicine-bookings.details');
         Route::patch('medicine-bookings/{medicineBooking}', [MedicineBookingController::class, 'update'])->name('admin.medicine-bookings.update');
         Route::post('medicine-bookings/{medicineBooking}/send-to-courier', [MedicineBookingController::class, 'sendToCourier'])->name('admin.medicine-bookings.send-to-courier');
@@ -79,6 +81,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::patch('vitals-tracking/{appointment}', [VitalsTrackingController::class, 'update'])->name('admin.vitals-tracking.update');
 
         Route::get('courier-parcels', [CourierParcelController::class, 'index'])->name('admin.courier-parcels');
+        Route::get('courier-parcels/report', [CourierParcelController::class, 'report'])->name('admin.courier-parcels.report');
         Route::post('courier-parcels', [CourierParcelController::class, 'store'])->name('admin.courier-parcels.store');
         Route::patch('courier-parcels/{courierParcel}', [CourierParcelController::class, 'update'])->name('admin.courier-parcels.update');
         Route::delete('courier-parcels/{courierParcel}', [CourierParcelController::class, 'destroy'])->name('admin.courier-parcels.destroy');

@@ -13,6 +13,7 @@ use App\Models\Patient;
 use App\Models\PaymentTransaction;
 use App\Models\User;
 use App\Services\BalancePaymentService;
+use App\Services\EarningsReportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +135,16 @@ class CourierParcelController extends Controller
                 'payment_status' => $paymentStatus,
             ],
             'medicinesInventory' => $medicinesInventory,
+        ]);
+    }
+
+    /**
+     * Show the printable / Save-as-PDF earnings report for courier parcels across a date range.
+     */
+    public function report(Request $request, EarningsReportService $reportService): Response
+    {
+        return Inertia::render('admin/reports/EarningsReport', [
+            'report' => $reportService->courierParcelsReport($request),
         ]);
     }
 

@@ -461,7 +461,7 @@ class CurrentAppointmentController extends Controller
             'patientId' => $patient?->id,
             'familyGroupId' => $patient ? ($patient->parent_id ?? $patient->id) : null,
             'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
-            'maritalStatus' => $patient?->marital_status ? str($patient->marital_status)->headline()->toString() : null,
+            'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),
             'age' => $age,
             'dateOfBirth' => $patient?->date_of_birth?->toDateString(),
             'phone' => $phone,

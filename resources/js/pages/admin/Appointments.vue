@@ -13,6 +13,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
+import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
+import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { booking, dashboard } from '@/routes';
@@ -24,6 +26,7 @@ import {
     book as bookAppointmentRoute,
     destroy as destroyAppointmentRoute,
     receipt as appointmentReceiptRoute,
+    report as appointmentsReportRoute,
 } from '@/routes/admin/appointments';
 
 type Session = 'Morning' | 'Evening';
@@ -578,6 +581,54 @@ function printReceipt(appointmentId: number): void {
     window.open(appointmentReceiptRoute(appointmentId).url, '_blank');
 }
 
+const reportDialogVisible = ref(false);
+
+const activeReportFilterLabels = computed<string[]>(() => {
+    const labels: string[] = [];
+
+    if (statusFilter.value) {
+        labels.push(`Status: ${statusFilter.value}`);
+    }
+
+    if (appointmentTypeFilter.value) {
+        labels.push(`Type: ${appointmentTypeFilter.value}`);
+    }
+
+    if (paymentTypeFilter.value) {
+        labels.push(`Payment: ${paymentTypeFilter.value}`);
+    }
+
+    if (medicineStatusFilter.value) {
+        labels.push(`Medicine: ${medicineStatusFilter.value}`);
+    }
+
+    if (searchQuery.value.trim()) {
+        labels.push(`Search: ${searchQuery.value.trim()}`);
+    }
+
+    return labels;
+});
+
+function handleGenerateEarningsReport(
+    payload: EarningsReportGeneratePayload,
+): void {
+    const query: Record<string, string | undefined> = {
+        date_from: payload.dateFrom,
+        date_to: payload.dateTo,
+        session: payload.session || undefined,
+    };
+
+    if (payload.includeActiveFilters) {
+        query.status = statusFilter.value || undefined;
+        query.appointment_type = appointmentTypeFilter.value || undefined;
+        query.payment_type = paymentTypeFilter.value || undefined;
+        query.medicine_status = medicineStatusFilter.value || undefined;
+        query.search = searchQuery.value.trim() || undefined;
+    }
+
+    window.open(appointmentsReportRoute({ query }).url, '_blank');
+}
+
 const deleteDialogVisible = ref(false);
 const deletingAppointment = ref<AppointmentCard | null>(null);
 const isDeleting = ref(false);
@@ -739,6 +790,15 @@ function queueStatusSeverity(
         <!-- Teleport Primary Actions into Layout Header -->
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
+                <Button
+                    label="Print / PDF Report"
+                    icon="pi pi-print"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="btn-auto"
+                    @click="reportDialogVisible = true"
+                />
                 <Button
                     label="Live Queue Desk"
                     icon="pi pi-desktop"
@@ -1602,6 +1662,19 @@ function queueStatusSeverity(
                 </div>
             </template>
         </Dialog>
+
+        <EarningsReportDialog
+            v-model:visible="reportDialogVisible"
+            report-title="Appointments Earnings Report (Print / PDF)"
+            report-subtitle="Choose a From–To date range and optional session to print or save a PDF report of earnings, sessions, and patients."
+            :initial-date-from="toDateString(dateFromFilter)"
+            :initial-date-to="toDateString(dateToFilter)"
+            :initial-date-preset="datePresetFilter"
+            show-session-filter
+            :initial-session="sessionFilter"
+            :active-filter-labels="activeReportFilterLabels"
+            @generate="handleGenerateEarningsReport"
+        />
     </div>
 </template>
 
