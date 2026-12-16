@@ -678,8 +678,8 @@ function formatTime(timeStr?: string | null): string {
 
 .home-brand__logo.is-wide {
     width: auto;
-    height: 2.65rem;
-    max-width: 12.5rem;
+    height: 3rem;
+    max-width: 14rem;
     padding: 0;
     border: none;
     border-radius: 0;
@@ -1475,8 +1475,8 @@ function formatTime(timeStr?: string | null): string {
     }
 
     .home-brand__logo.is-wide {
-        height: 2.2rem;
-        max-width: 9.5rem;
+        height: 2.75rem;
+        max-width: min(58vw, 12.5rem);
     }
 
     .home-hero__actions {

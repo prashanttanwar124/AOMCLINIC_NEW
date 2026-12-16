@@ -247,8 +247,8 @@ onUnmounted(() => {
 
 .live-brand__logo.is-wide {
     width: auto;
-    height: 2.45rem;
-    max-width: 11.5rem;
+    height: 2.85rem;
+    max-width: 13.5rem;
     padding: 0;
     border: none;
     border-radius: 0;
@@ -440,13 +440,13 @@ onUnmounted(() => {
 
 @media (max-width: 768px) {
     .live-topbar__inner {
-        padding: 0.65rem 1rem;
+        padding: 0.6rem 0.95rem;
         flex-wrap: wrap;
     }
 
     .live-brand__logo.is-wide {
-        height: 2rem;
-        max-width: 9.5rem;
+        height: 2.85rem;
+        max-width: min(72vw, 13.5rem);
     }
 
     .live-topbar__right {

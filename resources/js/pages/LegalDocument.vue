@@ -295,8 +295,8 @@ function printDocument(): void {
 
 .legal-brand__logo.is-wide {
     width: auto;
-    height: 2.75rem;
-    max-width: 13rem;
+    height: 2.95rem;
+    max-width: min(65vw, 14rem);
     padding: 0;
     border: none;
     border-radius: 0;

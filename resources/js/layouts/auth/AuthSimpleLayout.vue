@@ -349,8 +349,8 @@ watch(clinicLogoUrl, () => {
 
 .auth-clinic-brand__logo.is-wide {
     width: auto;
-    height: 2.85rem;
-    max-width: min(100%, 15rem);
+    height: 3.15rem;
+    max-width: min(100%, 15.5rem);
     padding: 0;
     border: none;
     border-radius: 0;

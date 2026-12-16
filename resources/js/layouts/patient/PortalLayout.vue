@@ -317,8 +317,8 @@ const isActiveRoute = (href: string): boolean => {
 
 .care-brand__logo.is-wide {
     width: auto;
-    height: 2.35rem;
-    max-width: 11.5rem;
+    height: 2.85rem;
+    max-width: 13.5rem;
     padding: 0;
     border: none;
     border-radius: 0;
@@ -493,12 +493,20 @@ const isActiveRoute = (href: string): boolean => {
 
 @media (max-width: 900px) {
     .care-topbar__inner {
-        padding: 0.65rem 1rem;
+        padding: 0.55rem 0.9rem;
+        gap: 0.55rem;
     }
 
     .care-brand__logo.is-wide {
-        height: 2rem;
-        max-width: 9.5rem;
+        height: 2.75rem;
+        max-width: min(56vw, 12.5rem);
+    }
+
+    .care-user-pill__name {
+        max-width: 5.5rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .care-desktop-nav {
