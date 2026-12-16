@@ -51,8 +51,8 @@ class UpdateMedicineTrackingAppointmentRequest extends FormRequest
         return [
             'medicines' => ['nullable', 'array'],
             'medicines.*.name' => ['required', 'string', 'max:255'],
-            'medicines.*.category' => ['required', 'string', 'max:50'],
-            'medicines.*.size' => ['required', 'string', 'max:50'],
+            'medicines.*.category' => ['nullable', 'string', 'max:50'],
+            'medicines.*.size' => ['nullable', 'string', 'max:50'],
             'medicines.*.quantity' => ['required', 'integer', 'min:1'],
             'amount' => ['required', 'numeric', 'min:0', 'max:999999.99'],
             'payment_type' => ['required', 'string', 'max:50'],

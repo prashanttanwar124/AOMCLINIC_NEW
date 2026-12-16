@@ -658,3 +658,35 @@ test('doctor staff note saved on an appointment is visible in medicine tracking 
             ->missing('appointments.0.staff_notes')
         );
 });
+
+test('medicine tracking allows dispensing appointment medicines without size or category', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Sunil Joshi']);
+
+    $appointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => false,
+    ]);
+
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.update', $appointment), [
+            'medicines' => [
+                ['name' => 'PULS', 'category' => '200', 'size' => '', 'quantity' => 1],
+                ['name' => 'SL FOR 15 DAYS', 'category' => null, 'size' => null, 'quantity' => 1],
+            ],
+            'amount' => 300,
+            'payment_type' => 'Cash',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('admin.medicine-tracking'));
+
+    $fresh = $appointment->fresh();
+    expect($fresh->medicine_status)->toBeTrue()
+        ->and((float) $fresh->amount)->toBe(300.0)
+        ->and($fresh->payment_type)->toBe('Cash')
+        ->and($fresh->medicines)->toHaveCount(2)
+        ->and($fresh->medicines[0]['label'])->toBe('PULS | 200')
+        ->and($fresh->medicines[1]['label'])->toBe('SL FOR 15 DAYS');
+});

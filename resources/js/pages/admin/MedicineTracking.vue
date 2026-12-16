@@ -354,11 +354,25 @@ const filteredDispatchQueue = computed(() => {
     });
 });
 
-const totalMedicineUnits = computed(() =>
-    form.medicines.reduce((sum, med) => sum + (Number(med.quantity) || 0), 0),
-);
-
 const formattedAmountPreview = computed(() => formatCurrencyValue(form.amount));
+
+function firstMedicineError(
+    errors: Record<string, string | undefined>,
+): string | undefined {
+    if (errors.medicines) {
+        return errors.medicines;
+    }
+
+    const nestedKey = Object.keys(errors).find((key) =>
+        key.startsWith('medicines.'),
+    );
+
+    return nestedKey ? errors[nestedKey] : undefined;
+}
+
+const appointmentMedicinesError = computed(() =>
+    firstMedicineError(form.errors as Record<string, string | undefined>),
+);
 
 // ================================================================
 // MEDICINE BOOKINGS TAB STATE
@@ -452,15 +466,14 @@ const filteredMedicineBookings = computed(() => {
     });
 });
 
-const bookingTotalMedicineUnits = computed(() =>
-    bookingForm.medicines.reduce(
-        (sum, med) => sum + (Number(med.quantity) || 0),
-        0,
-    ),
-);
-
 const bookingAmountPreview = computed(() =>
     formatCurrencyValue(bookingForm.amount),
+);
+
+const bookingMedicinesError = computed(() =>
+    firstMedicineError(
+        bookingForm.errors as Record<string, string | undefined>,
+    ),
 );
 
 const selectedBookingImprovementMeta = computed(() =>
@@ -1038,6 +1051,18 @@ function submitForm(): void {
                 life: 3500,
             });
         },
+        onError: (errors) => {
+            const firstError = Object.values(errors)[0];
+            toast.add({
+                severity: 'error',
+                summary: 'Unable to Save',
+                detail:
+                    typeof firstError === 'string' && firstError
+                        ? firstError
+                        : 'Please check the prescription and payment details.',
+                life: 4500,
+            });
+        },
     });
 }
 
@@ -1083,6 +1108,18 @@ function submitBookingForm(): void {
                             ? 'Medicines dispensed, payment saved, and Courier Parcel created.'
                             : 'Medicine booking dispensed & payment saved.',
                         life: 3500,
+                    });
+                },
+                onError: (errors) => {
+                    const firstError = Object.values(errors)[0];
+                    toast.add({
+                        severity: 'error',
+                        summary: 'Unable to Save',
+                        detail:
+                            typeof firstError === 'string' && firstError
+                                ? firstError
+                                : 'Please check the prescription and payment details.',
+                        life: 4500,
                     });
                 },
             },
@@ -1587,7 +1624,7 @@ function submitBookingForm(): void {
                                         </AutoComplete>
                                     </div>
                                     <InputError
-                                        :message="form.errors.medicines"
+                                        :message="appointmentMedicinesError"
                                     />
                                 </div>
 
@@ -2050,9 +2087,6 @@ function submitBookingForm(): void {
                                                 ? 'medicine'
                                                 : 'medicines'
                                         }}
-                                        <template v-if="totalMedicineUnits > 0">
-                                            ({{ totalMedicineUnits }} qty)
-                                        </template>
                                     </span>
                                     <span
                                         v-if="
@@ -2709,7 +2743,7 @@ function submitBookingForm(): void {
                                         </AutoComplete>
                                     </div>
                                     <InputError
-                                        :message="bookingForm.errors.medicines"
+                                        :message="bookingMedicinesError"
                                     />
                                 </div>
 
@@ -3247,12 +3281,6 @@ function submitBookingForm(): void {
                                                 ? 'medicine'
                                                 : 'medicines'
                                         }}
-                                        <template
-                                            v-if="bookingTotalMedicineUnits > 0"
-                                        >
-                                            ({{ bookingTotalMedicineUnits }}
-                                            qty)
-                                        </template>
                                     </span>
                                     <span
                                         v-if="

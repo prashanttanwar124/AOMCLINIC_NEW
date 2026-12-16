@@ -312,12 +312,20 @@ class MedicineTrackingController extends Controller
             // Consolidate duplicate medicine entries in the incoming payload
             $consolidatedItems = [];
             foreach ($validated['medicines'] ?? [] as $item) {
-                $compositeKey = mb_strtolower(trim($item['name'])).'|'.mb_strtolower(trim($item['category'])).'|'.mb_strtolower(trim($item['size']));
+                $name = trim((string) ($item['name'] ?? ''));
+                $category = trim((string) ($item['category'] ?? ''));
+                $size = trim((string) ($item['size'] ?? ''));
+
+                if ($name === '') {
+                    continue;
+                }
+
+                $compositeKey = mb_strtolower($name).'|'.mb_strtolower($category).'|'.mb_strtolower($size);
                 if (! isset($consolidatedItems[$compositeKey])) {
                     $consolidatedItems[$compositeKey] = [
-                        'name' => $item['name'],
-                        'category' => $item['category'],
-                        'size' => $item['size'],
+                        'name' => $name,
+                        'category' => $category,
+                        'size' => $size,
                         'quantity' => (int) $item['quantity'],
                     ];
                 } else {
@@ -328,17 +336,20 @@ class MedicineTrackingController extends Controller
             $storedMedicines = [];
             $newIds = [];
             foreach ($consolidatedItems as $item) {
-                $stock = MedicineStock::whereHas('medicine', function ($q) use ($item) {
-                    $q->where('name', $item['name']);
-                })
-                    ->whereHas('category', function ($q) use ($item) {
-                        $q->where('name', $item['category']);
+                $stock = null;
+                if ($item['category'] !== '' && $item['size'] !== '') {
+                    $stock = MedicineStock::whereHas('medicine', function ($q) use ($item) {
+                        $q->where('name', $item['name']);
                     })
-                    ->whereHas('size', function ($q) use ($item) {
-                        $q->where('name', $item['size']);
-                    })
-                    ->lockForUpdate()
-                    ->first();
+                        ->whereHas('category', function ($q) use ($item) {
+                            $q->where('name', $item['category']);
+                        })
+                        ->whereHas('size', function ($q) use ($item) {
+                            $q->where('name', $item['size']);
+                        })
+                        ->lockForUpdate()
+                        ->first();
+                }
 
                 if ($stock) {
                     $idKey = "{$stock->medicine_id} | {$stock->category_id} | {$stock->size_id}";
@@ -356,14 +367,23 @@ class MedicineTrackingController extends Controller
 
                     $storedMedicines[] = [
                         'id' => $idKey,
-                        'label' => trim(strtoupper($stock->medicine?->name ?? '').' | '.($stock->category?->name ?? '').' | '.($stock->size?->name ?? '')),
+                        'label' => collect([
+                            Str::upper((string) ($stock->medicine?->name ?? '')),
+                            trim((string) ($stock->category?->name ?? '')),
+                            trim((string) ($stock->size?->name ?? '')),
+                        ])->filter(fn (string $part): bool => $part !== '')->implode(' | '),
                         'quantity' => $quantityReduction,
                     ];
                 } else {
-                    $idKey = trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size']));
+                    $label = collect([
+                        Str::upper($item['name']),
+                        Str::upper($item['category']),
+                        Str::upper($item['size']),
+                    ])->filter(fn (string $part): bool => $part !== '')->implode(' | ');
+
                     $storedMedicines[] = [
-                        'id' => $idKey,
-                        'label' => trim(strtoupper($item['name']).' | '.strtoupper($item['category']).' | '.strtoupper($item['size'])),
+                        'id' => $label,
+                        'label' => $label,
                         'quantity' => (int) $item['quantity'],
                     ];
                 }
