@@ -61,10 +61,14 @@ const props = defineProps<{
         name: string;
         has_prior_appointments?: boolean;
         active_appointment?: ActiveAppointmentNotice | null;
+        booking_blocked?: boolean;
+        booking_blocked_reason?: string | null;
     }>;
     defaultPatientId: number;
     dateOptions: DateOption[];
     bookingEnabled: boolean;
+    accountBookingBlocked?: boolean;
+    accountBookingBlockedReason?: string | null;
     noticeEnabled: boolean;
     noticeText: string | null;
 }>();
@@ -438,50 +442,28 @@ const selectedPatientActiveAppointment =
         return found?.active_appointment ?? null;
     });
 
+const selectedPatientBookingBlocked = computed<boolean>(() =>
+    Boolean(
+        props.accountBookingBlocked || selectedPatient.value?.booking_blocked,
+    ),
+);
+
+const selectedPatientBlockedReason = computed<string>(
+    () =>
+        selectedPatient.value?.booking_blocked_reason?.trim() ||
+        props.accountBookingBlockedReason?.trim() ||
+        'Online appointment and medicine booking is currently restricted for your family account. Please contact the clinic reception for assistance.',
+);
+
 const canSubmit = computed(
     () =>
         props.bookingEnabled &&
+        !selectedPatientBookingBlocked.value &&
         !selectedPatientActiveAppointment.value &&
         Boolean(selectedDate.value && !selectedDate.value.disabled) &&
         Boolean(selectedSession.value && !selectedSession.value.disabled) &&
         Boolean(form.appointment_number),
 );
-
-const progressSteps = computed(() => {
-    const steps: Array<{ label: string; done: boolean }> = [];
-
-    if (hasMultiplePatients.value) {
-        steps.push({
-            label: 'Booking For',
-            done:
-                Boolean(form.patient_id) &&
-                !selectedPatientActiveAppointment.value,
-        });
-    }
-
-    steps.push(
-        {
-            label: 'Date & Session',
-            done: Boolean(form.appointment_date && form.appointment_session),
-        },
-        {
-            label: 'Token Group',
-            done: Boolean(form.appointment_number),
-        },
-        {
-            label: 'Confirm',
-            done: canSubmit.value,
-        },
-    );
-
-    return steps;
-});
-
-const completedProgressPercent = computed(() => {
-    const completed = progressSteps.value.filter((step) => step.done).length;
-
-    return Math.round((completed / progressSteps.value.length) * 100);
-});
 
 const submit = async (): Promise<void> => {
     if (!canSubmit.value || form.processing) {
@@ -548,27 +530,28 @@ const submit = async (): Promise<void> => {
             </div>
         </header>
 
-        <!-- Desktop Guided Progress Strip -->
-        <section class="booking-progress-card" aria-label="Booking progress">
-            <div class="booking-progress-steps">
-                <div
-                    v-for="(step, idx) in progressSteps"
-                    :key="step.label"
-                    class="progress-step"
-                    :class="{ 'is-done': step.done }"
-                >
-                    <span class="progress-step__dot">
-                        <i v-if="step.done" class="pi pi-check"></i>
-                        <template v-else>{{ idx + 1 }}</template>
+        <section
+            v-if="selectedPatientBookingBlocked"
+            class="care-alert-banner care-alert-banner--rose"
+            role="alert"
+            aria-live="polite"
+        >
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-ban"></i>
+                </span>
+                <div class="care-alert-banner__copy">
+                    <span class="care-alert-banner__eyebrow">
+                        Online Booking Restricted
                     </span>
-                    <span class="progress-step__label">{{ step.label }}</span>
+                    <strong class="care-alert-banner__title">
+                        Online appointment &amp; medicine booking is disabled
+                        for your family account
+                    </strong>
+                    <p class="care-alert-banner__text">
+                        {{ selectedPatientBlockedReason }}
+                    </p>
                 </div>
-            </div>
-            <div class="booking-progress-track">
-                <div
-                    class="booking-progress-fill"
-                    :style="{ width: `${completedProgressPercent}%` }"
-                ></div>
             </div>
         </section>
 
@@ -696,15 +679,19 @@ const submit = async (): Promise<void> => {
                                 <span
                                     class="patient-select-item__status"
                                     :class="
-                                        selectedPatient.active_appointment
-                                            ? 'is-booked'
-                                            : 'is-open'
+                                        selectedPatient.booking_blocked
+                                            ? 'is-blocked'
+                                            : selectedPatient.active_appointment
+                                              ? 'is-booked'
+                                              : 'is-open'
                                     "
                                 >
                                     {{
-                                        selectedPatient.active_appointment
-                                            ? `Booked · #${selectedPatient.active_appointment.token}`
-                                            : 'Available'
+                                        selectedPatient.booking_blocked
+                                            ? 'Restricted'
+                                            : selectedPatient.active_appointment
+                                              ? `Booked · #${selectedPatient.active_appointment.token}`
+                                              : 'Available'
                                     }}
                                 </span>
                             </div>
@@ -724,15 +711,19 @@ const submit = async (): Promise<void> => {
                                 <span
                                     class="patient-select-item__status"
                                     :class="
-                                        option.active_appointment
-                                            ? 'is-booked'
-                                            : 'is-open'
+                                        option.booking_blocked
+                                            ? 'is-blocked'
+                                            : option.active_appointment
+                                              ? 'is-booked'
+                                              : 'is-open'
                                     "
                                 >
                                     {{
-                                        option.active_appointment
-                                            ? `Booked · #${option.active_appointment.token}`
-                                            : 'Available'
+                                        option.booking_blocked
+                                            ? 'Restricted'
+                                            : option.active_appointment
+                                              ? `Booked · #${option.active_appointment.token}`
+                                              : 'Available'
                                     }}
                                 </span>
                             </div>
@@ -1167,72 +1158,6 @@ const submit = async (): Promise<void> => {
 
 .mobile-status-pill {
     display: none;
-}
-
-/* Booking Progress Bar (Desktop) */
-.booking-progress-card {
-    background: #ffffff;
-    border: 1px solid #e2ece7;
-    border-radius: 16px;
-    padding: 0.85rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    box-shadow: 0 3px 12px rgba(15, 45, 38, 0.03);
-}
-
-.booking-progress-steps {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-
-.progress-step {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.42rem;
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: #435751;
-}
-
-.progress-step__dot {
-    width: 1.55rem;
-    height: 1.55rem;
-    border-radius: 999px;
-    background: #eef5f2;
-    color: #435751;
-    font-size: 0.76rem;
-    font-weight: 800;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.progress-step.is-done {
-    color: #0f766e;
-}
-
-.progress-step.is-done .progress-step__dot {
-    background: #0f766e;
-    color: #ffffff;
-}
-
-.booking-progress-track {
-    width: 100%;
-    height: 5px;
-    border-radius: 999px;
-    background: #e8f1ed;
-    overflow: hidden;
-}
-
-.booking-progress-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
-    transition: width 0.25s ease;
 }
 
 .booking-page :deep(.page-card) {
@@ -1941,6 +1866,36 @@ const submit = async (): Promise<void> => {
     box-shadow: 0 6px 20px -10px rgba(180, 83, 9, 0.24);
 }
 
+.care-alert-banner--rose {
+    border: 1.5px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    background: linear-gradient(135deg, #fffafa 0%, #fef2f2 100%);
+    box-shadow: 0 6px 20px -10px rgba(185, 28, 28, 0.22);
+}
+
+.care-alert-banner--rose .care-alert-banner__icon {
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #b91c1c;
+}
+
+.care-alert-banner--rose .care-alert-banner__eyebrow {
+    color: #b91c1c;
+}
+
+.care-alert-banner--rose .care-alert-banner__title {
+    color: #7f1d1d;
+}
+
+.care-alert-banner--rose .care-alert-banner__text {
+    color: #991b1b;
+}
+
+.patient-select-item__status.is-blocked {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
 .care-alert-banner--teal {
     border: 1.5px solid #b5e6d8;
     border-left: 4px solid #0f766e;
@@ -2119,7 +2074,6 @@ const submit = async (): Promise<void> => {
         padding-bottom: 6.2rem;
     }
 
-    .booking-progress-card,
     .booking-summary-column,
     .session-card-btn__tag {
         display: none;

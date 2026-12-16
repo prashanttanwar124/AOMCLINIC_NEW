@@ -132,6 +132,8 @@ type AppointmentCard = {
     patientName: string;
     patientNumber: string | null;
     patientId?: number | null;
+    noShowFlagged?: boolean;
+    bookingBlocked?: boolean;
     gender: string | null;
     maritalStatus?: string | null;
     age: number | null;
@@ -1302,16 +1304,36 @@ function queueStatusSeverity(
                                 class="admin-person-cell__avatar appointment-avatar"
                             />
                             <div class="patient-identity-col">
-                                <button
-                                    type="button"
-                                    class="appointment-patient-name-btn"
-                                    title="View patient clinical timeline"
-                                    @click.stop="
-                                        viewPatientHistory(data.patientId)
-                                    "
-                                >
-                                    {{ data.patientName }}
-                                </button>
+                                <div class="appointment-patient-name-row">
+                                    <button
+                                        type="button"
+                                        class="appointment-patient-name-btn"
+                                        title="View patient clinical timeline"
+                                        @click.stop="
+                                            viewPatientHistory(data.patientId)
+                                        "
+                                    >
+                                        {{ data.patientName }}
+                                    </button>
+                                    <span
+                                        v-if="data.noShowFlagged"
+                                        class="apt-red-flag-chip"
+                                        title="Flagged for missed appointments"
+                                    >
+                                        <i
+                                            class="pi pi-exclamation-triangle"
+                                        ></i>
+                                        Red Flag
+                                    </span>
+                                    <span
+                                        v-if="data.bookingBlocked"
+                                        class="apt-blocked-chip"
+                                        title="Online self-booking is blocked"
+                                    >
+                                        <i class="pi pi-ban"></i>
+                                        Blocked
+                                    </span>
+                                </div>
                                 <div class="appointment-muted-copy">
                                     ID #{{ data.patientId }}
                                     <template v-if="data.age">
@@ -2388,6 +2410,42 @@ function queueStatusSeverity(
 
 .delete-confirm-copy strong {
     color: var(--text-color);
+}
+
+.appointment-patient-name-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.apt-red-flag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 9999px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.apt-blocked-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.12rem 0.44rem;
+    border-radius: 9999px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
 }
 
 .summary-due-link {

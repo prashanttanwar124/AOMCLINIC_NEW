@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\MedicineStock;
+use App\Models\MissedAppointment;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -91,6 +92,11 @@ class CleanupUncompletedAppointmentsCommand extends Command
                             ->filter(fn (mixed $path): bool => is_string($path) && $path !== '')
                             ->values()
                             ->all();
+
+                        MissedAppointment::archiveFromAppointment(
+                            $locked,
+                            MissedAppointment::SOURCE_NIGHTLY_CLEANUP,
+                        );
 
                         $locked->vital()->delete();
                         $locked->paymentTransactions()->delete();

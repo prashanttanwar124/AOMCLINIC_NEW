@@ -14,7 +14,10 @@ import type { QuickCreatedPatient } from '@/components/QuickCreatePatientDialog.
 import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import http from '@/lib/http';
 import { booking, dashboard } from '@/routes';
-import { appointments as appointmentsRoute } from '@/routes/admin';
+import {
+    appointments as appointmentsRoute,
+    missedAppointments as missedAppointmentsRoute,
+} from '@/routes/admin';
 
 type ActiveAppointmentNotice = {
     id: number;
@@ -92,6 +95,11 @@ const refreshSelectedPatientStatus = async (): Promise<void> => {
         if (matched && selectedPatient.value?.id === current.id) {
             selectedPatient.value = {
                 ...current,
+                no_show_flagged: Boolean(matched.no_show_flagged),
+                booking_blocked: Boolean(matched.booking_blocked),
+                booking_blocked_reason: matched.booking_blocked_reason ?? null,
+                missed_appointments_count:
+                    matched.missed_appointments_count ?? 0,
                 active_appointment: matched.active_appointment ?? null,
                 children: matched.children ?? current.children ?? [],
             };
@@ -369,6 +377,18 @@ const submit = (): void => {
                                         {{ option.label }}
                                     </span>
                                     <Tag
+                                        v-if="option.booking_blocked"
+                                        value="Account Blocked"
+                                        severity="danger"
+                                        class="book-tag"
+                                    />
+                                    <Tag
+                                        v-else-if="option.no_show_flagged"
+                                        value="Red Flag"
+                                        severity="danger"
+                                        class="book-tag"
+                                    />
+                                    <Tag
                                         v-if="option.active_appointment"
                                         :value="`Already Booked · #${option.active_appointment.token}`"
                                         severity="warn"
@@ -405,6 +425,18 @@ const submit = (): void => {
                                     v-if="selectedPatient.parent_name"
                                     :value="`Dependent of ${selectedPatient.parent_name}`"
                                     severity="info"
+                                    class="book-tag"
+                                />
+                                <Tag
+                                    v-if="selectedPatient.booking_blocked"
+                                    value="Online Account Blocked"
+                                    severity="danger"
+                                    class="book-tag"
+                                />
+                                <Tag
+                                    v-if="selectedPatient.no_show_flagged"
+                                    value="Red Flag"
+                                    severity="danger"
                                     class="book-tag"
                                 />
                                 <Tag
@@ -446,6 +478,96 @@ const submit = (): void => {
                                 }}
                             </span>
                         </div>
+
+                        <Message
+                            v-if="
+                                selectedPatient.booking_blocked ||
+                                selectedPatient.no_show_flagged
+                            "
+                            severity="error"
+                            :closable="false"
+                            class="already-booked-banner"
+                        >
+                            <div class="already-booked-banner__body">
+                                <div class="already-booked-banner__copy">
+                                    <strong>
+                                        {{
+                                            selectedPatient.booking_blocked
+                                                ? 'Online Booking Blocked (Full Family Account) — Desk Booking Allowed'
+                                                : 'No-Show Red Flag Alert'
+                                        }}
+                                    </strong>
+                                    <span>
+                                        <template
+                                            v-if="
+                                                (selectedPatient.missed_appointments_count ??
+                                                    0) > 0
+                                            "
+                                        >
+                                            <strong>
+                                                {{
+                                                    selectedPatient.missed_appointments_count
+                                                }}
+                                                missed
+                                                {{
+                                                    selectedPatient.missed_appointments_count ===
+                                                    1
+                                                        ? 'appointment'
+                                                        : 'appointments'
+                                                }}
+                                            </strong>
+                                            recorded for this patient.
+                                        </template>
+                                        <template
+                                            v-if="
+                                                selectedPatient.booking_blocked_reason
+                                            "
+                                        >
+                                            {{
+                                                selectedPatient.booking_blocked_reason
+                                            }}
+                                        </template>
+                                        <template
+                                            v-else-if="
+                                                selectedPatient.booking_blocked
+                                            "
+                                        >
+                                            Self-booking is restricted online
+                                            for this family account, but clinic
+                                            staff can still book here after
+                                            confirming.
+                                        </template>
+                                        <template v-else>
+                                            This patient is marked with a Red
+                                            Badge for previous missed visits.
+                                            Please confirm attendance before
+                                            booking.
+                                        </template>
+                                    </span>
+                                </div>
+                                <div class="already-booked-banner__actions">
+                                    <Button
+                                        type="button"
+                                        label="Missed Log"
+                                        icon="pi pi-user-minus"
+                                        size="small"
+                                        severity="danger"
+                                        outlined
+                                        class="admin-book-btn"
+                                        @click="
+                                            router.visit(
+                                                missedAppointmentsRoute({
+                                                    query: {
+                                                        tab: 'patients',
+                                                        search: selectedPatient.name,
+                                                    },
+                                                }).url,
+                                            )
+                                        "
+                                    />
+                                </div>
+                            </div>
+                        </Message>
 
                         <Message
                             v-if="selectedPatientActiveAppointment"

@@ -153,8 +153,15 @@ class PatientDashboardController extends Controller
             ->whereIn('status', MedicineBooking::ACTIVE_STATUSES)
             ->count();
 
+        $accountBookingBlocked = $patient->isFamilyBookingBlocked();
+        $accountBookingBlockedReason = $accountBookingBlocked
+            ? ($patient->familyBookingBlockedReason() ?? Patient::defaultBookingBlockedMessage())
+            : null;
+
         return Inertia::render('patient/Dashboard', [
             'bookingEnabled' => (bool) $settings->booking_enabled,
+            'accountBookingBlocked' => $accountBookingBlocked,
+            'accountBookingBlockedReason' => $accountBookingBlockedReason,
             'activeMedicineBookingsCount' => $activeMedicineBookingsCount,
             'patientProfile' => [
                 'maritalStatus' => Patient::formatMaritalStatus($patient->marital_status),

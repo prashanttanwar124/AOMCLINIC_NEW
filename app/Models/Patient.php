@@ -28,6 +28,11 @@ use Illuminate\Support\Str;
     'city',
     'password',
     'parent_id',
+    'no_show_flagged',
+    'booking_blocked',
+    'booking_blocked_reason',
+    'no_show_flagged_at',
+    'booking_blocked_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class Patient extends Authenticatable
@@ -112,6 +117,14 @@ class Patient extends Authenticatable
     }
 
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'no_show_flagged' => false,
+        'booking_blocked' => false,
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -123,6 +136,10 @@ class Patient extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_changed_at' => 'datetime',
+            'no_show_flagged' => 'boolean',
+            'booking_blocked' => 'boolean',
+            'no_show_flagged_at' => 'datetime',
+            'booking_blocked_at' => 'datetime',
         ];
     }
 
@@ -287,6 +304,77 @@ class Patient extends Authenticatable
     }
 
     /**
+     * Resolve the primary account holder ID for this patient's family group.
+     */
+    public function familyRootId(): int
+    {
+        return (int) ($this->parent_id ?? $this->id);
+    }
+
+    /**
+     * Resolve all patient IDs belonging to this patient's household (primary holder + all dependents).
+     *
+     * @return list<int>
+     */
+    public function familyMemberIds(): array
+    {
+        $rootId = $this->familyRootId();
+
+        return static::query()
+            ->where('id', $rootId)
+            ->orWhere('parent_id', $rootId)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Determine whether online appointment & medicine booking is blocked for this patient's entire family account.
+     */
+    public function isFamilyBookingBlocked(): bool
+    {
+        $rootId = $this->familyRootId();
+
+        return static::query()
+            ->where(function (Builder $query) use ($rootId): void {
+                $query->where('id', $rootId)
+                    ->orWhere('parent_id', $rootId);
+            })
+            ->where('booking_blocked', true)
+            ->exists();
+    }
+
+    /**
+     * Resolve the active booking restriction reason across this patient's family account, if any.
+     */
+    public function familyBookingBlockedReason(): ?string
+    {
+        $rootId = $this->familyRootId();
+
+        $reason = static::query()
+            ->where(function (Builder $query) use ($rootId): void {
+                $query->where('id', $rootId)
+                    ->orWhere('parent_id', $rootId);
+            })
+            ->where('booking_blocked', true)
+            ->whereNotNull('booking_blocked_reason')
+            ->where('booking_blocked_reason', '!=', '')
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$this->id])
+            ->value('booking_blocked_reason');
+
+        return is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
+    }
+
+    /**
+     * Default patient-facing message shown when online booking is restricted for a family account.
+     */
+    public static function defaultBookingBlockedMessage(): string
+    {
+        return 'Online appointment and medicine booking is currently restricted for your family account. Please contact the clinic reception for assistance.';
+    }
+
+    /**
      * Format a text value so HTML tags are stripped and the first letter of each word is capitalized.
      */
     public static function formatTitleCase(?string $value): ?string
@@ -341,6 +429,14 @@ class Patient extends Authenticatable
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class);
+    }
+
+    /**
+     * Get missed or deleted appointments archived for this patient.
+     */
+    public function missedAppointments(): HasMany
+    {
+        return $this->hasMany(MissedAppointment::class);
     }
 
     /**

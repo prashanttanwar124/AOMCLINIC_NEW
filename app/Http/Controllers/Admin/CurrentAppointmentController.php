@@ -11,6 +11,7 @@ use App\Models\AppointmentVital;
 use App\Models\BookingSetting;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
+use App\Models\MissedAppointment;
 use App\Models\Patient;
 use App\Services\BalancePaymentService;
 use App\Services\MedicineBookingService;
@@ -46,7 +47,7 @@ class CurrentAppointmentController extends Controller
 
         $appointments = Appointment::query()
             ->with([
-                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
+                'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address,no_show_flagged,booking_blocked',
                 'patient.parent:id,phone,country_calling_code,city,address',
                 'patient.appointments' => fn ($query) => $query->withCount('rubricCharts'),
                 'patient.appointments.vital',
@@ -66,17 +67,30 @@ class CurrentAppointmentController extends Controller
 
         $currentAppointmentIds = $this->currentAppointmentIds($appointments);
 
-        $balanceTotals = $this->balancePaymentService->patientBalanceTotals(
-            $appointments->pluck('patient_id')->filter()->all(),
-        );
+        $patientIds = $appointments->pluck('patient_id')->filter()->unique()->values()->all();
+
+        $balanceTotals = $this->balancePaymentService->patientBalanceTotals($patientIds);
+
+        $missedCounts = $patientIds !== []
+            ? MissedAppointment::query()
+                ->selectRaw('patient_id, COUNT(*) as aggregate')
+                ->whereIn('patient_id', $patientIds)
+                ->groupBy('patient_id')
+                ->pluck('aggregate', 'patient_id')
+                ->map(fn ($count): int => (int) $count)
+                ->all()
+            : [];
 
         $appointmentPayload = $appointments
-            ->map(function (Appointment $appointment) use ($currentAppointmentIds, $balanceTotals): array {
+            ->map(function (Appointment $appointment) use ($currentAppointmentIds, $balanceTotals, $missedCounts): array {
                 $patientBalance = $appointment->patient_id !== null
                     ? ($balanceTotals[(int) $appointment->patient_id] ?? null)
                     : null;
+                $missedCount = $appointment->patient_id !== null
+                    ? ($missedCounts[(int) $appointment->patient_id] ?? 0)
+                    : 0;
 
-                return $this->transformAppointment($appointment, $currentAppointmentIds, $patientBalance);
+                return $this->transformAppointment($appointment, $currentAppointmentIds, $patientBalance, $missedCount);
             })
             ->values();
 
@@ -350,6 +364,7 @@ class CurrentAppointmentController extends Controller
         Appointment $appointment,
         array $currentAppointmentIds,
         ?array $patientBalance = null,
+        int $missedAppointmentsCount = 0,
     ): array {
         $patient = $appointment->patient;
         $age = $patient?->date_of_birth?->age;
@@ -459,6 +474,9 @@ class CurrentAppointmentController extends Controller
             'patientName' => $patient?->name ?? 'Walk-in patient',
             'patientNumber' => null,
             'patientId' => $patient?->id,
+            'noShowFlagged' => (bool) ($patient?->no_show_flagged ?? false),
+            'bookingBlocked' => (bool) ($patient?->booking_blocked ?? false),
+            'missedAppointmentsCount' => $missedAppointmentsCount,
             'familyGroupId' => $patient ? ($patient->parent_id ?? $patient->id) : null,
             'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
             'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),

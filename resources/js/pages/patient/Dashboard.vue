@@ -54,6 +54,8 @@ type PatientProfile = {
 const props = defineProps<{
     appointments: AppointmentCard[];
     bookingEnabled: boolean;
+    accountBookingBlocked?: boolean;
+    accountBookingBlockedReason?: string | null;
     activeMedicineBookingsCount?: number;
     patientProfile?: PatientProfile;
     pastAppointments: PastAppointment[];
@@ -189,6 +191,34 @@ function formatToken(token: string | null): string {
         <Message v-if="pageError" severity="error" :closable="false">
             {{ pageError }}
         </Message>
+
+        <section
+            v-if="props.accountBookingBlocked"
+            class="care-alert-banner care-alert-banner--rose"
+            role="alert"
+            aria-live="polite"
+        >
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-ban"></i>
+                </span>
+                <div class="care-alert-banner__copy">
+                    <span class="care-alert-banner__eyebrow">
+                        Online Booking Restricted
+                    </span>
+                    <strong class="care-alert-banner__title">
+                        Online appointment &amp; medicine booking is disabled
+                        for your family account
+                    </strong>
+                    <p class="care-alert-banner__text">
+                        {{
+                            props.accountBookingBlockedReason ||
+                            'Online appointment and medicine booking is currently restricted for your family account. Please contact the clinic reception for assistance.'
+                        }}
+                    </p>
+                </div>
+            </div>
+        </section>
 
         <!-- Primary Spotlight + Quick Actions (2-col on laptop, stacked on phone) -->
         <div class="care-hero-grid">
@@ -1199,5 +1229,77 @@ function formatToken(token: string | null): string {
         display: grid;
         grid-template-columns: 1fr auto;
     }
+}
+
+.care-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.92rem 1.15rem;
+    border-radius: 16px;
+}
+
+.care-alert-banner--rose {
+    border: 1.5px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    background: linear-gradient(135deg, #fffafa 0%, #fef2f2 100%);
+    box-shadow: 0 6px 20px -10px rgba(185, 28, 28, 0.22);
+}
+
+.care-alert-banner__lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.care-alert-banner__icon {
+    width: 2.55rem;
+    height: 2.55rem;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #b91c1c;
+}
+
+.care-alert-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.care-alert-banner__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #b91c1c;
+}
+
+.care-alert-banner__title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #7f1d1d;
+    line-height: 1.32;
+}
+
+.care-alert-banner__text {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #991b1b;
+    line-height: 1.45;
 }
 </style>

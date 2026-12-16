@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\MedicalCertificateController;
 use App\Http\Controllers\Admin\MedicineBookingController;
 use App\Http\Controllers\Admin\MedicineController;
 use App\Http\Controllers\Admin\MedicineTrackingController;
+use App\Http\Controllers\Admin\MissedAppointmentController;
 use App\Http\Controllers\Admin\PatientController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
@@ -47,6 +48,12 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::delete('appointments/{appointment}/rubric-charts/{rubricChart}', [AppointmentRubricChartController::class, 'destroy'])->name('admin.appointments.rubric-charts.destroy');
         Route::delete('appointments/{appointment}', [AppointmentController::class, 'destroy'])->name('admin.appointments.destroy');
         Route::get('appointments', [AppointmentController::class, 'index'])->name('admin.appointments');
+
+        Route::get('missed-appointments', [MissedAppointmentController::class, 'index'])->name('admin.missed-appointments');
+        Route::patch('missed-appointments/patients/{patient}/controls', [MissedAppointmentController::class, 'updatePatientControls'])
+            ->name('admin.missed-appointments.patient-controls');
+        Route::delete('missed-appointments/{missedAppointment}', [MissedAppointmentController::class, 'destroy'])
+            ->name('admin.missed-appointments.destroy');
 
         Route::get('patients/search', [PatientController::class, 'search'])->name('admin.patients.search');
         Route::get('patients/{patient}/balances', [BalancePaymentController::class, 'patientBalances'])->name('admin.patients.balances');

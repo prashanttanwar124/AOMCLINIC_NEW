@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { useEcho } from '@laravel/echo-vue';
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
+import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
@@ -35,6 +36,8 @@ type BookablePatient = {
     hasPriorHistory: boolean;
     defaultAddress: string;
     activeBooking: ActiveBookingSummary | null;
+    bookingBlocked?: boolean;
+    bookingBlockedReason?: string | null;
 };
 
 const props = defineProps<{
@@ -43,6 +46,8 @@ const props = defineProps<{
     activeBookingsCount: number;
     totalBookingsCount: number;
     familyChannelToken: string;
+    accountBookingBlocked?: boolean;
+    accountBookingBlockedReason?: string | null;
 }>();
 
 defineOptions({
@@ -127,6 +132,19 @@ const selectedPatientActiveBooking = computed<ActiveBookingSummary | null>(
     () => selectedPatient.value?.activeBooking ?? null,
 );
 
+const isAccountBookingBlocked = computed<boolean>(() =>
+    Boolean(
+        props.accountBookingBlocked || selectedPatient.value?.bookingBlocked,
+    ),
+);
+
+const accountBlockedReason = computed<string>(
+    () =>
+        selectedPatient.value?.bookingBlockedReason?.trim() ||
+        props.accountBookingBlockedReason?.trim() ||
+        'Online appointment and medicine booking is currently restricted for your family account. Please contact the clinic reception for assistance.',
+);
+
 const hasOtherOpenMember = computed(() =>
     props.bookablePatients.some(
         (p) => p.id !== form.patient_id && !p.activeBooking,
@@ -137,8 +155,13 @@ const improvementPreviewMeta = computed(() =>
     getImprovementMeta(form.improvement_percentage),
 );
 
-const memberInitial = (name: string): string =>
-    name.trim().charAt(0).toUpperCase() || '?';
+const getInitials = (name: string): string =>
+    name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part.charAt(0).toUpperCase())
+        .join('') || 'PT';
 
 const memberActiveStatusText = (active: ActiveBookingSummary): string => {
     if (active.status === 'pending') {
@@ -208,6 +231,7 @@ const canSubmit = computed(() => {
     if (
         form.processing ||
         !form.patient_id ||
+        isAccountBookingBlocked.value ||
         selectedPatientActiveBooking.value ||
         form.improvement_percentage === null
     ) {
@@ -327,6 +351,32 @@ const stepNumber = (base: number): number =>
             </nav>
         </header>
 
+        <!-- Exact same rose alert banner as patient Book Appointment -->
+        <section
+            v-if="isAccountBookingBlocked"
+            class="care-alert-banner care-alert-banner--rose"
+            role="alert"
+            aria-live="polite"
+        >
+            <div class="care-alert-banner__lead">
+                <span class="care-alert-banner__icon" aria-hidden="true">
+                    <i class="pi pi-ban"></i>
+                </span>
+                <div class="care-alert-banner__copy">
+                    <span class="care-alert-banner__eyebrow">
+                        Online Booking Restricted
+                    </span>
+                    <strong class="care-alert-banner__title">
+                        Online appointment &amp; medicine booking is disabled
+                        for your family account
+                    </strong>
+                    <p class="care-alert-banner__text">
+                        {{ accountBlockedReason }}
+                    </p>
+                </div>
+            </div>
+        </section>
+
         <form
             class="booking-split-layout"
             :class="{
@@ -350,50 +400,93 @@ const stepNumber = (base: number): number =>
                 >
                     <div class="step-heading">
                         <span class="step-badge">1</span>
-                        <h3 class="step-title">Who needs medicine?</h3>
+                        <h3 class="step-title">Booking For</h3>
                     </div>
 
-                    <div class="member-cards-grid">
-                        <button
-                            v-for="member in bookablePatients"
-                            :key="member.id"
-                            type="button"
-                            class="member-card"
-                            :class="{
-                                'is-active': form.patient_id === member.id,
-                            }"
-                            @click="form.patient_id = member.id"
-                        >
-                            <span class="member-card__avatar">
-                                {{ memberInitial(member.shortName) }}
-                            </span>
-                            <span class="member-card__copy">
-                                <strong :title="member.name">
-                                    {{ member.name }}
-                                </strong>
+                    <Select
+                        v-model="form.patient_id"
+                        :options="bookablePatients"
+                        option-label="name"
+                        option-value="id"
+                        placeholder="Select family member"
+                        :invalid="Boolean(form.errors.patient_id)"
+                        append-to="self"
+                        fluid
+                        class="patient-select"
+                        aria-label="Select family member"
+                    >
+                        <template #value>
+                            <div
+                                v-if="selectedPatient"
+                                class="patient-select-item"
+                            >
+                                <span class="patient-select-item__avatar">
+                                    {{ getInitials(selectedPatient.shortName) }}
+                                </span>
+                                <span class="patient-select-item__name">
+                                    {{ selectedPatient.name }}
+                                </span>
                                 <span
-                                    class="member-card__status"
+                                    class="patient-select-item__status"
                                     :class="
-                                        member.activeBooking
-                                            ? 'is-booked'
-                                            : 'is-open'
+                                        selectedPatient.bookingBlocked ||
+                                        isAccountBookingBlocked
+                                            ? 'is-blocked'
+                                            : selectedPatient.activeBooking
+                                              ? 'is-booked'
+                                              : 'is-open'
                                     "
                                 >
                                     {{
-                                        member.activeBooking
-                                            ? memberActiveStatusText(
-                                                  member.activeBooking,
-                                              )
-                                            : 'Available'
+                                        selectedPatient.bookingBlocked ||
+                                        isAccountBookingBlocked
+                                            ? 'Restricted'
+                                            : selectedPatient.activeBooking
+                                              ? memberActiveStatusText(
+                                                    selectedPatient.activeBooking,
+                                                )
+                                              : 'Available'
                                     }}
                                 </span>
+                            </div>
+                            <span v-else class="patient-select-placeholder">
+                                Select family member
                             </span>
-                            <i
-                                v-if="form.patient_id === member.id"
-                                class="pi pi-check-circle member-card__check"
-                            ></i>
-                        </button>
-                    </div>
+                        </template>
+
+                        <template #option="{ option }">
+                            <div class="patient-select-item">
+                                <span class="patient-select-item__avatar">
+                                    {{ getInitials(option.shortName) }}
+                                </span>
+                                <span class="patient-select-item__name">
+                                    {{ option.name }}
+                                </span>
+                                <span
+                                    class="patient-select-item__status"
+                                    :class="
+                                        option.bookingBlocked ||
+                                        isAccountBookingBlocked
+                                            ? 'is-blocked'
+                                            : option.activeBooking
+                                              ? 'is-booked'
+                                              : 'is-open'
+                                    "
+                                >
+                                    {{
+                                        option.bookingBlocked ||
+                                        isAccountBookingBlocked
+                                            ? 'Restricted'
+                                            : option.activeBooking
+                                              ? memberActiveStatusText(
+                                                    option.activeBooking,
+                                                )
+                                              : 'Available'
+                                    }}
+                                </span>
+                            </div>
+                        </template>
+                    </Select>
                     <InputError :message="form.errors.patient_id" />
                 </div>
 
@@ -1938,5 +2031,196 @@ const stepNumber = (base: number): number =>
         padding: 0.95rem;
         gap: 0.7rem;
     }
+}
+
+.care-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.92rem 1.15rem;
+    border-radius: 16px;
+}
+
+.care-alert-banner--rose {
+    border: 1.5px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    background: linear-gradient(135deg, #fffafa 0%, #fef2f2 100%);
+    box-shadow: 0 6px 20px -10px rgba(185, 28, 28, 0.22);
+}
+
+.care-alert-banner__lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.care-alert-banner__icon {
+    width: 2.55rem;
+    height: 2.55rem;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #b91c1c;
+}
+
+.care-alert-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.care-alert-banner__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #b91c1c;
+}
+
+.care-alert-banner__title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #7f1d1d;
+    line-height: 1.32;
+}
+
+.care-alert-banner__text {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #991b1b;
+    line-height: 1.45;
+}
+
+.patient-select {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    box-sizing: border-box;
+    border-radius: 14px !important;
+    border: 1.5px solid #d4e6de !important;
+    background: #ffffff !important;
+    align-items: center;
+}
+
+.patient-select:hover {
+    border-color: #7cc9ba !important;
+}
+
+.patient-select:focus-within {
+    border-color: #0f766e !important;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14) !important;
+}
+
+.patient-select :deep(.p-select-label) {
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.patient-select :deep(.p-select-overlay) {
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    border-radius: 14px;
+    z-index: 1020 !important;
+    overflow: hidden;
+}
+
+.patient-select :deep(.p-select-list) {
+    padding: 0.35rem;
+    max-width: 100%;
+}
+
+.patient-select :deep(.p-select-option) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.6rem 0.65rem;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.patient-select-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.patient-select-item__avatar {
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 10px;
+    background: #e2f1ea;
+    color: #0f766e;
+    font-size: 0.88rem;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.patient-select-item__name {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #13221e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+}
+
+.patient-select-item__status {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.patient-select-item__status.is-open {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.patient-select-item__status.is-booked {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.patient-select-item__status.is-blocked {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.patient-select-placeholder {
+    font-size: 0.88rem;
+    color: #435751;
 }
 </style>

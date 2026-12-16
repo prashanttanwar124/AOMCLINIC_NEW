@@ -10,6 +10,7 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
+import ToggleSwitch from 'primevue/toggleswitch';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
@@ -27,6 +28,7 @@ import {
 } from '@/lib/maritalStatus';
 import { dashboard } from '@/routes';
 import { patients as patientsRoute } from '@/routes/admin';
+import { patientControls as updatePatientNoShowControlsRoute } from '@/routes/admin/missed-appointments';
 import { privacy as privacyRoute, terms as termsRoute } from '@/routes/legal';
 
 type Session = 'Morning' | 'Evening';
@@ -163,6 +165,10 @@ type PatientCard = {
     address: string | null;
     balanceDue?: number;
     balanceCount?: number;
+    noShowFlagged?: boolean;
+    bookingBlocked?: boolean;
+    bookingBlockedReason?: string | null;
+    missedAppointmentsCount?: number;
     appointments: AppointmentCard[];
     children?: {
         id: number;
@@ -794,6 +800,31 @@ function openEditPatientDialog(patient: PatientCard): void {
     patientDialogVisible.value = true;
 }
 
+const updatingNoShowPatientId = ref<number | null>(null);
+
+function togglePatientNoShowControl(
+    patient: PatientCard | null,
+    field: 'no_show_flagged' | 'booking_blocked',
+    nextValue: boolean,
+): void {
+    if (!patient || updatingNoShowPatientId.value === patient.id) {
+        return;
+    }
+
+    updatingNoShowPatientId.value = patient.id;
+    router.patch(
+        updatePatientNoShowControlsRoute(patient.id).url,
+        { [field]: nextValue },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onFinish: () => {
+                updatingNoShowPatientId.value = null;
+            },
+        },
+    );
+}
+
 function submitPatientForm(): void {
     if (
         !isEditingPatient.value &&
@@ -982,6 +1013,24 @@ function submitPatientForm(): void {
                                         >{{ patient.name }}</span
                                     >
                                     <span
+                                        v-if="patient.noShowFlagged"
+                                        class="patient-red-flag-pill"
+                                        title="Flagged for missed appointments"
+                                    >
+                                        <i
+                                            class="pi pi-exclamation-triangle"
+                                        ></i>
+                                        Red Flag
+                                    </span>
+                                    <span
+                                        v-if="patient.bookingBlocked"
+                                        class="patient-blocked-pill"
+                                        title="Online booking blocked"
+                                    >
+                                        <i class="pi pi-ban"></i>
+                                        Blocked
+                                    </span>
+                                    <span
                                         v-if="patient.parent"
                                         class="patient-dependent-pill"
                                     >
@@ -1142,6 +1191,33 @@ function submitPatientForm(): void {
                                     <span class="admin-token-chip">
                                         ID #{{ selectedPatient.id }}
                                     </span>
+                                    <span
+                                        v-if="selectedPatient.noShowFlagged"
+                                        class="patient-red-flag-pill"
+                                    >
+                                        <i
+                                            class="pi pi-exclamation-triangle"
+                                        ></i>
+                                        Red Flag
+                                    </span>
+                                    <span
+                                        v-if="selectedPatient.bookingBlocked"
+                                        class="patient-blocked-pill"
+                                    >
+                                        <i class="pi pi-ban"></i>
+                                        Online Blocked
+                                    </span>
+                                    <span
+                                        v-if="
+                                            (selectedPatient.missedAppointmentsCount ??
+                                                0) > 0
+                                        "
+                                        class="patient-missed-count-pill"
+                                    >
+                                        {{
+                                            selectedPatient.missedAppointmentsCount
+                                        }}x Missed
+                                    </span>
                                     <Tag
                                         v-if="selectedPatient.children?.length"
                                         value="Account holder"
@@ -1191,6 +1267,55 @@ function submitPatientForm(): void {
                                         <i class="pi pi-phone"></i>
                                         {{ selectedPatient.phone }}
                                     </span>
+                                </div>
+                                <div class="patient-noshow-toggles">
+                                    <label class="patient-noshow-toggle">
+                                        <ToggleSwitch
+                                            :model-value="
+                                                Boolean(
+                                                    selectedPatient.noShowFlagged,
+                                                )
+                                            "
+                                            :disabled="
+                                                updatingNoShowPatientId ===
+                                                selectedPatient.id
+                                            "
+                                            @update:model-value="
+                                                (val: boolean) =>
+                                                    togglePatientNoShowControl(
+                                                        selectedPatient,
+                                                        'no_show_flagged',
+                                                        val,
+                                                    )
+                                            "
+                                        />
+                                        <span>Red Badge</span>
+                                    </label>
+                                    <label
+                                        class="patient-noshow-toggle"
+                                        title="Blocks online appointments & medicine bookings for the full family account (including all linked dependents)"
+                                    >
+                                        <ToggleSwitch
+                                            :model-value="
+                                                Boolean(
+                                                    selectedPatient.bookingBlocked,
+                                                )
+                                            "
+                                            :disabled="
+                                                updatingNoShowPatientId ===
+                                                selectedPatient.id
+                                            "
+                                            @update:model-value="
+                                                (val: boolean) =>
+                                                    togglePatientNoShowControl(
+                                                        selectedPatient,
+                                                        'booking_blocked',
+                                                        val,
+                                                    )
+                                            "
+                                        />
+                                        <span>Block Full Account Online</span>
+                                    </label>
                                 </div>
                             </div>
                         </div>
@@ -3431,5 +3556,66 @@ function submitPatientForm(): void {
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 2px;
+}
+
+.patient-red-flag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.12rem 0.48rem;
+    border-radius: 9999px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 0.69rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.patient-blocked-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.12rem 0.46rem;
+    border-radius: 9999px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    font-size: 0.69rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.patient-missed-count-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.46rem;
+    border-radius: 9999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 0.69rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.patient-noshow-toggles {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin-top: 0.45rem;
+}
+
+.patient-noshow-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-color);
+    cursor: pointer;
+    user-select: none;
 }
 </style>

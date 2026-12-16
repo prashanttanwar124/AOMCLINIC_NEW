@@ -182,6 +182,41 @@ function confirmDelete(): void {
                                     }}
                                 </span>
                             </button>
+                            <span
+                                v-if="props.currentAppointment.noShowFlagged"
+                                class="desk-red-flag-chip"
+                                :title="
+                                    props.currentAppointment
+                                        .missedAppointmentsCount
+                                        ? `${props.currentAppointment.missedAppointmentsCount} missed appointment(s)`
+                                        : 'Flagged for missed appointments'
+                                "
+                            >
+                                <i class="pi pi-exclamation-triangle"></i>
+                                <span>
+                                    Red Flag
+                                    <template
+                                        v-if="
+                                            (props.currentAppointment
+                                                .missedAppointmentsCount ?? 0) >
+                                            0
+                                        "
+                                    >
+                                        ({{
+                                            props.currentAppointment
+                                                .missedAppointmentsCount
+                                        }})
+                                    </template>
+                                </span>
+                            </span>
+                            <span
+                                v-if="props.currentAppointment.bookingBlocked"
+                                class="desk-blocked-chip"
+                                title="Online self-booking is blocked for this patient"
+                            >
+                                <i class="pi pi-ban"></i>
+                                <span>Blocked</span>
+                            </span>
                             <button
                                 v-if="
                                     props.currentAppointment.patientId &&
@@ -347,6 +382,40 @@ function confirmDelete(): void {
                             <div class="queue-row__body">
                                 <div class="queue-row__title-line">
                                     <h4>{{ appointment.patientName }}</h4>
+                                    <span
+                                        v-if="appointment.noShowFlagged"
+                                        class="desk-red-flag-chip"
+                                        :title="
+                                            appointment.missedAppointmentsCount
+                                                ? `${appointment.missedAppointmentsCount} missed appointment(s)`
+                                                : 'Flagged for missed appointments'
+                                        "
+                                    >
+                                        <i
+                                            class="pi pi-exclamation-triangle"
+                                        ></i>
+                                        <span>
+                                            Red Flag
+                                            <template
+                                                v-if="
+                                                    (appointment.missedAppointmentsCount ??
+                                                        0) > 0
+                                                "
+                                            >
+                                                ({{
+                                                    appointment.missedAppointmentsCount
+                                                }})
+                                            </template>
+                                        </span>
+                                    </span>
+                                    <span
+                                        v-if="appointment.bookingBlocked"
+                                        class="desk-blocked-chip"
+                                        title="Online self-booking is blocked for this patient"
+                                    >
+                                        <i class="pi pi-ban"></i>
+                                        <span>Blocked</span>
+                                    </span>
                                     <button
                                         v-if="
                                             appointment.patientId &&
@@ -503,6 +572,38 @@ function confirmDelete(): void {
                         <div class="queue-row__body">
                             <div class="queue-row__title-line">
                                 <h4>{{ appointment.patientName }}</h4>
+                                <span
+                                    v-if="appointment.noShowFlagged"
+                                    class="desk-red-flag-chip"
+                                    :title="
+                                        appointment.missedAppointmentsCount
+                                            ? `${appointment.missedAppointmentsCount} missed appointment(s)`
+                                            : 'Flagged for missed appointments'
+                                    "
+                                >
+                                    <i class="pi pi-exclamation-triangle"></i>
+                                    <span>
+                                        Red Flag
+                                        <template
+                                            v-if="
+                                                (appointment.missedAppointmentsCount ??
+                                                    0) > 0
+                                            "
+                                        >
+                                            ({{
+                                                appointment.missedAppointmentsCount
+                                            }})
+                                        </template>
+                                    </span>
+                                </span>
+                                <span
+                                    v-if="appointment.bookingBlocked"
+                                    class="desk-blocked-chip"
+                                    title="Online self-booking is blocked for this patient"
+                                >
+                                    <i class="pi pi-ban"></i>
+                                    <span>Blocked</span>
+                                </span>
                                 <button
                                     v-if="
                                         appointment.patientId &&
@@ -1107,6 +1208,35 @@ function confirmDelete(): void {
 
 .desk-delete-copy strong {
     color: var(--text-color);
+}
+
+.desk-red-flag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.24rem;
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 0.69rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.desk-blocked-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.14rem 0.46rem;
+    border-radius: 9999px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    font-size: 0.69rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
 }
 
 .desk-due-chip {

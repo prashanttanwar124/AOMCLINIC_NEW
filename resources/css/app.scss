@@ -320,8 +320,7 @@ a {
     gap: 0.25rem;
 }
 
-.patient-menu-link,
-.admin-sidebar-menu__link {
+.patient-menu-link {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -333,12 +332,31 @@ a {
         color 0.2s ease;
 }
 
+.layout-menu ul li a.admin-sidebar-menu__link,
+.admin-sidebar-menu__link {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-left: 0;
+    padding: 0.48rem 0.65rem;
+    border-radius: 10px;
+    border-left: 2px solid transparent;
+    color: var(--text-color);
+    font-weight: 500;
+    transition:
+        background-color 0.18s ease,
+        border-color 0.18s ease,
+        color 0.18s ease;
+}
+
 .patient-menu-link:hover,
+.layout-menu ul li a.admin-sidebar-menu__link:hover,
 .admin-sidebar-menu__link:hover {
     background: var(--surface-hover);
 }
 
 .patient-menu-link--active,
+.layout-menu ul li a.admin-sidebar-menu__link--active,
 .admin-sidebar-menu__link--active {
     border-left: 2px solid var(--primary-color);
     background: color-mix(
@@ -350,14 +368,56 @@ a {
     font-weight: 700;
 }
 
-.patient-menu-link__icon,
-.admin-sidebar-menu__icon {
+.patient-menu-link__icon {
     font-size: 1rem;
 }
 
-.patient-menu-link__label,
-.admin-sidebar-menu__label {
+.admin-sidebar-menu__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 1.9rem;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-border) 38%, transparent);
+    color: var(--text-color-secondary);
+    transition:
+        background-color 0.18s ease,
+        color 0.18s ease;
+
+    svg {
+        width: 1.0625rem;
+        height: 1.0625rem;
+        min-width: 1.0625rem;
+        min-height: 1.0625rem;
+        flex-shrink: 0;
+        display: block;
+    }
+}
+
+.admin-sidebar-menu__link:hover .admin-sidebar-menu__icon {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    color: var(--primary-color);
+}
+
+.admin-sidebar-menu__link--active .admin-sidebar-menu__icon {
+    background: var(--primary-color);
+    color: #ffffff;
+}
+
+.patient-menu-link__label {
     font-size: 0.9rem;
+}
+
+.admin-sidebar-menu__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.885rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .patient-support-card,
@@ -396,7 +456,24 @@ a {
 }
 
 .admin-sidebar-menu {
-    margin-top: 1rem;
+    margin-top: 0.25rem;
+    padding-bottom: 0.5rem;
+}
+
+.admin-sidebar-menu > .layout-root-menuitem + .layout-root-menuitem {
+    margin-top: 0.85rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid color-mix(in srgb, var(--surface-border) 75%, transparent);
+}
+
+.admin-sidebar-menu .layout-root-menuitem > .admin-sidebar-menu__group-label {
+    margin: 0 0 0.45rem;
+    padding: 0 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary-color);
 }
 
 .admin-sidebar-support-card__links {
@@ -2438,9 +2515,22 @@ select,
     border-radius: 0 !important;
 
     .badge-icon {
-        color: var(--text-secondary-color);
-        font-size: 0.85rem;
-        opacity: 0.7;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 1.6rem;
+        width: 1.6rem;
+        height: 1.6rem;
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+        color: var(--primary-color);
+
+        svg {
+            width: 0.95rem;
+            height: 0.95rem;
+            flex-shrink: 0;
+            display: block;
+        }
     }
 
     .badge-content {

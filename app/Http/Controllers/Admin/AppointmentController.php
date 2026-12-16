@@ -9,7 +9,9 @@ use App\Models\AppointmentRubricChart;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use App\Models\MedicineStock;
+use App\Models\MissedAppointment;
 use App\Models\Patient;
+use App\Models\User;
 use App\Services\EarningsReportService;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
@@ -175,7 +177,7 @@ class AppointmentController extends Controller
         }
 
         $paginated = $query->with([
-            'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
+            'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address,no_show_flagged,booking_blocked',
             'patient.parent:id,phone,country_calling_code,city,address',
             'patient.appointments' => fn ($query) => $query->withCount('rubricCharts'),
             'patient.appointments.vital',
@@ -289,6 +291,8 @@ class AppointmentController extends Controller
                 'patientName' => $patient?->name ?? 'Walk-in patient',
                 'patientNumber' => null,
                 'patientId' => $patient?->id,
+                'noShowFlagged' => (bool) ($patient?->no_show_flagged ?? false),
+                'bookingBlocked' => (bool) ($patient?->booking_blocked ?? false),
                 'gender' => $patient?->gender ? str($patient->gender)->headline()->toString() : null,
                 'maritalStatus' => Patient::formatMaritalStatus($patient?->marital_status),
                 'age' => $age,
@@ -468,7 +472,9 @@ class AppointmentController extends Controller
         $tokenNumber = $appointment->appointment_number;
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
 
-        $filePaths = DB::transaction(function () use ($appointment): array {
+        $deletedBy = $request->user() instanceof User ? $request->user() : null;
+
+        $filePaths = DB::transaction(function () use ($appointment, $deletedBy): array {
             /** @var Appointment $locked */
             $locked = Appointment::query()
                 ->lockForUpdate()
@@ -523,6 +529,12 @@ class AppointmentController extends Controller
                 ->filter(fn (mixed $path): bool => is_string($path) && $path !== '')
                 ->values()
                 ->all();
+
+            MissedAppointment::archiveFromAppointment(
+                $locked,
+                MissedAppointment::SOURCE_STAFF_DELETED,
+                $deletedBy,
+            );
 
             $locked->vital()->delete();
             $locked->delete();

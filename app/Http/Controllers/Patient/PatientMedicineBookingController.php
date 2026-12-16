@@ -82,9 +82,15 @@ class PatientMedicineBookingController extends Controller
             ->get()
             ->groupBy('patient_id');
 
-        $bookablePatients = $familyPatients->map(function (Patient $member) use ($patient, $activeByPatient): array {
+        $accountBlocked = $patient->isFamilyBookingBlocked();
+        $accountBlockedReason = $accountBlocked
+            ? ($patient->familyBookingBlockedReason() ?? Patient::defaultBookingBlockedMessage())
+            : null;
+
+        $bookablePatients = $familyPatients->map(function (Patient $member) use ($patient, $activeByPatient, $accountBlocked, $accountBlockedReason): array {
             /** @var MedicineBooking|null $activeBooking */
             $activeBooking = $activeByPatient->get($member->id)?->first();
+            $memberBlocked = $accountBlocked || (bool) $member->booking_blocked;
 
             $defaultAddress = collect([
                 $member->effectiveAddress(),
@@ -98,6 +104,10 @@ class PatientMedicineBookingController extends Controller
                 'hasPriorHistory' => ($member->appointments_count + $member->medicine_bookings_count) > 0,
                 'defaultAddress' => $defaultAddress,
                 'activeBooking' => MedicineBooking::activeSummary($activeBooking),
+                'bookingBlocked' => $memberBlocked,
+                'bookingBlockedReason' => $memberBlocked
+                    ? ($member->booking_blocked_reason ?: $accountBlockedReason)
+                    : null,
             ];
         })->values()->all();
 
@@ -162,6 +172,8 @@ class PatientMedicineBookingController extends Controller
             'activeBookingsCount' => $activeBookingsCount,
             'totalBookingsCount' => count($bookings),
             'familyChannelToken' => MedicineBooking::familyChannelToken((int) $patient->id),
+            'accountBookingBlocked' => $accountBlocked,
+            'accountBookingBlockedReason' => $accountBlockedReason,
         ];
     }
 
@@ -177,7 +189,18 @@ class PatientMedicineBookingController extends Controller
         $booking = DB::transaction(function () use ($validated, $authPatient): MedicineBooking {
             $selectedPatientId = (int) $validated['patient_id'];
 
-            Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+            /** @var Patient $targetPatient */
+            $targetPatient = Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+
+            if ($authPatient->isFamilyBookingBlocked() || $targetPatient->isFamilyBookingBlocked()) {
+                $reason = $targetPatient->familyBookingBlockedReason()
+                    ?? $authPatient->familyBookingBlockedReason()
+                    ?? Patient::defaultBookingBlockedMessage();
+
+                throw ValidationException::withMessages([
+                    'patient_id' => $reason,
+                ]);
+            }
 
             $existing = MedicineBooking::activeForPatient($selectedPatientId, lockForUpdate: true);
 

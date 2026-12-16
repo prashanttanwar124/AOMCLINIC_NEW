@@ -8,6 +8,7 @@ use App\Models\BookingSetting;
 use App\Models\CourierParcel;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
+use App\Models\MissedAppointment;
 use App\Models\Patient;
 use App\Rules\ValidPhoneNumber;
 use App\Services\BalancePaymentService;
@@ -73,8 +74,44 @@ class PatientController extends Controller
                 ->groupBy('patient_id')
             : collect();
 
+        $missedCountsByPatient = $allPatientIds->isNotEmpty()
+            ? MissedAppointment::query()
+                ->selectRaw('patient_id, COUNT(*) as aggregate')
+                ->whereIn('patient_id', $allPatientIds)
+                ->groupBy('patient_id')
+                ->pluck('aggregate', 'patient_id')
+                ->map(fn ($count): int => (int) $count)
+                ->all()
+            : [];
+
+        $familyRootIds = $patients
+            ->map(fn (Patient $patient): int => $patient->familyRootId())
+            ->unique()
+            ->values();
+
+        $blockedFamilyReasons = [];
+        if ($familyRootIds->isNotEmpty()) {
+            $blockedRows = Patient::query()
+                ->select(['id', 'parent_id', 'booking_blocked_reason'])
+                ->where('booking_blocked', true)
+                ->where(function ($q) use ($familyRootIds): void {
+                    $q->whereIn('id', $familyRootIds)
+                        ->orWhereIn('parent_id', $familyRootIds);
+                })
+                ->get();
+
+            foreach ($blockedRows as $blockedRow) {
+                $rootId = (int) ($blockedRow->parent_id ?? $blockedRow->id);
+                if (! array_key_exists($rootId, $blockedFamilyReasons) || ($blockedFamilyReasons[$rootId] === null && filled($blockedRow->booking_blocked_reason))) {
+                    $blockedFamilyReasons[$rootId] = filled($blockedRow->booking_blocked_reason)
+                        ? trim((string) $blockedRow->booking_blocked_reason)
+                        : null;
+                }
+            }
+        }
+
         return response()->json(
-            $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient): array {
+            $patients->map(function (Patient $patient) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient, $missedCountsByPatient, $blockedFamilyReasons): array {
                 $effectivePhone = $patient->effectivePhone();
 
                 $rawAddress = $patient->address ?: $patient->parent?->address;
@@ -95,6 +132,12 @@ class PatientController extends Controller
                 /** @var MedicineBooking|null $activeMedicineBooking */
                 $activeMedicineBooking = $activeMedicineBookingsByPatient->get($patient->id)?->first();
 
+                $familyRootId = $patient->familyRootId();
+                $isFamilyBlocked = array_key_exists($familyRootId, $blockedFamilyReasons) || (bool) $patient->booking_blocked;
+                $familyBlockedReason = $isFamilyBlocked
+                    ? ($patient->booking_blocked_reason ?: ($blockedFamilyReasons[$familyRootId] ?? null))
+                    : null;
+
                 return [
                     'id' => $patient->id,
                     'name' => $patient->name,
@@ -107,14 +150,19 @@ class PatientController extends Controller
                     'parent_name' => $patient->parent?->name,
                     'has_prior_appointments' => $patient->appointments_count > 0,
                     'has_dependents' => $patient->children->isNotEmpty(),
+                    'no_show_flagged' => (bool) $patient->no_show_flagged,
+                    'booking_blocked' => $isFamilyBlocked,
+                    'booking_blocked_reason' => $familyBlockedReason,
+                    'missed_appointments_count' => $missedCountsByPatient[$patient->id] ?? 0,
                     'active_appointment' => Appointment::activeUpcomingSummary($activeAppointment),
                     'active_medicine_booking' => MedicineBooking::activeSummary($activeMedicineBooking),
-                    'children' => $patient->children->map(function (Patient $child) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient, $effectivePhone, $patient, $rawAddress, $rawCity): array {
+                    'children' => $patient->children->map(function (Patient $child) use ($activeAppointmentsByPatient, $activeMedicineBookingsByPatient, $missedCountsByPatient, $effectivePhone, $patient, $rawAddress, $rawCity, $isFamilyBlocked, $familyBlockedReason): array {
                         /** @var Appointment|null $childActiveAppointment */
                         $childActiveAppointment = $activeAppointmentsByPatient->get($child->id)?->first();
                         /** @var MedicineBooking|null $childActiveMedicineBooking */
                         $childActiveMedicineBooking = $activeMedicineBookingsByPatient->get($child->id)?->first();
                         $childDeliveryAddress = collect([$child->address ?: $rawAddress, $child->city ?: $rawCity])->filter(fn ($v) => filled($v))->unique()->implode(', ') ?: $rawAddress;
+                        $childBlocked = $isFamilyBlocked || (bool) $child->booking_blocked;
 
                         return [
                             'id' => $child->id,
@@ -125,6 +173,10 @@ class PatientController extends Controller
                             'parent_id' => $patient->id,
                             'parent_name' => $patient->name,
                             'has_prior_appointments' => $child->appointments_count > 0,
+                            'no_show_flagged' => (bool) $child->no_show_flagged,
+                            'booking_blocked' => $childBlocked,
+                            'booking_blocked_reason' => $childBlocked ? ($child->booking_blocked_reason ?: $familyBlockedReason) : null,
+                            'missed_appointments_count' => $missedCountsByPatient[$child->id] ?? 0,
                             'active_appointment' => Appointment::activeUpcomingSummary($childActiveAppointment),
                             'active_medicine_booking' => MedicineBooking::activeSummary($childActiveMedicineBooking),
                         ];
@@ -555,6 +607,7 @@ class PatientController extends Controller
             'children',
             'parent',
         ])
+            ->withCount('missedAppointments')
             ->orderBy('name')
             ->paginate(10)
             ->withQueryString();
@@ -736,6 +789,10 @@ class PatientController extends Controller
                 'address' => $effectiveAddress,
                 'balanceDue' => $patientBalance['total_due'],
                 'balanceCount' => $patientBalance['due_count'],
+                'noShowFlagged' => (bool) $patient->no_show_flagged,
+                'bookingBlocked' => (bool) $patient->booking_blocked,
+                'bookingBlockedReason' => $patient->booking_blocked_reason,
+                'missedAppointmentsCount' => (int) ($patient->missed_appointments_count ?? 0),
                 'appointments' => $appointments,
                 'children' => $patient->children->map(fn (Patient $child): array => [
                     'id' => $child->id,

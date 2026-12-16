@@ -103,6 +103,9 @@ export type AppointmentCard = {
     patientName: string;
     patientNumber: string | null;
     patientId?: number | null;
+    noShowFlagged?: boolean;
+    bookingBlocked?: boolean;
+    missedAppointmentsCount?: number;
     familyGroupId?: number | null;
     gender: string | null;
     maritalStatus?: string | null;

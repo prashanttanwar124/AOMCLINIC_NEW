@@ -140,15 +140,25 @@ class PatientAppointmentController extends Controller
             ->get()
             ->groupBy('patient_id');
 
-        $bookablePatients = $familyPatients->map(function (Patient $p) use ($patient, $activeAppointmentsByPatient): array {
+        $accountBlocked = $patient->isFamilyBookingBlocked();
+        $accountBlockedReason = $accountBlocked
+            ? ($patient->familyBookingBlockedReason() ?? Patient::defaultBookingBlockedMessage())
+            : null;
+
+        $bookablePatients = $familyPatients->map(function (Patient $p) use ($patient, $activeAppointmentsByPatient, $accountBlocked, $accountBlockedReason): array {
             /** @var Appointment|null $activeApt */
             $activeApt = $activeAppointmentsByPatient->get($p->id)?->first();
+            $memberBlocked = $accountBlocked || (bool) $p->booking_blocked;
 
             return [
                 'id' => $p->id,
                 'name' => $p->name.($p->id === $patient->id ? ' (Self)' : ''),
                 'has_prior_appointments' => $p->appointments_count > 0,
                 'active_appointment' => Appointment::activeUpcomingSummary($activeApt),
+                'booking_blocked' => $memberBlocked,
+                'booking_blocked_reason' => $memberBlocked
+                    ? ($p->booking_blocked_reason ?: $accountBlockedReason)
+                    : null,
             ];
         });
 
@@ -161,6 +171,8 @@ class PatientAppointmentController extends Controller
             'defaultPatientId' => $patient->id,
             'dateOptions' => $this->dateOptions($settings),
             'bookingEnabled' => (bool) $settings->booking_enabled,
+            'accountBookingBlocked' => $accountBlocked,
+            'accountBookingBlockedReason' => $accountBlockedReason,
             'noticeEnabled' => (bool) $settings->notice_enabled,
             'noticeText' => $settings->notice_text,
         ]);
@@ -171,6 +183,8 @@ class PatientAppointmentController extends Controller
      */
     public function store(StorePatientAppointmentRequest $request): RedirectResponse|JsonResponse
     {
+        /** @var Patient $authPatient */
+        $authPatient = $request->user('patient');
         $validated = $request->validated();
         $selectedPatientId = (int) $validated['patient_id'];
         $appointmentDate = CarbonImmutable::createFromFormat('Y-m-d', (string) $validated['appointment_date'], BookingSetting::CLINIC_TIMEZONE)->startOfDay();
@@ -180,8 +194,19 @@ class PatientAppointmentController extends Controller
 
         $appointment = Cache::lock("appointment-slot:{$appointmentDateString}:{$slot}", 10)->block(
             5,
-            fn (): Appointment => DB::transaction(function () use ($validated, $selectedPatientId, $appointmentDate, $appointmentDateString, $slot, $requestedToken): Appointment {
-                Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+            fn (): Appointment => DB::transaction(function () use ($authPatient, $validated, $selectedPatientId, $appointmentDate, $appointmentDateString, $slot, $requestedToken): Appointment {
+                /** @var Patient $targetPatient */
+                $targetPatient = Patient::query()->whereKey($selectedPatientId)->lockForUpdate()->firstOrFail();
+
+                if ($authPatient->isFamilyBookingBlocked() || $targetPatient->isFamilyBookingBlocked()) {
+                    $reason = $targetPatient->familyBookingBlockedReason()
+                        ?? $authPatient->familyBookingBlockedReason()
+                        ?? Patient::defaultBookingBlockedMessage();
+
+                    throw ValidationException::withMessages([
+                        'patient_id' => $reason,
+                    ]);
+                }
 
                 $settings = BookingSetting::current();
                 $capacity = $settings->capacityForSession($validated['appointment_session']);

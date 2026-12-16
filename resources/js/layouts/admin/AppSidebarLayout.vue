@@ -1,5 +1,29 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
+import {
+    BellRing,
+    CalendarCog,
+    CalendarDays,
+    CalendarPlus,
+    CalendarX2,
+    CircleUserRound,
+    ClipboardList,
+    FileBadge,
+    HeartPulse,
+    Hospital,
+    KeyRound,
+    LayoutDashboard,
+    MonitorCheck,
+    PackageCheck,
+    Palette,
+    Pill,
+    PillBottle,
+    ShieldCheck,
+    Truck,
+    UserCog,
+    Users,
+} from '@lucide/vue';
+import type { LucideIcon } from '@lucide/vue';
 import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import { computed, ref } from 'vue';
@@ -11,6 +35,7 @@ import FlashToastBridge from '@/components/FlashToastBridge.vue';
 import { booking, dashboard, logout } from '@/routes';
 import {
     appointments,
+    missedAppointments,
     medicines,
     patients,
     medicineTracking,
@@ -76,35 +101,80 @@ const canAccessIntercom = computed(
         Boolean(user.value) && permissions.value.includes('access admin panel'),
 );
 
-const menuItems = computed(() => [
+type SidebarMenuItem = {
+    label: string;
+    icon: LucideIcon;
+    href: string;
+};
+
+type SidebarMenuGroup = {
+    label: string;
+    items: SidebarMenuItem[];
+};
+
+const menuItems = computed<SidebarMenuGroup[]>(() => [
     {
-        label: 'Operations',
+        label: 'Overview',
         items: [
-            { label: 'Dashboard', icon: 'pi pi-home', href: dashboard().url },
             {
-                label: 'Booking Desk',
-                icon: 'pi pi-desktop',
-                href: booking().url,
+                label: 'Dashboard',
+                icon: LayoutDashboard,
+                href: dashboard().url,
             },
             {
+                label: 'Booking Desk',
+                icon: MonitorCheck,
+                href: booking().url,
+            },
+        ],
+    },
+    {
+        label: 'Appointments',
+        items: [
+            {
                 label: 'Book Appointment',
-                icon: 'pi pi-calendar-plus',
+                icon: CalendarPlus,
                 href: bookRoute().url,
             },
             {
-                label: 'Book Medicine',
-                icon: 'pi pi-shopping-bag',
-                href: bookMedicineRoute().url,
-            },
-            {
                 label: 'All Appointments',
-                icon: 'pi pi-calendar',
+                icon: CalendarDays,
                 href: appointments().url,
             },
             {
+                label: 'Missed Appointments',
+                icon: CalendarX2,
+                href: missedAppointments().url,
+            },
+        ],
+    },
+    {
+        label: 'Pharmacy & Dispatch',
+        items: [
+            {
+                label: 'Book Medicine',
+                icon: PillBottle,
+                href: bookMedicineRoute().url,
+            },
+            {
+                label: 'Medicine Tracking',
+                icon: PackageCheck,
+                href: medicineTracking().url,
+            },
+            {
                 label: 'All Medicine Bookings',
-                icon: 'pi pi-list',
+                icon: ClipboardList,
                 href: allMedicineBookings().url,
+            },
+            {
+                label: 'Courier Parcels',
+                icon: Truck,
+                href: courierParcels().url,
+            },
+            {
+                label: 'Medicines',
+                icon: Pill,
+                href: medicines().url,
             },
         ],
     },
@@ -112,92 +182,76 @@ const menuItems = computed(() => [
         label: 'Patient Care',
         items: [
             {
+                label: 'Patients',
+                icon: Users,
+                href: patients().url,
+            },
+            {
                 label: 'Vitals Tracking',
-                icon: 'pi pi-heart',
+                icon: HeartPulse,
                 href: vitalsTracking().url,
             },
             {
-                label: 'Medicine Tracking',
-                icon: 'pi pi-check-square',
-                href: medicineTracking().url,
-            },
-            {
-                label: 'Courier Parcels',
-                icon: 'pi pi-send',
-                href: courierParcels().url,
-            },
-            {
                 label: 'Medical Certificates',
-                icon: 'pi pi-file',
+                icon: FileBadge,
                 href: medicalCertificates().url,
             },
             {
                 label: 'Follow-up Reminders',
-                icon: 'pi pi-bell',
+                icon: BellRing,
                 href: followUpReminders().url,
-            },
-        ],
-    },
-    {
-        label: 'Records',
-        items: [
-            {
-                label: 'Patients',
-                icon: 'pi pi-users',
-                href: patients().url,
-            },
-            {
-                label: 'Medicines',
-                icon: 'pi pi-box',
-                href: medicines().url,
-            },
-        ],
-    },
-    {
-        label: 'Workspace',
-        items: [
-            { label: 'Profile', icon: 'pi pi-user', href: editProfile().url },
-            {
-                label: 'Security',
-                icon: 'pi pi-shield',
-                href: editSecurity().url,
-            },
-            {
-                label: 'Appearance',
-                icon: 'pi pi-palette',
-                href: editAppearance().url,
             },
         ],
     },
     ...(canManageStaff.value
         ? [
               {
-                  label: 'System',
+                  label: 'Administration',
                   items: [
                       {
                           label: 'Users',
-                          icon: 'pi pi-users',
+                          icon: UserCog,
                           href: users().url,
                       },
                       {
                           label: 'Roles & Permissions',
-                          icon: 'pi pi-key',
+                          icon: KeyRound,
                           href: rolesRoute().url,
                       },
                       {
                           label: 'Booking Settings',
-                          icon: 'pi pi-cog',
+                          icon: CalendarCog,
                           href: bookingSettings().url,
                       },
                       {
                           label: 'Clinic Settings',
-                          icon: 'pi pi-building',
+                          icon: Hospital,
                           href: clinicSettings().url,
                       },
                   ],
               },
           ]
         : []),
+    {
+        label: 'Account',
+        items: [
+            {
+                label: 'Profile',
+                icon: CircleUserRound,
+                href: editProfile().url,
+            },
+            {
+                label: 'Security',
+                icon: ShieldCheck,
+                href: editSecurity().url,
+            },
+            {
+                label: 'Appearance',
+                icon: Palette,
+                href: editAppearance().url,
+            },
+        ],
+    },
 ]);
 
 const isItemActive = (href: string): boolean => {
@@ -253,6 +307,8 @@ const pageSubtitle = computed(() => {
             return 'Submit a clinic pickup or courier medicine request for a patient.';
         case 'All Appointments':
             return 'Search, filter, and review all patient appointments.';
+        case 'Missed Appointments':
+            return 'Track no-show and cancelled appointments, red flags, and online booking restrictions.';
         case 'All Medicine Bookings':
             return 'Search, filter, and review all medicine booking records and billing.';
         case 'Medicine Tracking':
@@ -334,7 +390,14 @@ const closeMobileMenu = (): void => {
             <div class="layout-topbar-actions">
                 <div class="layout-topbar-menu-content admin-topbar-panel">
                     <div class="admin-topbar-workspace-badge">
-                        <i class="pi pi-briefcase badge-icon"></i>
+                        <span class="badge-icon" aria-hidden="true">
+                            <component
+                                :is="activeMenuItem?.icon ?? LayoutDashboard"
+                                :size="15"
+                                :stroke-width="1.9"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
                         <div class="badge-content">
                             <span class="badge-label">Workspace</span>
                             <span class="badge-value">{{
@@ -400,10 +463,17 @@ const closeMobileMenu = (): void => {
                                     }"
                                     @click="closeMobileMenu"
                                 >
-                                    <i
-                                        class="layout-menuitem-icon admin-sidebar-menu__icon"
-                                        :class="item.icon"
-                                    ></i>
+                                    <span
+                                        class="admin-sidebar-menu__icon"
+                                        aria-hidden="true"
+                                    >
+                                        <component
+                                            :is="item.icon"
+                                            :size="17"
+                                            :stroke-width="1.85"
+                                            :absolute-stroke-width="true"
+                                        />
+                                    </span>
                                     <span class="admin-sidebar-menu__label">{{
                                         item.label
                                     }}</span>
