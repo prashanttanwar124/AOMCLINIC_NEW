@@ -159,6 +159,13 @@ function submitSettings(): void {
     form.post(clinicSettingsRoute().url, {
         forceFormData: true,
         preserveScroll: true,
+        onSuccess: () => {
+            form.logo = null;
+            logoPreview.value = props.settings.logo_url;
+            form.terms_and_conditions =
+                props.settings.terms_and_conditions ?? '';
+            form.privacy_policy = props.settings.privacy_policy ?? '';
+        },
     });
 }
 </script>
@@ -434,8 +441,9 @@ function submitSettings(): void {
 
                     <div class="legal-editor__footer">
                         <span class="field-hint">
-                            Remember to click <strong>Save Details</strong> to
-                            publish your edits immediately to Care Space.
+                            Clinic name, doctor, phone, email, and address in
+                            <strong>Contact Us</strong> update automatically
+                            from Clinic Details above.
                         </span>
                         <Button
                             type="button"

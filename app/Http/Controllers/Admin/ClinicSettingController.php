@@ -93,20 +93,28 @@ class ClinicSettingController extends Controller
         }
 
         $payload = Arr::except($validated, ['logo']);
+        $nonLegalPayload = Arr::except($payload, ['terms_and_conditions', 'privacy_policy']);
+        $settings->fill($nonLegalPayload);
 
         if (array_key_exists('terms_and_conditions', $payload)) {
-            $payload['terms_and_conditions'] = filled($payload['terms_and_conditions'])
+            $submittedTerms = filled($payload['terms_and_conditions'])
                 ? trim((string) $payload['terms_and_conditions'])
                 : null;
+
+            $settings->terms_and_conditions = ($submittedTerms === null || $settings->isDefaultTemplateSnapshot($submittedTerms, 'terms'))
+                ? null
+                : $submittedTerms;
         }
 
         if (array_key_exists('privacy_policy', $payload)) {
-            $payload['privacy_policy'] = filled($payload['privacy_policy'])
+            $submittedPrivacy = filled($payload['privacy_policy'])
                 ? trim((string) $payload['privacy_policy'])
                 : null;
-        }
 
-        $settings->fill($payload);
+            $settings->privacy_policy = ($submittedPrivacy === null || $settings->isDefaultTemplateSnapshot($submittedPrivacy, 'privacy'))
+                ? null
+                : $submittedPrivacy;
+        }
 
         if ($settings->isDirty(['terms_and_conditions', 'privacy_policy'])) {
             $settings->legal_updated_at = now();

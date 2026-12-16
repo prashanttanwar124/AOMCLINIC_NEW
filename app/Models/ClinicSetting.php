@@ -85,23 +85,62 @@ class ClinicSetting extends Model
     }
 
     /**
-     * Get the clinic's Terms & Conditions, falling back to the project-tailored default template.
+     * Get the clinic's Terms & Conditions, falling back to the project-tailored default template
+     * and keeping the Contact Us section synced with live clinic settings.
      */
     public function resolvedTermsAndConditions(): string
     {
-        $custom = trim((string) ($this->terms_and_conditions ?? ''));
+        $custom = self::normalizeNewlines((string) ($this->terms_and_conditions ?? ''));
 
-        return $custom !== '' ? $custom : $this->defaultTermsAndConditions();
+        if ($custom === '' || $this->isDefaultTemplateSnapshot($custom, 'terms')) {
+            return $this->defaultTermsAndConditions();
+        }
+
+        return $this->refreshDynamicContactContent($custom, 'terms');
     }
 
     /**
-     * Get the clinic's Privacy Policy, falling back to the project-tailored default template.
+     * Get the clinic's Privacy Policy, falling back to the project-tailored default template
+     * and keeping the Contact Us section synced with live clinic settings.
      */
     public function resolvedPrivacyPolicy(): string
     {
-        $custom = trim((string) ($this->privacy_policy ?? ''));
+        $custom = self::normalizeNewlines((string) ($this->privacy_policy ?? ''));
 
-        return $custom !== '' ? $custom : $this->defaultPrivacyPolicy();
+        if ($custom === '' || $this->isDefaultTemplateSnapshot($custom, 'privacy')) {
+            return $this->defaultPrivacyPolicy();
+        }
+
+        return $this->refreshDynamicContactContent($custom, 'privacy');
+    }
+
+    /**
+     * Determine whether a submitted or stored legal document is simply an unedited copy
+     * of the system default template (even if generated under an older clinic name/contact).
+     */
+    public function isDefaultTemplateSnapshot(?string $text, string $documentType): bool
+    {
+        $normalized = self::normalizeNewlines((string) ($text ?? ''));
+
+        if ($normalized === '') {
+            return true;
+        }
+
+        $bodyWithoutContact = $this->stripTrailingContactSection($normalized);
+
+        if ($documentType === 'terms') {
+            $capturedName = preg_match('/^Welcome to the (.+?) Patient Portal\./', $bodyWithoutContact, $matches) === 1
+                ? trim($matches[1])
+                : $this->resolvedClinicName();
+
+            return $bodyWithoutContact === self::normalizeNewlines($this->defaultTermsBodyTemplate($capturedName));
+        }
+
+        $capturedName = preg_match('/^(.+?) respects your privacy and is committed to protecting/', $bodyWithoutContact, $matches) === 1
+            ? trim($matches[1])
+            : $this->resolvedClinicName();
+
+        return $bodyWithoutContact === self::normalizeNewlines($this->defaultPrivacyBodyTemplate($capturedName));
     }
 
     /**
@@ -109,9 +148,26 @@ class ClinicSetting extends Model
      */
     public function defaultTermsAndConditions(): string
     {
-        $clinicName = $this->resolvedClinicName();
-        $contactLines = $this->formattedContactBullets();
+        return $this->defaultTermsBodyTemplate($this->resolvedClinicName())
+            ."\n\n"
+            .$this->defaultContactSection('terms');
+    }
 
+    /**
+     * Generate a tailored default Privacy Policy for this clinic and patient portal.
+     */
+    public function defaultPrivacyPolicy(): string
+    {
+        return $this->defaultPrivacyBodyTemplate($this->resolvedClinicName())
+            ."\n\n"
+            .$this->defaultContactSection('privacy');
+    }
+
+    /**
+     * Build the Terms & Conditions clauses preceding the Contact Us section.
+     */
+    private function defaultTermsBodyTemplate(string $clinicName): string
+    {
         return <<<TEXT
 Welcome to the {$clinicName} Patient Portal. By registering as a patient at the clinic, signing into the portal, booking an appointment, or requesting medicines for yourself or a family dependent, you agree to these Terms & Conditions.
 
@@ -149,21 +205,14 @@ Welcome to the {$clinicName} Patient Portal. By registering as a patient at the 
 ## 7. Acceptable Use & Policy Updates
 - You agree not to misuse the booking system, create duplicate or fraudulent requests, or attempt unauthorized access to any other patient's records.
 - {$clinicName} may update these Terms & Conditions from time to time. Continued use of the portal after updates constitutes acceptance of the revised terms.
-
-## 8. Contact Us
-If you have questions about these Terms & Conditions, please contact {$clinicName}:
-{$contactLines}
 TEXT;
     }
 
     /**
-     * Generate a tailored default Privacy Policy for this clinic and patient portal.
+     * Build the Privacy Policy clauses preceding the Contact Us section.
      */
-    public function defaultPrivacyPolicy(): string
+    private function defaultPrivacyBodyTemplate(string $clinicName): string
     {
-        $clinicName = $this->resolvedClinicName();
-        $contactLines = $this->formattedContactBullets();
-
         return <<<TEXT
 {$clinicName} respects your privacy and is committed to protecting the personal and medical information you share with us at the clinic and through the Patient Portal. By registering as a patient or logging into the portal, you agree to the practices described in this Privacy Policy.
 
@@ -200,11 +249,81 @@ TEXT;
 
 ## 7. Updates to This Privacy Policy
 - {$clinicName} may update this Privacy Policy periodically to reflect improvements in clinic services or legal requirements. The latest version is always available on the Patient Portal login page and at the clinic.
-
-## 8. Contact Us
-For privacy questions or requests regarding your patient records, please contact {$clinicName}:
-{$contactLines}
 TEXT;
+    }
+
+    /**
+     * Build the dynamic Contact Us section for Terms & Conditions or Privacy Policy.
+     */
+    private function defaultContactSection(string $documentType, string $heading = '## 8. Contact Us'): string
+    {
+        $clinicName = $this->resolvedClinicName();
+        $contactLines = $this->formattedContactBullets();
+
+        $intro = $documentType === 'privacy'
+            ? "For privacy questions or requests regarding your patient records, please contact {$clinicName}:"
+            : "If you have questions about these Terms & Conditions, please contact {$clinicName}:";
+
+        return "{$heading}\n{$intro}\n{$contactLines}";
+    }
+
+    /**
+     * Dynamically refresh placeholders and any structured Contact Us block in custom policies.
+     */
+    private function refreshDynamicContactContent(string $text, string $documentType): string
+    {
+        $clinicName = $this->resolvedClinicName();
+        $doctorFull = trim((string) ($this->doctor_name ?? ''));
+        if ($doctorFull !== '' && filled($this->doctor_qualifications)) {
+            $doctorFull .= ', '.trim((string) $this->doctor_qualifications);
+        }
+
+        $replaced = strtr($text, [
+            '{{clinic_name}}' => $clinicName,
+            '{{doctor_name}}' => $doctorFull,
+            '{{phone}}' => trim((string) ($this->phone ?? '')),
+            '{{email}}' => trim((string) ($this->email ?? '')),
+            '{{address}}' => trim((string) ($this->address ?? '')),
+            '{{contact_details}}' => $this->formattedContactBullets(),
+        ]);
+
+        return preg_replace_callback(
+            '/(^##\s*(?:\d+\.\s*)?Contact Us\b[^\n]*)\n(.*?)(?=\n##\s|\z)/mis',
+            function (array $matches) use ($documentType): string {
+                $heading = trim($matches[1]);
+                $sectionBody = $matches[2];
+
+                $hasStructuredContact = preg_match(
+                    '/^\s*-\s*(?:Clinic|Consulting Doctor|Phone|Email|Address)\s*:/mi',
+                    $sectionBody,
+                ) === 1;
+
+                if (! $hasStructuredContact) {
+                    return $matches[0];
+                }
+
+                return $this->defaultContactSection($documentType, $heading);
+            },
+            $replaced,
+        ) ?? $replaced;
+    }
+
+    /**
+     * Strip a trailing Contact Us section when comparing against the system default template.
+     */
+    private function stripTrailingContactSection(string $text): string
+    {
+        $stripped = preg_replace('/\n+##\s*(?:\d+\.\s*)?Contact Us\b.*$/is', '', $text);
+
+        return self::normalizeNewlines($stripped ?? $text);
+    }
+
+    /**
+     * Normalize line endings so comparisons and regex replacements are consistent.
+     */
+    private static function normalizeNewlines(string $text): string
+    {
+        return trim(str_replace(["\r\n", "\r"], "\n", $text));
     }
 
     /**

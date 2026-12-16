@@ -160,3 +160,99 @@ test('home landing page and patient login page load cleanly for patients', funct
             ->component('patient/auth/Login')
         );
 });
+
+test('updating clinic details dynamically updates Contact Us and clinic name in terms and privacy even when stale default snapshots were previously saved', function () {
+    $admin = User::factory()->create();
+    $admin->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
+    $admin->givePermissionTo(Permission::findOrCreate('manage staff', 'web'));
+
+    // Simulate old production state where default templates were previously saved with test values "sa" / "sasa"
+    $legacySettings = ClinicSetting::query()->create([
+        'clinic_name' => 'sa',
+        'doctor_name' => 'Dr. Old Name',
+        'phone' => 'sasa',
+        'email' => 'old@example.com',
+        'address' => 'Old Address',
+    ]);
+
+    $staleTermsSnapshot = $legacySettings->defaultTermsAndConditions();
+    $stalePrivacySnapshot = $legacySettings->defaultPrivacyPolicy();
+
+    $legacySettings->update([
+        'terms_and_conditions' => $staleTermsSnapshot,
+        'privacy_policy' => $stalePrivacySnapshot,
+    ]);
+
+    // Admin updates clinic details while browser submits the old pre-filled textareas
+    $this->actingAs($admin)
+        ->post(route('admin.clinic-settings.update'), [
+            'clinic_name' => 'AOM Homeopathic Clinic',
+            'doctor_name' => 'Dr. Appasaheb S. Waghmare',
+            'doctor_qualifications' => 'M.D. (HOM)',
+            'phone' => '+91 98765 43210',
+            'email' => 'care@aomclinic.in',
+            'address' => 'A-104, Ganesh Residency, Vasai Road (W)',
+            'terms_and_conditions' => $staleTermsSnapshot,
+            'privacy_policy' => $stalePrivacySnapshot,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $fresh = ClinicSetting::current();
+    expect($fresh->terms_and_conditions)->toBeNull()
+        ->and($fresh->privacy_policy)->toBeNull();
+
+    $this->get(route('legal.terms'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('termsAndConditions', fn (string $text): bool => str_contains($text, 'Clinic: AOM Homeopathic Clinic')
+                && str_contains($text, 'Consulting Doctor: Dr. Appasaheb S. Waghmare, M.D. (HOM)')
+                && str_contains($text, 'Phone: +91 98765 43210')
+                && str_contains($text, 'Email: care@aomclinic.in')
+                && str_contains($text, 'Address: A-104, Ganesh Residency, Vasai Road (W)')
+                && ! str_contains($text, 'Phone: sasa')
+                && ! str_contains($text, 'Clinic: sa')
+            )
+        );
+
+    $this->get(route('legal.privacy'))
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('privacyPolicy', fn (string $text): bool => str_contains($text, 'Clinic: AOM Homeopathic Clinic')
+                && str_contains($text, 'Phone: +91 98765 43210')
+                && ! str_contains($text, 'Phone: sasa')
+                && ! str_contains($text, 'Clinic: sa')
+            )
+        );
+});
+
+test('custom legal policies keep custom clauses intact while dynamically updating their Contact Us section', function () {
+    $settings = ClinicSetting::query()->create([
+        'clinic_name' => 'AOM Homeopathic Clinic',
+        'doctor_name' => 'Dr. Appasaheb S. Waghmare',
+        'doctor_qualifications' => 'M.D. (HOM)',
+        'phone' => '+91 99887 76655',
+        'email' => 'hello@aomclinic.in',
+        'address' => 'Vasai Road West, Palghar',
+        'terms_and_conditions' => "## 1. Custom Clinic Policy\n- Arrive 15 minutes early.\n\n## 2. Contact Us\nIf you have questions about these Terms & Conditions, please contact sa:\n- Clinic: sa\n- Phone: sasa\n- Email: old@gmail.com",
+        'privacy_policy' => "## 1. Custom Privacy Clause\n- Strict confidentiality.\n\n## 2. Contact Us\nFor privacy questions, please contact sa:\n- Clinic: sa\n- Phone: sasa",
+    ]);
+
+    expect($settings->resolvedTermsAndConditions())
+        ->toContain('## 1. Custom Clinic Policy')
+        ->toContain('- Arrive 15 minutes early.')
+        ->toContain('## 2. Contact Us')
+        ->toContain('- Clinic: AOM Homeopathic Clinic')
+        ->toContain('- Consulting Doctor: Dr. Appasaheb S. Waghmare, M.D. (HOM)')
+        ->toContain('- Phone: +91 99887 76655')
+        ->toContain('- Email: hello@aomclinic.in')
+        ->toContain('- Address: Vasai Road West, Palghar')
+        ->not->toContain('Phone: sasa')
+        ->not->toContain('Clinic: sa');
+
+    expect($settings->resolvedPrivacyPolicy())
+        ->toContain('## 1. Custom Privacy Clause')
+        ->toContain('- Clinic: AOM Homeopathic Clinic')
+        ->toContain('- Phone: +91 99887 76655')
+        ->not->toContain('Phone: sasa');
+});
