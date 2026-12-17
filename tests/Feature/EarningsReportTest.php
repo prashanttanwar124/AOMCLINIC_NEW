@@ -2,12 +2,15 @@
 
 use App\Models\Appointment;
 use App\Models\BookingSetting;
+use App\Models\CertificateType;
 use App\Models\CourierParcel;
+use App\Models\MedicalCertificate;
 use App\Models\MedicineBooking;
 use App\Models\Patient;
 use App\Models\User;
 use Carbon\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 
 test('guests are redirected away from earnings report routes', function (string $routeName) {
     $this->get(route($routeName))
@@ -20,6 +23,7 @@ test('guests are redirected away from earnings report routes', function (string 
 
 test('appointments earnings report calculates from-to totals, session breakdown, payment methods, and patient rows', function () {
     $user = User::factory()->create();
+    $user->assignRole(Role::findOrCreate('admin', 'web'));
 
     $patientA = Patient::factory()->create(['name' => 'Aarti Kulkarni', 'phone' => '9876500001']);
     $patientB = Patient::factory()->create(['name' => 'Vikram Joshi', 'phone' => '9876500002']);
@@ -155,6 +159,7 @@ test('appointments earnings report calculates from-to totals, session breakdown,
 
 test('courier parcels earnings report aggregates parcel collections and pending balances across a date range', function () {
     $user = User::factory()->create();
+    $user->assignRole(Role::findOrCreate('admin', 'web'));
 
     $patientA = Patient::factory()->create(['name' => 'Ramesh Shinde', 'phone' => '9876510001']);
     $patientB = Patient::factory()->create(['name' => 'Sunita More', 'phone' => '9876510002']);
@@ -218,6 +223,7 @@ test('courier parcels earnings report aggregates parcel collections and pending 
 
 test('medicine bookings earnings report breaks down pickup vs courier earnings and excludes cancelled bookings', function () {
     $user = User::factory()->create();
+    $user->assignRole(Role::findOrCreate('admin', 'web'));
 
     $patientA = Patient::factory()->create(['name' => 'Pooja Deshpande', 'phone' => '9876520001']);
     $patientB = Patient::factory()->create(['name' => 'Nikhil Rao', 'phone' => '9876520002']);
@@ -299,5 +305,125 @@ test('medicine bookings earnings report breaks down pickup vs courier earnings a
             ->where('report.breakdowns.1.totalEarned', 300)
             ->where('report.breakdowns.1.totalBalanceDue', 400)
             ->has('report.rows', 3)
+        );
+});
+
+test('non-admin staff are blocked from all earnings PDF report routes and never receive collected revenue totals on any admin page', function () {
+    $nonAdmin = User::factory()->create();
+    $nonAdmin->assignRole(Role::findOrCreate('reception', 'web'));
+
+    $admin = User::factory()->create();
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $patient = Patient::factory()->create();
+    $today = BookingSetting::clinicToday()->toDateString();
+
+    Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => $today,
+        'status' => 'complete',
+        'medicine_status' => true,
+        'amount' => '500',
+        'paid_amount' => 500,
+        'payment_type' => 'Cash',
+        'payment_status' => 'paid',
+    ]);
+
+    MedicineBooking::factory()->completed()->create([
+        'patient_id' => $patient->id,
+        'amount' => '400.00',
+        'paid_amount' => 400,
+        'payment_type' => 'UPI',
+        'payment_status' => MedicineBooking::PAYMENT_STATUS_PAID,
+    ]);
+
+    CourierParcel::query()->create([
+        'patient_id' => $patient->id,
+        'parcel_status' => 'delivered',
+        'parcel_date' => $today,
+        'amount' => 350,
+        'paid_amount' => 350,
+        'payment_type' => 'Cash',
+        'payment_status' => 'paid',
+    ]);
+
+    $certType = CertificateType::query()->create([
+        'name' => 'Fitness Certificate',
+        'default_charge' => 200,
+    ]);
+
+    MedicalCertificate::query()->create([
+        'patient_id' => $patient->id,
+        'certificate_type_id' => $certType->id,
+        'certificate_number' => 'MC-9001',
+        'issue_date' => $today,
+        'charge_amount' => 200,
+        'payment_status' => 'paid',
+        'status' => 'active',
+    ]);
+
+    // 1. All 3 Earnings PDF Report routes return 403 Forbidden for non-admin staff
+    foreach ([
+        'admin.appointments.report',
+        'admin.courier-parcels.report',
+        'admin.medicine-bookings.report',
+    ] as $routeName) {
+        $this->actingAs($nonAdmin)
+            ->get(route($routeName))
+            ->assertForbidden();
+    }
+
+    // 2. All 4 list pages hide collected revenue & financial sums for non-admin staff
+    $this->actingAs($nonAdmin)
+        ->get(route('admin.appointments', ['date_preset' => 'today']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', false)
+            ->where('summary.revenue', null)
+            ->where('summary.pending_balance', null)
+        );
+
+    $this->actingAs($nonAdmin)
+        ->get(route('admin.medicine-bookings.all'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', false)
+            ->where('summary.revenue', null)
+            ->where('summary.pending_balance', null)
+        );
+
+    $this->actingAs($nonAdmin)
+        ->get(route('admin.courier-parcels'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', false)
+            ->where('summary.paid_amount', null)
+            ->where('summary.unpaid_amount', null)
+        );
+
+    $this->actingAs($nonAdmin)
+        ->get(route('admin.medical-certificates'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', false)
+            ->where('summary.paidAmount', null)
+            ->where('summary.paidCount', 1)
+        );
+
+    // 3. Admin receives auth.isAdmin = true and sees all collected totals
+    $this->actingAs($admin)
+        ->get(route('admin.courier-parcels'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', true)
+            ->where('summary.paid_amount', 350)
+        );
+
+    $this->actingAs($admin)
+        ->get(route('admin.medical-certificates'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('auth.isAdmin', true)
+            ->where('summary.paidAmount', 200)
         );
 });

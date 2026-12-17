@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
@@ -92,8 +92,8 @@ type ParcelsSummary = {
     delivered: number;
     in_progress: number;
     unpaid_count: number;
-    unpaid_amount: number;
-    paid_amount: number;
+    unpaid_amount: number | null;
+    paid_amount: number | null;
 };
 
 defineOptions({
@@ -132,6 +132,9 @@ const editingParcelId = ref<number | null>(null);
 
 const showHistorySidebar = ref(false);
 const historyPatientId = ref<number | null>(null);
+const page = usePage();
+const isAdmin = computed<boolean>(() => Boolean(page.props.auth?.isAdmin));
+
 const reportDialogVisible = ref(false);
 
 const activeReportFilterLabels = computed<string[]>(() => {
@@ -377,9 +380,11 @@ const computedSummary = computed<ParcelsSummary>(() => {
         unpaid_amount: rows
             .filter((r) => r.payment_status === 'unpaid')
             .reduce((sum, r) => sum + Number(r.amount || 0), 0),
-        paid_amount: rows
-            .filter((r) => r.payment_status === 'paid')
-            .reduce((sum, r) => sum + Number(r.amount || 0), 0),
+        paid_amount: isAdmin.value
+            ? rows
+                  .filter((r) => r.payment_status === 'paid')
+                  .reduce((sum, r) => sum + Number(r.amount || 0), 0)
+            : null,
     };
 });
 
@@ -768,6 +773,7 @@ function formatCurrency(amount: string | number): string {
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
                 <Button
+                    v-if="isAdmin"
                     label="Print / PDF Report"
                     icon="pi pi-print"
                     severity="secondary"
@@ -844,10 +850,15 @@ function formatCurrency(amount: string | number): string {
                     <strong class="summary-card__value">{{
                         computedSummary.delivered
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >Collected:
-                        {{ formatCurrency(computedSummary.paid_amount) }}</span
-                    >
+                    <span class="summary-card__sub">
+                        <template
+                            v-if="isAdmin && computedSummary.paid_amount !== null"
+                        >
+                            Collected:
+                            {{ formatCurrency(computedSummary.paid_amount) }}
+                        </template>
+                        <template v-else>Click to filter delivered</template>
+                    </span>
                 </div>
             </button>
 
@@ -863,12 +874,15 @@ function formatCurrency(amount: string | number): string {
                 <div class="summary-card__content">
                     <span class="summary-card__label">Pending Unpaid</span>
                     <strong class="summary-card__value">{{
-                        formatCurrency(computedSummary.unpaid_amount)
+                        isAdmin && computedSummary.unpaid_amount !== null
+                            ? formatCurrency(computedSummary.unpaid_amount)
+                            : computedSummary.unpaid_count
                     }}</strong>
-                    <span class="summary-card__sub"
-                        >{{ computedSummary.unpaid_count }} unpaid
-                        parcel(s)</span
-                    >
+                    <span class="summary-card__sub">{{
+                        isAdmin
+                            ? `${computedSummary.unpaid_count} unpaid parcel(s)`
+                            : 'Click to filter unpaid parcels'
+                    }}</span>
                 </div>
             </button>
         </section>
@@ -2054,6 +2068,7 @@ function formatCurrency(amount: string | number): string {
         />
 
         <EarningsReportDialog
+            v-if="isAdmin"
             v-model:visible="reportDialogVisible"
             report-title="Courier Parcels Earnings Report (Print / PDF)"
             report-subtitle="Choose a From–To date range to print or save a PDF report of courier parcel earnings and patients."

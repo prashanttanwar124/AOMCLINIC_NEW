@@ -4,36 +4,42 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
-use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\BookingSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Fortify\Features;
 
 class SecurityController extends Controller
 {
     /**
      * Show the user's security settings page.
      */
-    public function edit(TwoFactorAuthenticationRequest $request): Response
+    public function edit(Request $request): Response
     {
-        $props = [
-            'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
-            'passwordRules' => Password::defaults()->toPasswordRulesString(),
-        ];
+        $user = $request->user();
+        $rawPhone = trim((string) ($user?->phone ?? ''));
+        $maskedPhone = null;
 
-        if (Features::canManageTwoFactorAuthentication()) {
-            $request->ensureStateIsValid();
-
-            $props['twoFactorEnabled'] = $request->user()->hasEnabledTwoFactorAuthentication();
-            $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
+        if ($rawPhone !== '') {
+            $digits = preg_replace('/\D+/', '', $rawPhone) ?? '';
+            $maskedPhone = strlen($digits) >= 4
+                ? '••••••'.substr($digits, -4)
+                : $rawPhone;
         }
 
-        return Inertia::render('admin/settings/Security', $props);
+        return Inertia::render('admin/settings/Security', [
+            'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'passwordChangedAt' => $user?->password_changed_at
+                ? $user->password_changed_at->timezone(BookingSetting::CLINIC_TIMEZONE)->format('d M Y, g:i A')
+                : null,
+            'hasRecoveryPhone' => $rawPhone !== '',
+            'maskedRecoveryPhone' => $maskedPhone,
+        ]);
     }
 
     /**

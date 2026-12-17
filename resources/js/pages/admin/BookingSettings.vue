@@ -16,6 +16,7 @@ import { useToast } from 'primevue/usetoast';
 import { ref, computed, watch } from 'vue';
 import {
     destroyClosureHistory,
+    regenerateDeletePin,
     update as updateBookingSettings,
 } from '@/actions/App/Http/Controllers/Admin/BookingSettingController';
 import InputError from '@/components/InputError.vue';
@@ -73,17 +74,81 @@ type SettingsData = {
     notice_text: string | null;
 };
 
+type CompletedDeletePinData = {
+    pin: string;
+    generatedDate: string | null;
+    generatedDateLabel: string | null;
+};
+
 const props = withDefaults(
     defineProps<{
         today?: string;
         settings: SettingsData;
         closureHistory?: ClosureHistoryItem[];
+        completedDeletePin?: CompletedDeletePinData | null;
     }>(),
     {
         today: '',
         closureHistory: () => [],
+        completedDeletePin: null,
     },
 );
+
+const isPinHidden = ref(true);
+const isRegeneratingPin = ref(false);
+
+const pinDigits = computed<string[]>(() => {
+    const raw = (props.completedDeletePin?.pin ?? '').trim();
+
+    if (raw.length === 4) {
+        return raw.split('');
+    }
+
+    return ['-', '-', '-', '-'];
+});
+
+async function copyDeletePin(): Promise<void> {
+    const pin = props.completedDeletePin?.pin;
+
+    if (!pin) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(pin);
+        toast.add({
+            severity: 'success',
+            summary: 'PIN Copied',
+            detail: "Today's 4-digit delete PIN has been copied to clipboard.",
+            life: 2500,
+        });
+    } catch {
+        toast.add({
+            severity: 'warn',
+            summary: 'Copy Failed',
+            detail: 'Could not copy automatically. Please copy the 4 digits manually.',
+            life: 3000,
+        });
+    }
+}
+
+function handleRegenerateDeletePin(): void {
+    if (isRegeneratingPin.value) {
+        return;
+    }
+
+    isRegeneratingPin.value = true;
+    router.post(
+        regenerateDeletePin().url,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isRegeneratingPin.value = false;
+            },
+        },
+    );
+}
 
 const form = useForm<SettingsData>({
     morning_slot_capacity: props.settings.morning_slot_capacity,
@@ -574,6 +639,112 @@ function submitSettings(): void {
                 @click="submitSettings"
             />
         </Teleport>
+
+        <!-- Admin-Only Daily Delete PIN Card -->
+        <article
+            v-if="props.completedDeletePin"
+            class="page-card delete-pin-card"
+        >
+            <div class="delete-pin-card__info">
+                <div class="delete-pin-card__icon" aria-hidden="true">
+                    <i class="pi pi-shield"></i>
+                </div>
+                <div class="delete-pin-card__copy">
+                    <div class="delete-pin-card__title-row">
+                        <h3 class="delete-pin-card__title">
+                            Completed Appointment Delete PIN
+                        </h3>
+                        <div class="delete-pin-card__badges">
+                            <span class="delete-pin-badge delete-pin-badge--admin">
+                                <i class="pi pi-lock"></i>
+                                <span>Admin Only</span>
+                            </span>
+                            <span
+                                v-if="
+                                    props.completedDeletePin.generatedDateLabel
+                                "
+                                class="delete-pin-badge delete-pin-badge--date"
+                            >
+                                <i class="pi pi-calendar"></i>
+                                <span>
+                                    Valid for
+                                    {{
+                                        props.completedDeletePin
+                                            .generatedDateLabel
+                                    }}
+                                </span>
+                            </span>
+                        </div>
+                    </div>
+                    <p class="delete-pin-card__subtitle">
+                        Required whenever deleting a completed appointment.
+                        Auto-rotates daily at <strong>12:00 AM IST</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <div class="delete-pin-card__controls">
+                <div class="delete-pin-vault" :class="{ 'is-revealed': !isPinHidden }">
+                    <div
+                        class="delete-pin-digits"
+                        :aria-label="
+                            isPinHidden
+                                ? 'Delete PIN hidden. Click eye icon to reveal.'
+                                : `Today's delete PIN is ${props.completedDeletePin.pin}`
+                        "
+                    >
+                        <span
+                            v-for="(digit, idx) in pinDigits"
+                            :key="idx"
+                            class="delete-pin-digit"
+                            :class="{ 'is-masked': isPinHidden }"
+                        >
+                            {{ isPinHidden ? '•' : digit }}
+                        </span>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="delete-pin-eye-btn"
+                        :class="{ 'is-active': !isPinHidden }"
+                        :title="isPinHidden ? 'Show PIN' : 'Hide PIN'"
+                        :aria-label="isPinHidden ? 'Show PIN' : 'Hide PIN'"
+                        :aria-pressed="!isPinHidden"
+                        @click="isPinHidden = !isPinHidden"
+                    >
+                        <i
+                            :class="
+                                isPinHidden ? 'pi pi-eye' : 'pi pi-eye-slash'
+                            "
+                        ></i>
+                    </button>
+                </div>
+
+                <div class="delete-pin-actions">
+                    <Button
+                        type="button"
+                        icon="pi pi-copy"
+                        label="Copy"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        class="delete-pin-action-btn"
+                        @click="copyDeletePin"
+                    />
+                    <Button
+                        type="button"
+                        icon="pi pi-refresh"
+                        label="Regenerate"
+                        severity="warn"
+                        outlined
+                        size="small"
+                        class="delete-pin-action-btn"
+                        :loading="isRegeneratingPin"
+                        @click="handleRegenerateDeletePin"
+                    />
+                </div>
+            </div>
+        </article>
 
         <!-- Main Form Grid -->
         <div class="settings-grid">
@@ -1975,6 +2146,211 @@ function submitSettings(): void {
 
 .font-normal {
     font-weight: 400;
+}
+
+/* Admin-Only Completed Appointment Delete PIN Card */
+.delete-pin-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem 1.5rem;
+    flex-wrap: wrap;
+    padding: 1.15rem 1.35rem;
+    border-left: 4px solid var(--p-red-500, #ef4444);
+}
+
+.delete-pin-card__info {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex: 1 1 24rem;
+    min-width: 0;
+}
+
+.delete-pin-card__icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 10px;
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, #ef4444 22%, var(--surface-border));
+    color: #dc2626;
+    display: grid;
+    place-items: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.delete-pin-card__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.delete-pin-card__title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem 0.65rem;
+    flex-wrap: wrap;
+}
+
+.delete-pin-card__title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-color);
+}
+
+.delete-pin-card__badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.delete-pin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    height: 1.5rem;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.delete-pin-badge i {
+    font-size: 0.68rem;
+}
+
+.delete-pin-badge--admin {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, #ef4444 26%, transparent);
+    color: #dc2626;
+}
+
+.delete-pin-badge--date {
+    background: color-mix(in srgb, var(--primary-color) 11%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--primary-color) 24%, transparent);
+    color: var(--primary-color);
+}
+
+.delete-pin-card__subtitle {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-secondary-color);
+}
+
+.delete-pin-card__controls {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.delete-pin-vault {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem;
+    border-radius: 11px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    transition:
+        border-color 0.18s ease,
+        background-color 0.18s ease;
+}
+
+.delete-pin-vault.is-revealed {
+    border-color: color-mix(in srgb, var(--primary-color) 42%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 4%, var(--surface-ground));
+}
+
+.delete-pin-digits {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.delete-pin-digit {
+    width: 2.15rem;
+    height: 2.25rem;
+    border-radius: 7px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    display: grid;
+    place-items: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1;
+    user-select: none;
+}
+
+.delete-pin-digit.is-masked {
+    font-size: 1.35rem;
+    color: var(--text-secondary-color);
+}
+
+.delete-pin-eye-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 7px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-secondary-color);
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition:
+        color 0.15s ease,
+        border-color 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.delete-pin-eye-btn:hover {
+    color: var(--text-color);
+    border-color: var(--primary-color);
+}
+
+.delete-pin-eye-btn.is-active {
+    color: var(--primary-color);
+    border-color: color-mix(in srgb, var(--primary-color) 45%, var(--surface-border));
+    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
+}
+
+.delete-pin-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.delete-pin-action-btn {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .delete-pin-card {
+        padding: 1rem;
+        align-items: flex-start;
+    }
+
+    .delete-pin-card__info {
+        align-items: flex-start;
+    }
+
+    .delete-pin-card__controls {
+        width: 100%;
+        justify-content: space-between;
+    }
 }
 
 </style>

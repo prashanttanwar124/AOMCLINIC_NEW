@@ -442,6 +442,8 @@ class PatientController extends Controller
                     ? (int) $apt->days_prescription
                     : null;
                 $hasContent = ! empty($medicines)
+                    || filled($apt->chief_complaint)
+                    || filled($apt->diagnosis)
                     || filled($apt->medication_instructions)
                     || filled($apt->treatment)
                     || $daysPrescription !== null;
@@ -480,6 +482,7 @@ class PatientController extends Controller
                     ? (int) $parcel->days_prescription
                     : null;
                 $hasContent = ! empty($medicines)
+                    || filled($parcel->complaints)
                     || filled($parcel->instruction_note)
                     || filled($parcel->notes)
                     || $daysPrescription !== null;
@@ -517,6 +520,7 @@ class PatientController extends Controller
                     ? (int) $booking->days_prescription
                     : null;
                 $hasContent = ! empty($medicines)
+                    || filled($booking->complaints)
                     || filled($booking->medication_instructions)
                     || filled($booking->staff_notes)
                     || $daysPrescription !== null;
@@ -599,7 +603,20 @@ class PatientController extends Controller
 
         $paginated = $query->with([
             'appointments' => fn ($aptQuery) => $aptQuery
-                ->with('vital')
+                ->select([
+                    'id',
+                    'patient_id',
+                    'appointment_date',
+                    'appointment_number',
+                    'appointment_order',
+                    'slot',
+                    'appointment_type',
+                    'status',
+                    'on_hold',
+                    'hold_order',
+                    'amount',
+                    'purpose_of_appointment',
+                ])
                 ->withCount('rubricCharts')
                 ->orderByDesc('appointment_date')
                 ->orderByDesc('id')
@@ -635,8 +652,8 @@ class PatientController extends Controller
                 ->map(function (Appointment $appointment) use ($patient, $age, $phone, $effectiveAddress, $effectiveCity): array {
                     $session = Appointment::sessionLabelForSlot($appointment->slot);
                     $queueStatus = match (true) {
-                        Str::lower((string) $appointment->status) === 'complete' => 'complete',
-                        $appointment->on_hold => 'on_hold',
+                        $appointment->isCompleted() => 'complete',
+                        (bool) $appointment->on_hold => 'on_hold',
                         default => 'pending',
                     };
 
@@ -661,110 +678,13 @@ class PatientController extends Controller
                         'dateOfBirth' => $patient->date_of_birth?->toDateString(),
                         'address' => $effectiveAddress,
                         'session' => $session,
-                        'onHold' => $appointment->on_hold,
+                        'onHold' => (bool) $appointment->on_hold,
                         'holdOrder' => $appointment->hold_order,
                         'queueStatus' => $queueStatus,
                         'status' => $appointment->status,
                         'reasonForVisit' => $appointment->purpose_of_appointment,
-                        'details' => [
-                            'associatedComplaint' => $appointment->associated_complaint,
-                            'chiefComplaint' => $appointment->chief_complaint,
-                            'presentingComplaint' => $appointment->present_complaint,
-                            'medicalHistory' => $appointment->past_history,
-                            'paternalFamilyHistory' => $appointment->family_history_father_side,
-                            'maternalFamilyHistory' => $appointment->family_history_mother_side,
-                            'vaccinationHistory' => $appointment->history_of_vaccination,
-                            'addictionHistory' => $appointment->addiction,
-                            'dietaryHabits' => $appointment->diet,
-                            'occupation' => $appointment->occupation,
-                            'childrenCount' => is_numeric($appointment->number_of_children) ? (int) $appointment->number_of_children : null,
-                            'currentMedications' => $appointment->medicine_taking,
-                            'appetite' => $appointment->appetite,
-                            'thirst' => $appointment->thirst,
-                            'sleepPattern' => $appointment->sleep,
-                            'urination' => $appointment->urine,
-                            'bowelMovements' => $appointment->stool,
-                            'physicalExamination' => $appointment->pysical_examination,
-                            'personalityNotes' => $appointment->as_a_person,
-                            'temperament' => $appointment->nature_of_person,
-                            'anxietyNotes' => $appointment->anxiety,
-                            'fearNotes' => $appointment->fear,
-                            'generalNature' => $appointment->nature,
-                            'dreamNotes' => $appointment->dreams,
-                            'desires' => $appointment->desire,
-                            'cravings' => $appointment->craving,
-                            'followUpDate' => $appointment->follow_up_day?->format('d M Y'),
-                            'prescriptionDays' => $appointment->days_prescription,
-                            'medicationInstructions' => $appointment->medication_instructions,
-                            'staffNotes' => $appointment->staff_notes,
-                            'diagnosisNotes' => $appointment->diagnosis,
-                            'treatmentNotes' => $appointment->treatment,
-                        ],
-                        'editable' => [
-                            'purpose_of_appointment' => $appointment->purpose_of_appointment,
-                            'chief_complaint' => $appointment->chief_complaint,
-                            'present_complaint' => $appointment->present_complaint,
-                            'associated_complaint' => $appointment->associated_complaint,
-                            'past_history' => $appointment->past_history,
-                            'family_history_father_side' => $appointment->family_history_father_side,
-                            'family_history_mother_side' => $appointment->family_history_mother_side,
-                            'history_of_vaccination' => $appointment->history_of_vaccination,
-                            'addiction' => $appointment->addiction,
-                            'diet' => $appointment->diet,
-                            'occupation' => $appointment->occupation,
-                            'number_of_children' => $appointment->number_of_children,
-                            'medicine_taking' => $appointment->medicine_taking,
-                            'appetite' => $appointment->appetite,
-                            'thirst' => $appointment->thirst,
-                            'sleep' => $appointment->sleep,
-                            'urine' => $appointment->urine,
-                            'stool' => $appointment->stool,
-                            'pysical_examination' => $appointment->pysical_examination,
-                            'as_a_person' => $appointment->as_a_person,
-                            'nature_of_person' => $appointment->nature_of_person,
-                            'anxiety' => $appointment->anxiety,
-                            'fear' => $appointment->fear,
-                            'nature' => $appointment->nature,
-                            'dreams' => $appointment->dreams,
-                            'desire' => $appointment->desire,
-                            'craving' => $appointment->craving,
-                            'diagnosis' => $appointment->diagnosis,
-                            'treatment' => $appointment->treatment,
-                            'medication_instructions' => $appointment->medication_instructions,
-                            'staff_notes' => $appointment->staff_notes,
-                            'follow_up_day' => $appointment->follow_up_day?->toDateString(),
-                            'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
-                            'days_prescription' => $appointment->days_prescription,
-                            'amount' => $appointment->amount,
-                            'medicines' => $appointment->parsedMedicines(),
-                            'temperature' => $appointment->vital?->temperature ?? '',
-                            'weight' => $appointment->vital?->weight ?? '',
-                            'blood_pressure' => $appointment->vital?->blood_pressure ?? '',
-                            'pulse_rate' => $appointment->vital?->pulse_rate ?? '',
-                            'spo2' => $appointment->vital?->spo2 ?? '',
-                            'medical_history' => $appointment->vital?->medical_history ?? [],
-                            'medical_history_other' => $appointment->vital?->medical_history_other ?? '',
-                            'notes' => $appointment->vital?->notes ?? '',
-                        ],
                     ];
                 })->all();
-
-            $history = collect($appointments)->map(fn (array $apt): array => [
-                'id' => $apt['id'],
-                'appointmentDate' => $apt['appointmentDate'],
-                'appointmentDateLabel' => $apt['appointmentDateLabel'] ?? '',
-                'appointmentType' => $apt['appointmentType'],
-                'session' => $apt['session'],
-                'status' => $apt['status'],
-                'rubricChartsCount' => (int) ($apt['rubricChartsCount'] ?? 0),
-                'editable' => $apt['editable'],
-            ])->all();
-
-            $appointments = collect($appointments)->map(function (array $apt) use ($history): array {
-                $apt['history'] = $history;
-
-                return $apt;
-            })->all();
 
             $normalizedGender = $this->normalizeGender($patient->gender);
             $normalizedMaritalStatus = $this->normalizeMaritalStatus($patient->marital_status);

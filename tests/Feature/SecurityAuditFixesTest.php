@@ -375,32 +375,17 @@ test('non-admin staff manager cannot escalate privileges via case-variant Admin 
     expect($coworker->fresh()->hasRole('hr_assistant'))->toBeTrue();
 });
 
-test('last administrator cannot delete their own account through profile settings', function () {
+test('administrators cannot self-delete accounts through profile settings because profile deletion is disabled', function () {
     $soleAdmin = User::factory()->withRole('admin')->create();
 
     $this->actingAs($soleAdmin)
-        ->from(route('profile.edit'))
-        ->delete(route('profile.destroy'), [
+        ->delete('/settings/profile', [
             'password' => 'password',
         ])
-        ->assertRedirect(route('profile.edit'))
-        ->assertSessionHasErrors('password');
+        ->assertMethodNotAllowed();
 
     $this->assertAuthenticatedAs($soleAdmin);
     expect($soleAdmin->fresh())->not->toBeNull();
-
-    // Once a second admin exists, self-deletion is permitted
-    User::factory()->withRole('admin')->create();
-
-    $this->actingAs($soleAdmin)
-        ->delete(route('profile.destroy'), [
-            'password' => 'password',
-        ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
-
-    $this->assertGuest();
-    expect($soleAdmin->fresh())->toBeNull();
 });
 
 test('password change rotates remember token, sets password_changed_at, and invalidates other sessions', function () {
@@ -540,26 +525,29 @@ test('medicine inventory, categories, and sizes routes require manage patients p
     $this->actingAs($observer)->post(route('admin.categories.store'), ['name' => '30C'])->assertForbidden();
     $this->actingAs($observer)->post(route('admin.sizes.store'), ['name' => '10ml'])->assertForbidden();
 
-    // Observer still loads dashboard with 200 OK, but with zeroed/empty PHI & financial aggregates
+    // Observer still loads dashboard with 200 OK, receiving StaffDashboard with zero PHI & zero financial data
     $this->actingAs($observer)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('admin/Dashboard')
-            ->where('stats.todayAppointments', 0)
-            ->where('stats.referenceDateRevenue', 0)
-            ->where('stats.totalPatients', 0)
-            ->where('stats.revenueGrowthPercent', 0)
-            ->where('recentAppointments', [])
-            ->where('paymentBreakdown', [])
-            ->where('chartData', [])
-            ->where('lowStockMedicines', [])
+            ->component('admin/StaffDashboard')
+            ->missing('stats')
+            ->missing('paymentBreakdown')
+            ->missing('chartData')
+            ->where('pendingWork.consultationQueue', [])
+            ->where('pendingWork.vitalsPending', [])
+            ->where('pendingWork.pharmacyQueue', [])
+            ->where('pendingWork.medicineRequests', [])
+            ->where('pendingWork.courierParcels', [])
+            ->where('pendingWork.followUpsDueToday', [])
+            ->where('pendingWork.lowStockMedicines', [])
         );
 
-    // Clinical staff with manage patients sees accurate growth (100.0 when prior week revenue is 0 and today > 0, never hardcoded 12.4)
-    $staff = User::factory()->create();
+    // Admin with manage patients sees accurate growth (100.0 when prior week revenue is 0 and today > 0, never hardcoded 12.4)
+    $admin = User::factory()->create();
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
 
-    $this->actingAs($staff)
+    $this->actingAs($admin)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -573,7 +561,7 @@ test('medicine inventory, categories, and sizes routes require manage patients p
     // When both current and prior week revenue are 0, growth is 0 (not hardcoded 12.4)
     Appointment::query()->delete();
 
-    $this->actingAs($staff)
+    $this->actingAs($admin)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page

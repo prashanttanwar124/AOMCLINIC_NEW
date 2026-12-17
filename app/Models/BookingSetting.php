@@ -5,8 +5,10 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -22,6 +24,11 @@ use Illuminate\Support\Str;
     'closed_days',
     'notice_enabled',
     'notice_text',
+    'completed_appointment_delete_pin',
+    'completed_appointment_delete_pin_date',
+])]
+#[Hidden([
+    'completed_appointment_delete_pin',
 ])]
 class BookingSetting extends Model
 {
@@ -69,6 +76,7 @@ class BookingSetting extends Model
             'clinic_closures' => 'array',
             'closed_days' => 'array',
             'notice_enabled' => 'boolean',
+            'completed_appointment_delete_pin_date' => 'date',
         ];
     }
 
@@ -295,5 +303,89 @@ class BookingSetting extends Model
             : self::clinicNow();
 
         return $reference->greaterThanOrEqualTo($this->sessionStartAt($date, $slot));
+    }
+
+    /**
+     * Generate a cryptographically random 4-digit numeric PIN.
+     */
+    public static function generateFourDigitPin(?string $avoid = null): string
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $pin = (string) random_int(1000, 9999);
+
+            if ($avoid === null || $pin !== $avoid) {
+                return $pin;
+            }
+        }
+
+        return (string) random_int(1000, 9999);
+    }
+
+    /**
+     * Ensure booking settings has an active 4-digit delete PIN generated for today (IST).
+     */
+    public static function ensureTodayDeletePin(): self
+    {
+        $today = self::clinicToday()->toDateString();
+
+        return DB::transaction(function () use ($today): self {
+            $settings = static::query()->latest('id')->lockForUpdate()->first();
+
+            if (! $settings) {
+                $settings = new self;
+            }
+
+            $currentPin = (string) ($settings->completed_appointment_delete_pin ?? '');
+            $generatedDate = $settings->completed_appointment_delete_pin_date?->toDateString();
+
+            if (preg_match('/^\d{4}$/', $currentPin) !== 1 || $generatedDate !== $today) {
+                $settings->completed_appointment_delete_pin = self::generateFourDigitPin($currentPin !== '' ? $currentPin : null);
+                $settings->completed_appointment_delete_pin_date = $today;
+                $settings->save();
+            }
+
+            return $settings;
+        });
+    }
+
+    /**
+     * Rotate and persist a fresh 4-digit delete PIN for today (IST).
+     */
+    public static function rotateDeletePin(): self
+    {
+        $today = self::clinicToday()->toDateString();
+
+        return DB::transaction(function () use ($today): self {
+            $settings = static::query()->latest('id')->lockForUpdate()->first() ?? new self;
+            $previousPin = is_string($settings->completed_appointment_delete_pin)
+                ? $settings->completed_appointment_delete_pin
+                : null;
+
+            $settings->completed_appointment_delete_pin = self::generateFourDigitPin($previousPin);
+            $settings->completed_appointment_delete_pin_date = $today;
+            $settings->save();
+
+            return $settings;
+        });
+    }
+
+    /**
+     * Verify a candidate 4-digit PIN against today's active completed-appointment delete PIN.
+     */
+    public static function verifyDeletePin(?string $candidate): bool
+    {
+        $normalized = trim((string) ($candidate ?? ''));
+
+        if (preg_match('/^\d{4}$/', $normalized) !== 1) {
+            return false;
+        }
+
+        $expected = (string) (self::ensureTodayDeletePin()->completed_appointment_delete_pin ?? '');
+
+        if (preg_match('/^\d{4}$/', $expected) !== 1) {
+            return false;
+        }
+
+        return hash_equals($expected, $normalized);
     }
 }

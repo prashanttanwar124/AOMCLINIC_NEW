@@ -5,7 +5,6 @@ export type User = {
     phone?: string | null;
     avatar?: string;
     email_verified_at: string | null;
-    two_factor_enabled?: boolean;
     created_at: string;
     updated_at: string;
     [key: string]: unknown;
@@ -16,12 +15,7 @@ export type Auth = {
     patient: User | null;
     staff: User | null;
     user: User | null;
+    isAdmin?: boolean;
     roles?: string[];
     permissions?: string[];
-};
-
-export type TwoFactorConfigContent = {
-    title: string;
-    description: string;
-    buttonText: string;
 };

@@ -250,7 +250,13 @@ test('booking desk, appointments, and patients pages expose rubricChartsCount', 
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/Booking')
             ->where('appointments.0.rubricChartsCount', 2)
-            ->where('appointments.0.history.0.rubricChartsCount', 2));
+            ->missing('appointments.0.history'));
+
+    $this->actingAs($user)
+        ->getJson(route('admin.appointments.details', $appointment))
+        ->assertOk()
+        ->assertJsonPath('appointment.rubricChartsCount', 2)
+        ->assertJsonPath('appointment.history.0.rubricChartsCount', 2);
 
     $this->actingAs($user)
         ->get(route('admin.appointments'))

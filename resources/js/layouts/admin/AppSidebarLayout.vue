@@ -96,6 +96,13 @@ const canManageStaff = computed(
         permissions.value.includes('manage staff') ||
         roles.value.includes('admin'),
 );
+const canManageBookingSettings = computed(
+    () =>
+        permissions.value.includes('manage patients') ||
+        permissions.value.includes('manage staff') ||
+        roles.value.includes('admin') ||
+        Boolean(page.props.auth.isAdmin),
+);
 const canAccessIntercom = computed(
     () =>
         Boolean(user.value) && permissions.value.includes('access admin panel'),
@@ -111,6 +118,41 @@ type SidebarMenuGroup = {
     label: string;
     items: SidebarMenuItem[];
 };
+
+const administrationItems = computed<SidebarMenuItem[]>(() => [
+    ...(canManageStaff.value
+        ? [
+              {
+                  label: 'Users',
+                  icon: UserCog,
+                  href: users().url,
+              },
+              {
+                  label: 'Roles & Permissions',
+                  icon: KeyRound,
+                  href: rolesRoute().url,
+              },
+          ]
+        : []),
+    ...(canManageBookingSettings.value
+        ? [
+              {
+                  label: 'Booking Settings',
+                  icon: CalendarCog,
+                  href: bookingSettings().url,
+              },
+          ]
+        : []),
+    ...(canManageStaff.value
+        ? [
+              {
+                  label: 'Clinic Settings',
+                  icon: Hospital,
+                  href: clinicSettings().url,
+              },
+          ]
+        : []),
+]);
 
 const menuItems = computed<SidebarMenuGroup[]>(() => [
     {
@@ -203,32 +245,11 @@ const menuItems = computed<SidebarMenuGroup[]>(() => [
             },
         ],
     },
-    ...(canManageStaff.value
+    ...(administrationItems.value.length > 0
         ? [
               {
                   label: 'Administration',
-                  items: [
-                      {
-                          label: 'Users',
-                          icon: UserCog,
-                          href: users().url,
-                      },
-                      {
-                          label: 'Roles & Permissions',
-                          icon: KeyRound,
-                          href: rolesRoute().url,
-                      },
-                      {
-                          label: 'Booking Settings',
-                          icon: CalendarCog,
-                          href: bookingSettings().url,
-                      },
-                      {
-                          label: 'Clinic Settings',
-                          icon: Hospital,
-                          href: clinicSettings().url,
-                      },
-                  ],
+                  items: administrationItems.value,
               },
           ]
         : []),

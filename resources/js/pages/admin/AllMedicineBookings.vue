@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { echo, echoIsConfigured } from '@laravel/echo-vue';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
@@ -59,8 +59,8 @@ type BookingsSummary = {
     dispatched: number;
     completed: number;
     cancelled: number;
-    revenue: number;
-    pending_balance?: number;
+    revenue: number | null;
+    pending_balance?: number | null;
     pending_balance_count?: number;
 };
 
@@ -468,6 +468,9 @@ const printReceipt = (id: number): void => {
     window.open(receiptAction(id).url, '_blank');
 };
 
+const page = usePage();
+const isAdmin = computed<boolean>(() => Boolean(page.props.auth?.isAdmin));
+
 const reportDialogVisible = ref(false);
 
 const activeReportFilterLabels = computed<string[]>(() => {
@@ -582,6 +585,7 @@ onBeforeUnmount(() => {
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
                 <Button
+                    v-if="isAdmin"
                     label="Print / PDF Report"
                     icon="pi pi-print"
                     severity="secondary"
@@ -713,26 +717,47 @@ onBeforeUnmount(() => {
                     <i class="pi pi-check-circle"></i>
                 </div>
                 <div class="summary-card__content">
-                    <span class="summary-card__label"
-                        >Completed &amp; Billed</span
-                    >
+                    <span class="summary-card__label">{{
+                        isAdmin ? 'Completed & Billed' : 'Completed'
+                    }}</span>
                     <strong class="summary-card__value">{{
                         summary.completed
                     }}</strong>
                     <span class="summary-card__sub">
-                        Collected: {{ formatCurrency(summary.revenue) }}
-                        <template v-if="(summary.pending_balance ?? 0) > 0">
-                            ·
+                        <template v-if="isAdmin">
+                            <template v-if="summary.revenue !== null">
+                                Collected: {{ formatCurrency(summary.revenue) }}
+                            </template>
+                            <template v-if="(summary.pending_balance ?? 0) > 0">
+                                <template v-if="summary.revenue !== null">
+                                    ·
+                                </template>
+                                <span
+                                    class="summary-due-link"
+                                    @click.stop="toggleBalanceFilter"
+                                >
+                                    Due:
+                                    {{
+                                        formatCurrency(
+                                            summary.pending_balance ?? 0,
+                                        )
+                                    }}
+                                    ({{ summary.pending_balance_count ?? 0 }})
+                                </span>
+                            </template>
+                        </template>
+                        <template v-else>
                             <span
+                                v-if="(summary.pending_balance_count ?? 0) > 0"
                                 class="summary-due-link"
                                 @click.stop="toggleBalanceFilter"
                             >
-                                Due:
-                                {{
-                                    formatCurrency(summary.pending_balance ?? 0)
-                                }}
-                                ({{ summary.pending_balance_count ?? 0 }})
+                                {{ summary.pending_balance_count ?? 0 }} pending
+                                balance order(s)
                             </span>
+                            <template v-else>
+                                Click to filter completed orders
+                            </template>
                         </template>
                     </span>
                 </div>
@@ -1539,6 +1564,7 @@ onBeforeUnmount(() => {
         />
 
         <EarningsReportDialog
+            v-if="isAdmin"
             v-model:visible="reportDialogVisible"
             report-title="Medicine Bookings Earnings Report (Print / PDF)"
             report-subtitle="Choose a From–To date range and optional fulfillment mode to print or save a PDF earnings report."

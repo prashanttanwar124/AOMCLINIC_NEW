@@ -6,6 +6,7 @@ use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 
 test('authenticated staff can view the patients registry with dependents and appointment history', function () {
     $user = User::factory()->create();
@@ -77,6 +78,7 @@ test('authenticated staff can search the appointments ledger by patient name', f
 
 test('authenticated staff can filter the appointments ledger by date range, date preset, status, session, visit type, payment mode, and pharmacy status', function () {
     $user = User::factory()->create();
+    $user->assignRole(Role::findOrCreate('admin', 'web'));
 
     $patientA = Patient::factory()->create(['name' => 'Aarav Mehta']);
     $patientB = Patient::factory()->create(['name' => 'Nisha Kapoor']);

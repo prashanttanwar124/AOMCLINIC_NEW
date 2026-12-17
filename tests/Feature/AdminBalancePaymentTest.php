@@ -570,8 +570,11 @@ test('dashboard, all appointments, and all medicine bookings separate collected 
         'payment_status' => 'waived',
     ]);
 
-    // All Appointments summary: revenue = 600, pending_balance = 600, pending_balance_count = 2
-    $this->actingAs($staff)
+    // All Appointments summary (Admin): revenue = 600, pending_balance = 600, pending_balance_count = 2
+    $admin = User::factory()->create();
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $this->actingAs($admin)
         ->get(route('admin.appointments', ['date_preset' => 'today']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -590,8 +593,8 @@ test('dashboard, all appointments, and all medicine bookings separate collected 
             ->has('appointments.data', 2)
         );
 
-    // Dashboard separates collected revenue (600) from pending balance (600 across 2 bills)
-    $this->actingAs($staff)
+    // Admin Dashboard separates collected revenue (600) from pending balance (600 across 2 bills)
+    $this->actingAs($admin)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -620,7 +623,7 @@ test('dashboard, all appointments, and all medicine bookings separate collected 
         'payment_status' => MedicineBooking::PAYMENT_STATUS_PARTIAL,
     ]);
 
-    $this->actingAs($staff)
+    $this->actingAs($admin)
         ->get(route('admin.medicine-bookings.all', ['date_preset' => 'all']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -727,8 +730,11 @@ test('all appointments defaults to last 30 days and skips full-DB revenue summin
         'payment_status' => 'unpaid',
     ]);
 
-    // Default visit scopes to last 30 days
-    $this->actingAs($staff)
+    // Default visit scopes to last 30 days (Admin sees collected revenue)
+    $admin = User::factory()->create();
+    $admin->assignRole(Role::findOrCreate('admin', 'web'));
+
+    $this->actingAs($admin)
         ->get(route('admin.appointments'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -739,7 +745,7 @@ test('all appointments defaults to last 30 days and skips full-DB revenue summin
         );
 
     // Explicit All Dates skips full-DB revenue sum (returns null) while keeping live pending balance
-    $this->actingAs($staff)
+    $this->actingAs($admin)
         ->get(route('admin.appointments', ['date_preset' => 'all']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page

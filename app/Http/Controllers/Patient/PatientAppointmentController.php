@@ -34,6 +34,18 @@ class PatientAppointmentController extends Controller
         $visiblePatientIds = $this->visiblePatientIds($patient);
 
         $upcomingAppointments = Appointment::query()
+            ->select([
+                'id',
+                'patient_id',
+                'appointment_date',
+                'appointment_number',
+                'appointment_order',
+                'slot',
+                'status',
+                'appointment_type',
+                'purpose_of_appointment',
+                'created_at',
+            ])
             ->with('patient:id,name')
             ->whereIn('patient_id', $visiblePatientIds)
             ->dateFrom(BookingSetting::clinicToday())
@@ -70,6 +82,15 @@ class PatientAppointmentController extends Controller
             ->values();
 
         $pastAppointments = Appointment::query()
+            ->select([
+                'id',
+                'patient_id',
+                'appointment_date',
+                'slot',
+                'status',
+                'appointment_type',
+                'purpose_of_appointment',
+            ])
             ->with('patient:id,name')
             ->whereIn('patient_id', $visiblePatientIds)
             ->whereIn('status', ['complete', 'Complete'])

@@ -5,6 +5,7 @@ use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\CourierParcel;
 use App\Models\Medicine;
+use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use App\Models\Size;
@@ -418,4 +419,79 @@ test('medicine history endpoint returns all appointments and courier parcels chr
         ->assertOk();
 
     expect($todayAppointment->fresh()->parsedMedicines())->toHaveCount(2);
+});
+
+test('medicine history and medicine booking clinical history prominently expose chief complaint everywhere', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    $appointmentWithDiagnosisAndComplaint = Appointment::create([
+        'patient_id' => $patient->id,
+        'appointment_date' => now()->subDays(5)->toDateString(),
+        'appointment_order' => 1,
+        'appointment_number' => '1',
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_type' => 'Follow Up',
+        'status' => 'complete',
+        'purpose_of_appointment' => 'Routine follow-up',
+        'chief_complaint' => 'Severe migraine on left side',
+        'present_complaint' => 'Pain worse in afternoon',
+        'diagnosis' => 'Chronic Migraine',
+    ]);
+
+    $complaintOnlyParcel = CourierParcel::create([
+        'patient_id' => $patient->id,
+        'parcel_status' => 'order_received',
+        'parcel_date' => now()->subDays(3)->toDateString(),
+        'amount' => 300,
+        'payment_status' => 'pending',
+        'complaints' => 'Knee pain flaring up',
+    ]);
+
+    $completedComplaintBooking = MedicineBooking::factory()->completed()->create([
+        'patient_id' => $patient->id,
+        'medicines' => [],
+        'days_prescription' => null,
+        'medication_instructions' => null,
+        'staff_notes' => null,
+        'complaints' => 'Acidity after dinner',
+        'fulfilled_at' => now()->subDay(),
+    ]);
+
+    $activeBooking = MedicineBooking::factory()->create([
+        'patient_id' => $patient->id,
+        'status' => MedicineBooking::STATUS_PENDING,
+        'complaints' => 'Follow up request',
+    ]);
+
+    $historyResponse = $this->actingAs($user)
+        ->getJson(route('admin.patients.medicine-history', $patient))
+        ->assertSuccessful();
+
+    $entriesByKey = collect($historyResponse->json('entries'))->keyBy('key');
+
+    expect($entriesByKey->has("appointment-{$appointmentWithDiagnosisAndComplaint->id}"))->toBeTrue()
+        ->and($entriesByKey->get("appointment-{$appointmentWithDiagnosisAndComplaint->id}")['complaints'])->toBe('Severe migraine on left side')
+        ->and($entriesByKey->get("appointment-{$appointmentWithDiagnosisAndComplaint->id}")['diagnosis'])->toBe('Chronic Migraine')
+        ->and($entriesByKey->has("parcel-{$complaintOnlyParcel->id}"))->toBeTrue()
+        ->and($entriesByKey->get("parcel-{$complaintOnlyParcel->id}")['complaints'])->toBe('Knee pain flaring up')
+        ->and($entriesByKey->has("medicine-booking-{$completedComplaintBooking->id}"))->toBeTrue()
+        ->and($entriesByKey->get("medicine-booking-{$completedComplaintBooking->id}")['complaints'])->toBe('Acidity after dinner');
+
+    $detailsResponse = $this->actingAs($user)
+        ->getJson(route('admin.medicine-bookings.details', $activeBooking))
+        ->assertSuccessful();
+
+    $clinicalByKey = collect($detailsResponse->json('patientHistory'))->keyBy('key');
+    $appointmentHistory = $clinicalByKey->get("appointment-{$appointmentWithDiagnosisAndComplaint->id}");
+
+    expect($appointmentHistory)->not->toBeNull()
+        ->and($appointmentHistory['complaints'][0])->toMatchArray([
+            'label' => 'Chief Complaint',
+            'text' => 'Severe migraine on left side',
+        ])
+        ->and($appointmentHistory['complaints'][1])->toMatchArray([
+            'label' => 'Reason',
+            'text' => 'Routine follow-up',
+        ]);
 });

@@ -13,6 +13,7 @@ use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
 use App\Models\MissedAppointment;
 use App\Models\Patient;
+use App\Services\AppointmentDetailsService;
 use App\Services\BalancePaymentService;
 use App\Services\MedicineBookingService;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,7 @@ class CurrentAppointmentController extends Controller
     public function __construct(
         private readonly MedicineBookingService $medicineBookingService,
         private readonly BalancePaymentService $balancePaymentService,
+        private readonly AppointmentDetailsService $appointmentDetailsService,
     ) {}
 
     /**
@@ -49,9 +51,6 @@ class CurrentAppointmentController extends Controller
             ->with([
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address,no_show_flagged,booking_blocked',
                 'patient.parent:id,phone,country_calling_code,city,address',
-                'patient.appointments' => fn ($query) => $query->withCount('rubricCharts'),
-                'patient.appointments.vital',
-                'vital',
             ])
             ->withCount('rubricCharts')
             ->onDate($selectedDate)
@@ -70,6 +69,7 @@ class CurrentAppointmentController extends Controller
         $patientIds = $appointments->pluck('patient_id')->filter()->unique()->values()->all();
 
         $balanceTotals = $this->balancePaymentService->patientBalanceTotals($patientIds);
+        $priorStatsByPatient = $this->appointmentDetailsService->priorVisitStatsByPatient($patientIds);
 
         $missedCounts = $patientIds !== []
             ? MissedAppointment::query()
@@ -82,15 +82,18 @@ class CurrentAppointmentController extends Controller
             : [];
 
         $appointmentPayload = $appointments
-            ->map(function (Appointment $appointment) use ($currentAppointmentIds, $balanceTotals, $missedCounts): array {
+            ->map(function (Appointment $appointment) use ($currentAppointmentIds, $balanceTotals, $missedCounts, $priorStatsByPatient): array {
                 $patientBalance = $appointment->patient_id !== null
                     ? ($balanceTotals[(int) $appointment->patient_id] ?? null)
                     : null;
                 $missedCount = $appointment->patient_id !== null
                     ? ($missedCounts[(int) $appointment->patient_id] ?? 0)
                     : 0;
+                $priorStats = $appointment->patient_id !== null
+                    ? ($priorStatsByPatient[(int) $appointment->patient_id] ?? null)
+                    : null;
 
-                return $this->transformAppointment($appointment, $currentAppointmentIds, $patientBalance, $missedCount);
+                return $this->transformAppointment($appointment, $currentAppointmentIds, $patientBalance, $missedCount, $priorStats);
             })
             ->values();
 
@@ -354,7 +357,8 @@ class CurrentAppointmentController extends Controller
     }
 
     /**
-     * Build a UI-focused payload for the booking desk.
+     * Build a lightweight queue card payload for the booking desk.
+     * Full clinical details, vitals, and past-visit history are lazy-loaded when opening a case.
      *
      * @param  array<string, int|null>  $currentAppointmentIds
      * @param  array{total_due: float, due_count: int}|null  $patientBalance
@@ -365,104 +369,29 @@ class CurrentAppointmentController extends Controller
         array $currentAppointmentIds,
         ?array $patientBalance = null,
         int $missedAppointmentsCount = 0,
+        ?object $priorStats = null,
     ): array {
         $patient = $appointment->patient;
         $age = $patient?->date_of_birth?->age;
         $phone = $patient?->effectivePhone();
         $session = Appointment::sessionLabelForSlot($appointment->slot);
         $queueStatus = match (true) {
-            Str::lower((string) $appointment->status) === 'complete' => 'complete',
-            $appointment->on_hold => 'on_hold',
+            $appointment->isCompleted() => 'complete',
+            (bool) $appointment->on_hold => 'on_hold',
             $appointment->id === ($currentAppointmentIds[$session] ?? null) => 'running',
             default => 'pending',
         };
 
-        $patientAppointments = $patient?->appointments ?? collect();
-        $isNewPatient = $appointment->isFirstTimeVisit();
-
-        $patientAppointments = $patientAppointments
-            ->sortByDesc(fn (Appointment $apt): array => [
-                $apt->id === $appointment->id ? 1 : 0,
-                $apt->appointment_date?->toDateString() ?? '',
-                $apt->id,
-            ])
-            ->take(15)
-            ->values();
-
-        $history = $patientAppointments->map(fn (Appointment $apt): array => [
-            'id' => $apt->id,
-            'appointmentDate' => $apt->appointment_date?->toDateString(),
-            'appointmentDateLabel' => $apt->appointment_date?->format('d M Y'),
-            'appointmentType' => $apt->setRelation('patient', $patient)->displayAppointmentType(),
-            'session' => Appointment::sessionLabelForSlot($apt->slot),
-            'status' => $apt->status,
-            'rubricChartsCount' => (int) ($apt->rubric_charts_count ?? 0),
-            'editable' => [
-                'purpose_of_appointment' => $apt->purpose_of_appointment,
-                'chief_complaint' => $apt->chief_complaint,
-                'present_complaint' => $apt->present_complaint,
-                'associated_complaint' => $apt->associated_complaint,
-                'past_history' => $apt->past_history,
-                'family_history_father_side' => $apt->family_history_father_side,
-                'family_history_mother_side' => $apt->family_history_mother_side,
-                'history_of_vaccination' => $apt->history_of_vaccination,
-                'addiction' => $apt->addiction,
-                'diet' => $apt->diet,
-                'occupation' => $apt->occupation,
-                'number_of_children' => $apt->number_of_children,
-                'medicine_taking' => $apt->medicine_taking,
-                'appetite' => $apt->appetite,
-                'thirst' => $apt->thirst,
-                'sleep' => $apt->sleep,
-                'urine' => $apt->urine,
-                'stool' => $apt->stool,
-                'pysical_examination' => $apt->pysical_examination,
-                'as_a_person' => $apt->as_a_person,
-                'nature_of_person' => $apt->nature_of_person,
-                'anxiety' => $apt->anxiety,
-                'fear' => $apt->fear,
-                'nature' => $apt->nature,
-                'dreams' => $apt->dreams,
-                'desire' => $apt->desire,
-                'craving' => $apt->craving,
-                'diagnosis' => $apt->diagnosis,
-                'treatment' => $apt->treatment,
-                'medication_instructions' => $apt->medication_instructions,
-                'staff_notes' => $apt->staff_notes,
-                'follow_up_day' => $apt->follow_up_day?->toDateString(),
-                'follow_up_reminder_blocked' => (bool) $apt->follow_up_reminder_blocked,
-                'days_prescription' => $apt->days_prescription,
-                'amount' => $apt->amount,
-                'medicines' => $apt->parsedMedicines(),
-                'temperature' => $apt->vital?->temperature ?? '',
-                'weight' => $apt->vital?->weight ?? '',
-                'blood_pressure' => $apt->vital?->blood_pressure ?? '',
-                'pulse_rate' => $apt->vital?->pulse_rate ?? '',
-                'spo2' => $apt->vital?->spo2 ?? '',
-                'medical_history' => $apt->vital?->medical_history ?? [],
-                'medical_history_other' => $apt->vital?->medical_history_other ?? '',
-                'notes' => $apt->vital?->notes ?? '',
-            ],
-            'vitals' => $apt->vital ? [
-                'temperature' => $apt->vital->temperature,
-                'weight' => $apt->vital->weight,
-                'blood_pressure' => $apt->vital->blood_pressure,
-                'pulse_rate' => $apt->vital->pulse_rate,
-                'spo2' => $apt->vital->spo2,
-                'medical_history' => $apt->vital->medical_history ?? [],
-                'medical_history_other' => $apt->vital->medical_history_other,
-                'notes' => $apt->vital->notes,
-            ] : null,
-        ])->all();
+        $isNewPatient = $this->appointmentDetailsService->isFirstTimeVisitFromStats($appointment, $priorStats);
+        $appointmentType = $this->appointmentDetailsService->displayAppointmentTypeFromStats($appointment, $priorStats);
 
         return [
             'id' => $appointment->id,
             'rubricChartsCount' => (int) ($appointment->rubric_charts_count ?? 0),
-            'history' => $history,
             'appointmentDate' => $appointment->appointment_date?->toDateString(),
             'appointmentNumber' => $appointment->appointment_number,
             'appointmentSequence' => (int) $appointment->appointment_order,
-            'appointmentType' => $appointment->displayAppointmentType(),
+            'appointmentType' => $appointmentType,
             'isNewPatient' => $isNewPatient,
             'amount' => $appointment->amount,
             'paidAmount' => $appointment->collectedAmount(),
@@ -487,103 +416,11 @@ class CurrentAppointmentController extends Controller
             'city' => $patient?->effectiveCity(),
             'address' => $patient?->effectiveAddress(),
             'session' => $session,
-            'onHold' => $appointment->on_hold,
+            'onHold' => (bool) $appointment->on_hold,
             'holdOrder' => $appointment->hold_order,
             'queueStatus' => $queueStatus,
             'status' => $appointment->status,
             'reasonForVisit' => $appointment->purpose_of_appointment,
-            'details' => [
-                'associatedComplaint' => $appointment->associated_complaint,
-                'chiefComplaint' => $appointment->chief_complaint,
-                'presentingComplaint' => $appointment->present_complaint,
-                'medicalHistory' => $appointment->past_history,
-                'paternalFamilyHistory' => $appointment->family_history_father_side,
-                'maternalFamilyHistory' => $appointment->family_history_mother_side,
-                'vaccinationHistory' => $appointment->history_of_vaccination,
-                'addictionHistory' => $appointment->addiction,
-                'dietaryHabits' => $appointment->diet,
-                'occupation' => $appointment->occupation,
-                'childrenCount' => is_numeric($appointment->number_of_children)
-                    ? (int) $appointment->number_of_children
-                    : null,
-                'currentMedications' => $appointment->medicine_taking,
-                'appetite' => $appointment->appetite,
-                'thirst' => $appointment->thirst,
-                'sleepPattern' => $appointment->sleep,
-                'urination' => $appointment->urine,
-                'bowelMovements' => $appointment->stool,
-                'physicalExamination' => $appointment->pysical_examination,
-                'personalityNotes' => $appointment->as_a_person,
-                'temperament' => $appointment->nature_of_person,
-                'anxietyNotes' => $appointment->anxiety,
-                'fearNotes' => $appointment->fear,
-                'generalNature' => $appointment->nature,
-                'dreamNotes' => $appointment->dreams,
-                'desires' => $appointment->desire,
-                'cravings' => $appointment->craving,
-                'followUpDate' => $this->formatDate($appointment->follow_up_day),
-                'prescriptionDays' => $appointment->days_prescription,
-                'medicationInstructions' => $appointment->medication_instructions,
-                'staffNotes' => $appointment->staff_notes,
-                'diagnosisNotes' => $appointment->diagnosis,
-                'treatmentNotes' => $appointment->treatment,
-                'vitals' => $appointment->vital ? [
-                    'temperature' => $appointment->vital->temperature,
-                    'weight' => $appointment->vital->weight,
-                    'blood_pressure' => $appointment->vital->blood_pressure,
-                    'pulse_rate' => $appointment->vital->pulse_rate,
-                    'spo2' => $appointment->vital->spo2,
-                    'medical_history' => $appointment->vital->medical_history ?? [],
-                    'medical_history_other' => $appointment->vital->medical_history_other,
-                    'notes' => $appointment->vital->notes,
-                ] : null,
-            ],
-            'editable' => [
-                'purpose_of_appointment' => $appointment->purpose_of_appointment,
-                'chief_complaint' => $appointment->chief_complaint,
-                'present_complaint' => $appointment->present_complaint,
-                'associated_complaint' => $appointment->associated_complaint,
-                'past_history' => $appointment->past_history,
-                'family_history_father_side' => $appointment->family_history_father_side,
-                'family_history_mother_side' => $appointment->family_history_mother_side,
-                'history_of_vaccination' => $appointment->history_of_vaccination,
-                'addiction' => $appointment->addiction,
-                'diet' => $appointment->diet,
-                'occupation' => $appointment->occupation,
-                'number_of_children' => $appointment->number_of_children,
-                'medicine_taking' => $appointment->medicine_taking,
-                'appetite' => $appointment->appetite,
-                'thirst' => $appointment->thirst,
-                'sleep' => $appointment->sleep,
-                'urine' => $appointment->urine,
-                'stool' => $appointment->stool,
-                'pysical_examination' => $appointment->pysical_examination,
-                'as_a_person' => $appointment->as_a_person,
-                'nature_of_person' => $appointment->nature_of_person,
-                'anxiety' => $appointment->anxiety,
-                'fear' => $appointment->fear,
-                'nature' => $appointment->nature,
-                'dreams' => $appointment->dreams,
-                'desire' => $appointment->desire,
-                'craving' => $appointment->craving,
-                'diagnosis' => $appointment->diagnosis,
-                'treatment' => $appointment->treatment,
-                'medication_instructions' => $appointment->medication_instructions,
-                'staff_notes' => $appointment->staff_notes,
-                'follow_up_day' => $appointment->follow_up_day?->toDateString(),
-                'follow_up_reminder_blocked' => (bool) $appointment->follow_up_reminder_blocked,
-                'days_prescription' => $appointment->days_prescription,
-                'amount' => $appointment->amount,
-                'medicines' => $appointment->parsedMedicines(),
-                'temperature' => $appointment->vital?->temperature ?? '',
-                'weight' => $appointment->vital?->weight ?? '',
-                'blood_pressure' => $appointment->vital?->blood_pressure ?? '',
-                'pulse_rate' => $appointment->vital?->pulse_rate ?? '',
-                'spo2' => $appointment->vital?->spo2 ?? '',
-                'medical_history' => $appointment->vital?->medical_history ?? [],
-                'medical_history_other' => $appointment->vital?->medical_history_other ?? '',
-                'notes' => $appointment->vital?->notes ?? '',
-            ],
         ];
     }
 

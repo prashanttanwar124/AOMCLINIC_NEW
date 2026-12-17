@@ -439,8 +439,8 @@ class MedicineBookingService
                     : null;
 
                 $complaintsList = collect([
-                    'Reason' => $apt->purpose_of_appointment,
                     'Chief Complaint' => $apt->chief_complaint,
+                    'Reason' => $apt->purpose_of_appointment,
                     'Present Complaint' => $apt->present_complaint,
                     'Associated Complaint' => $apt->associated_complaint,
                     'Past History' => $apt->past_history,

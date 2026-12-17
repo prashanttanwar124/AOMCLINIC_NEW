@@ -6,6 +6,7 @@ use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\BookingSetting;
 use App\Models\ClinicClosureHistory;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -20,9 +21,13 @@ class BookingSettingController extends Controller
     /**
      * Display the booking settings page.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $settings = BookingSetting::current();
+        $user = $request->user();
+        $isAdmin = $user instanceof User && $user->isAdmin();
+        $settings = $isAdmin
+            ? BookingSetting::ensureTodayDeletePin()
+            : BookingSetting::current();
         $today = BookingSetting::clinicToday()->toDateString();
 
         $closureHistory = ClinicClosureHistory::query()
@@ -96,6 +101,11 @@ class BookingSettingController extends Controller
                 'notice_text' => $settings->notice_text,
             ],
             'closureHistory' => $closureHistory,
+            'completedDeletePin' => $isAdmin ? [
+                'pin' => $settings->completed_appointment_delete_pin,
+                'generatedDate' => $settings->completed_appointment_delete_pin_date?->toDateString(),
+                'generatedDateLabel' => $settings->completed_appointment_delete_pin_date?->format('d M Y'),
+            ] : null,
         ]);
     }
 
@@ -217,6 +227,21 @@ class BookingSettingController extends Controller
         return redirect()->back()->with('toast', [
             'type' => 'success',
             'message' => 'Booking settings updated successfully.',
+        ]);
+    }
+
+    /**
+     * Manually regenerate the daily 4-digit PIN for deleting completed appointments (Admin only).
+     */
+    public function regenerateDeletePin(Request $request): RedirectResponse
+    {
+        abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
+
+        BookingSetting::rotateDeletePin();
+
+        return redirect()->back()->with('toast', [
+            'type' => 'success',
+            'message' => 'A new 4-digit completed appointment delete PIN has been generated.',
         ]);
     }
 

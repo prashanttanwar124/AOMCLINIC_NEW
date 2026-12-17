@@ -196,6 +196,7 @@ class MedicineBookingController extends Controller
 
         $pendingBalance = MedicineBooking::pendingBalanceSummaryForQuery($baseQuery);
 
+        $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
         $summary = [
             'total' => (clone $baseQuery)->count(),
             'today' => MedicineBooking::whereBetween('created_at', [$todayStart, $todayEnd])->count(),
@@ -204,8 +205,8 @@ class MedicineBookingController extends Controller
             'dispatched' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_DISPATCHED)->count(),
             'completed' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_COMPLETED)->count(),
             'cancelled' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_CANCELLED)->count(),
-            'revenue' => MedicineBooking::collectedRevenueForQuery($baseQuery),
-            'pending_balance' => $pendingBalance['amount'],
+            'revenue' => $isAdmin ? MedicineBooking::collectedRevenueForQuery($baseQuery) : null,
+            'pending_balance' => $isAdmin ? $pendingBalance['amount'] : null,
             'pending_balance_count' => $pendingBalance['count'],
         ];
 
@@ -266,6 +267,8 @@ class MedicineBookingController extends Controller
      */
     public function report(Request $request, EarningsReportService $reportService): Response
     {
+        abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
+
         return Inertia::render('admin/reports/EarningsReport', [
             'report' => $reportService->medicineBookingsReport($request),
         ]);

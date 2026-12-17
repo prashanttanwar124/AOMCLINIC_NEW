@@ -19,12 +19,16 @@ use App\Http\Controllers\Admin\MedicineTrackingController;
 use App\Http\Controllers\Admin\MissedAppointmentController;
 use App\Http\Controllers\Admin\PatientController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\StaffTodoController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VitalsTrackingController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::post('dashboard/todos', [StaffTodoController::class, 'store'])->name('admin.dashboard.todos.store');
+    Route::patch('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'update'])->name('admin.dashboard.todos.update');
+    Route::delete('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'destroy'])->name('admin.dashboard.todos.destroy');
 
     Route::get('intercom/messages', [IntercomMessageController::class, 'index'])->name('admin.intercom.index');
     Route::post('intercom/messages', [IntercomMessageController::class, 'store'])->name('admin.intercom.store');
@@ -40,6 +44,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::get('appointments/book', [AppointmentBookingController::class, 'create'])->name('admin.appointments.book');
         Route::post('appointments/book', [AppointmentBookingController::class, 'store'])->name('admin.appointments.book.store');
         Route::get('appointments/report', [AppointmentController::class, 'report'])->name('admin.appointments.report');
+        Route::get('appointments/{appointment}/details', [AppointmentController::class, 'details'])->name('admin.appointments.details');
         Route::get('appointments/{appointment}/receipt', [AppointmentController::class, 'receipt'])->name('admin.appointments.receipt');
         Route::get('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'index'])->name('admin.appointments.rubric-charts.index');
         Route::post('appointments/{appointment}/rubric-charts', [AppointmentRubricChartController::class, 'store'])->name('admin.appointments.rubric-charts.store');
@@ -127,6 +132,12 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::delete('sizes/{size}', [MedicineController::class, 'destroySize'])->name('admin.sizes.destroy');
     });
 
+    Route::middleware(['permission:manage patients|manage staff'])->group(function () {
+        Route::get('booking-settings', [BookingSettingController::class, 'index'])->name('admin.booking-settings');
+        Route::patch('booking-settings', [BookingSettingController::class, 'update'])->name('admin.booking-settings.update');
+        Route::delete('booking-settings/closure-history/{clinicClosureHistory}', [BookingSettingController::class, 'destroyClosureHistory'])->name('admin.booking-settings.closure-history.destroy');
+    });
+
     Route::middleware(['permission:manage staff'])->group(function () {
         Route::get('users', [UserController::class, 'index'])->name('admin.users');
         Route::post('users', [UserController::class, 'store'])->name('admin.users.store');
@@ -138,9 +149,7 @@ Route::middleware(['auth', 'permission:access admin panel'])->group(function () 
         Route::patch('roles/{role}', [RoleController::class, 'update'])->name('admin.roles.update');
         Route::delete('roles/{role}', [RoleController::class, 'destroy'])->name('admin.roles.destroy');
 
-        Route::get('booking-settings', [BookingSettingController::class, 'index'])->name('admin.booking-settings');
-        Route::patch('booking-settings', [BookingSettingController::class, 'update'])->name('admin.booking-settings.update');
-        Route::delete('booking-settings/closure-history/{clinicClosureHistory}', [BookingSettingController::class, 'destroyClosureHistory'])->name('admin.booking-settings.closure-history.destroy');
+        Route::post('booking-settings/delete-pin/regenerate', [BookingSettingController::class, 'regenerateDeletePin'])->name('admin.booking-settings.delete-pin.regenerate');
 
         Route::get('clinic-settings', [ClinicSettingController::class, 'index'])->name('admin.clinic-settings');
         Route::post('clinic-settings', [ClinicSettingController::class, 'update'])->name('admin.clinic-settings.update');

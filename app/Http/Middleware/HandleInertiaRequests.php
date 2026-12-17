@@ -75,6 +75,7 @@ class HandleInertiaRequests extends Middleware
                 'patient' => $patientUser,
                 'staff' => $staffUser,
                 'user' => $activeUser,
+                'isAdmin' => ($staffUser instanceof User) ? $staffUser->isAdmin() : false,
                 'roles' => ($staffUser instanceof User) ? $staffUser->getRoleNames()->all() : [],
                 'permissions' => ($staffUser instanceof User) ? $staffUser->getAllPermissions()->pluck('name')->all() : [],
             ],

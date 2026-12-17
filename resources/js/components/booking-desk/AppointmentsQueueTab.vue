@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { computed, ref } from 'vue';
@@ -9,7 +7,8 @@ import type {
     AppointmentCard,
     DeskSession,
 } from '@/components/booking-desk/types';
-import { destroy as destroyAppointmentRoute } from '@/routes/admin/appointments';
+import type { DeleteAppointmentTarget } from '@/components/DeleteAppointmentDialog.vue';
+import DeleteAppointmentDialog from '@/components/DeleteAppointmentDialog.vue';
 
 const props = defineProps<{
     activeSession: DeskSession;
@@ -37,8 +36,7 @@ function formatDueCurrency(amount: number): string {
 
 const searchQuery = ref('');
 const deleteDialogVisible = ref(false);
-const deletingAppointment = ref<AppointmentCard | null>(null);
-const isDeleting = ref(false);
+const deletingAppointment = ref<DeleteAppointmentTarget | null>(null);
 
 const pendingMedicinePatientIdSet = computed(
     () => new Set<number>(props.pendingMedicinePatientIds),
@@ -104,31 +102,31 @@ const heldAppointments = computed<AppointmentCard[]>(() =>
                 matchesSearch(appointment),
         )
         .slice()
-        .sort((a, b) => (a.holdOrder ?? 0) - (b.holdOrder ?? 0)),
+        .sort(
+            (a, b) =>
+                a.appointmentSequence - b.appointmentSequence || a.id - b.id,
+        ),
 );
 
 function openDeleteDialog(appointment: AppointmentCard): void {
-    deletingAppointment.value = appointment;
+    deletingAppointment.value = {
+        id: appointment.id,
+        patientName: appointment.patientName,
+        session: appointment.session,
+        appointmentNumber:
+            appointment.appointmentNumber ??
+            formatToken(appointment.appointmentSequence),
+        appointmentDate: appointment.appointmentDate,
+        isCompleted:
+            appointment.queueStatus === 'complete' ||
+            appointment.status.trim().toLowerCase() === 'complete',
+    };
     deleteDialogVisible.value = true;
 }
 
-function confirmDelete(): void {
-    if (!deletingAppointment.value || isDeleting.value) {
-        return;
-    }
-
-    isDeleting.value = true;
-    router.delete(destroyAppointmentRoute(deletingAppointment.value.id).url, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('deleted');
-        },
-        onFinish: () => {
-            isDeleting.value = false;
-            deleteDialogVisible.value = false;
-            deletingAppointment.value = null;
-        },
-    });
+function handleAppointmentDeleted(): void {
+    deletingAppointment.value = null;
+    emit('deleted');
 }
 </script>
 
@@ -680,44 +678,11 @@ function confirmDelete(): void {
             </article>
         </div>
 
-        <Dialog
+        <DeleteAppointmentDialog
             v-model:visible="deleteDialogVisible"
-            modal
-            dismissable-mask
-            header="Delete Appointment"
-            :style="{ width: '420px', maxWidth: '95vw' }"
-        >
-            <p class="desk-delete-copy">
-                Are you sure you want to permanently delete
-                <strong>{{ deletingAppointment?.patientName }}</strong
-                >'s <strong>{{ deletingAppointment?.session }}</strong>
-                appointment (<strong>
-                    Token #{{ deletingAppointment?.appointmentNumber }} </strong
-                >)? This action cannot be undone.
-            </p>
-            <template #footer>
-                <div class="flex items-center justify-end gap-2">
-                    <Button
-                        type="button"
-                        label="Cancel"
-                        severity="secondary"
-                        outlined
-                        class="desk-btn"
-                        :disabled="isDeleting"
-                        @click="deleteDialogVisible = false"
-                    />
-                    <Button
-                        type="button"
-                        label="Delete Appointment"
-                        icon="pi pi-trash"
-                        severity="danger"
-                        class="desk-btn"
-                        :loading="isDeleting"
-                        @click="confirmDelete"
-                    />
-                </div>
-            </template>
-        </Dialog>
+            :appointment="deletingAppointment"
+            @deleted="handleAppointmentDeleted"
+        />
     </section>
 </template>
 

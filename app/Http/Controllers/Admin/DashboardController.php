@@ -11,7 +11,10 @@ use App\Models\MedicineStock;
 use App\Models\MissedAppointment;
 use App\Models\Patient;
 use App\Models\PaymentTransaction;
+use App\Models\StaffTodo;
+use App\Models\User;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,8 +33,13 @@ class DashboardController extends Controller
     public function __invoke(Request $request): Response
     {
         $today = BookingSetting::clinicToday();
+        $user = $request->user();
 
-        if (! $request->user()?->can('manage patients')) {
+        if (! $user instanceof User || ! $user->isAdmin()) {
+            return $this->renderStaffDashboard($user instanceof User ? $user : null, $today);
+        }
+
+        if (! $user->can('manage patients')) {
             return Inertia::render('admin/Dashboard', [
                 'referenceDate' => $today->toDateString(),
                 'referenceDateLabel' => $today->format('d M Y'),
@@ -652,6 +660,399 @@ class DashboardController extends Controller
             ],
             'lowStockMedicines' => $lowStockMedicines,
             'recentAppointments' => $recentAppointments,
+        ]);
+    }
+
+    /**
+     * Render the work-focused Staff Dashboard (zero revenue, payment, or financial metrics).
+     */
+    private function renderStaffDashboard(?User $user, CarbonInterface $today): Response
+    {
+        $canManagePatients = $user?->can('manage patients') ?? false;
+        $canManageStaff = $user?->can('manage staff') ?? false;
+        $todayIso = $today->toDateString();
+        $bookingSetting = BookingSetting::current();
+        $activeSession = $bookingSetting->activeSessionForTime();
+
+        $formatTimeRange = static function (?string $open, ?string $close): ?string {
+            if (! $open && ! $close) {
+                return null;
+            }
+
+            $openLabel = $open ? Carbon::parse($open)->format('g:i A') : null;
+            $closeLabel = $close ? Carbon::parse($close)->format('g:i A') : null;
+
+            return match (true) {
+                $openLabel !== null && $closeLabel !== null => "{$openLabel} – {$closeLabel}",
+                $openLabel !== null => "From {$openLabel}",
+                default => "Until {$closeLabel}",
+            };
+        };
+
+        $sessionTimings = [
+            'morning' => [
+                'hours' => $formatTimeRange($bookingSetting->morning_opening_time, $bookingSetting->morning_closing_time),
+                'closed' => $bookingSetting->isClosedOn($today, 'morning'),
+            ],
+            'evening' => [
+                'hours' => $formatTimeRange($bookingSetting->evening_opening_time, $bookingSetting->evening_closing_time),
+                'closed' => $bookingSetting->isClosedOn($today, 'evening'),
+            ],
+        ];
+
+        $roles = $user
+            ? $user->roles
+                ->pluck('name')
+                ->map(fn (string $role): string => Str::headline($role))
+                ->values()
+                ->all()
+            : [];
+
+        $consultationQueue = [];
+        $vitalsPending = [];
+        $pharmacyQueue = [];
+        $medicineRequests = [];
+        $courierParcels = [];
+        $followUpsDueToday = [];
+        $lowStockMedicines = [];
+        $hasMore = [
+            'consultationQueue' => false,
+            'vitalsPending' => false,
+            'pharmacyQueue' => false,
+            'medicineRequests' => false,
+            'courierParcels' => false,
+            'followUpsDueToday' => false,
+        ];
+
+        if ($canManagePatients) {
+            // 1. Today's active consultation queue (waiting & on-hold visits only — no fees/amounts)
+            $queueLimit = 10;
+            $queueRows = Appointment::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'appointment_number',
+                    'appointment_order',
+                    'appointment_date',
+                    'slot',
+                    'status',
+                    'on_hold',
+                    'purpose_of_appointment',
+                ])
+                ->with('patient:id,name')
+                ->withExists('vital')
+                ->onDate($today)
+                ->notCompleted()
+                ->orderByRaw(
+                    "CASE slot
+                        WHEN '".Appointment::SLOT_MORNING."' THEN 0
+                        WHEN '".Appointment::SLOT_EVENING."' THEN 1
+                        ELSE 2
+                    END",
+                )
+                ->orderBy('on_hold')
+                ->orderBy('appointment_order')
+                ->limit($queueLimit + 1)
+                ->get();
+
+            $hasMore['consultationQueue'] = $queueRows->count() > $queueLimit;
+            $consultationQueue = $queueRows
+                ->take($queueLimit)
+                ->map(fn (Appointment $apt): array => [
+                    'id' => $apt->id,
+                    'token' => $apt->appointment_number ?: str_pad((string) $apt->appointment_order, 2, '0', STR_PAD_LEFT),
+                    'patientName' => $apt->patient?->name ?? 'Walk-in patient',
+                    'session' => Appointment::sessionLabelForSlot($apt->slot),
+                    'status' => $apt->on_hold ? 'On Hold' : 'Waiting',
+                    'isOnHold' => (bool) $apt->on_hold,
+                    'needsVitals' => ! (bool) $apt->vital_exists,
+                    'reason' => $apt->purpose_of_appointment,
+                ])
+                ->values()
+                ->all();
+
+            // 2. Today's appointments still needing vitals recorded
+            $vitalsLimit = 8;
+            $vitalsRows = Appointment::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'appointment_number',
+                    'appointment_order',
+                    'slot',
+                    'on_hold',
+                ])
+                ->with('patient:id,name')
+                ->onDate($today)
+                ->notCompleted()
+                ->whereDoesntHave('vital')
+                ->orderByRaw(
+                    "CASE slot
+                        WHEN '".Appointment::SLOT_MORNING."' THEN 0
+                        WHEN '".Appointment::SLOT_EVENING."' THEN 1
+                        ELSE 2
+                    END",
+                )
+                ->orderBy('appointment_order')
+                ->limit($vitalsLimit + 1)
+                ->get();
+
+            $hasMore['vitalsPending'] = $vitalsRows->count() > $vitalsLimit;
+            $vitalsPending = $vitalsRows
+                ->take($vitalsLimit)
+                ->map(fn (Appointment $apt): array => [
+                    'id' => $apt->id,
+                    'token' => $apt->appointment_number ?: str_pad((string) $apt->appointment_order, 2, '0', STR_PAD_LEFT),
+                    'patientName' => $apt->patient?->name ?? 'Walk-in patient',
+                    'session' => Appointment::sessionLabelForSlot($apt->slot),
+                    'status' => $apt->on_hold ? 'On Hold' : 'Waiting',
+                ])
+                ->values()
+                ->all();
+
+            // 3. Pharmacy counter dispensing queue (completed today visits + ready medicine orders)
+            $pharmacyLimit = 8;
+            $undispensedVisits = Appointment::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'appointment_number',
+                    'appointment_order',
+                    'slot',
+                    'days_prescription',
+                ])
+                ->with('patient:id,name')
+                ->onDate($today)
+                ->whereIn('status', ['complete', 'Complete', 'COMPLETE'])
+                ->where(function ($q): void {
+                    $q->where('medicine_status', false)
+                        ->orWhereNull('medicine_status');
+                })
+                ->orderBy('appointment_order')
+                ->limit($pharmacyLimit + 1)
+                ->get()
+                ->map(fn (Appointment $apt): array => [
+                    'key' => "apt-{$apt->id}",
+                    'kind' => 'appointment',
+                    'recordId' => $apt->id,
+                    'patientName' => $apt->patient?->name ?? 'Walk-in patient',
+                    'badge' => 'Visit Rx',
+                    'detail' => 'Token #'.($apt->appointment_number ?: str_pad((string) $apt->appointment_order, 2, '0', STR_PAD_LEFT)).' · '.Appointment::sessionLabelForSlot($apt->slot),
+                    'daysPrescription' => $apt->days_prescription ? (int) $apt->days_prescription : null,
+                ]);
+
+            $readyOrders = MedicineBooking::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'fulfillment_type',
+                    'days_prescription',
+                    'requested_days',
+                ])
+                ->with('patient:id,name')
+                ->where('status', MedicineBooking::STATUS_READY)
+                ->orderBy('updated_at')
+                ->orderBy('id')
+                ->limit($pharmacyLimit + 1)
+                ->get()
+                ->map(fn (MedicineBooking $booking): array => [
+                    'key' => "mb-{$booking->id}",
+                    'kind' => 'medicine_booking',
+                    'recordId' => $booking->id,
+                    'patientName' => $booking->patient?->name ?? 'Patient',
+                    'badge' => $booking->fulfillmentTypeLabel(),
+                    'detail' => "Order #MB-{$booking->id}",
+                    'daysPrescription' => $booking->days_prescription ?: ($booking->requested_days ? (int) $booking->requested_days : null),
+                ]);
+
+            $combinedPharmacy = $undispensedVisits->concat($readyOrders);
+            $hasMore['pharmacyQueue'] = $combinedPharmacy->count() > $pharmacyLimit;
+            $pharmacyQueue = $combinedPharmacy->take($pharmacyLimit)->values()->all();
+
+            // 4. Pending patient medicine booking requests awaiting doctor prescription
+            $requestLimit = 8;
+            $requestRows = MedicineBooking::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'fulfillment_type',
+                    'requested_days',
+                    'created_at',
+                ])
+                ->with('patient:id,name')
+                ->where('status', MedicineBooking::STATUS_PENDING)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->limit($requestLimit + 1)
+                ->get();
+
+            $hasMore['medicineRequests'] = $requestRows->count() > $requestLimit;
+            $medicineRequests = $requestRows
+                ->take($requestLimit)
+                ->map(function (MedicineBooking $booking): array {
+                    $isOverdue = $booking->created_at !== null
+                        && $booking->created_at->lt(BookingSetting::clinicNow()->subHours(24));
+
+                    return [
+                        'id' => $booking->id,
+                        'patientName' => $booking->patient?->name ?? 'Patient',
+                        'fulfillmentLabel' => $booking->fulfillmentTypeLabel(),
+                        'requestedDays' => $booking->requested_days ? (int) $booking->requested_days : null,
+                        'submittedLabel' => $booking->created_at
+                            ? $booking->created_at->timezone(BookingSetting::CLINIC_TIMEZONE)->diffForHumans()
+                            : 'Recently',
+                        'isOverdue' => $isOverdue,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            // 5. Courier parcels awaiting packing or dispatch (no financial amounts)
+            $parcelLimit = 6;
+            $parcelRows = CourierParcel::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'parcel_status',
+                    'parcel_date',
+                ])
+                ->with('patient:id,name')
+                ->whereIn('parcel_status', ['order_received', 'packed'])
+                ->orderBy('parcel_date')
+                ->orderBy('id')
+                ->limit($parcelLimit + 1)
+                ->get();
+
+            $hasMore['courierParcels'] = $parcelRows->count() > $parcelLimit;
+            $courierParcels = $parcelRows
+                ->take($parcelLimit)
+                ->map(fn (CourierParcel $parcel): array => [
+                    'id' => $parcel->id,
+                    'patientName' => $parcel->patient?->name ?? 'Patient',
+                    'status' => $parcel->parcel_status,
+                    'statusLabel' => str((string) $parcel->parcel_status)->replace('_', ' ')->headline()->toString(),
+                    'dateLabel' => $parcel->parcel_date?->format('d M Y') ?? 'No date',
+                ])
+                ->values()
+                ->all();
+
+            // 6. Follow-up reminders due today that have not been sent yet
+            $followUpLimit = 6;
+            $aptFollowUps = Appointment::query()
+                ->select(['id', 'patient_id', 'follow_up_day'])
+                ->with(['patient:id,parent_id,name,phone,country_calling_code', 'patient.parent:id,phone,country_calling_code'])
+                ->followUpBetween($today, $today)
+                ->where('follow_up_message_sent', false)
+                ->where('follow_up_reminder_blocked', false)
+                ->orderBy('id')
+                ->limit($followUpLimit + 1)
+                ->get()
+                ->map(fn (Appointment $apt): array => [
+                    'key' => "apt-fu-{$apt->id}",
+                    'patientName' => $apt->patient?->name ?? 'Patient',
+                    'sourceLabel' => 'Appointment',
+                    'phone' => $apt->patient?->effectivePhone(),
+                ]);
+
+            $mbFollowUps = MedicineBooking::query()
+                ->select(['id', 'patient_id', 'follow_up_date'])
+                ->with(['patient:id,parent_id,name,phone,country_calling_code', 'patient.parent:id,phone,country_calling_code'])
+                ->followUpBetween($today, $today)
+                ->where('follow_up_message_sent', false)
+                ->where('follow_up_reminder_blocked', false)
+                ->orderBy('id')
+                ->limit($followUpLimit + 1)
+                ->get()
+                ->map(fn (MedicineBooking $booking): array => [
+                    'key' => "mb-fu-{$booking->id}",
+                    'patientName' => $booking->patient?->name ?? 'Patient',
+                    'sourceLabel' => 'Medicine Order',
+                    'phone' => $booking->patient?->effectivePhone(),
+                ]);
+
+            $combinedFollowUps = $aptFollowUps->concat($mbFollowUps);
+            $hasMore['followUpsDueToday'] = $combinedFollowUps->count() > $followUpLimit;
+            $followUpsDueToday = $combinedFollowUps->take($followUpLimit)->values()->all();
+
+            // 7. Medicines needing restock (status label only — out of stock vs low stock)
+            $lowStockMedicines = MedicineStock::query()
+                ->with(['medicine:id,name', 'category:id,name', 'size:id,name'])
+                ->where('quantity', '<=', 5)
+                ->orderBy('quantity')
+                ->limit(6)
+                ->get()
+                ->map(fn (MedicineStock $stock): array => [
+                    'id' => $stock->id,
+                    'name' => $stock->medicine?->name ?? 'Unknown',
+                    'category' => $stock->category?->name,
+                    'size' => $stock->size?->name,
+                    'isOutOfStock' => (int) $stock->quantity <= 0,
+                ])
+                ->values()
+                ->all();
+        }
+
+        // 8. Personal & Shared Team To-Dos
+        $todos = $user
+            ? StaffTodo::query()
+                ->visibleTo($user)
+                ->with(['user:id,name', 'completedBy:id,name'])
+                ->orderBy('is_completed')
+                ->orderByRaw("CASE WHEN priority = '".StaffTodo::PRIORITY_HIGH."' THEN 0 ELSE 1 END")
+                ->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('due_date')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(function (StaffTodo $todo) use ($user, $todayIso): array {
+                    $dueDateIso = $todo->due_date?->toDateString();
+
+                    return [
+                        'id' => $todo->id,
+                        'title' => $todo->title,
+                        'notes' => $todo->notes,
+                        'priority' => $todo->priority,
+                        'isShared' => (bool) $todo->is_shared,
+                        'isCompleted' => (bool) $todo->is_completed,
+                        'dueDate' => $dueDateIso,
+                        'dueDateLabel' => $todo->due_date?->format('d M Y'),
+                        'isOverdue' => ! $todo->is_completed && $dueDateIso !== null && $dueDateIso < $todayIso,
+                        'isDueToday' => $dueDateIso === $todayIso,
+                        'ownerName' => $todo->user?->name ?? 'Staff',
+                        'isMine' => (int) $todo->user_id === (int) $user->id,
+                        'completedByName' => $todo->completedBy?->name,
+                        'completedAtLabel' => $todo->completed_at
+                            ? $todo->completed_at->timezone(BookingSetting::CLINIC_TIMEZONE)->format('d M, g:i A')
+                            : null,
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+
+        return Inertia::render('admin/StaffDashboard', [
+            'staff' => [
+                'name' => $user?->name ?? 'Team Member',
+                'roles' => $roles,
+                'canManagePatients' => $canManagePatients,
+                'canManageStaff' => $canManageStaff,
+            ],
+            'today' => $todayIso,
+            'todayLabel' => $today->format('l, d M Y'),
+            'shortDateLabel' => $today->format('d M Y'),
+            'activeSession' => $activeSession,
+            'sessionTimings' => $sessionTimings,
+            'pendingWork' => [
+                'consultationQueue' => $consultationQueue,
+                'vitalsPending' => $vitalsPending,
+                'pharmacyQueue' => $pharmacyQueue,
+                'medicineRequests' => $medicineRequests,
+                'courierParcels' => $courierParcels,
+                'followUpsDueToday' => $followUpsDueToday,
+                'lowStockMedicines' => $lowStockMedicines,
+                'hasMore' => $hasMore,
+            ],
+            'todos' => $todos,
         ]);
     }
 }

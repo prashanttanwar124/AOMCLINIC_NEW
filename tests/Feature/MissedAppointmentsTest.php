@@ -455,3 +455,70 @@ test('blocking any family member restricts the entire family account across all 
     expect(Appointment::query()->where('patient_id', $dependentTwo->id)->count())->toBe(1)
         ->and(MedicineBooking::query()->where('patient_id', $dependentOne->id)->count())->toBe(1);
 });
+
+test('completed appointments require today daily 4-digit admin PIN to delete and are skipped from missed appointments', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Durvesh Suru']);
+
+    $settings = BookingSetting::ensureTodayDeletePin();
+    $validPin = (string) $settings->completed_appointment_delete_pin;
+    $wrongPin = $validPin === '9999' ? '1111' : '9999';
+
+    $completed = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => BookingSetting::clinicToday()->toDateString(),
+        'appointment_number' => '57',
+        'appointment_order' => 57,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'complete',
+        'on_hold' => false,
+    ]);
+
+    // Missing PIN is blocked
+    $this->actingAs($staff)
+        ->deleteJson(route('admin.appointments.destroy', $completed))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['delete_pin']);
+
+    expect(Appointment::query()->find($completed->id))->not->toBeNull();
+
+    // Incorrect PIN is blocked
+    $this->actingAs($staff)
+        ->deleteJson(route('admin.appointments.destroy', $completed), [
+            'delete_pin' => $wrongPin,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['delete_pin']);
+
+    expect(Appointment::query()->find($completed->id))->not->toBeNull();
+
+    // Valid PIN deletes completed appointment WITHOUT archiving into missed_appointments
+    $this->actingAs($staff)
+        ->deleteJson(route('admin.appointments.destroy', $completed), [
+            'delete_pin' => $validPin,
+        ])
+        ->assertSuccessful();
+
+    expect(Appointment::query()->find($completed->id))->toBeNull()
+        ->and(MissedAppointment::query()->where('original_appointment_id', $completed->id)->exists())->toBeFalse();
+
+    // Pending / On Hold appointments still delete without PIN and archive into missed_appointments
+    $onHold = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => BookingSetting::clinicToday()->toDateString(),
+        'appointment_number' => '58',
+        'appointment_order' => 58,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'on_hold' => true,
+    ]);
+
+    $this->actingAs($staff)
+        ->deleteJson(route('admin.appointments.destroy', $onHold))
+        ->assertSuccessful();
+
+    $archived = MissedAppointment::query()->where('original_appointment_id', $onHold->id)->first();
+    expect($archived)->not->toBeNull()
+        ->and($archived->last_status)->toBe(MissedAppointment::STATUS_ON_HOLD)
+        ->and($archived->source)->toBe(MissedAppointment::SOURCE_STAFF_DELETED);
+});

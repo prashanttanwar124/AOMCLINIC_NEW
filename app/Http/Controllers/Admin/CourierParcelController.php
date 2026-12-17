@@ -117,13 +117,14 @@ class CourierParcelController extends Controller
         $parcelBase = CourierParcel::query();
         $pendingBalance = CourierParcel::pendingBalanceSummaryForQuery($parcelBase);
 
+        $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
         $summary = [
             'total' => (clone $parcelBase)->count(),
             'delivered' => (clone $parcelBase)->where('parcel_status', 'delivered')->count(),
             'in_progress' => (clone $parcelBase)->whereIn('parcel_status', ['order_received', 'packed', 'dispatched', 'in_transit'])->count(),
             'unpaid_count' => $pendingBalance['count'],
-            'unpaid_amount' => $pendingBalance['amount'],
-            'paid_amount' => CourierParcel::collectedRevenueForQuery($parcelBase),
+            'unpaid_amount' => $isAdmin ? $pendingBalance['amount'] : null,
+            'paid_amount' => $isAdmin ? CourierParcel::collectedRevenueForQuery($parcelBase) : null,
         ];
 
         return Inertia::render('admin/CourierParcels', [
@@ -143,6 +144,8 @@ class CourierParcelController extends Controller
      */
     public function report(Request $request, EarningsReportService $reportService): Response
     {
+        abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
+
         return Inertia::render('admin/reports/EarningsReport', [
             'report' => $reportService->courierParcelsReport($request),
         ]);

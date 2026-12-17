@@ -537,6 +537,14 @@ class Appointment extends Model
     }
 
     /**
+     * Determine whether this appointment has already been completed.
+     */
+    public function isCompleted(): bool
+    {
+        return Str::lower(trim((string) ($this->status ?? ''))) === 'complete';
+    }
+
+    /**
      * Exclude waived ("Not Applicable") appointments.
      *
      * @param  Builder<Appointment>  $query

@@ -16,7 +16,10 @@ import AdminScroller from '@/components/AdminScroller.vue';
 import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
-import { receipt } from '@/routes/admin/appointments';
+import {
+    details as appointmentDetailsRoute,
+    receipt,
+} from '@/routes/admin/appointments';
 import { search as searchMedicinesAction } from '@/routes/admin/medicines';
 import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
 
@@ -143,7 +146,7 @@ type MedicineHistoryEntry = {
 type AppointmentCard = {
     id: number;
     rubricChartsCount?: number;
-    history: AppointmentHistoryItem[];
+    history?: AppointmentHistoryItem[];
     appointmentDate: string;
     appointmentNumber: string | null;
     appointmentSequence: number;
@@ -172,8 +175,8 @@ type AppointmentCard = {
     queueStatus: 'running' | 'pending' | 'on_hold' | 'complete';
     status: string;
     reasonForVisit: string | null;
-    details: AppointmentDetails;
-    editable: EditableAppointment;
+    details?: AppointmentDetails;
+    editable?: EditableAppointment;
 };
 
 type EditableKey = keyof EditableAppointment;
@@ -191,11 +194,37 @@ const emit = defineEmits<{
 }>();
 
 const balanceDialogVisible = ref(false);
+const loadedAppointment = ref<AppointmentCard | null>(null);
+const detailsLoading = ref(false);
+const detailsError = ref<string | null>(null);
+let detailsRequestToken = 0;
+
+const activeAppointment = computed<AppointmentCard | null>(() => {
+    if (!props.appointment) {
+        return null;
+    }
+
+    if (loadedAppointment.value?.id === props.appointment.id) {
+        return loadedAppointment.value;
+    }
+
+    return props.appointment;
+});
+
+const isDetailsReady = computed<boolean>(() => {
+    const current = activeAppointment.value;
+
+    if (!current) {
+        return false;
+    }
+
+    return Boolean(current.editable && Array.isArray(current.history));
+});
 
 const effectiveDueAmount = computed<number>(() =>
     Math.max(
-        Number(props.appointment?.patientBalanceDue ?? 0),
-        Number(props.appointment?.balanceDue ?? 0),
+        Number(activeAppointment.value?.patientBalanceDue ?? 0),
+        Number(activeAppointment.value?.balanceDue ?? 0),
     ),
 );
 
@@ -208,6 +237,10 @@ function formatDueCurrency(amount: number): string {
 }
 
 function onBalanceSettled(): void {
+    if (props.visible && props.appointment?.id) {
+        void fetchAppointmentDetails(props.appointment.id);
+    }
+
     emit('balance-settled');
 }
 
@@ -789,8 +822,8 @@ function toDateString(date: Date): string {
 const todayIso = toDateString(new Date());
 
 const sortedHistory = computed<AppointmentHistoryItem[]>(() => {
-    const history = props.appointment?.history ?? [];
-    const currentId = props.appointment?.id;
+    const history = activeAppointment.value?.history ?? [];
+    const currentId = activeAppointment.value?.id;
 
     return [...history].sort((a, b) => {
         const aIsToday = a.appointmentDate === todayIso ? 1 : 0;
@@ -822,12 +855,12 @@ const sortedHistory = computed<AppointmentHistoryItem[]>(() => {
 const activeHistoryAppointmentId = ref<number | null>(null);
 
 const activeHistoryAppointment = computed<AppointmentHistoryItem | null>(() => {
-    if (!props.appointment) {
+    if (!activeAppointment.value) {
         return null;
     }
 
     return (
-        props.appointment.history?.find(
+        activeAppointment.value.history?.find(
             (h) => h.id === activeHistoryAppointmentId.value,
         ) ?? null
     );
@@ -836,9 +869,9 @@ const activeHistoryAppointment = computed<AppointmentHistoryItem | null>(() => {
 const isViewingPastVisitForCurrent = computed<boolean>(() =>
     Boolean(
         props.saveToCurrentAppointment &&
-            props.appointment &&
+            activeAppointment.value &&
             activeHistoryAppointmentId.value &&
-            activeHistoryAppointmentId.value !== props.appointment.id,
+            activeHistoryAppointmentId.value !== activeAppointment.value.id,
     ),
 );
 
@@ -894,7 +927,7 @@ const currentAppointmentVitalsSummary = computed<string[]>(() => {
 const rubricChartCounts = reactive<Record<number, number>>({});
 
 const activeRubricAppointmentId = computed<number>(
-    () => activeHistoryAppointmentId.value ?? props.appointment?.id ?? 0,
+    () => activeHistoryAppointmentId.value ?? activeAppointment.value?.id ?? 0,
 );
 
 const activeRubricDateLabel = computed<string | null>(() => {
@@ -902,8 +935,8 @@ const activeRubricDateLabel = computed<string | null>(() => {
         return activeHistoryAppointment.value.appointmentDateLabel;
     }
 
-    return props.appointment?.appointmentDate
-        ? formatDate(props.appointment.appointmentDate)
+    return activeAppointment.value?.appointmentDate
+        ? formatDate(activeAppointment.value.appointmentDate)
         : null;
 });
 
@@ -923,10 +956,10 @@ const activeRubricChartsCount = computed<number>(() => {
     }
 
     if (
-        props.appointment?.id === id &&
-        props.appointment.rubricChartsCount !== undefined
+        activeAppointment.value?.id === id &&
+        activeAppointment.value.rubricChartsCount !== undefined
     ) {
-        return props.appointment.rubricChartsCount;
+        return activeAppointment.value.rubricChartsCount;
     }
 
     return 0;
@@ -966,9 +999,10 @@ function syncFormFromHistory(
         return;
     }
 
+    const currentAppointment = activeAppointment.value;
     const baseDefaults =
-        props.saveToCurrentAppointment && props.appointment
-            ? props.appointment.editable
+        props.saveToCurrentAppointment && currentAppointment?.editable
+            ? currentAppointment.editable
             : historyApt.editable;
 
     formDefaults = {
@@ -979,21 +1013,21 @@ function syncFormFromHistory(
             : [],
     };
 
-    const currentAppointmentId = props.appointment?.id ?? null;
+    const currentAppointmentId = currentAppointment?.id ?? null;
     let vitalsOverride: VitalFields | null = null;
 
-    if (props.saveToCurrentAppointment && props.appointment) {
+    if (props.saveToCurrentAppointment && currentAppointment?.editable) {
         const isNewOrReset =
             options.resetVitalsFromCurrent ||
             loadedVitalsAppointmentId.value !== currentAppointmentId;
 
         if (isNewOrReset) {
             const freshCurrentVitals = extractVitals(
-                props.appointment.editable,
+                currentAppointment.editable,
             );
             currentAppointmentVitals.value = freshCurrentVitals;
             currentVitalsBaseline.value = extractVitals(
-                props.appointment.editable,
+                currentAppointment.editable,
             );
             loadedVitalsAppointmentId.value = currentAppointmentId;
         }
@@ -1019,48 +1053,89 @@ function syncFormFromHistory(
     form.errors = {};
 }
 
+async function fetchAppointmentDetails(appointmentId: number): Promise<void> {
+    const requestToken = ++detailsRequestToken;
+    detailsLoading.value = true;
+    detailsError.value = null;
+
+    try {
+        const { data } = await http.get(
+            appointmentDetailsRoute(appointmentId).url,
+        );
+
+        if (requestToken !== detailsRequestToken) {
+            return;
+        }
+
+        const fetched = (data?.appointment ?? null) as AppointmentCard | null;
+
+        if (!fetched) {
+            detailsError.value = 'Could not load appointment details.';
+
+            return;
+        }
+
+        loadedAppointment.value = fetched;
+        loadedVitalsAppointmentId.value = null;
+
+        const defaultHistoryId = resolveDefaultHistoryId(fetched);
+        activeHistoryAppointmentId.value = defaultHistoryId;
+
+        const targetHistory =
+            fetched.history?.find((h) => h.id === defaultHistoryId) ?? null;
+
+        syncFormFromHistory(targetHistory, {
+            resetVitalsFromCurrent: true,
+        });
+
+        void nextTick(() => {
+            formScrollerRef.value?.scrollToTop(false);
+            formScrollerRef.value?.update();
+        });
+    } catch {
+        if (requestToken !== detailsRequestToken) {
+            return;
+        }
+
+        detailsError.value = 'Could not load appointment details.';
+    } finally {
+        if (requestToken === detailsRequestToken) {
+            detailsLoading.value = false;
+        }
+    }
+}
+
 watch(
-    () => props.visible,
-    (visible) => {
+    [() => props.visible, () => props.appointment?.id],
+    ([visible, appointmentId], [, oldAppointmentId]) => {
         if (!visible) {
+            detailsRequestToken++;
+            detailsLoading.value = false;
+            detailsError.value = null;
+            loadedAppointment.value = null;
             loadedVitalsAppointmentId.value = null;
 
             return;
         }
 
-        if (!props.appointment) {
+        if (!appointmentId) {
+            loadedAppointment.value = null;
+            loadedVitalsAppointmentId.value = null;
+
             return;
         }
 
-        const defaultHistoryId = resolveDefaultHistoryId(props.appointment);
         activeFormSectionIndex.value = 0;
 
-        if (activeHistoryAppointmentId.value !== defaultHistoryId) {
+        if (appointmentId !== oldAppointmentId) {
+            loadedAppointment.value = null;
             loadedVitalsAppointmentId.value = null;
-            activeHistoryAppointmentId.value = defaultHistoryId;
-        } else {
-            syncFormFromHistory(activeHistoryAppointment.value, {
-                resetVitalsFromCurrent: true,
-            });
-        }
-    },
-);
-
-watch(
-    () => props.appointment,
-    (appointment, oldAppointment) => {
-        if (!appointment) {
-            loadedVitalsAppointmentId.value = null;
-
-            return;
+            activeHistoryAppointmentId.value = appointmentId;
+            Object.assign(form, emptyEditable());
+            form.errors = {};
         }
 
-        if (appointment.id !== oldAppointment?.id) {
-            loadedVitalsAppointmentId.value = null;
-            activeHistoryAppointmentId.value =
-                resolveDefaultHistoryId(appointment);
-            activeFormSectionIndex.value = 0;
-        }
+        void fetchAppointmentDetails(appointmentId);
     },
     { immediate: true },
 );
@@ -1072,19 +1147,20 @@ watch(
             return;
         }
 
-        const currentAppointmentId = props.appointment?.id ?? null;
+        const currentAppointment = activeAppointment.value;
+        const currentAppointmentId = currentAppointment?.id ?? null;
 
         if (historyApt.id === oldHistoryApt?.id) {
             const baseDefaults =
-                props.saveToCurrentAppointment && props.appointment
-                    ? props.appointment.editable
+                props.saveToCurrentAppointment && currentAppointment?.editable
+                    ? currentAppointment.editable
                     : historyApt.editable;
 
-            if (props.saveToCurrentAppointment && props.appointment) {
+            if (props.saveToCurrentAppointment && currentAppointment?.editable) {
                 for (const vitalKey of VITAL_KEYS) {
                     const incomingVital = cloneEditableValue(
                         vitalKey,
-                        props.appointment.editable[vitalKey],
+                        currentAppointment.editable[vitalKey],
                     );
 
                     if (
@@ -1106,7 +1182,7 @@ watch(
                         vitalKey
                     ] = cloneEditableValue(
                         vitalKey,
-                        props.appointment.editable[vitalKey],
+                        currentAppointment.editable[vitalKey],
                     );
                 }
             }
@@ -1188,9 +1264,9 @@ function onPrescriptionDaysChange(value: number | null): void {
     }
 
     const baseDateStr = props.saveToCurrentAppointment
-        ? props.appointment?.appointmentDate
+        ? activeAppointment.value?.appointmentDate
         : (activeHistoryAppointment.value?.appointmentDate ??
-          props.appointment?.appointmentDate);
+          activeAppointment.value?.appointmentDate);
     const baseDate = baseDateStr ? parseDate(baseDateStr) : new Date();
     baseDate.setDate(baseDate.getDate() + Math.trunc(value));
 
@@ -1265,7 +1341,7 @@ function formatDate(dateStr: string): string {
 }
 
 const patientSummary = computed(() => {
-    const appointment = props.appointment;
+    const appointment = activeAppointment.value;
 
     if (!appointment) {
         return [];
@@ -1585,9 +1661,9 @@ function repeatPrescription(entry: MedicineHistoryEntry): void {
 }
 
 async function submitForm(complete: boolean): Promise<void> {
-    const appointment = props.appointment;
+    const appointment = activeAppointment.value;
 
-    if (!appointment) {
+    if (!appointment || detailsLoading.value || !isDetailsReady.value) {
         return;
     }
 
@@ -1659,11 +1735,11 @@ function formatToken(sequence: number): string {
         }"
         :breakpoints="{ '1024px': '95vw', '640px': '98vw' }"
     >
-        <template v-if="props.appointment">
+        <template v-if="activeAppointment">
             <div class="booking-detail-identity">
                 <div class="booking-detail-identity__profile">
                     <Avatar
-                        :label="props.appointment.patientName.charAt(0)"
+                        :label="activeAppointment.patientName.charAt(0)"
                         shape="circle"
                         size="large"
                         class="booking-detail-avatar"
@@ -1673,14 +1749,14 @@ function formatToken(sequence: number): string {
                             Token
                             {{
                                 formatToken(
-                                    props.appointment.appointmentSequence,
+                                    activeAppointment.appointmentSequence,
                                 )
                             }}
                         </div>
-                        <h3>{{ props.appointment.patientName }}</h3>
+                        <h3>{{ activeAppointment.patientName }}</h3>
                         <p>
-                            {{ props.appointment.appointmentType }}
-                            · {{ props.appointment.session }}
+                            {{ activeAppointment.appointmentType }}
+                            · {{ activeAppointment.session }}
                         </p>
                     </div>
                 </div>
@@ -1688,12 +1764,12 @@ function formatToken(sequence: number): string {
                 <div class="booking-detail-identity__actions">
                     <button
                         v-if="
-                            props.appointment.patientId &&
+                            activeAppointment.patientId &&
                             effectiveDueAmount > 0
                         "
                         type="button"
                         class="balance-due-toggle-btn"
-                        :title="`${props.appointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
+                        :title="`${activeAppointment.patientBalanceCount ?? 1} pending balance bill(s) — click to collect`"
                         @click="balanceDialogVisible = true"
                     >
                         <i class="pi pi-wallet"></i>
@@ -1740,7 +1816,25 @@ function formatToken(sequence: number): string {
                 </div>
             </div>
 
-            <div v-if="sortedHistory.length" class="booking-patient-history">
+            <div
+                v-if="detailsLoading && !isDetailsReady"
+                class="booking-patient-history booking-patient-history--loading"
+            >
+                <div class="history-section-header">
+                    <span class="history-section-title">
+                        Patient Appointments History
+                    </span>
+                </div>
+                <div class="history-skeleton-row">
+                    <span
+                        v-for="n in 4"
+                        :key="n"
+                        class="history-skeleton-chip"
+                    ></span>
+                </div>
+            </div>
+
+            <div v-else-if="sortedHistory.length" class="booking-patient-history">
                 <div class="history-section-header">
                     <span class="history-section-title"
                         >Patient Appointments History</span
@@ -1850,46 +1944,55 @@ function formatToken(sequence: number): string {
                     :contain-overscroll="false"
                     class="booking-modal-form-pane"
                 >
-                    <AppointmentRubricChartTab
-                        v-if="dialogVisible && activeRubricAppointmentId"
-                        v-show="activeFormSection.kind === 'rubric-chart'"
-                        :appointment-id="activeRubricAppointmentId"
-                        :appointment-date-label="activeRubricDateLabel"
-                        :is-active="
-                            dialogVisible &&
-                            activeFormSection.kind === 'rubric-chart'
-                        "
-                        @count-change="onRubricChartCountChange"
-                    />
-
-                    <form
-                        v-show="activeFormSection.fields.length > 0"
-                        class="booking-modal-form"
-                        :class="{
-                            'is-rubric-section':
-                                activeFormSection.kind === 'rubric-chart',
-                        }"
-                        @submit.prevent="submitForm(true)"
+                    <div
+                        v-if="detailsLoading && !isDetailsReady"
+                        class="booking-details-skeleton"
                     >
+                        <div class="booking-details-skeleton__header"></div>
+                        <div class="booking-details-skeleton__grid">
+                            <div
+                                v-for="n in 6"
+                                :key="n"
+                                class="booking-details-skeleton__field"
+                            ></div>
+                        </div>
+                    </div>
+
+                    <div
+                        v-else-if="detailsError && !isDetailsReady"
+                        class="booking-details-error"
+                    >
+                        <i class="pi pi-exclamation-triangle"></i>
+                        <p>{{ detailsError }}</p>
+                        <Button
+                            v-if="activeAppointment"
+                            type="button"
+                            size="small"
+                            outlined
+                            icon="pi pi-refresh"
+                            label="Retry Loading Case"
+                            @click="
+                                fetchAppointmentDetails(activeAppointment.id)
+                            "
+                        />
+                    </div>
+
+                    <template v-else>
+                        <form
+                            v-show="activeFormSection.fields.length > 0"
+                            class="booking-modal-form"
+                            :class="{
+                                'is-rubric-section':
+                                    activeFormSection.kind === 'rubric-chart',
+                            }"
+                            @submit.prevent="submitForm(true)"
+                        >
                         <div
                             :key="activeFormSection.title"
                             class="booking-form-card"
                         >
-                            <header
-                                v-if="
-                                    activeFormSection.kind !== 'rubric-chart' ||
-                                    sectionHasError(activeFormSection)
-                                "
-                                class="booking-form-card__header"
-                            >
-                                <h4
-                                    v-if="
-                                        activeFormSection.kind !==
-                                        'rubric-chart'
-                                    "
-                                >
-                                    {{ activeFormSection.title }}
-                                </h4>
+                            <header class="booking-form-card__header">
+                                <h4>{{ activeFormSection.title }}</h4>
                                 <span
                                     v-if="sectionHasError(activeFormSection)"
                                     class="booking-form-card__error-pill"
@@ -2256,6 +2359,19 @@ function formatToken(sequence: number): string {
                             </div>
                         </div>
                     </form>
+
+                        <AppointmentRubricChartTab
+                            v-if="dialogVisible && activeRubricAppointmentId"
+                            v-show="activeFormSection.kind === 'rubric-chart'"
+                            :appointment-id="activeRubricAppointmentId"
+                            :appointment-date-label="activeRubricDateLabel"
+                            :is-active="
+                                dialogVisible &&
+                                activeFormSection.kind === 'rubric-chart'
+                            "
+                            @count-change="onRubricChartCountChange"
+                        />
+                    </template>
                 </AdminScroller>
 
                 <aside
@@ -2508,24 +2624,28 @@ function formatToken(sequence: number): string {
 
                             <div
                                 v-if="
-                                    entry.instructions ||
-                                    entry.diagnosis ||
                                     entry.complaints ||
-                                    entry.treatment
+                                    entry.diagnosis ||
+                                    entry.treatment ||
+                                    entry.instructions
                                 "
                                 class="med-history-card__notes"
                             >
-                                <p v-if="entry.instructions">
-                                    <strong>Instructions:</strong>
-                                    {{ entry.instructions }}
+                                <p v-if="entry.complaints">
+                                    <strong>
+                                        {{
+                                            entry.source === 'appointment'
+                                                ? 'Chief Complaint:'
+                                                : entry.source === 'parcel'
+                                                  ? 'Parcel Complaints:'
+                                                  : 'Complaints:'
+                                        }}
+                                    </strong>
+                                    {{ entry.complaints }}
                                 </p>
                                 <p v-if="entry.diagnosis">
                                     <strong>Diagnosis:</strong>
                                     {{ entry.diagnosis }}
-                                </p>
-                                <p v-else-if="entry.complaints">
-                                    <strong>Complaint:</strong>
-                                    {{ entry.complaints }}
                                 </p>
                                 <p v-if="entry.treatment">
                                     <strong>
@@ -2538,6 +2658,10 @@ function formatToken(sequence: number): string {
                                         }}
                                     </strong>
                                     {{ entry.treatment }}
+                                </p>
+                                <p v-if="entry.instructions">
+                                    <strong>Instructions:</strong>
+                                    {{ entry.instructions }}
                                 </p>
                             </div>
 
@@ -2601,6 +2725,7 @@ function formatToken(sequence: number): string {
                         icon="pi pi-save"
                         label="Save changes"
                         :loading="form.processing"
+                        :disabled="detailsLoading || !isDetailsReady"
                         @click="submitForm(false)"
                     />
                     <Button
@@ -2608,6 +2733,7 @@ function formatToken(sequence: number): string {
                         label="Mark Complete"
                         severity="success"
                         :loading="form.processing"
+                        :disabled="detailsLoading || !isDetailsReady"
                         @click="submitForm(true)"
                     />
                 </div>
@@ -3203,8 +3329,13 @@ function formatToken(sequence: number): string {
 }
 
 .booking-modal-form.is-rubric-section {
-    padding-top: 1rem;
-    border-top: 1px solid var(--surface-border);
+    padding-bottom: 1rem;
+    margin-bottom: 1.15rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.booking-modal-form.is-rubric-section .booking-form-card {
+    padding-bottom: 0;
 }
 
 .booking-modal-form-pane .booking-form-card__header {
@@ -4137,5 +4268,99 @@ function formatToken(sequence: number): string {
 .followup-sms-toggle.is-blocked:hover {
     border-color: #dc2626;
     background: color-mix(in srgb, #dc2626 15%, var(--surface-card));
+}
+
+.history-skeleton-row {
+    display: flex;
+    gap: 0.55rem;
+    overflow: hidden;
+    padding: 0.15rem 0;
+}
+
+.history-skeleton-chip {
+    width: 8.5rem;
+    height: 2.85rem;
+    border-radius: 10px;
+    background: linear-gradient(
+        90deg,
+        var(--surface-hover) 25%,
+        color-mix(in srgb, var(--surface-border) 55%, var(--surface-hover)) 50%,
+        var(--surface-hover) 75%
+    );
+    background-size: 200% 100%;
+    animation: detailsSkeletonShimmer 1.3s ease-in-out infinite;
+    flex-shrink: 0;
+}
+
+.booking-details-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0.25rem 0;
+}
+
+.booking-details-skeleton__header {
+    width: 11rem;
+    height: 1.35rem;
+    border-radius: 6px;
+    background: linear-gradient(
+        90deg,
+        var(--surface-hover) 25%,
+        color-mix(in srgb, var(--surface-border) 55%, var(--surface-hover)) 50%,
+        var(--surface-hover) 75%
+    );
+    background-size: 200% 100%;
+    animation: detailsSkeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.booking-details-skeleton__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.booking-details-skeleton__field {
+    height: 4.25rem;
+    border-radius: 10px;
+    background: linear-gradient(
+        90deg,
+        var(--surface-hover) 25%,
+        color-mix(in srgb, var(--surface-border) 55%, var(--surface-hover)) 50%,
+        var(--surface-hover) 75%
+    );
+    background-size: 200% 100%;
+    animation: detailsSkeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.booking-details-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 2.5rem 1.25rem;
+    text-align: center;
+    border-radius: 12px;
+    border: 1px dashed var(--surface-border);
+    color: var(--text-secondary-color);
+}
+
+.booking-details-error i {
+    font-size: 1.75rem;
+    color: var(--p-red-500, #ef4444);
+}
+
+.booking-details-error p {
+    margin: 0;
+    font-size: 0.88rem;
+}
+
+@keyframes detailsSkeletonShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
 }
 </style>

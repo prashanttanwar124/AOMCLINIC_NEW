@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
@@ -21,14 +22,58 @@ test('unauthenticated guests are redirected to login from booking settings', fun
     $response2->assertRedirect(route('login'));
 });
 
-test('unauthorized users without manage staff permission cannot access booking settings', function () {
-    $user = User::factory()->create();
+test('unauthorized users without manage patients or manage staff permission cannot access booking settings', function () {
+    $observer = User::factory()->withoutRoles()->create();
+    $observer->givePermissionTo(Permission::findOrCreate('access admin panel', 'web'));
 
-    $response = $this->actingAs($user)->get(route('admin.booking-settings'));
+    $response = $this->actingAs($observer)->get(route('admin.booking-settings'));
     $response->assertForbidden();
 
-    $response2 = $this->actingAs($user)->patch(route('admin.booking-settings.update'), []);
+    $response2 = $this->actingAs($observer)->patch(route('admin.booking-settings.update'), []);
     $response2->assertForbidden();
+});
+
+test('non-admin clinic staff can view and update booking settings without seeing or regenerating the admin delete PIN', function () {
+    $staff = User::factory()->withRole('reception')->create();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 40,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'completed_appointment_delete_pin' => '7391',
+        'completed_appointment_delete_pin_date' => BookingSetting::clinicToday()->toDateString(),
+    ]);
+
+    $this->actingAs($staff)
+        ->get(route('admin.booking-settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookingSettings')
+            ->where('settings.morning_slot_capacity', 40)
+            ->where('completedDeletePin', null)
+        );
+
+    $this->actingAs($staff)
+        ->patch(route('admin.booking-settings.update'), [
+            'morning_slot_capacity' => 50,
+            'evening_slot_capacity' => 25,
+            'booking_enabled' => true,
+            'booking_open_days' => 3,
+            'closed_days' => [],
+            'clinic_closures' => [],
+            'notice_enabled' => false,
+            'notice_text' => '',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(BookingSetting::current()->morning_slot_capacity)->toBe(50)
+        ->and(BookingSetting::current()->completed_appointment_delete_pin)->toBe('7391');
+
+    $this->actingAs($staff)
+        ->post(route('admin.booking-settings.delete-pin.regenerate'))
+        ->assertForbidden();
 });
 
 test('authorized users with manage staff permission can view booking settings', function () {
@@ -426,4 +471,109 @@ test('deleted closure history record is not resurrected on booking settings inde
         );
 
     expect(ClinicClosureHistory::query()->count())->toBe(0);
+});
+
+test('only admin role can view and regenerate the daily completed-appointment delete PIN in booking settings', function () {
+    $manageStaff = Permission::findOrCreate('manage staff', 'web');
+    $adminRole = Role::findOrCreate('admin', 'web');
+    $doctorRole = Role::findOrCreate('doctor', 'web');
+
+    $admin = User::factory()->create();
+    $admin->assignRole($adminRole);
+    $admin->givePermissionTo($manageStaff);
+
+    $nonAdminManager = User::factory()->create();
+    $nonAdminManager->assignRole($doctorRole);
+    $nonAdminManager->givePermissionTo($manageStaff);
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 50,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'completed_appointment_delete_pin' => '4829',
+        'completed_appointment_delete_pin_date' => BookingSetting::clinicToday()->toDateString(),
+    ]);
+
+    // Non-admin with manage staff permission must NOT receive the PIN and cannot regenerate it
+    $this->actingAs($nonAdminManager)
+        ->get(route('admin.booking-settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookingSettings')
+            ->where('completedDeletePin', null)
+        );
+
+    $this->actingAs($nonAdminManager)
+        ->post(route('admin.booking-settings.delete-pin.regenerate'))
+        ->assertForbidden();
+
+    // Admin sees today's PIN and can regenerate it
+    $this->actingAs($admin)
+        ->get(route('admin.booking-settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/BookingSettings')
+            ->where('completedDeletePin.pin', '4829')
+            ->where('completedDeletePin.generatedDate', BookingSetting::clinicToday()->toDateString())
+        );
+
+    $this->actingAs($admin)
+        ->post(route('admin.booking-settings.delete-pin.regenerate'))
+        ->assertRedirect();
+
+    $rotatedPin = BookingSetting::current()->completed_appointment_delete_pin;
+    expect($rotatedPin)->toMatch('/^\d{4}$/')
+        ->and($rotatedPin)->not->toBe('4829');
+
+    // Saving normal booking settings preserves the active PIN
+    $this->actingAs($admin)
+        ->patch(route('admin.booking-settings.update'), [
+            'morning_slot_capacity' => 55,
+            'evening_slot_capacity' => 25,
+            'booking_enabled' => true,
+            'booking_open_days' => 2,
+            'closed_days' => [],
+            'clinic_closures' => [],
+            'notice_enabled' => false,
+            'notice_text' => '',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(BookingSetting::current()->completed_appointment_delete_pin)->toBe($rotatedPin);
+});
+
+test('midnight scheduler command rotates the 4-digit delete PIN daily in IST and stale pins auto-rotate on new day', function () {
+    $this->travelTo(Carbon::parse('2026-12-18 00:00:00', 'Asia/Kolkata'));
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 60,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'completed_appointment_delete_pin' => '1234',
+        'completed_appointment_delete_pin_date' => '2026-12-17',
+    ]);
+
+    $this->artisan('appointments:rotate-delete-pin')
+        ->expectsOutputToContain('Rotated completed-appointment delete PIN for 2026-12-18 (IST).')
+        ->assertSuccessful();
+
+    $fresh = BookingSetting::current();
+    expect($fresh->completed_appointment_delete_pin)->toMatch('/^\d{4}$/')
+        ->and($fresh->completed_appointment_delete_pin)->not->toBe('1234')
+        ->and($fresh->completed_appointment_delete_pin_date?->toDateString())->toBe('2026-12-18');
+
+    $dec18Pin = $fresh->completed_appointment_delete_pin;
+
+    // On the next IST day, even before cron fires, ensureTodayDeletePin automatically rotates stale PIN
+    $this->travelTo(Carbon::parse('2026-12-19 00:05:00', 'Asia/Kolkata'));
+
+    $nextDay = BookingSetting::ensureTodayDeletePin();
+    expect($nextDay->completed_appointment_delete_pin)->toMatch('/^\d{4}$/')
+        ->and($nextDay->completed_appointment_delete_pin)->not->toBe($dec18Pin)
+        ->and($nextDay->completed_appointment_delete_pin_date?->toDateString())->toBe('2026-12-19')
+        ->and(BookingSetting::verifyDeletePin($dec18Pin))->toBeFalse()
+        ->and(BookingSetting::verifyDeletePin($nextDay->completed_appointment_delete_pin))->toBeTrue();
 });

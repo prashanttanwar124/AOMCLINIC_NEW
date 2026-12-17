@@ -2,11 +2,13 @@
 
 use App\Events\MedicineBookingUpdated;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\CourierParcel;
 use App\Models\Medicine;
 use App\Models\MedicineBooking;
 use App\Models\MedicineStock;
+use App\Models\MissedAppointment;
 use App\Models\Patient;
 use App\Models\Size;
 use App\Models\User;
@@ -441,11 +443,16 @@ test('deleting a dispensed appointment restores deducted stock while deleting an
         ],
     ]);
 
+    $deletePin = BookingSetting::ensureTodayDeletePin()->completed_appointment_delete_pin;
+
     $this->actingAs($user)
-        ->deleteJson(route('admin.appointments.destroy', $undispensed))
+        ->deleteJson(route('admin.appointments.destroy', $undispensed), [
+            'delete_pin' => $deletePin,
+        ])
         ->assertSuccessful();
 
-    expect($stock->fresh()->quantity)->toBe(10);
+    expect($stock->fresh()->quantity)->toBe(10)
+        ->and(MissedAppointment::query()->where('original_appointment_id', $undispensed->id)->exists())->toBeFalse();
 
     // 2. Dispensed appointment -> dispense drops 10 -> 7, then delete restores 7 -> 10
     $dispensed = Appointment::factory()->create([
@@ -468,10 +475,13 @@ test('deleting a dispensed appointment restores deducted stock while deleting an
     expect($stock->fresh()->quantity)->toBe(7);
 
     $this->actingAs($user)
-        ->deleteJson(route('admin.appointments.destroy', $dispensed))
+        ->deleteJson(route('admin.appointments.destroy', $dispensed), [
+            'delete_pin' => $deletePin,
+        ])
         ->assertSuccessful();
 
-    expect($stock->fresh()->quantity)->toBe(10);
+    expect($stock->fresh()->quantity)->toBe(10)
+        ->and(MissedAppointment::query()->where('original_appointment_id', $dispensed->id)->exists())->toBeFalse();
 });
 
 test('dispensing from medicine tracking rejects cancelled and already completed medicine bookings', function () {

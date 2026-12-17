@@ -13,6 +13,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 
 test('guest users are redirected to login from admin medicine bookings routes', function () {
     $this->get(route('admin.medicine-bookings.all'))->assertRedirect(route('login'));
@@ -348,6 +349,7 @@ test('admin can render printable receipt for a medicine booking and unified pati
 
 test('admin All Medicine Bookings page displays all booking statuses with summary counts, revenue, and filters', function () {
     $staff = User::factory()->create();
+    $staff->assignRole(Role::findOrCreate('admin', 'web'));
     $patient1 = Patient::factory()->create(['name' => 'Anita Sharma']);
     $patient2 = Patient::factory()->create(['name' => 'Vikram Joshi']);
 

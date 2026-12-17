@@ -87,7 +87,8 @@ export type AppointmentHistoryItem = {
 
 export type AppointmentCard = {
     id: number;
-    history: AppointmentHistoryItem[];
+    rubricChartsCount?: number;
+    history?: AppointmentHistoryItem[];
     appointmentDate: string;
     appointmentNumber: string | null;
     appointmentSequence: number;
@@ -121,8 +122,8 @@ export type AppointmentCard = {
     queueStatus: 'running' | 'pending' | 'on_hold' | 'complete';
     status: string;
     reasonForVisit: string | null;
-    details: AppointmentDetails;
-    editable: EditableAppointment;
+    details?: AppointmentDetails;
+    editable?: EditableAppointment;
 };
 
 export type AppointmentSummary = {

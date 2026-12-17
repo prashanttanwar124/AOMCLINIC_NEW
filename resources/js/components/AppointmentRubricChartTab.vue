@@ -563,7 +563,7 @@ onBeforeUnmount(() => {
     <div class="rubric-chart-tab">
         <header class="rubric-chart-header">
             <div class="rubric-chart-header__title-group">
-                <h4>Rubric Chart</h4>
+                <h4>Rubric Chart Images</h4>
                 <span v-if="charts.length > 0" class="rubric-chart-count-pill">
                     {{ charts.length }}
                     {{ charts.length === 1 ? 'image' : 'images' }}

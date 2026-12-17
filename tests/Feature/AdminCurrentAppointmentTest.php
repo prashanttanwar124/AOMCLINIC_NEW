@@ -2,6 +2,7 @@
 
 use App\Events\QueueUpdated;
 use App\Models\Appointment;
+use App\Models\BookingSetting;
 use App\Models\Category;
 use App\Models\Medicine;
 use App\Models\MedicineBooking;
@@ -734,4 +735,105 @@ test('booking desk exposes pending medicine requests across all dates, cross-que
             ->where('medicineBookings.1.id', $todayPending->id)
             ->where('medicineBookings.1.isOverdue24h', false)
         );
+});
+
+test('list pages omit heavy clinical blobs and lazy-loaded details endpoint returns full appointment history up to 15 visits including target visit', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Lazy Loaded Patient']);
+    $today = BookingSetting::clinicToday();
+
+    // Create 17 past appointments + 1 today appointment
+    $oldest = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => $today->subDays(40)->toDateString(),
+        'appointment_number' => '1',
+        'appointment_order' => 1,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'complete',
+        'chief_complaint' => 'Oldest visit complaint',
+    ]);
+
+    for ($i = 1; $i <= 16; $i++) {
+        Appointment::factory()->create([
+            'patient_id' => $patient->id,
+            'appointment_date' => $today->subDays(20 - $i)->toDateString(),
+            'appointment_number' => (string) ($i + 1),
+            'appointment_order' => $i + 1,
+            'slot' => Appointment::SLOT_MORNING,
+            'status' => 'complete',
+            'chief_complaint' => "Visit #{$i}",
+        ]);
+    }
+
+    $todayAppointment = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => $today->toDateString(),
+        'appointment_number' => '5',
+        'appointment_order' => 5,
+        'slot' => Appointment::SLOT_MORNING,
+        'status' => 'pending',
+        'chief_complaint' => 'Today headache',
+        'diagnosis' => 'Migraine',
+    ]);
+
+    // 1. Guest cannot hit the lazy details endpoint
+    $this->getJson(route('admin.appointments.details', $todayAppointment))
+        ->assertUnauthorized();
+
+    // 2. Booking Desk, All Appointments, and Patients omit heavy history/editable/details payloads
+    $this->actingAs($staff)
+        ->get(route('booking'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Booking')
+            ->has('appointments', 1)
+            ->where('appointments.0.id', $todayAppointment->id)
+            ->where('appointments.0.isNewPatient', false)
+            ->missing('appointments.0.history')
+            ->missing('appointments.0.editable')
+            ->missing('appointments.0.details')
+        );
+
+    $this->actingAs($staff)
+        ->get(route('admin.appointments'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Appointments')
+            ->where('appointments.data.0.id', $todayAppointment->id)
+            ->missing('appointments.data.0.history')
+            ->missing('appointments.data.0.editable')
+            ->missing('appointments.data.0.details')
+        );
+
+    $this->actingAs($staff)
+        ->get(route('admin.patients'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/Patients')
+            ->where('patients.data.0.id', $patient->id)
+            ->missing('patients.data.0.appointments.0.history')
+            ->missing('patients.data.0.appointments.0.editable')
+            ->missing('patients.data.0.appointments.0.details')
+        );
+
+    // 3. Authorized staff fetches full details + up to 15 history entries on open
+    $todayDetails = $this->actingAs($staff)
+        ->getJson(route('admin.appointments.details', $todayAppointment))
+        ->assertOk()
+        ->assertJsonPath('appointment.id', $todayAppointment->id)
+        ->assertJsonPath('appointment.editable.chief_complaint', 'Today headache')
+        ->assertJsonPath('appointment.details.diagnosisNotes', 'Migraine')
+        ->assertJsonCount(15, 'appointment.history');
+
+    expect($todayDetails->json('appointment.history.0.id'))->toBe($todayAppointment->id);
+
+    // 4. Opening an older visit outside the latest 15 still includes that target visit first in history
+    $oldestDetails = $this->actingAs($staff)
+        ->getJson(route('admin.appointments.details', $oldest))
+        ->assertOk()
+        ->assertJsonPath('appointment.id', $oldest->id)
+        ->assertJsonPath('appointment.editable.chief_complaint', 'Oldest visit complaint')
+        ->assertJsonCount(15, 'appointment.history');
+
+    expect($oldestDetails->json('appointment.history.0.id'))->toBe($oldest->id);
 });

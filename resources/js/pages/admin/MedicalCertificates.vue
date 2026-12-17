@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
@@ -104,7 +104,8 @@ type ClinicDetails = {
 type SummaryMetrics = {
     total: number;
     active: number;
-    paidAmount: number;
+    paidCount?: number;
+    paidAmount: number | null;
     unpaidCount: number;
 };
 
@@ -129,6 +130,9 @@ const props = defineProps<{
         type_id: string | number | null;
     };
 }>();
+
+const page = usePage();
+const isAdmin = computed<boolean>(() => Boolean(page.props.auth?.isAdmin));
 
 const mounted = useAdminHeaderTeleport();
 
@@ -1070,14 +1074,26 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                 @click="selectQuickSegment('paid')"
             >
                 <div class="cert-kpi-icon cert-kpi-icon--blue">
-                    <i class="pi pi-indian-rupee"></i>
+                    <i
+                        :class="
+                            isAdmin ? 'pi pi-indian-rupee' : 'pi pi-check-circle'
+                        "
+                    ></i>
                 </div>
                 <div class="cert-kpi-copy">
-                    <span class="cert-kpi-label">Collected Fee</span>
+                    <span class="cert-kpi-label">{{
+                        isAdmin ? 'Collected Fee' : 'Paid Certificates'
+                    }}</span>
                     <strong class="cert-kpi-value">{{
-                        formatCurrency(props.summary.paidAmount)
+                        isAdmin && props.summary.paidAmount !== null
+                            ? formatCurrency(props.summary.paidAmount)
+                            : (props.summary.paidCount ?? 0)
                     }}</strong>
-                    <span class="cert-kpi-hint">From paid certificates</span>
+                    <span class="cert-kpi-hint">{{
+                        isAdmin
+                            ? 'From paid certificates'
+                            : 'Click to filter paid'
+                    }}</span>
                 </div>
             </button>
 

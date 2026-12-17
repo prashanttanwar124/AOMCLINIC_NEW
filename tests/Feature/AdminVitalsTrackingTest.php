@@ -128,11 +128,18 @@ test('vitals are loaded correctly on the doctor booking desk', function () {
             fn (Assert $page) => $page
                 ->component('admin/Booking')
                 ->has('appointments', 1)
-                ->where('appointments.0.details.vitals.temperature', '99.1')
-                ->where('appointments.0.details.vitals.notes', 'Slight fever')
-                ->where('appointments.0.editable.temperature', '99.1')
-                ->where('appointments.0.editable.notes', 'Slight fever')
+                ->missing('appointments.0.details')
+                ->missing('appointments.0.editable')
+                ->missing('appointments.0.history')
         );
+
+    $this->actingAs($user)
+        ->getJson(route('admin.appointments.details', $apt))
+        ->assertOk()
+        ->assertJsonPath('appointment.details.vitals.temperature', '99.1')
+        ->assertJsonPath('appointment.details.vitals.notes', 'Slight fever')
+        ->assertJsonPath('appointment.editable.temperature', '99.1')
+        ->assertJsonPath('appointment.editable.notes', 'Slight fever');
 });
 
 test('doctors can update patient vitals from the booking desk', function () {
@@ -220,27 +227,24 @@ test('staff can record and update quick medical history conditions on vitals tra
         'Others',
     ])->and($vital->medical_history_other)->toBe('Asthma since childhood');
 
-    // Doctor sees saved quick medical history on the Booking Desk
+    // Doctor sees saved quick medical history when opening the appointment details modal
     $this->actingAs($user)
-        ->get(route('booking'))
+        ->getJson(route('admin.appointments.details', $apt))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('admin/Booking')
-            ->where('appointments.0.details.vitals.medical_history', [
-                'Hypertension',
-                'Diabetes mellitus',
-                'PCOD/Hormonal disorder',
-                'Others',
-            ])
-            ->where('appointments.0.details.vitals.medical_history_other', 'Asthma since childhood')
-            ->where('appointments.0.editable.medical_history', [
-                'Hypertension',
-                'Diabetes mellitus',
-                'PCOD/Hormonal disorder',
-                'Others',
-            ])
-            ->where('appointments.0.editable.medical_history_other', 'Asthma since childhood')
-        );
+        ->assertJsonPath('appointment.details.vitals.medical_history', [
+            'Hypertension',
+            'Diabetes mellitus',
+            'PCOD/Hormonal disorder',
+            'Others',
+        ])
+        ->assertJsonPath('appointment.details.vitals.medical_history_other', 'Asthma since childhood')
+        ->assertJsonPath('appointment.editable.medical_history', [
+            'Hypertension',
+            'Diabetes mellitus',
+            'PCOD/Hormonal disorder',
+            'Others',
+        ])
+        ->assertJsonPath('appointment.editable.medical_history_other', 'Asthma since childhood');
 
     // Unchecking "Others" clears medical_history_other automatically
     $this->actingAs($user)

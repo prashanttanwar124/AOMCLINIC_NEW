@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateMedicalCertificateRequest;
 use App\Models\CertificateType;
 use App\Models\ClinicSetting;
 use App\Models\MedicalCertificate;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,13 +91,20 @@ class MedicalCertificateController extends Controller
             ->withCount('medicalCertificates')
             ->orderBy('name')
             ->get();
+        $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
         $summary = [
             'total' => MedicalCertificate::query()->count(),
             'active' => MedicalCertificate::query()->where('status', 'active')->count(),
-            'paidAmount' => (float) MedicalCertificate::query()
+            'paidCount' => MedicalCertificate::query()
                 ->where('status', 'active')
                 ->where('payment_status', 'paid')
-                ->sum('charge_amount'),
+                ->count(),
+            'paidAmount' => $isAdmin
+                ? (float) MedicalCertificate::query()
+                    ->where('status', 'active')
+                    ->where('payment_status', 'paid')
+                    ->sum('charge_amount')
+                : null,
             'unpaidCount' => MedicalCertificate::query()
                 ->where('status', 'active')
                 ->where('payment_status', 'unpaid')

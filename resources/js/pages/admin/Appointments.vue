@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
-import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -13,6 +12,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
+import type { DeleteAppointmentTarget } from '@/components/DeleteAppointmentDialog.vue';
+import DeleteAppointmentDialog from '@/components/DeleteAppointmentDialog.vue';
 import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
 import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
@@ -24,7 +25,6 @@ import {
 } from '@/routes/admin';
 import {
     book as bookAppointmentRoute,
-    destroy as destroyAppointmentRoute,
     receipt as appointmentReceiptRoute,
     report as appointmentsReportRoute,
 } from '@/routes/admin/appointments';
@@ -116,7 +116,8 @@ type AppointmentHistoryItem = {
 
 type AppointmentCard = {
     id: number;
-    history: AppointmentHistoryItem[];
+    rubricChartsCount?: number;
+    history?: AppointmentHistoryItem[];
     appointmentDate: string;
     appointmentNumber: string | null;
     appointmentSequence: number;
@@ -148,8 +149,8 @@ type AppointmentCard = {
     queueStatus: 'running' | 'pending' | 'on_hold' | 'complete';
     status: string;
     reasonForVisit: string | null;
-    details: AppointmentDetails;
-    editable: EditableAppointment;
+    details?: AppointmentDetails;
+    editable?: EditableAppointment;
 };
 
 type PaginationLink = {
@@ -178,7 +179,7 @@ type AppointmentsSummary = {
     on_hold: number;
     complete: number;
     revenue: number | null;
-    pending_balance?: number;
+    pending_balance?: number | null;
     pending_balance_count?: number;
 };
 
@@ -308,6 +309,9 @@ const datePresets = [
     { label: 'Last 30 Days', value: 'last_30_days' },
 ];
 
+const page = usePage();
+const isAdmin = computed<boolean>(() => Boolean(page.props.auth?.isAdmin));
+
 const computedSummary = computed<AppointmentsSummary>(() => {
     if (props.summary) {
         return props.summary;
@@ -321,10 +325,14 @@ const computedSummary = computed<AppointmentsSummary>(() => {
         pending: rows.filter((a) => a.queueStatus === 'pending').length,
         on_hold: rows.filter((a) => a.queueStatus === 'on_hold').length,
         complete: rows.filter((a) => a.queueStatus === 'complete').length,
-        revenue: rows.reduce(
-            (sum, a) => sum + Number(a.paidAmount ?? (a.amount ? Number(a.amount) : 0)),
-            0,
-        ),
+        revenue: isAdmin.value
+            ? rows.reduce(
+                  (sum, a) =>
+                      sum +
+                      Number(a.paidAmount ?? (a.amount ? Number(a.amount) : 0)),
+                  0,
+              )
+            : null,
         pending_balance: rows.reduce(
             (sum, a) => sum + Number(a.balanceDue ?? 0),
             0,
@@ -632,28 +640,26 @@ function handleGenerateEarningsReport(
 }
 
 const deleteDialogVisible = ref(false);
-const deletingAppointment = ref<AppointmentCard | null>(null);
-const isDeleting = ref(false);
+const deletingAppointment = ref<DeleteAppointmentTarget | null>(null);
 
 function openDeleteDialog(appointment: AppointmentCard): void {
-    deletingAppointment.value = appointment;
+    deletingAppointment.value = {
+        id: appointment.id,
+        patientName: appointment.patientName,
+        session: appointment.session,
+        appointmentNumber:
+            appointment.appointmentNumber ??
+            String(appointment.appointmentSequence).padStart(2, '0'),
+        appointmentDate: appointment.appointmentDate,
+        isCompleted:
+            appointment.queueStatus === 'complete' ||
+            appointment.status.trim().toLowerCase() === 'complete',
+    };
     deleteDialogVisible.value = true;
 }
 
-function confirmDelete(): void {
-    if (!deletingAppointment.value) {
-        return;
-    }
-
-    isDeleting.value = true;
-    router.delete(destroyAppointmentRoute(deletingAppointment.value.id).url, {
-        preserveScroll: true,
-        onFinish: () => {
-            isDeleting.value = false;
-            deleteDialogVisible.value = false;
-            deletingAppointment.value = null;
-        },
-    });
+function onAppointmentDeleted(): void {
+    deletingAppointment.value = null;
 }
 
 function onDialogSaved(): void {
@@ -793,6 +799,7 @@ function queueStatusSeverity(
         <Teleport v-if="canTeleportActions" to="#admin-header-actions">
             <div class="header-action-group">
                 <Button
+                    v-if="isAdmin"
                     label="Print / PDF Report"
                     icon="pi pi-print"
                     severity="secondary"
@@ -899,40 +906,61 @@ function queueStatusSeverity(
                     <i class="pi pi-check-circle"></i>
                 </div>
                 <div class="summary-card__content">
-                    <span class="summary-card__label">Completed & Billed</span>
+                    <span class="summary-card__label">{{
+                        isAdmin ? 'Completed & Billed' : 'Completed'
+                    }}</span>
                     <strong class="summary-card__value">{{
                         computedSummary.complete
                     }}</strong>
                     <span class="summary-card__sub">
-                        <template v-if="computedSummary.revenue !== null">
-                            Collected:
-                            {{ formatCurrency(computedSummary.revenue) }}
-                        </template>
-                        <span
-                            v-else
-                            class="summary-due-link"
-                            @click.stop="selectDatePreset('last_30_days')"
-                        >
-                            Select date for revenue
-                        </span>
-                        <template
-                            v-if="(computedSummary.pending_balance ?? 0) > 0"
-                        >
-                            ·
+                        <template v-if="isAdmin">
+                            <template v-if="computedSummary.revenue !== null">
+                                Collected:
+                                {{ formatCurrency(computedSummary.revenue) }}
+                            </template>
                             <span
+                                v-else
+                                class="summary-due-link"
+                                @click.stop="selectDatePreset('last_30_days')"
+                            >
+                                Select date for revenue
+                            </span>
+                            <template
+                                v-if="(computedSummary.pending_balance ?? 0) > 0"
+                            >
+                                ·
+                                <span
+                                    class="summary-due-link"
+                                    @click.stop="toggleBalanceFilter"
+                                >
+                                    Due:
+                                    {{
+                                        formatCurrency(
+                                            computedSummary.pending_balance ?? 0,
+                                        )
+                                    }}
+                                    ({{
+                                        computedSummary.pending_balance_count ??
+                                        0
+                                    }})
+                                </span>
+                            </template>
+                        </template>
+                        <template v-else>
+                            <span
+                                v-if="
+                                    (computedSummary.pending_balance_count ??
+                                        0) > 0
+                                "
                                 class="summary-due-link"
                                 @click.stop="toggleBalanceFilter"
                             >
-                                Due:
-                                {{
-                                    formatCurrency(
-                                        computedSummary.pending_balance ?? 0,
-                                    )
-                                }}
-                                ({{
-                                    computedSummary.pending_balance_count ?? 0
-                                }})
+                                {{ computedSummary.pending_balance_count ?? 0 }}
+                                pending balance bill(s)
                             </span>
+                            <template v-else>
+                                Click to filter completed cases
+                            </template>
                         </template>
                     </span>
                 </div>
@@ -1646,46 +1674,14 @@ function queueStatusSeverity(
             @settled="onDialogSaved"
         />
 
-        <Dialog
+        <DeleteAppointmentDialog
             v-model:visible="deleteDialogVisible"
-            modal
-            dismissable-mask
-            header="Delete Appointment"
-            :style="{ width: '420px', maxWidth: '95vw' }"
-        >
-            <p class="delete-confirm-copy">
-                Are you sure you want to permanently delete
-                <strong>{{ deletingAppointment?.patientName }}</strong>'s
-                <strong>{{ deletingAppointment?.session }}</strong> appointment
-                (<strong>Token #{{ deletingAppointment?.appointmentNumber }}</strong> on
-                <strong>{{ deletingAppointment?.appointmentDate }}</strong>)?
-                This action cannot be undone.
-            </p>
-            <template #footer>
-                <div class="flex items-center justify-end gap-2">
-                    <Button
-                        type="button"
-                        label="Cancel"
-                        severity="secondary"
-                        outlined
-                        class="btn-auto"
-                        :disabled="isDeleting"
-                        @click="deleteDialogVisible = false"
-                    />
-                    <Button
-                        type="button"
-                        label="Delete Appointment"
-                        icon="pi pi-trash"
-                        severity="danger"
-                        class="btn-auto"
-                        :loading="isDeleting"
-                        @click="confirmDelete"
-                    />
-                </div>
-            </template>
-        </Dialog>
+            :appointment="deletingAppointment"
+            @deleted="onAppointmentDeleted"
+        />
 
         <EarningsReportDialog
+            v-if="isAdmin"
             v-model:visible="reportDialogVisible"
             report-title="Appointments Earnings Report (Print / PDF)"
             report-subtitle="Choose a From–To date range and optional session to print or save a PDF report of earnings, sessions, and patients."
