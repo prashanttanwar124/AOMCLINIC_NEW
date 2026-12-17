@@ -43,6 +43,8 @@ class DashboardController extends Controller
                     'ratingScore' => 0.0,
                     'satisfactionPercentage' => 0,
                     'referenceDateRevenue' => 0,
+                    'referenceDateAppointmentRevenue' => 0,
+                    'referenceDateMedicineBookingRevenue' => 0,
                     'revenueGrowthPercent' => 0.0,
                     'retentionRate' => 0.0,
                     'totalPatients' => 0,
@@ -93,10 +95,11 @@ class DashboardController extends Controller
             ]);
         }
 
-        // 1. Resolve Reference Date (today in IST if active, else latest active appointment date)
-        $hasTodayAppointments = Appointment::query()->onDate($today)->exists();
+        // 1. Resolve Reference Date (today in IST if active appointments or medicine collections exist, else latest active appointment date)
+        $hasTodayActivity = Appointment::query()->onDate($today)->exists()
+            || MedicineBooking::query()->collectedBetween($today, $today)->exists();
 
-        if ($hasTodayAppointments) {
+        if ($hasTodayActivity) {
             $referenceDate = $today;
         } else {
             $latestDateString = Appointment::query()->max('appointment_date');
@@ -161,14 +164,20 @@ class DashboardController extends Controller
         $ratingScore = round(min(5.0, 3.8 + ($retentionRate * 1.2)), 1);
         $satisfactionPercentage = (int) round(82 + ($retentionRate * 17));
 
-        // 4. Revenue Pulse (pure SQL sums, excluding unpaid Balance)
-        $referenceDateRevenue = (int) round(Appointment::collectedRevenueForQuery(
+        // 4. Revenue Pulse (pure SQL sums across Medicine-Tracking-submitted Appointments + Medicine Bookings)
+        $referenceDateAppointmentRevenue = Appointment::collectedRevenueForQuery(
             Appointment::query()->onDate($referenceDate),
-        ));
+        );
+        $referenceDateMedicineBookingRevenue = MedicineBooking::collectedRevenueForQuery(
+            MedicineBooking::query()->collectedBetween($referenceDate, $referenceDate),
+        );
+        $referenceDateRevenue = (int) round($referenceDateAppointmentRevenue + $referenceDateMedicineBookingRevenue);
 
         $previousWeekDate = $referenceDate->copy()->subDays(7);
         $previousWeekRevenue = Appointment::collectedRevenueForQuery(
             Appointment::query()->onDate($previousWeekDate),
+        ) + MedicineBooking::collectedRevenueForQuery(
+            MedicineBooking::query()->collectedBetween($previousWeekDate, $previousWeekDate),
         );
 
         $revenueDiff = $referenceDateRevenue - $previousWeekRevenue;
@@ -205,6 +214,18 @@ class DashboardController extends Controller
         }
 
         $parsedActiveDays = $activeDays->map(fn ($day) => Carbon::parse($day)->startOfDay());
+
+        if (
+            $referenceDateMedicineBookingRevenue > 0
+            && ! $parsedActiveDays->contains(fn (Carbon $day): bool => $day->isSameDay($referenceDate))
+        ) {
+            $parsedActiveDays = $parsedActiveDays
+                ->push($referenceDate->copy()->startOfDay())
+                ->sortBy(fn (Carbon $day): string => $day->toDateString())
+                ->slice(-7)
+                ->values();
+        }
+
         $firstActiveDay = $parsedActiveDays->first();
         $lastActiveDay = $parsedActiveDays->last();
 
@@ -269,6 +290,27 @@ class DashboardController extends Controller
 
                 $chartRevenueByDate[$key] = ($chartRevenueByDate[$key] ?? 0.0) + (float) ($row->total_amount ?? 0);
             }
+
+            // Include dispensed/completed Medicine Bookings collected within the 7-day window (bucketed in clinic IST)
+            MedicineBooking::query()
+                ->collectedBetween($firstActiveDay, $lastActiveDay)
+                ->notWaived()
+                ->select(['status', 'amount', 'paid_amount', 'payment_type', 'payment_status', 'fulfilled_at', 'created_at'])
+                ->get()
+                ->each(function (MedicineBooking $booking) use (&$chartRevenueByDate): void {
+                    $collected = $booking->collectedAmount();
+                    if ($collected <= 0.0) {
+                        return;
+                    }
+
+                    $timestamp = $booking->fulfilled_at ?? $booking->created_at;
+                    if ($timestamp === null) {
+                        return;
+                    }
+
+                    $key = $timestamp->copy()->timezone(BookingSetting::CLINIC_TIMEZONE)->toDateString();
+                    $chartRevenueByDate[$key] = ($chartRevenueByDate[$key] ?? 0.0) + $collected;
+                });
         }
 
         $chartData = [];
@@ -341,7 +383,10 @@ class DashboardController extends Controller
         };
 
         PaymentTransaction::query()
-            ->where('payable_type', PaymentTransaction::SOURCE_APPOINTMENT)
+            ->whereIn('payable_type', [
+                PaymentTransaction::SOURCE_APPOINTMENT,
+                PaymentTransaction::SOURCE_MEDICINE_BOOKING,
+            ])
             ->where('collected_at', '>=', $windowStart->copy()->startOfDay())
             ->select('payment_method')
             ->selectRaw('COUNT(*) as cnt, SUM(amount) as total_amount')
@@ -368,6 +413,31 @@ class DashboardController extends Controller
             ->groupBy('payment_type')
             ->get()
             ->each(fn (Appointment $row) => $addMethodBucket($row->payment_type, (float) $row->total_amount, (int) $row->cnt));
+
+        MedicineBooking::query()
+            ->collectedBetween($windowStart, $referenceDate)
+            ->notWaived()
+            ->whereNotNull('paid_amount')
+            ->where('paid_amount', '>', 0)
+            ->doesntHave('paymentTransactions')
+            ->select('payment_type')
+            ->selectRaw('COUNT(*) as cnt, SUM(paid_amount) as total_amount')
+            ->groupBy('payment_type')
+            ->get()
+            ->each(fn (MedicineBooking $row) => $addMethodBucket($row->payment_type, (float) $row->total_amount, (int) $row->cnt));
+
+        MedicineBooking::query()
+            ->collectedBetween($windowStart, $referenceDate)
+            ->notWaived()
+            ->whereNull('paid_amount')
+            ->where('payment_status', MedicineBooking::PAYMENT_STATUS_PAID)
+            ->where('amount', '>', 0)
+            ->doesntHave('paymentTransactions')
+            ->select('payment_type')
+            ->selectRaw('COUNT(*) as cnt, SUM(amount) as total_amount')
+            ->groupBy('payment_type')
+            ->get()
+            ->each(fn (MedicineBooking $row) => $addMethodBucket($row->payment_type, (float) $row->total_amount, (int) $row->cnt));
 
         $paymentRows = collect($methodBuckets)
             ->map(fn (array $bucket, string $method): array => [
@@ -533,6 +603,8 @@ class DashboardController extends Controller
                 'ratingScore' => $ratingScore,
                 'satisfactionPercentage' => $satisfactionPercentage,
                 'referenceDateRevenue' => $referenceDateRevenue,
+                'referenceDateAppointmentRevenue' => (int) round($referenceDateAppointmentRevenue),
+                'referenceDateMedicineBookingRevenue' => (int) round($referenceDateMedicineBookingRevenue),
                 'revenueGrowthPercent' => $revenueGrowthPercent,
                 'retentionRate' => round($retentionRate * 100, 1),
                 'totalPatients' => $totalPatients,

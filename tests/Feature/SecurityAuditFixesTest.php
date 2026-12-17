@@ -527,6 +527,8 @@ test('medicine inventory, categories, and sizes routes require manage patients p
     Appointment::factory()->create([
         'patient_id' => $patient->id,
         'appointment_date' => today()->toDateString(),
+        'status' => 'complete',
+        'medicine_status' => true,
         'amount' => '750',
         'payment_type' => 'Cash',
     ]);

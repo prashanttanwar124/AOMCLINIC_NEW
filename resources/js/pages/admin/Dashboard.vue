@@ -89,6 +89,8 @@ const props = withDefaults(
             ratingScore: number;
             satisfactionPercentage: number;
             referenceDateRevenue: number;
+            referenceDateAppointmentRevenue?: number;
+            referenceDateMedicineBookingRevenue?: number;
             revenueGrowthPercent: number;
             retentionRate: number;
             totalPatients?: number;
@@ -1144,7 +1146,31 @@ const snapshotSessionCounts = computed(() => {
                     class="dash-kpi-card__note"
                     :class="{ 'is-warn': pendingBalanceTotal > 0 }"
                 >
-                    <template v-if="pendingBalanceTotal > 0">
+                    <template
+                        v-if="
+                            (props.stats.referenceDateMedicineBookingRevenue ??
+                                0) > 0
+                        "
+                    >
+                        Visits
+                        {{
+                            formatInr(
+                                props.stats.referenceDateAppointmentRevenue ??
+                                    0,
+                            )
+                        }}
+                        · Medicine
+                        {{
+                            formatInr(
+                                props.stats
+                                    .referenceDateMedicineBookingRevenue ?? 0,
+                            )
+                        }}
+                        <template v-if="pendingBalanceTotal > 0">
+                            · {{ formatInr(pendingBalanceTotal) }} due
+                        </template>
+                    </template>
+                    <template v-else-if="pendingBalanceTotal > 0">
                         {{ formatInr(pendingBalanceTotal) }} pending balance ({{
                             pendingBalanceCount
                         }}
@@ -1152,7 +1178,7 @@ const snapshotSessionCounts = computed(() => {
                     </template>
                     <template v-else>
                         {{ formatInr(props.analyticsSummary.dailyRevenueAverage) }}
-                        daily avg · 7 active days
+                        daily avg · Visits &amp; Medicine
                     </template>
                 </p>
             </Link>
@@ -1271,8 +1297,8 @@ const snapshotSessionCounts = computed(() => {
                             7-Day Clinic Performance
                         </h3>
                         <p class="dash-panel__subtitle">
-                            Hover any day to inspect revenue and morning/evening
-                            session volume
+                            Collected revenue (appointments + medicine orders)
+                            and session volume
                         </p>
                     </div>
 

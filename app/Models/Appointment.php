@@ -355,6 +355,10 @@ class Appointment extends Model
             return round(max(0.0, (float) $this->paid_amount), 2);
         }
 
+        if (! $this->medicine_status) {
+            return 0.0;
+        }
+
         $method = Str::lower(trim((string) ($this->payment_type ?? '')));
         if (in_array($method, ['balance', 'unpaid'], true)) {
             return 0.0;
@@ -401,12 +405,18 @@ class Appointment extends Model
             return 'unpaid';
         }
 
+        $collected = $this->collectedAmount();
         $due = $this->balanceDue();
+
+        if ($collected <= 0.0 && ! $this->medicine_status) {
+            return 'unpaid';
+        }
+
         if ($due <= 0.0) {
             return 'paid';
         }
 
-        return $this->collectedAmount() > 0.0 ? 'partial' : 'unpaid';
+        return $collected > 0.0 ? 'partial' : 'unpaid';
     }
 
     /**
@@ -555,7 +565,8 @@ class Appointment extends Model
     }
 
     /**
-     * Restrict to legacy/untracked rows (paid_amount IS NULL) that count as collected revenue.
+     * Restrict to legacy/untracked dispensed rows (medicine_status = true, paid_amount IS NULL)
+     * that count as collected revenue.
      *
      * @param  Builder<Appointment>  $query
      * @return Builder<Appointment>
@@ -563,6 +574,7 @@ class Appointment extends Model
     public function scopeLegacyCollected(Builder $query): Builder
     {
         return $query
+            ->where('medicine_status', true)
             ->notWaived()
             ->hasPositiveAmount()
             ->whereNull('paid_amount')

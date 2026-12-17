@@ -175,10 +175,13 @@ class MedicineBooking extends Model
 
     /**
      * Resolve the total collected amount for this medicine booking.
+     *
+     * Bookings not yet submitted/dispensed by Medicine Tracking (`pending` / `ready`)
+     * or cancelled bookings are never counted as collected revenue.
      */
     public function collectedAmount(): float
     {
-        if ($this->status === self::STATUS_CANCELLED || $this->isPaymentWaived()) {
+        if (! in_array($this->status, self::STOCK_DEDUCTED_STATUSES, true) || $this->isPaymentWaived()) {
             return 0.0;
         }
 
@@ -277,22 +280,49 @@ class MedicineBooking extends Model
     }
 
     /**
+     * Filter dispensed/completed medicine bookings whose collection timestamp
+     * (`fulfilled_at`, falling back to `created_at`) falls within the inclusive clinic IST date range.
+     *
+     * @param  Builder<MedicineBooking>  $query
+     * @return Builder<MedicineBooking>
+     */
+    public function scopeCollectedBetween(Builder $query, CarbonInterface $from, CarbonInterface $to): Builder
+    {
+        $appTimezone = (string) config('app.timezone', BookingSetting::CLINIC_TIMEZONE);
+        $fromBoundary = $from->copy()->timezone(BookingSetting::CLINIC_TIMEZONE)->startOfDay()->setTimezone($appTimezone);
+        $toBoundary = $to->copy()->timezone(BookingSetting::CLINIC_TIMEZONE)->endOfDay()->setTimezone($appTimezone);
+
+        return $query
+            ->whereIn('status', self::STOCK_DEDUCTED_STATUSES)
+            ->where(function (Builder $q) use ($fromBoundary, $toBoundary): void {
+                $q->whereBetween('fulfilled_at', [$fromBoundary, $toBoundary])
+                    ->orWhere(function (Builder $fallback) use ($fromBoundary, $toBoundary): void {
+                        $fallback
+                            ->whereNull('fulfilled_at')
+                            ->whereBetween('created_at', [$fromBoundary, $toBoundary]);
+                    });
+            });
+    }
+
+    /**
      * Sum collected revenue across an Eloquent MedicineBooking query without hydrating models.
+     *
+     * Only bookings submitted/dispensed in Medicine Tracking (`dispatched` or `completed`) count.
      *
      * @param  Builder<MedicineBooking>  $query
      */
     public static function collectedRevenueForQuery(Builder $query): float
     {
-        $nonCancelled = (clone $query)
-            ->where('status', '!=', self::STATUS_CANCELLED)
+        $dispensed = (clone $query)
+            ->whereIn('status', self::STOCK_DEDUCTED_STATUSES)
             ->notWaived();
 
-        $tracked = (float) (clone $nonCancelled)
+        $tracked = (float) (clone $dispensed)
             ->whereNotNull('paid_amount')
             ->where('paid_amount', '>', 0)
             ->sum('paid_amount');
 
-        $legacyPaid = (float) (clone $nonCancelled)
+        $legacyPaid = (float) (clone $dispensed)
             ->whereNull('paid_amount')
             ->where('payment_status', self::PAYMENT_STATUS_PAID)
             ->where('amount', '>', 0)
