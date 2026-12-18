@@ -18,6 +18,8 @@ import {
     Pill,
     PillBottle,
     QrCode,
+    Radio,
+    RefreshCw,
     Repeat,
     Sun,
     TrendingDown,
@@ -26,11 +28,14 @@ import {
     UserPlus,
     Users,
     Wallet,
+    WifiOff,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 import Button from 'primevue/button';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { broadcastStatus } from '@/actions/App/Http/Controllers/Admin/DashboardController';
+import http from '@/lib/http';
 import { booking, dashboard } from '@/routes';
 import {
     appointments,
@@ -178,10 +183,67 @@ defineOptions({
 const canTeleportActions = ref(false);
 let isPageActive = true;
 
+type BroadcastChannelMetric = {
+    name: string;
+    label: string;
+    subscribers: number;
+    isGroup: boolean;
+};
+
+type BroadcastStatusSnapshot = {
+    status: 'online' | 'offline' | 'disabled';
+    driver: string;
+    connections: number;
+    activeChannels: number;
+    totalSubscriptions: number;
+    channels: BroadcastChannelMetric[];
+    checkedAt: string;
+    message: string | null;
+};
+
+const broadcastMetrics = ref<BroadcastStatusSnapshot | null>(null);
+const isLoadingBroadcastMetrics = ref(false);
+
+async function fetchBroadcastMetrics(): Promise<void> {
+    if (isLoadingBroadcastMetrics.value) {
+        return;
+    }
+
+    isLoadingBroadcastMetrics.value = true;
+
+    try {
+        const { data } = await http.get<BroadcastStatusSnapshot>(
+            broadcastStatus().url,
+        );
+
+        if (isPageActive) {
+            broadcastMetrics.value = data;
+        }
+    } catch {
+        if (isPageActive) {
+            broadcastMetrics.value = {
+                status: 'offline',
+                driver: 'reverb',
+                connections: 0,
+                activeChannels: 0,
+                totalSubscriptions: 0,
+                channels: [],
+                checkedAt: '',
+                message: 'Could not reach broadcasting status endpoint.',
+            };
+        }
+    } finally {
+        if (isPageActive) {
+            isLoadingBroadcastMetrics.value = false;
+        }
+    }
+}
+
 onMounted(() => {
     canTeleportActions.value = Boolean(
         document.getElementById('admin-header-actions'),
     );
+    void fetchBroadcastMetrics();
 });
 
 onBeforeUnmount(() => {
@@ -2333,6 +2395,213 @@ const snapshotSessionCounts = computed(() => {
                 </span>
             </div>
         </section>
+
+        <!-- Row 6: Live Echo & Broadcasting Server Monitor (Admin Only) -->
+        <section class="page-card dash-panel dash-broadcast-panel">
+            <div class="dash-broadcast-header">
+                <div class="dash-broadcast-title-group">
+                    <span
+                        class="dash-broadcast-icon"
+                        :class="
+                            broadcastMetrics?.status === 'online'
+                                ? 'is-online'
+                                : broadcastMetrics?.status === 'offline'
+                                  ? 'is-offline'
+                                  : 'is-muted'
+                        "
+                        aria-hidden="true"
+                    >
+                        <WifiOff
+                            v-if="broadcastMetrics?.status === 'offline'"
+                            :size="17"
+                            :stroke-width="2"
+                            :absolute-stroke-width="true"
+                        />
+                        <Radio
+                            v-else
+                            :size="17"
+                            :stroke-width="2"
+                            :absolute-stroke-width="true"
+                        />
+                    </span>
+                    <div>
+                        <div class="dash-broadcast-title-row">
+                            <h3 class="dash-panel__title">
+                                Live Echo &amp; Broadcasting
+                            </h3>
+                            <span
+                                class="dash-broadcast-pill"
+                                :class="
+                                    broadcastMetrics?.status === 'online'
+                                        ? 'is-online'
+                                        : broadcastMetrics?.status === 'offline'
+                                          ? 'is-offline'
+                                          : 'is-muted'
+                                "
+                            >
+                                <span
+                                    class="dash-broadcast-pill__dot"
+                                    aria-hidden="true"
+                                ></span>
+                                <span>
+                                    {{
+                                        isLoadingBroadcastMetrics &&
+                                        !broadcastMetrics
+                                            ? 'Checking...'
+                                            : broadcastMetrics?.status ===
+                                                'online'
+                                              ? 'Reverb Online'
+                                              : broadcastMetrics?.status ===
+                                                  'offline'
+                                                ? 'Reverb Offline'
+                                                : 'Disabled'
+                                    }}
+                                </span>
+                            </span>
+                            <span
+                                v-if="broadcastMetrics?.driver"
+                                class="dash-broadcast-driver"
+                            >
+                                {{ broadcastMetrics.driver.toUpperCase() }}
+                            </span>
+                        </div>
+                        <p class="dash-panel__subtitle">
+                            Real-time WebSocket devices and active broadcast
+                            channels on this server
+                            <template v-if="broadcastMetrics?.checkedAt">
+                                · Checked {{ broadcastMetrics.checkedAt }} IST
+                            </template>
+                        </p>
+                    </div>
+                </div>
+
+                <Button
+                    type="button"
+                    label="Refresh"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="dash-action-btn"
+                    :loading="isLoadingBroadcastMetrics"
+                    @click="fetchBroadcastMetrics"
+                >
+                    <template #icon>
+                        <span class="dash-btn-icon" aria-hidden="true">
+                            <RefreshCw
+                                :size="14"
+                                :stroke-width="2.1"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
+                    </template>
+                </Button>
+            </div>
+
+            <div class="dash-broadcast-body">
+                <div class="dash-broadcast-stats">
+                    <div class="dash-broadcast-stat">
+                        <span class="dash-broadcast-stat__label">
+                            Live Echo Clients
+                        </span>
+                        <strong class="dash-broadcast-stat__value">
+                            {{
+                                broadcastMetrics
+                                    ? broadcastMetrics.connections.toLocaleString(
+                                          'en-IN',
+                                      )
+                                    : '—'
+                            }}
+                        </strong>
+                        <span class="dash-broadcast-stat__hint">
+                            Connected phones &amp; tabs
+                        </span>
+                    </div>
+
+                    <div class="dash-broadcast-stat">
+                        <span class="dash-broadcast-stat__label">
+                            Active Channels
+                        </span>
+                        <strong class="dash-broadcast-stat__value">
+                            {{
+                                broadcastMetrics
+                                    ? broadcastMetrics.activeChannels.toLocaleString(
+                                          'en-IN',
+                                      )
+                                    : '—'
+                            }}
+                        </strong>
+                        <span class="dash-broadcast-stat__hint">
+                            Occupied broadcast streams
+                        </span>
+                    </div>
+
+                    <div class="dash-broadcast-stat">
+                        <span class="dash-broadcast-stat__label">
+                            Total Subscriptions
+                        </span>
+                        <strong class="dash-broadcast-stat__value">
+                            {{
+                                broadcastMetrics
+                                    ? broadcastMetrics.totalSubscriptions.toLocaleString(
+                                          'en-IN',
+                                      )
+                                    : '—'
+                            }}
+                        </strong>
+                        <span class="dash-broadcast-stat__hint">
+                            Active channel listeners
+                        </span>
+                    </div>
+                </div>
+
+                <div class="dash-broadcast-channels">
+                    <span class="dash-broadcast-channels__heading">
+                        Active Broadcast Channels
+                    </span>
+
+                    <div
+                        v-if="
+                            broadcastMetrics?.status === 'online' &&
+                            broadcastMetrics.channels.length > 0
+                        "
+                        class="dash-channel-chip-list"
+                    >
+                        <div
+                            v-for="ch in broadcastMetrics.channels"
+                            :key="ch.name"
+                            class="dash-channel-chip"
+                        >
+                            <div class="dash-channel-chip__copy">
+                                <strong>{{ ch.label }}</strong>
+                                <span>{{ ch.name }}</span>
+                            </div>
+                            <span class="dash-channel-chip__count">
+                                {{ ch.subscribers }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <p
+                        v-else-if="broadcastMetrics?.status === 'online'"
+                        class="dash-broadcast-note"
+                    >
+                        Reverb is running cleanly — no active channel
+                        subscriptions right now.
+                    </p>
+
+                    <p
+                        v-else-if="broadcastMetrics?.message"
+                        class="dash-broadcast-note is-warn"
+                    >
+                        {{ broadcastMetrics.message }}
+                    </p>
+
+                    <p v-else class="dash-broadcast-note">
+                        Loading live Reverb connection metrics...
+                    </p>
+                </div>
+            </div>
+        </section>
     </div>
 </template>
 
@@ -3864,5 +4133,246 @@ const snapshotSessionCounts = computed(() => {
     .dash-header-actions {
         width: 100%;
     }
+}
+
+/* Live Echo & Broadcasting Monitor */
+.dash-broadcast-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.dash-broadcast-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.dash-broadcast-title-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.78rem;
+    min-width: 0;
+}
+
+.dash-broadcast-icon {
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: var(--surface-ground);
+    color: var(--text-secondary-color);
+}
+
+.dash-broadcast-icon.is-online {
+    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
+    color: #059669;
+}
+
+.dash-broadcast-icon.is-offline {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    color: #dc2626;
+}
+
+.dash-broadcast-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.dash-broadcast-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.45rem;
+    padding: 0 0.58rem;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 800;
+    background: var(--surface-ground);
+    color: var(--text-secondary-color);
+}
+
+.dash-broadcast-pill__dot {
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 999px;
+    background: currentColor;
+}
+
+.dash-broadcast-pill.is-online {
+    background: color-mix(in srgb, #10b981 13%, var(--surface-card));
+    color: #059669;
+}
+
+.dash-broadcast-pill.is-offline {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    color: #dc2626;
+}
+
+.dash-broadcast-driver {
+    padding: 0.12rem 0.48rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary-color);
+}
+
+.dash-broadcast-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.35fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 980px) {
+    .dash-broadcast-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dash-broadcast-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+@media (max-width: 640px) {
+    .dash-broadcast-stats {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dash-broadcast-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    padding: 0.78rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+}
+
+.dash-broadcast-stat__label {
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: var(--text-secondary-color);
+}
+
+.dash-broadcast-stat__value {
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-broadcast-stat__hint {
+    font-size: 0.69rem;
+    color: var(--text-secondary-color);
+}
+
+.dash-broadcast-channels {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+}
+
+.dash-broadcast-channels__heading {
+    font-size: 0.71rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary-color);
+}
+
+.dash-channel-chip-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .dash-channel-chip-list {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dash-channel-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.52rem 0.68rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    min-width: 0;
+}
+
+.dash-channel-chip__copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dash-channel-chip__copy strong {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dash-channel-chip__copy span {
+    font-size: 0.68rem;
+    color: var(--text-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dash-channel-chip__count {
+    min-width: 1.75rem;
+    height: 1.55rem;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 11%,
+        var(--surface-card)
+    );
+    color: var(--primary-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.74rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.dash-broadcast-note {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary-color);
+    line-height: 1.45;
+}
+
+.dash-broadcast-note.is-warn {
+    color: #b45309;
 }
 </style>

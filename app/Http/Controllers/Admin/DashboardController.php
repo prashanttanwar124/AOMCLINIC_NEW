@@ -13,8 +13,10 @@ use App\Models\Patient;
 use App\Models\PaymentTransaction;
 use App\Models\StaffTodo;
 use App\Models\User;
+use App\Services\ReverbMetricsService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -1054,5 +1056,16 @@ class DashboardController extends Controller
             ],
             'todos' => $todos,
         ]);
+    }
+
+    /**
+     * Return live Reverb WebSocket & broadcasting channel counts (Admin only).
+     */
+    public function broadcastStatus(Request $request, ReverbMetricsService $reverbMetrics): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->isAdmin(), 403);
+
+        return response()->json($reverbMetrics->snapshot());
     }
 }

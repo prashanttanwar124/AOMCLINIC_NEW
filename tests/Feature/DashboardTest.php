@@ -8,6 +8,7 @@ use App\Models\MissedAppointment;
 use App\Models\Patient;
 use App\Models\StaffTodo;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
@@ -334,4 +335,68 @@ test('staff can manage personal and shared clinic team todos with strict privacy
         ->assertRedirect();
 
     expect(StaffTodo::query()->find($privateTodo->id))->toBeNull();
+});
+
+test('admin can fetch live Reverb Echo connections and active broadcast channels while non-admin staff are forbidden', function () {
+    $admin = User::factory()->withRole('admin')->create();
+    $staff = User::factory()->withRole('reception')->create();
+
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.app_id' => '123456',
+        'broadcasting.connections.reverb.key' => 'test-reverb-key',
+        'broadcasting.connections.reverb.secret' => 'test-reverb-secret',
+        'broadcasting.connections.reverb.options.scheme' => 'http',
+        'broadcasting.connections.reverb.options.host' => '127.0.0.1',
+        'broadcasting.connections.reverb.options.port' => 8080,
+    ]);
+
+    Http::fake([
+        'http://127.0.0.1:8080/apps/123456/connections*' => Http::response([
+            'connections' => 27,
+        ], 200),
+        'http://127.0.0.1:8080/apps/123456/channels*' => Http::response([
+            'channels' => [
+                'live-queue' => ['subscription_count' => 21],
+                'private-admin.intercom' => ['subscription_count' => 3],
+                'private-patient.101' => ['subscription_count' => 2],
+                'private-patient.205' => ['subscription_count' => 1],
+            ],
+        ], 200),
+    ]);
+
+    // Non-admin staff cannot access server broadcast telemetry
+    $this->actingAs($staff)
+        ->getJson(route('admin.dashboard.broadcast-status'))
+        ->assertForbidden();
+
+    // Admin receives live online counts and grouped patient channels
+    $this->actingAs($admin)
+        ->getJson(route('admin.dashboard.broadcast-status'))
+        ->assertOk()
+        ->assertJson([
+            'status' => 'online',
+            'driver' => 'reverb',
+            'connections' => 27,
+            'activeChannels' => 4,
+            'totalSubscriptions' => 27,
+        ])
+        ->assertJsonPath('channels.0.name', 'live-queue')
+        ->assertJsonPath('channels.0.subscribers', 21);
+
+    // Offline Reverb degrades gracefully without errors
+    Http::fake([
+        'http://127.0.0.1:8080/*' => Http::failedConnection(),
+    ]);
+
+    $this->actingAs($admin)
+        ->getJson(route('admin.dashboard.broadcast-status'))
+        ->assertOk()
+        ->assertJson([
+            'status' => 'offline',
+            'driver' => 'reverb',
+            'connections' => 0,
+            'activeChannels' => 0,
+            'totalSubscriptions' => 0,
+        ]);
 });

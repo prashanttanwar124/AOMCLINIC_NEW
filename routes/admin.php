@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('dashboard/broadcast-status', [DashboardController::class, 'broadcastStatus'])->name('admin.dashboard.broadcast-status');
     Route::post('dashboard/todos', [StaffTodoController::class, 'store'])->name('admin.dashboard.todos.store');
     Route::patch('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'update'])->name('admin.dashboard.todos.update');
     Route::delete('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'destroy'])->name('admin.dashboard.todos.destroy');
