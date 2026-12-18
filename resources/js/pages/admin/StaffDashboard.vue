@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { useEchoPublic } from '@laravel/echo-vue';
+import { echo, echoIsConfigured, useEchoPublic } from '@laravel/echo-vue';
 import {
     AlertCircle,
     ArrowRight,
@@ -231,13 +231,24 @@ function scheduleRefresh(): void {
     }, 550);
 }
 
-useEchoPublic('queue', '.QueueUpdated', () => {
+let subscribedMedicineChannel = false;
+
+useEchoPublic('live-queue', 'QueueUpdated', () => {
     scheduleRefresh();
 });
 
-useEchoPublic('medicine-bookings', '.MedicineBookingUpdated', () => {
-    scheduleRefresh();
-});
+if (echoIsConfigured()) {
+    try {
+        echo()
+            .private('admin.medicine-bookings')
+            .listen('MedicineBookingUpdated', () => {
+                scheduleRefresh();
+            });
+        subscribedMedicineChannel = true;
+    } catch {
+        subscribedMedicineChannel = false;
+    }
+}
 
 onMounted(() => {
     canTeleportActions.value = Boolean(
@@ -249,6 +260,14 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     isPageActive = false;
+
+    if (subscribedMedicineChannel && echoIsConfigured()) {
+        try {
+            echo().leave('admin.medicine-bookings');
+        } catch {
+            // Ignore Echo disconnect cleanup errors.
+        }
+    }
 
     if (refreshTimer) {
         clearTimeout(refreshTimer);

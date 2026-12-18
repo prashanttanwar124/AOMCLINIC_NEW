@@ -343,6 +343,7 @@ class AppointmentController extends Controller
         $patientName = $appointment->patient?->name ?? 'Walk-in patient';
         $tokenNumber = $appointment->appointment_number;
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+        $isToday = $appointment->appointment_date?->toDateString() === BookingSetting::clinicToday()->toDateString();
 
         $deletedBy = $request->user() instanceof User ? $request->user() : null;
         $providedPin = trim((string) $request->input('delete_pin', ''));
@@ -457,7 +458,7 @@ class AppointmentController extends Controller
             }
         }
 
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: $isToday, affectsBooking: true))->toOthers();
 
         $toast = [
             'type' => 'success',

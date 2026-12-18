@@ -212,9 +212,10 @@ class ReverbMetricsService
     private function friendlyChannelLabel(string $name): string
     {
         return match ($name) {
+            'live-status-viewers' => 'Live Status Viewers',
             'live-queue' => 'Live Queue & Tokens',
-            'private-admin.intercom' => 'Staff Intercom',
-            'medicine-bookings', 'private-medicine-bookings' => 'Medicine Bookings',
+            'private-admin.intercom', 'private-clinic-intercom' => 'Clinic Intercom',
+            'private-admin.medicine-bookings', 'medicine-bookings', 'private-medicine-bookings' => 'Medicine Bookings',
             default => Str::of($name)
                 ->replaceFirst('private-', '')
                 ->replaceFirst('presence-', '')

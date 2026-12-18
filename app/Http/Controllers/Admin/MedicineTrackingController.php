@@ -452,7 +452,7 @@ class MedicineTrackingController extends Controller
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: false, affectsBooking: false))->toOthers();
 
         $patientName = $appointment->patient?->name ?? 'Walk-in patient';
 

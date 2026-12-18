@@ -83,6 +83,7 @@ const toast = useToast();
 const nowMs = ref(Date.now());
 let istTimer: ReturnType<typeof setInterval> | null = null;
 let availabilityPollTimer: ReturnType<typeof setInterval> | null = null;
+let echoReloadTimer: ReturnType<typeof setTimeout> | null = null;
 let isPageActive = true;
 let lastAvailabilityReloadAt = 0;
 
@@ -140,6 +141,11 @@ onMounted(() => {
 onUnmounted(() => {
     isPageActive = false;
 
+    if (echoReloadTimer) {
+        clearTimeout(echoReloadTimer);
+        echoReloadTimer = null;
+    }
+
     if (istTimer) {
         clearInterval(istTimer);
     }
@@ -187,9 +193,36 @@ const effectiveDateOptions = computed<DateOption[]>(() => {
     });
 });
 
-useEchoPublic('live-queue', 'QueueUpdated', () => {
-    reloadAvailability(true);
-});
+useEchoPublic<{ affectsBooking?: boolean; affectsPublicQueue?: boolean }>(
+    'live-queue',
+    'QueueUpdated',
+    (event) => {
+        if (!isPageActive || document.visibilityState !== 'visible') {
+            return;
+        }
+
+        if (
+            event &&
+            event.affectsBooking === false &&
+            event.affectsPublicQueue === false
+        ) {
+            return;
+        }
+
+        if (echoReloadTimer) {
+            return;
+        }
+
+        const jitterMs = 300 + Math.floor(Math.random() * 900);
+        echoReloadTimer = setTimeout(() => {
+            echoReloadTimer = null;
+
+            if (isPageActive && document.visibilityState === 'visible') {
+                reloadAvailability(true);
+            }
+        }, jitterMs);
+    },
+);
 
 const form = reactive({
     patient_id: props.defaultPatientId,

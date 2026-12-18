@@ -6,17 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\BookingSetting;
 use App\Models\Patient;
-use Carbon\Carbon;
+use App\Services\LiveQueueSnapshotService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PatientLiveStatusController extends Controller
 {
+    public function __construct(
+        private readonly LiveQueueSnapshotService $liveQueueSnapshotService,
+    ) {}
+
     /**
-     * Show the live status board for today's appointments.
+     * Show the live status board for today's appointments using the cached lean queue snapshot.
      */
     public function show(Request $request): Response
     {
@@ -24,65 +27,90 @@ class PatientLiveStatusController extends Controller
         $patient = $request->user('patient');
         $today = BookingSetting::clinicToday();
 
+        $snapshot = $this->liveQueueSnapshotService->getPublicSnapshot();
+
         $familyIds = $patient ? $patient->manageablePatientIds() : [];
+        $familyAppointments = $familyIds !== []
+            ? Appointment::query()
+                ->select([
+                    'id',
+                    'patient_id',
+                    'appointment_number',
+                    'appointment_order',
+                    'slot',
+                    'status',
+                    'on_hold',
+                ])
+                ->with('patient:id,name')
+                ->whereIn('patient_id', $familyIds)
+                ->onDate($today)
+                ->orderBy('appointment_order')
+                ->orderBy('id')
+                ->get()
+            : collect();
 
-        $appointments = Appointment::query()
-            ->with('patient:id,name')
-            ->onDate($today)
-            ->orderBy('appointment_order')
-            ->get();
+        $familyTokensBySession = [
+            'Morning' => [],
+            'Evening' => [],
+        ];
 
-        $currentAppointmentIds = $this->currentAppointmentIds($appointments);
+        foreach ($familyAppointments as $familyApt) {
+            $session = Appointment::sessionLabelForSlot($familyApt->slot);
+            $familyTokensBySession[$session][(string) $familyApt->appointment_number] = true;
+        }
 
-        $morningRunningApt = $appointments->first(fn ($apt) => $apt->id === ($currentAppointmentIds['Morning'] ?? null));
-        $eveningRunningApt = $appointments->first(fn ($apt) => $apt->id === ($currentAppointmentIds['Evening'] ?? null));
+        $morningQueue = array_map(
+            static fn (array $item): array => [
+                'token' => $item['token'],
+                'sequence' => $item['sequence'],
+                'status' => $item['status'],
+                'isPatient' => isset($familyTokensBySession['Morning'][$item['token']]),
+            ],
+            $snapshot['morningQueue'],
+        );
 
-        $morningQueue = $appointments
-            ->filter(fn (Appointment $apt) => Appointment::sessionLabelForSlot($apt->slot) === 'Morning')
-            ->map(fn (Appointment $apt) => [
-                'token' => $apt->appointment_number,
-                'sequence' => (int) $apt->appointment_order,
-                'status' => $this->getQueueStatus($apt, $currentAppointmentIds),
-                'isPatient' => $patient && in_array((int) $apt->patient_id, $familyIds, true),
-            ])
-            ->values()
-            ->all();
+        $eveningQueue = array_map(
+            static fn (array $item): array => [
+                'token' => $item['token'],
+                'sequence' => $item['sequence'],
+                'status' => $item['status'],
+                'isPatient' => isset($familyTokensBySession['Evening'][$item['token']]),
+            ],
+            $snapshot['eveningQueue'],
+        );
 
-        $eveningQueue = $appointments
-            ->filter(fn (Appointment $apt) => Appointment::sessionLabelForSlot($apt->slot) === 'Evening')
-            ->map(fn (Appointment $apt) => [
-                'token' => $apt->appointment_number,
-                'sequence' => (int) $apt->appointment_order,
-                'status' => $this->getQueueStatus($apt, $currentAppointmentIds),
-                'isPatient' => $patient && in_array((int) $apt->patient_id, $familyIds, true),
-            ])
-            ->values()
-            ->all();
+        $queueBySession = [
+            'Morning' => $morningQueue,
+            'Evening' => $eveningQueue,
+        ];
 
-        $patientAppointmentsToday = $appointments
-            ->filter(fn (Appointment $apt) => $patient && in_array((int) $apt->patient_id, $familyIds, true))
-            ->map(function (Appointment $patientAptToday) use ($appointments, $currentAppointmentIds): array {
+        $patientAppointmentsToday = $familyAppointments
+            ->map(function (Appointment $patientAptToday) use ($queueBySession): array {
                 $session = Appointment::sessionLabelForSlot($patientAptToday->slot);
-                $queuePosition = $appointments
-                    ->filter(function (Appointment $apt) use ($patientAptToday, $session, $currentAppointmentIds) {
-                        if (Appointment::sessionLabelForSlot($apt->slot) !== $session) {
-                            return false;
-                        }
-                        $status = $this->getQueueStatus($apt, $currentAppointmentIds);
-                        if ($status !== 'pending') {
-                            return false;
-                        }
+                $sessionQueue = $queueBySession[$session] ?? [];
+                $token = (string) $patientAptToday->appointment_number;
+                $sequence = (int) $patientAptToday->appointment_order;
 
-                        return $apt->appointment_order < $patientAptToday->appointment_order;
-                    })
+                $matchedItem = collect($sessionQueue)->first(
+                    fn (array $item): bool => $item['token'] === $token && $item['sequence'] === $sequence
+                );
+
+                $status = $matchedItem['status'] ?? match (true) {
+                    Str::lower((string) $patientAptToday->status) === 'complete' => 'complete',
+                    (bool) $patientAptToday->on_hold => 'on_hold',
+                    default => 'pending',
+                };
+
+                $queuePosition = collect($sessionQueue)
+                    ->filter(fn (array $item): bool => $item['status'] === 'pending' && $item['sequence'] < $sequence)
                     ->count();
 
                 return [
                     'id' => $patientAptToday->id,
                     'patientName' => $patientAptToday->patient?->name,
-                    'token' => $patientAptToday->appointment_number,
+                    'token' => $token,
                     'session' => $session,
-                    'status' => $this->getQueueStatus($patientAptToday, $currentAppointmentIds),
+                    'status' => $status,
                     'queuePosition' => $queuePosition,
                     'onHold' => (bool) $patientAptToday->on_hold,
                 ];
@@ -92,95 +120,27 @@ class PatientLiveStatusController extends Controller
 
         $patientAppointmentToday = $patientAppointmentsToday[0] ?? null;
 
-        $settings = BookingSetting::current();
-        $now = BookingSetting::clinicNow();
-        $currentTime = $now->toTimeString();
-
-        $morningOpen = $settings->morning_opening_time;
-        $morningClose = $settings->morning_closing_time;
-        $eveningOpen = $settings->evening_opening_time;
-        $eveningClose = $settings->evening_closing_time;
-
-        $currentSession = $settings->activeSessionForTime($now);
-
-        $morningTimings = null;
-        if ($morningOpen && $morningClose) {
-            $morningTimings = Carbon::parse($morningOpen)->format('g:i A').' - '.Carbon::parse($morningClose)->format('g:i A');
-        }
-
-        $eveningTimings = null;
-        if ($eveningOpen && $eveningClose) {
-            $eveningTimings = Carbon::parse($eveningOpen)->format('g:i A').' - '.Carbon::parse($eveningClose)->format('g:i A');
-        }
-
-        $isMorningClosed = $settings->isClosedOn($today, 'Morning');
-        $isEveningClosed = $settings->isClosedOn($today, 'Evening');
-        $isMorningRunning = ! $isMorningClosed
-            && $morningOpen
-            && $morningClose
-            && $currentTime >= $morningOpen
-            && $currentTime <= $morningClose;
-        $isEveningRunning = ! $isEveningClosed
-            && $eveningOpen
-            && $eveningClose
-            && $currentTime >= $eveningOpen
-            && $currentTime <= $eveningClose;
-        $noticeEnabled = (bool) $settings->notice_enabled;
-        $noticeText = $settings->notice_text;
-
         // Set the custom root Blade file for this live layout view
         Inertia::setRootView('live');
 
         return Inertia::render('patient/LiveStatus', [
-            'today' => $today->toDateString(),
-            'todayFormatted' => $today->format('l, d M Y'),
-            'currentSession' => $currentSession,
-            'morningTimings' => $morningTimings,
-            'eveningTimings' => $eveningTimings,
-            'isMorningClosed' => $isMorningClosed,
-            'isEveningClosed' => $isEveningClosed,
-            'isMorningRunning' => $isMorningRunning,
-            'isEveningRunning' => $isEveningRunning,
-            'noticeEnabled' => $noticeEnabled,
-            'noticeText' => $noticeText,
-            'morningRunningToken' => $morningRunningApt ? $morningRunningApt->appointment_number : null,
-            'eveningRunningToken' => $eveningRunningApt ? $eveningRunningApt->appointment_number : null,
+            'today' => $snapshot['today'],
+            'todayFormatted' => $snapshot['todayFormatted'],
+            'currentSession' => $snapshot['currentSession'],
+            'morningTimings' => $snapshot['morningTimings'],
+            'eveningTimings' => $snapshot['eveningTimings'],
+            'isMorningClosed' => $snapshot['isMorningClosed'],
+            'isEveningClosed' => $snapshot['isEveningClosed'],
+            'isMorningRunning' => $snapshot['isMorningRunning'],
+            'isEveningRunning' => $snapshot['isEveningRunning'],
+            'noticeEnabled' => $snapshot['noticeEnabled'],
+            'noticeText' => $snapshot['noticeText'],
+            'morningRunningToken' => $snapshot['morningRunningToken'],
+            'eveningRunningToken' => $snapshot['eveningRunningToken'],
             'morningQueue' => $morningQueue,
             'eveningQueue' => $eveningQueue,
             'patientAppointmentToday' => $patientAppointmentToday,
             'patientAppointmentsToday' => $patientAppointmentsToday,
         ]);
-    }
-
-    /**
-     * Resolve the running appointment ID per session.
-     */
-    private function currentAppointmentIds(Collection $appointments): array
-    {
-        return collect(['Morning', 'Evening'])
-            ->mapWithKeys(function (string $session) use ($appointments): array {
-                $id = $appointments
-                    ->filter(fn (Appointment $appointment): bool => Appointment::sessionLabelForSlot($appointment->slot) === $session)
-                    ->first(fn (Appointment $appointment): bool => ! $appointment->on_hold && Str::lower((string) $appointment->status) !== 'complete')
-                    ?->id;
-
-                return [$session => $id];
-            })
-            ->all();
-    }
-
-    /**
-     * Determine the status of an appointment in the live queue.
-     */
-    private function getQueueStatus(Appointment $appointment, array $currentAppointmentIds): string
-    {
-        $session = Appointment::sessionLabelForSlot($appointment->slot);
-
-        return match (true) {
-            Str::lower((string) $appointment->status) === 'complete' => 'complete',
-            $appointment->on_hold => 'on_hold',
-            $appointment->id === ($currentAppointmentIds[$session] ?? null) => 'running',
-            default => 'pending',
-        };
     }
 }

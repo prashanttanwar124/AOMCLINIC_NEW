@@ -306,7 +306,7 @@ class BalancePaymentService
             } elseif ($record instanceof Appointment) {
                 $sessionLabel = Appointment::sessionLabelForSlot($record->slot);
                 DB::afterCommit(function () use ($sessionLabel): void {
-                    broadcast(new QueueUpdated($sessionLabel))->toOthers();
+                    broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: false, affectsBooking: false))->toOthers();
                 });
             }
 

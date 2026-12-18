@@ -153,6 +153,7 @@ function memberInitial(name: string): string {
 
 let isPageActive = true;
 let lastAppointmentsReloadAt = 0;
+let echoReloadTimer: ReturnType<typeof setTimeout> | null = null;
 
 const reloadAppointmentsData = (force = false): void => {
     if (!isPageActive || editForm.processing) {
@@ -177,9 +178,36 @@ const reloadAppointmentsData = (force = false): void => {
     });
 };
 
-useEchoPublic('live-queue', 'QueueUpdated', () => {
-    reloadAppointmentsData(true);
-});
+useEchoPublic<{ affectsBooking?: boolean; affectsPublicQueue?: boolean }>(
+    'live-queue',
+    'QueueUpdated',
+    (event) => {
+        if (!isPageActive || document.visibilityState !== 'visible') {
+            return;
+        }
+
+        if (
+            event &&
+            event.affectsBooking === false &&
+            event.affectsPublicQueue === false
+        ) {
+            return;
+        }
+
+        if (echoReloadTimer) {
+            return;
+        }
+
+        const jitterMs = 300 + Math.floor(Math.random() * 900);
+        echoReloadTimer = setTimeout(() => {
+            echoReloadTimer = null;
+
+            if (isPageActive && document.visibilityState === 'visible') {
+                reloadAppointmentsData(true);
+            }
+        }, jitterMs);
+    },
+);
 
 // Edit / Reschedule Dialog State
 const editDialogVisible = ref(false);
@@ -203,6 +231,11 @@ onMounted(() => {
 
 onUnmounted(() => {
     isPageActive = false;
+
+    if (echoReloadTimer) {
+        clearTimeout(echoReloadTimer);
+        echoReloadTimer = null;
+    }
 
     if (istTimer) {
         clearInterval(istTimer);

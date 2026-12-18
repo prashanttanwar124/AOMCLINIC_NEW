@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
 import {
+    Activity,
     ArrowUpRight,
     BellRing,
     CalendarCheck2,
@@ -21,6 +22,7 @@ import {
     Radio,
     RefreshCw,
     Repeat,
+    Smartphone,
     Sun,
     TrendingDown,
     TrendingUp,
@@ -115,8 +117,8 @@ const props = withDefaults(
             missedLast7Days: number;
             blockedAccounts: number;
         };
-        chartData: ChartPoint[];
-        analyticsSummary: {
+        chartData?: ChartPoint[];
+        analyticsSummary?: {
             weeklyRevenueTotal: number;
             weeklyAppointmentsTotal: number;
             dailyRevenueAverage: number;
@@ -155,9 +157,6 @@ const props = withDefaults(
             missedLast7Days: 0,
             blockedAccounts: 0,
         }),
-        sessionSplit: () => ({ morning: 0, evening: 0 }),
-        visitTypeSplit: () => ({ newVisits: 0, followUpVisits: 0 }),
-        paymentBreakdown: () => [],
         queueBreakdown: () => ({
             pending: 0,
             onHold: 0,
@@ -333,9 +332,20 @@ const MINI_RING_C = 2 * Math.PI * 14;
 const miniRingOffset = (percent: number): number =>
     MINI_RING_C * (1 - Math.min(100, Math.max(0, percent)) / 100);
 
+const isSevenDayLoading = computed<boolean>(
+    () =>
+        props.chartData === undefined || props.analyticsSummary === undefined,
+);
+const isVisitDistributionLoading = computed<boolean>(
+    () => props.sessionSplit === undefined || props.visitTypeSplit === undefined,
+);
+const isPaymentBreakdownLoading = computed<boolean>(
+    () => props.paymentBreakdown === undefined,
+);
+
 // Mini KPI Sparkline (7-day revenue inside the Collected Revenue card)
 const kpiSparkline = computed(() => {
-    const values = props.chartData.map((d) => d.revenue);
+    const values = (props.chartData ?? []).map((d) => d.revenue);
 
     if (values.length < 2) {
         return null;
@@ -482,7 +492,7 @@ function buildMonotonePath(points: Array<{ x: number; y: number }>): string {
 }
 
 const performanceChart = computed(() => {
-    const items = props.chartData;
+    const items = props.chartData ?? [];
     const count = items.length;
     const isRev = activeTab.value === 'revenue';
 
@@ -764,12 +774,13 @@ const pulseTiles = computed<PulseTile[]>(() => [
 // 30-DAY VISIT DISTRIBUTION + PAYMENT COLLECTIONS
 // =========================================================================
 const totalSessionVisits = computed(
-    () => props.sessionSplit.morning + props.sessionSplit.evening,
+    () => (props.sessionSplit?.morning ?? 0) + (props.sessionSplit?.evening ?? 0),
 );
 const morningPercent = computed(() =>
     totalSessionVisits.value > 0
         ? Math.round(
-              (props.sessionSplit.morning / totalSessionVisits.value) * 100,
+              ((props.sessionSplit?.morning ?? 0) / totalSessionVisits.value) *
+                  100,
           )
         : 0,
 );
@@ -778,12 +789,15 @@ const eveningPercent = computed(() =>
 );
 
 const totalTypeVisits = computed(
-    () => props.visitTypeSplit.newVisits + props.visitTypeSplit.followUpVisits,
+    () =>
+        (props.visitTypeSplit?.newVisits ?? 0) +
+        (props.visitTypeSplit?.followUpVisits ?? 0),
 );
 const newVisitPercent = computed(() =>
     totalTypeVisits.value > 0
         ? Math.round(
-              (props.visitTypeSplit.newVisits / totalTypeVisits.value) * 100,
+              ((props.visitTypeSplit?.newVisits ?? 0) / totalTypeVisits.value) *
+                  100,
           )
         : 0,
 );
@@ -799,13 +813,13 @@ type EnrichedPaymentRow = PaymentRow & {
 };
 
 const totalPaymentVolume = computed(() =>
-    props.paymentBreakdown.reduce((sum, row) => sum + row.amount, 0),
+    (props.paymentBreakdown ?? []).reduce((sum, row) => sum + row.amount, 0),
 );
 
 const enrichedPayments = computed<EnrichedPaymentRow[]>(() => {
     const total = totalPaymentVolume.value;
 
-    return props.paymentBreakdown.map((row) => {
+    return (props.paymentBreakdown ?? []).map((row) => {
         const lower = row.method.toLowerCase();
         let color = '#64748b';
         let icon: LucideIcon = Wallet;
@@ -944,6 +958,252 @@ const snapshotSessionCounts = computed(() => {
                 </Button>
             </div>
         </Teleport>
+
+        <!-- Row 0: Live Echo & Broadcasting Telemetry Bar (Top, Admin Only) -->
+        <section
+            class="page-card dash-live-telemetry"
+            :class="
+                broadcastMetrics?.status === 'online'
+                    ? 'is-online'
+                    : broadcastMetrics?.status === 'offline'
+                      ? 'is-offline'
+                      : 'is-muted'
+            "
+            aria-label="Live Echo and Reverb broadcasting status"
+        >
+            <div class="dash-telemetry-head">
+                <div class="dash-telemetry-brand">
+                    <span
+                        class="dash-telemetry-icon"
+                        :class="
+                            broadcastMetrics?.status === 'online'
+                                ? 'is-online'
+                                : broadcastMetrics?.status === 'offline'
+                                  ? 'is-offline'
+                                  : 'is-muted'
+                        "
+                        aria-hidden="true"
+                    >
+                        <WifiOff
+                            v-if="broadcastMetrics?.status === 'offline'"
+                            :size="16"
+                            :stroke-width="2.1"
+                            :absolute-stroke-width="true"
+                        />
+                        <Radio
+                            v-else
+                            :size="16"
+                            :stroke-width="2.1"
+                            :absolute-stroke-width="true"
+                        />
+                    </span>
+
+                    <div class="dash-telemetry-title-wrap">
+                        <div class="dash-telemetry-title-row">
+                            <h3 class="dash-telemetry-title">
+                                Live Echo &amp; Broadcasting
+                            </h3>
+                            <span
+                                class="dash-telemetry-pill"
+                                :class="
+                                    broadcastMetrics?.status === 'online'
+                                        ? 'is-online'
+                                        : broadcastMetrics?.status === 'offline'
+                                          ? 'is-offline'
+                                          : 'is-muted'
+                                "
+                            >
+                                <span
+                                    class="dash-telemetry-pill__dot"
+                                    aria-hidden="true"
+                                ></span>
+                                <span>
+                                    {{
+                                        isLoadingBroadcastMetrics &&
+                                        !broadcastMetrics
+                                            ? 'Checking...'
+                                            : broadcastMetrics?.status ===
+                                                'online'
+                                              ? 'Reverb Online'
+                                              : broadcastMetrics?.status ===
+                                                  'offline'
+                                                ? 'Reverb Offline'
+                                                : 'Disabled'
+                                    }}
+                                </span>
+                            </span>
+                            <span
+                                v-if="broadcastMetrics?.driver"
+                                class="dash-telemetry-driver"
+                            >
+                                {{ broadcastMetrics.driver.toUpperCase() }}
+                            </span>
+                        </div>
+                        <span class="dash-telemetry-sub">
+                            Live WebSocket connections &amp; channels
+                            <template v-if="broadcastMetrics?.checkedAt">
+                                · Updated {{ broadcastMetrics.checkedAt }} IST
+                            </template>
+                        </span>
+                    </div>
+                </div>
+
+                <Button
+                    type="button"
+                    label="Refresh"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    class="btn-auto dash-telemetry-refresh"
+                    :loading="isLoadingBroadcastMetrics"
+                    @click="fetchBroadcastMetrics"
+                >
+                    <template #icon>
+                        <span class="dash-btn-icon" aria-hidden="true">
+                            <RefreshCw
+                                :size="13"
+                                :stroke-width="2.2"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
+                    </template>
+                </Button>
+            </div>
+
+            <div class="dash-telemetry-strip">
+                <div class="dash-telemetry-metrics">
+                    <div class="dash-telemetry-metric">
+                        <span
+                            class="dash-telemetry-metric__icon is-teal"
+                            aria-hidden="true"
+                        >
+                            <Smartphone
+                                :size="15"
+                                :stroke-width="2"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
+                        <div class="dash-telemetry-metric__copy">
+                            <span class="dash-telemetry-metric__label">
+                                Echo Clients
+                            </span>
+                            <strong class="dash-telemetry-metric__val">
+                                {{
+                                    broadcastMetrics
+                                        ? broadcastMetrics.connections.toLocaleString(
+                                              'en-IN',
+                                          )
+                                        : '—'
+                                }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <span class="dash-telemetry-sep" aria-hidden="true"></span>
+
+                    <div class="dash-telemetry-metric">
+                        <span
+                            class="dash-telemetry-metric__icon is-sky"
+                            aria-hidden="true"
+                        >
+                            <Radio
+                                :size="15"
+                                :stroke-width="2"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
+                        <div class="dash-telemetry-metric__copy">
+                            <span class="dash-telemetry-metric__label">
+                                Active Channels
+                            </span>
+                            <strong class="dash-telemetry-metric__val">
+                                {{
+                                    broadcastMetrics
+                                        ? broadcastMetrics.activeChannels.toLocaleString(
+                                              'en-IN',
+                                          )
+                                        : '—'
+                                }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <span class="dash-telemetry-sep" aria-hidden="true"></span>
+
+                    <div class="dash-telemetry-metric">
+                        <span
+                            class="dash-telemetry-metric__icon is-violet"
+                            aria-hidden="true"
+                        >
+                            <Activity
+                                :size="15"
+                                :stroke-width="2"
+                                :absolute-stroke-width="true"
+                            />
+                        </span>
+                        <div class="dash-telemetry-metric__copy">
+                            <span class="dash-telemetry-metric__label">
+                                Subscriptions
+                            </span>
+                            <strong class="dash-telemetry-metric__val">
+                                {{
+                                    broadcastMetrics
+                                        ? broadcastMetrics.totalSubscriptions.toLocaleString(
+                                              'en-IN',
+                                          )
+                                        : '—'
+                                }}
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-telemetry-channels">
+                    <template
+                        v-if="
+                            broadcastMetrics?.status === 'online' &&
+                            broadcastMetrics.channels.length > 0
+                        "
+                    >
+                        <div
+                            v-for="ch in broadcastMetrics.channels"
+                            :key="ch.name"
+                            class="dash-telemetry-ch-pill"
+                            :title="ch.name"
+                        >
+                            <span
+                                class="dash-telemetry-ch-pill__dot"
+                                aria-hidden="true"
+                            ></span>
+                            <span class="dash-telemetry-ch-pill__name">
+                                {{ ch.label }}
+                            </span>
+                            <strong class="dash-telemetry-ch-pill__count">
+                                {{ ch.subscribers }}
+                            </strong>
+                        </div>
+                    </template>
+
+                    <span
+                        v-else-if="broadcastMetrics?.status === 'online'"
+                        class="dash-telemetry-empty"
+                    >
+                        Reverb running — no active channel listeners yet
+                    </span>
+
+                    <span
+                        v-else-if="broadcastMetrics?.message"
+                        class="dash-telemetry-empty is-warn"
+                    >
+                        {{ broadcastMetrics.message }}
+                    </span>
+
+                    <span v-else class="dash-telemetry-empty">
+                        Checking live Reverb channels...
+                    </span>
+                </div>
+            </div>
+        </section>
 
         <!-- Row 1: 4 Executive KPI Cards with Embedded Micro-Visuals -->
         <section
@@ -1202,6 +1462,18 @@ const snapshotSessionCounts = computed(() => {
                             fill="#059669"
                         />
                     </svg>
+                    <div
+                        v-else-if="isSevenDayLoading"
+                        class="dash-kpi-spark-skeleton"
+                        aria-hidden="true"
+                    >
+                        <span
+                            v-for="bar in [42, 68, 52, 84, 62, 92, 74]"
+                            :key="bar"
+                            class="dash-kpi-spark-skeleton__bar"
+                            :style="{ height: `${bar}%` }"
+                        ></span>
+                    </div>
                 </div>
 
                 <p
@@ -1238,9 +1510,12 @@ const snapshotSessionCounts = computed(() => {
                         }}
                         {{ pendingBalanceCount === 1 ? 'bill' : 'bills' }})
                     </template>
-                    <template v-else>
+                    <template v-else-if="props.analyticsSummary">
                         {{ formatInr(props.analyticsSummary.dailyRevenueAverage) }}
                         daily avg · Visits &amp; Medicine
+                    </template>
+                    <template v-else>
+                        Today's Visits &amp; Medicine collections
                     </template>
                 </p>
             </Link>
@@ -1405,7 +1680,32 @@ const snapshotSessionCounts = computed(() => {
                 </div>
 
                 <!-- Inline 7-Day Metrics Strip -->
-                <div class="dash-metric-strip">
+                <div
+                    v-if="isSevenDayLoading"
+                    class="dash-metric-strip"
+                    aria-busy="true"
+                    aria-label="Loading 7-day clinic performance metrics"
+                >
+                    <div
+                        v-for="idx in 3"
+                        :key="`metric-skel-${idx}`"
+                        class="dash-metric-strip__item"
+                    >
+                        <span
+                            class="dash-skel-box"
+                            style="width: 4.8rem; height: 0.68rem"
+                        ></span>
+                        <span
+                            class="dash-skel-box"
+                            style="
+                                width: 6.8rem;
+                                height: 1.1rem;
+                                margin-top: 0.25rem;
+                            "
+                        ></span>
+                    </div>
+                </div>
+                <div v-else class="dash-metric-strip">
                     <div class="dash-metric-strip__item">
                         <span class="dash-metric-strip__label">
                             7-Day Total
@@ -1414,10 +1714,10 @@ const snapshotSessionCounts = computed(() => {
                             {{
                                 activeTab === 'revenue'
                                     ? formatInr(
-                                          props.analyticsSummary
+                                          props.analyticsSummary!
                                               .weeklyRevenueTotal,
                                       )
-                                    : `${props.analyticsSummary.weeklyAppointmentsTotal.toLocaleString('en-IN')} visits`
+                                    : `${props.analyticsSummary!.weeklyAppointmentsTotal.toLocaleString('en-IN')} visits`
                             }}
                         </strong>
                     </div>
@@ -1429,10 +1729,10 @@ const snapshotSessionCounts = computed(() => {
                             {{
                                 activeTab === 'revenue'
                                     ? formatInr(
-                                          props.analyticsSummary
+                                          props.analyticsSummary!
                                               .dailyRevenueAverage,
                                       )
-                                    : `${props.analyticsSummary.dailyAppointmentsAverage} / day`
+                                    : `${props.analyticsSummary!.dailyAppointmentsAverage} / day`
                             }}
                         </strong>
                     </div>
@@ -1441,8 +1741,8 @@ const snapshotSessionCounts = computed(() => {
                         <strong class="dash-metric-strip__value">
                             {{
                                 activeTab === 'revenue'
-                                    ? `${formatInr(props.analyticsSummary.peakRevenue)} · ${props.analyticsSummary.peakRevenueDay}`
-                                    : `${props.analyticsSummary.peakAppointments} visits · ${props.analyticsSummary.peakAppointmentsDay}`
+                                    ? `${formatInr(props.analyticsSummary!.peakRevenue)} · ${props.analyticsSummary!.peakRevenueDay}`
+                                    : `${props.analyticsSummary!.peakAppointments} visits · ${props.analyticsSummary!.peakAppointmentsDay}`
                             }}
                         </strong>
                     </div>
@@ -1451,8 +1751,9 @@ const snapshotSessionCounts = computed(() => {
                 <!-- Legend for Appointments View -->
                 <div
                     v-if="
+                        !isSevenDayLoading &&
                         activeTab === 'appointments' &&
-                        props.chartData.length > 0
+                        (props.chartData?.length ?? 0) > 0
                     "
                     class="dash-svg-legend"
                 >
@@ -1466,9 +1767,40 @@ const snapshotSessionCounts = computed(() => {
                     </span>
                 </div>
 
+                <!-- Deferred Loading Skeleton for 7-Day Chart -->
+                <div
+                    v-if="isSevenDayLoading"
+                    class="dash-chart-skeleton"
+                    aria-busy="true"
+                    aria-label="Loading 7-day trend chart"
+                >
+                    <div class="dash-chart-skeleton__grid" aria-hidden="true">
+                        <span
+                            v-for="row in 4"
+                            :key="`skel-grid-${row}`"
+                            class="dash-chart-skeleton__line"
+                        ></span>
+                    </div>
+                    <div class="dash-chart-skeleton__bars" aria-hidden="true">
+                        <div
+                            v-for="(pct, idx) in [48, 72, 58, 88, 64, 94, 70]"
+                            :key="`skel-bar-${idx}`"
+                            class="dash-chart-skeleton__col"
+                        >
+                            <span
+                                class="dash-skel-box dash-chart-skeleton__bar"
+                                :style="{ height: `${pct}%` }"
+                            ></span>
+                            <span
+                                class="dash-skel-box dash-chart-skeleton__tick"
+                            ></span>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Interactive Vector SVG Chart -->
                 <div
-                    v-if="props.chartData.length > 0"
+                    v-else-if="(props.chartData?.length ?? 0) > 0"
                     class="dash-svg-stage"
                     @mouseleave="hoveredChartIndex = null"
                 >
@@ -1889,12 +2221,63 @@ const snapshotSessionCounts = computed(() => {
                             Last 30 days · Sessions &amp; patient types
                         </p>
                     </div>
-                    <span class="dash-subtle-pill">
+                    <span
+                        v-if="isVisitDistributionLoading"
+                        class="dash-skel-box"
+                        style="
+                            width: 4.5rem;
+                            height: 1.55rem;
+                            border-radius: 999px;
+                        "
+                        aria-hidden="true"
+                    ></span>
+                    <span v-else class="dash-subtle-pill">
                         {{ totalSessionVisits.toLocaleString('en-IN') }} visits
                     </span>
                 </div>
 
-                <div class="dash-split-stack">
+                <div
+                    v-if="isVisitDistributionLoading"
+                    class="dash-split-stack"
+                    aria-busy="true"
+                    aria-label="Loading 30-day visit distribution"
+                >
+                    <div
+                        v-for="idx in 2"
+                        :key="`split-skel-${idx}`"
+                        class="dash-split-card"
+                    >
+                        <div class="dash-split-card__head">
+                            <span
+                                class="dash-skel-box"
+                                style="width: 6.4rem; height: 0.78rem"
+                            ></span>
+                            <span
+                                class="dash-skel-box"
+                                style="width: 3.6rem; height: 0.72rem"
+                            ></span>
+                        </div>
+                        <span
+                            class="dash-skel-box"
+                            style="
+                                width: 100%;
+                                height: 0.62rem;
+                                border-radius: 999px;
+                            "
+                        ></span>
+                        <div class="dash-split-legend">
+                            <span
+                                class="dash-skel-box"
+                                style="width: 7.2rem; height: 0.9rem"
+                            ></span>
+                            <span
+                                class="dash-skel-box"
+                                style="width: 7.2rem; height: 0.9rem"
+                            ></span>
+                        </div>
+                    </div>
+                </div>
+                <div v-else class="dash-split-stack">
                     <!-- Morning vs Evening -->
                     <div class="dash-split-card">
                         <div class="dash-split-card__head">
@@ -1933,7 +2316,7 @@ const snapshotSessionCounts = computed(() => {
                                     Morning
                                 </span>
                                 <strong>
-                                    {{ props.sessionSplit.morning }}
+                                    {{ props.sessionSplit?.morning ?? 0 }}
                                     <em>({{ morningPercent }}%)</em>
                                 </strong>
                             </div>
@@ -1952,7 +2335,7 @@ const snapshotSessionCounts = computed(() => {
                                     Evening
                                 </span>
                                 <strong>
-                                    {{ props.sessionSplit.evening }}
+                                    {{ props.sessionSplit?.evening ?? 0 }}
                                     <em>({{ eveningPercent }}%)</em>
                                 </strong>
                             </div>
@@ -1997,7 +2380,7 @@ const snapshotSessionCounts = computed(() => {
                                     New
                                 </span>
                                 <strong>
-                                    {{ props.visitTypeSplit.newVisits }}
+                                    {{ props.visitTypeSplit?.newVisits ?? 0 }}
                                     <em>({{ newVisitPercent }}%)</em>
                                 </strong>
                             </div>
@@ -2016,7 +2399,10 @@ const snapshotSessionCounts = computed(() => {
                                     Follow-Up
                                 </span>
                                 <strong>
-                                    {{ props.visitTypeSplit.followUpVisits }}
+                                    {{
+                                        props.visitTypeSplit?.followUpVisits ??
+                                        0
+                                    }}
                                     <em>({{ followUpPercent }}%)</em>
                                 </strong>
                             </div>
@@ -2034,8 +2420,18 @@ const snapshotSessionCounts = computed(() => {
                             Last 30 days · Payments &amp; open balances
                         </p>
                     </div>
+                    <span
+                        v-if="isPaymentBreakdownLoading"
+                        class="dash-skel-box"
+                        style="
+                            width: 4.8rem;
+                            height: 1.35rem;
+                            border-radius: 8px;
+                        "
+                        aria-hidden="true"
+                    ></span>
                     <strong
-                        v-if="totalPaymentVolume > 0"
+                        v-else-if="totalPaymentVolume > 0"
                         class="dash-panel__total"
                     >
                         {{ formatInr(totalPaymentVolume) }}
@@ -2043,7 +2439,50 @@ const snapshotSessionCounts = computed(() => {
                 </div>
 
                 <div
-                    v-if="enrichedPayments.length > 0"
+                    v-if="isPaymentBreakdownLoading"
+                    class="dash-payment-list"
+                    aria-busy="true"
+                    aria-label="Loading 30-day payment collections"
+                >
+                    <div
+                        v-for="(barW, idx) in [78, 52, 34]"
+                        :key="`pay-skel-${idx}`"
+                        class="dash-payment-row"
+                    >
+                        <div class="dash-payment-row__head">
+                            <div class="dash-payment-row__left">
+                                <span
+                                    class="dash-skel-box"
+                                    style="
+                                        width: 1.65rem;
+                                        height: 1.65rem;
+                                        border-radius: 7px;
+                                    "
+                                ></span>
+                                <span
+                                    class="dash-skel-box"
+                                    style="width: 5.2rem; height: 0.8rem"
+                                ></span>
+                            </div>
+                            <span
+                                class="dash-skel-box"
+                                style="width: 4.2rem; height: 0.85rem"
+                            ></span>
+                        </div>
+                        <div class="dash-payment-bar" aria-hidden="true">
+                            <span
+                                class="dash-skel-box"
+                                :style="{
+                                    width: `${barW}%`,
+                                    height: '100%',
+                                    borderRadius: '999px',
+                                }"
+                            ></span>
+                        </div>
+                    </div>
+                </div>
+                <div
+                    v-else-if="enrichedPayments.length > 0"
                     class="dash-payment-list"
                 >
                     <div
@@ -2393,213 +2832,6 @@ const snapshotSessionCounts = computed(() => {
                             : 'No appointments in this session.'
                     }}
                 </span>
-            </div>
-        </section>
-
-        <!-- Row 6: Live Echo & Broadcasting Server Monitor (Admin Only) -->
-        <section class="page-card dash-panel dash-broadcast-panel">
-            <div class="dash-broadcast-header">
-                <div class="dash-broadcast-title-group">
-                    <span
-                        class="dash-broadcast-icon"
-                        :class="
-                            broadcastMetrics?.status === 'online'
-                                ? 'is-online'
-                                : broadcastMetrics?.status === 'offline'
-                                  ? 'is-offline'
-                                  : 'is-muted'
-                        "
-                        aria-hidden="true"
-                    >
-                        <WifiOff
-                            v-if="broadcastMetrics?.status === 'offline'"
-                            :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
-                        />
-                        <Radio
-                            v-else
-                            :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
-                        />
-                    </span>
-                    <div>
-                        <div class="dash-broadcast-title-row">
-                            <h3 class="dash-panel__title">
-                                Live Echo &amp; Broadcasting
-                            </h3>
-                            <span
-                                class="dash-broadcast-pill"
-                                :class="
-                                    broadcastMetrics?.status === 'online'
-                                        ? 'is-online'
-                                        : broadcastMetrics?.status === 'offline'
-                                          ? 'is-offline'
-                                          : 'is-muted'
-                                "
-                            >
-                                <span
-                                    class="dash-broadcast-pill__dot"
-                                    aria-hidden="true"
-                                ></span>
-                                <span>
-                                    {{
-                                        isLoadingBroadcastMetrics &&
-                                        !broadcastMetrics
-                                            ? 'Checking...'
-                                            : broadcastMetrics?.status ===
-                                                'online'
-                                              ? 'Reverb Online'
-                                              : broadcastMetrics?.status ===
-                                                  'offline'
-                                                ? 'Reverb Offline'
-                                                : 'Disabled'
-                                    }}
-                                </span>
-                            </span>
-                            <span
-                                v-if="broadcastMetrics?.driver"
-                                class="dash-broadcast-driver"
-                            >
-                                {{ broadcastMetrics.driver.toUpperCase() }}
-                            </span>
-                        </div>
-                        <p class="dash-panel__subtitle">
-                            Real-time WebSocket devices and active broadcast
-                            channels on this server
-                            <template v-if="broadcastMetrics?.checkedAt">
-                                · Checked {{ broadcastMetrics.checkedAt }} IST
-                            </template>
-                        </p>
-                    </div>
-                </div>
-
-                <Button
-                    type="button"
-                    label="Refresh"
-                    severity="secondary"
-                    outlined
-                    size="small"
-                    class="dash-action-btn"
-                    :loading="isLoadingBroadcastMetrics"
-                    @click="fetchBroadcastMetrics"
-                >
-                    <template #icon>
-                        <span class="dash-btn-icon" aria-hidden="true">
-                            <RefreshCw
-                                :size="14"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
-                            />
-                        </span>
-                    </template>
-                </Button>
-            </div>
-
-            <div class="dash-broadcast-body">
-                <div class="dash-broadcast-stats">
-                    <div class="dash-broadcast-stat">
-                        <span class="dash-broadcast-stat__label">
-                            Live Echo Clients
-                        </span>
-                        <strong class="dash-broadcast-stat__value">
-                            {{
-                                broadcastMetrics
-                                    ? broadcastMetrics.connections.toLocaleString(
-                                          'en-IN',
-                                      )
-                                    : '—'
-                            }}
-                        </strong>
-                        <span class="dash-broadcast-stat__hint">
-                            Connected phones &amp; tabs
-                        </span>
-                    </div>
-
-                    <div class="dash-broadcast-stat">
-                        <span class="dash-broadcast-stat__label">
-                            Active Channels
-                        </span>
-                        <strong class="dash-broadcast-stat__value">
-                            {{
-                                broadcastMetrics
-                                    ? broadcastMetrics.activeChannels.toLocaleString(
-                                          'en-IN',
-                                      )
-                                    : '—'
-                            }}
-                        </strong>
-                        <span class="dash-broadcast-stat__hint">
-                            Occupied broadcast streams
-                        </span>
-                    </div>
-
-                    <div class="dash-broadcast-stat">
-                        <span class="dash-broadcast-stat__label">
-                            Total Subscriptions
-                        </span>
-                        <strong class="dash-broadcast-stat__value">
-                            {{
-                                broadcastMetrics
-                                    ? broadcastMetrics.totalSubscriptions.toLocaleString(
-                                          'en-IN',
-                                      )
-                                    : '—'
-                            }}
-                        </strong>
-                        <span class="dash-broadcast-stat__hint">
-                            Active channel listeners
-                        </span>
-                    </div>
-                </div>
-
-                <div class="dash-broadcast-channels">
-                    <span class="dash-broadcast-channels__heading">
-                        Active Broadcast Channels
-                    </span>
-
-                    <div
-                        v-if="
-                            broadcastMetrics?.status === 'online' &&
-                            broadcastMetrics.channels.length > 0
-                        "
-                        class="dash-channel-chip-list"
-                    >
-                        <div
-                            v-for="ch in broadcastMetrics.channels"
-                            :key="ch.name"
-                            class="dash-channel-chip"
-                        >
-                            <div class="dash-channel-chip__copy">
-                                <strong>{{ ch.label }}</strong>
-                                <span>{{ ch.name }}</span>
-                            </div>
-                            <span class="dash-channel-chip__count">
-                                {{ ch.subscribers }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <p
-                        v-else-if="broadcastMetrics?.status === 'online'"
-                        class="dash-broadcast-note"
-                    >
-                        Reverb is running cleanly — no active channel
-                        subscriptions right now.
-                    </p>
-
-                    <p
-                        v-else-if="broadcastMetrics?.message"
-                        class="dash-broadcast-note is-warn"
-                    >
-                        {{ broadcastMetrics.message }}
-                    </p>
-
-                    <p v-else class="dash-broadcast-note">
-                        Loading live Reverb connection metrics...
-                    </p>
-                </div>
             </div>
         </section>
     </div>
@@ -4135,31 +4367,58 @@ const snapshotSessionCounts = computed(() => {
     }
 }
 
-/* Live Echo & Broadcasting Monitor */
-.dash-broadcast-panel {
+/* Live Echo & Broadcasting Top Telemetry Bar */
+.dash-live-telemetry {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.85rem;
+    padding: 0.95rem 1.15rem !important;
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    position: relative;
+    overflow: hidden;
 }
 
-.dash-broadcast-header {
+.dash-live-telemetry.is-online {
+    background:
+        radial-gradient(
+            circle at 4% 0%,
+            color-mix(in srgb, #10b981 9%, transparent) 0%,
+            transparent 42%
+        ),
+        var(--surface-card);
+    border-color: color-mix(in srgb, #10b981 26%, var(--surface-border));
+}
+
+.dash-live-telemetry.is-offline {
+    background:
+        radial-gradient(
+            circle at 4% 0%,
+            color-mix(in srgb, #ef4444 8%, transparent) 0%,
+            transparent 42%
+        ),
+        var(--surface-card);
+    border-color: color-mix(in srgb, #ef4444 26%, var(--surface-border));
+}
+
+.dash-telemetry-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 0.85rem;
     flex-wrap: wrap;
 }
 
-.dash-broadcast-title-group {
+.dash-telemetry-brand {
     display: flex;
-    align-items: flex-start;
-    gap: 0.78rem;
+    align-items: center;
+    gap: 0.72rem;
     min-width: 0;
 }
 
-.dash-broadcast-icon {
-    width: 2.35rem;
-    height: 2.35rem;
+.dash-telemetry-icon {
+    width: 2.2rem;
+    height: 2.2rem;
     border-radius: 10px;
     display: grid;
     place-items: center;
@@ -4168,211 +4427,360 @@ const snapshotSessionCounts = computed(() => {
     color: var(--text-secondary-color);
 }
 
-.dash-broadcast-icon.is-online {
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
-    color: #059669;
-}
-
-.dash-broadcast-icon.is-offline {
-    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
-    color: #dc2626;
-}
-
-.dash-broadcast-title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-
-.dash-broadcast-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 1.45rem;
-    padding: 0 0.58rem;
-    border-radius: 999px;
-    font-size: 0.69rem;
-    font-weight: 800;
-    background: var(--surface-ground);
-    color: var(--text-secondary-color);
-}
-
-.dash-broadcast-pill__dot {
-    width: 0.4rem;
-    height: 0.4rem;
-    border-radius: 999px;
-    background: currentColor;
-}
-
-.dash-broadcast-pill.is-online {
+.dash-telemetry-icon.is-online {
     background: color-mix(in srgb, #10b981 13%, var(--surface-card));
     color: #059669;
 }
 
-.dash-broadcast-pill.is-offline {
+.dash-telemetry-icon.is-offline {
     background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
     color: #dc2626;
 }
 
-.dash-broadcast-driver {
-    padding: 0.12rem 0.48rem;
+.dash-telemetry-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.dash-telemetry-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.dash-telemetry-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.25;
+}
+
+.dash-telemetry-sub {
+    font-size: 0.73rem;
+    color: var(--text-secondary-color);
+    line-height: 1.3;
+}
+
+.dash-telemetry-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    height: 1.38rem;
+    padding: 0 0.56rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: var(--surface-ground);
+    color: var(--text-secondary-color);
+}
+
+.dash-telemetry-pill__dot {
+    width: 0.38rem;
+    height: 0.38rem;
+    border-radius: 999px;
+    background: currentColor;
+}
+
+.dash-telemetry-pill.is-online {
+    background: color-mix(in srgb, #10b981 13%, var(--surface-card));
+    color: #059669;
+}
+
+.dash-telemetry-pill.is-online .dash-telemetry-pill__dot {
+    box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 26%, transparent);
+}
+
+.dash-telemetry-pill.is-offline {
+    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
+    color: #dc2626;
+}
+
+.dash-telemetry-driver {
+    padding: 0.1rem 0.44rem;
     border-radius: 6px;
     border: 1px solid var(--surface-border);
     background: var(--surface-ground);
-    font-size: 0.66rem;
+    font-size: 0.64rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary-color);
-}
-
-.dash-broadcast-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.35fr);
-    gap: 1rem;
-    align-items: start;
-}
-
-@media (max-width: 980px) {
-    .dash-broadcast-body {
-        grid-template-columns: 1fr;
-    }
-}
-
-.dash-broadcast-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.65rem;
-}
-
-@media (max-width: 640px) {
-    .dash-broadcast-stats {
-        grid-template-columns: 1fr;
-    }
-}
-
-.dash-broadcast-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 0.14rem;
-    padding: 0.78rem 0.85rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-}
-
-.dash-broadcast-stat__label {
-    font-size: 0.71rem;
-    font-weight: 700;
-    color: var(--text-secondary-color);
-}
-
-.dash-broadcast-stat__value {
-    font-size: 1.35rem;
-    font-weight: 800;
-    line-height: 1.15;
-    color: var(--text-color);
-    font-variant-numeric: tabular-nums;
-}
-
-.dash-broadcast-stat__hint {
-    font-size: 0.69rem;
-    color: var(--text-secondary-color);
-}
-
-.dash-broadcast-channels {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.8rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-}
-
-.dash-broadcast-channels__heading {
-    font-size: 0.71rem;
-    font-weight: 800;
-    text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-secondary-color);
 }
 
-.dash-channel-chip-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
+.dash-telemetry-refresh {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
-@media (max-width: 640px) {
-    .dash-channel-chip-list {
-        grid-template-columns: 1fr;
-    }
-}
-
-.dash-channel-chip {
+.dash-telemetry-strip {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.52rem 0.68rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    min-width: 0;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-top: 0.78rem;
+    border-top: 1px solid var(--surface-border);
 }
 
-.dash-channel-chip__copy {
+.dash-telemetry-metrics {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.dash-telemetry-metric {
+    display: flex;
+    align-items: center;
+    gap: 0.58rem;
+}
+
+.dash-telemetry-metric__icon {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.dash-telemetry-metric__icon.is-teal {
+    background: color-mix(in srgb, #0d9488 11%, var(--surface-card));
+    color: #0d9488;
+}
+
+.dash-telemetry-metric__icon.is-sky {
+    background: color-mix(in srgb, #0284c7 11%, var(--surface-card));
+    color: #0284c7;
+}
+
+.dash-telemetry-metric__icon.is-violet {
+    background: color-mix(in srgb, #7c3aed 11%, var(--surface-card));
+    color: #7c3aed;
+}
+
+.dash-telemetry-metric__copy {
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    gap: 0.02rem;
 }
 
-.dash-channel-chip__copy strong {
-    font-size: 0.78rem;
+.dash-telemetry-metric__label {
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--text-secondary-color);
+    line-height: 1.2;
+}
+
+.dash-telemetry-metric__val {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-color);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-telemetry-sep {
+    width: 1px;
+    height: 1.85rem;
+    background: var(--surface-border);
+    flex-shrink: 0;
+}
+
+.dash-telemetry-channels {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+}
+
+.dash-telemetry-ch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    height: 2rem;
+    padding: 0 0.35rem 0 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-ground);
+    font-size: 0.75rem;
+    color: var(--text-color);
+}
+
+.dash-telemetry-ch-pill__dot {
+    width: 0.38rem;
+    height: 0.38rem;
+    border-radius: 999px;
+    background: #10b981;
+    flex-shrink: 0;
+}
+
+.dash-telemetry-ch-pill__name {
     font-weight: 700;
     color: var(--text-color);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.dash-channel-chip__copy span {
-    font-size: 0.68rem;
-    color: var(--text-secondary-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.dash-channel-chip__count {
-    min-width: 1.75rem;
-    height: 1.55rem;
-    padding: 0 0.45rem;
+.dash-telemetry-ch-pill__count {
+    min-width: 1.5rem;
+    height: 1.45rem;
+    padding: 0 0.4rem;
     border-radius: 999px;
     background: color-mix(
         in srgb,
-        var(--primary-color) 11%,
+        var(--primary-color) 12%,
         var(--surface-card)
     );
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
+}
+
+.dash-telemetry-empty {
+    font-size: 0.76rem;
+    color: var(--text-secondary-color);
+}
+
+.dash-telemetry-empty.is-warn {
+    color: #b45309;
+    font-weight: 600;
+}
+
+@media (max-width: 900px) {
+    .dash-telemetry-channels {
+        justify-content: flex-start;
+        width: 100%;
+    }
+}
+
+@media (max-width: 640px) {
+    .dash-telemetry-sep {
+        display: none;
+    }
+
+    .dash-telemetry-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.55rem;
+        width: 100%;
+    }
+}
+
+/* =========================================================================
+   DEFERRED ANALYTICS PULSING SKELETONS
+   ========================================================================= */
+@keyframes dashSkeletonPulse {
+    0%,
+    100% {
+        opacity: 0.45;
+    }
+
+    50% {
+        opacity: 0.92;
+    }
+}
+
+.dash-skel-box {
+    display: inline-block;
+    border-radius: 6px;
+    background: color-mix(
+        in srgb,
+        var(--surface-border) 78%,
+        var(--surface-ground)
+    );
+    animation: dashSkeletonPulse 1.45s ease-in-out infinite;
     flex-shrink: 0;
 }
 
-.dash-broadcast-note {
-    margin: 0;
-    font-size: 0.78rem;
-    color: var(--text-secondary-color);
-    line-height: 1.45;
+.dash-kpi-spark-skeleton {
+    width: 112px;
+    height: 28px;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 2px 4px;
+    flex-shrink: 0;
 }
 
-.dash-broadcast-note.is-warn {
-    color: #b45309;
+.dash-kpi-spark-skeleton__bar {
+    flex: 1 1 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, #10b981 24%, var(--surface-border));
+    animation: dashSkeletonPulse 1.45s ease-in-out infinite;
+}
+
+.dash-chart-skeleton {
+    position: relative;
+    height: 248px;
+    padding: 1.25rem 1.1rem 0.65rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface-ground) 55%, transparent);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+}
+
+.dash-chart-skeleton__grid {
+    position: absolute;
+    inset: 1.35rem 1.1rem 2.35rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.dash-chart-skeleton__line {
+    width: 100%;
+    height: 1px;
+    background: color-mix(in srgb, var(--surface-border) 65%, transparent);
+}
+
+.dash-chart-skeleton__bars {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.85rem;
+    align-items: end;
+}
+
+.dash-chart-skeleton__col {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+}
+
+.dash-chart-skeleton__bar {
+    width: min(30px, 68%);
+    border-radius: 8px 8px 4px 4px;
+}
+
+.dash-chart-skeleton__tick {
+    width: 2.3rem;
+    height: 0.58rem;
+    border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash-skel-box,
+    .dash-kpi-spark-skeleton__bar {
+        animation: none;
+        opacity: 0.7;
+    }
 }
 </style>

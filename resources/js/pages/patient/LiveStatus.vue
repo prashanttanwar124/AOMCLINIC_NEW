@@ -62,13 +62,41 @@ const reloadProps = [
     'patientAppointmentsToday',
 ];
 
+type CompactQueueTuple = [string, number, 'r' | 'p' | 'h' | 'c'];
+
+type WsQueueSnapshot = {
+    today: string;
+    todayFormatted: string;
+    currentSession: 'Morning' | 'Evening';
+    morningTimings: string | null;
+    eveningTimings: string | null;
+    isMorningClosed: boolean;
+    isEveningClosed: boolean;
+    isMorningRunning: boolean;
+    isEveningRunning: boolean;
+    noticeEnabled: boolean;
+    noticeText: string | null;
+    morningRunningToken: string | null;
+    eveningRunningToken: string | null;
+    m: CompactQueueTuple[];
+    e: CompactQueueTuple[];
+};
+
+type QueueUpdatedEvent = {
+    session?: string;
+    affectsPublicQueue?: boolean;
+    affectsBooking?: boolean;
+    snapshot?: WsQueueSnapshot | null;
+};
+
 const selectedSession = ref<'Morning' | 'Evening'>(props.currentSession);
 const selectedPatientAptIndex = ref(0);
 const activeQueueTab = ref<QueueTab>('pending');
 const isRefreshing = ref(false);
 const lastSyncedAt = ref<Date>(new Date());
+const wsSnapshot = ref<WsQueueSnapshot | null>(null);
 
-const allPatientAppointments = computed<PatientApt[]>(() => {
+const basePatientAppointments = computed<PatientApt[]>(() => {
     if (
         props.patientAppointmentsToday &&
         props.patientAppointmentsToday.length > 0
@@ -79,6 +107,145 @@ const allPatientAppointments = computed<PatientApt[]>(() => {
     return props.patientAppointmentToday ? [props.patientAppointmentToday] : [];
 });
 
+const patientTokensBySession = computed<Record<'Morning' | 'Evening', Set<string>>>(
+    () => {
+        const morning = new Set<string>();
+        const evening = new Set<string>();
+
+        for (const apt of basePatientAppointments.value) {
+            if (apt.session === 'Evening') {
+                evening.add(String(apt.token));
+            } else {
+                morning.add(String(apt.token));
+            }
+        }
+
+        for (const item of props.morningQueue) {
+            if (item.isPatient) {
+                morning.add(String(item.token));
+            }
+        }
+
+        for (const item of props.eveningQueue) {
+            if (item.isPatient) {
+                evening.add(String(item.token));
+            }
+        }
+
+        return { Morning: morning, Evening: evening };
+    },
+);
+
+function decodeCompactQueue(
+    tuples: CompactQueueTuple[],
+    session: 'Morning' | 'Evening',
+): QueueItem[] {
+    const owned = patientTokensBySession.value[session];
+
+    return tuples.map(([token, sequence, code]) => ({
+        token,
+        sequence,
+        status:
+            code === 'r'
+                ? 'running'
+                : code === 'h'
+                  ? 'on_hold'
+                  : code === 'c'
+                    ? 'complete'
+                    : 'pending',
+        isPatient: owned.has(String(token)),
+    }));
+}
+
+const liveCurrentSession = computed<'Morning' | 'Evening'>(
+    () => wsSnapshot.value?.currentSession ?? props.currentSession,
+);
+const liveTodayFormatted = computed<string>(
+    () => wsSnapshot.value?.todayFormatted ?? props.todayFormatted,
+);
+const liveMorningTimings = computed<string | null>(
+    () =>
+        wsSnapshot.value !== null
+            ? wsSnapshot.value.morningTimings
+            : props.morningTimings,
+);
+const liveEveningTimings = computed<string | null>(
+    () =>
+        wsSnapshot.value !== null
+            ? wsSnapshot.value.eveningTimings
+            : props.eveningTimings,
+);
+const liveIsMorningClosed = computed<boolean>(
+    () => wsSnapshot.value?.isMorningClosed ?? props.isMorningClosed,
+);
+const liveIsEveningClosed = computed<boolean>(
+    () => wsSnapshot.value?.isEveningClosed ?? props.isEveningClosed,
+);
+const liveNoticeEnabled = computed<boolean>(
+    () => wsSnapshot.value?.noticeEnabled ?? props.noticeEnabled,
+);
+const liveNoticeText = computed<string | null>(
+    () =>
+        wsSnapshot.value !== null
+            ? wsSnapshot.value.noticeText
+            : props.noticeText,
+);
+const liveMorningRunningToken = computed<string | null>(
+    () =>
+        wsSnapshot.value !== null
+            ? wsSnapshot.value.morningRunningToken
+            : props.morningRunningToken,
+);
+const liveEveningRunningToken = computed<string | null>(
+    () =>
+        wsSnapshot.value !== null
+            ? wsSnapshot.value.eveningRunningToken
+            : props.eveningRunningToken,
+);
+const liveMorningQueue = computed<QueueItem[]>(() =>
+    wsSnapshot.value
+        ? decodeCompactQueue(wsSnapshot.value.m, 'Morning')
+        : props.morningQueue,
+);
+const liveEveningQueue = computed<QueueItem[]>(() =>
+    wsSnapshot.value
+        ? decodeCompactQueue(wsSnapshot.value.e, 'Evening')
+        : props.eveningQueue,
+);
+
+const allPatientAppointments = computed<PatientApt[]>(() => {
+    const base = basePatientAppointments.value;
+
+    if (!wsSnapshot.value || base.length === 0) {
+        return base;
+    }
+
+    return base.map((apt) => {
+        const sessionQueue =
+            apt.session === 'Evening'
+                ? liveEveningQueue.value
+                : liveMorningQueue.value;
+        const matched = sessionQueue.find(
+            (q) => String(q.token) === String(apt.token),
+        );
+
+        if (!matched) {
+            return apt;
+        }
+
+        const queuePosition = sessionQueue.filter(
+            (q) => q.status === 'pending' && q.sequence < matched.sequence,
+        ).length;
+
+        return {
+            ...apt,
+            status: matched.status,
+            onHold: matched.status === 'on_hold',
+            queuePosition,
+        };
+    });
+});
+
 const activePatientAppointment = computed<PatientApt | null>(() => {
     return (
         allPatientAppointments.value[selectedPatientAptIndex.value] ??
@@ -87,12 +254,9 @@ const activePatientAppointment = computed<PatientApt | null>(() => {
     );
 });
 
-watch(
-    () => props.currentSession,
-    (newSession) => {
-        selectedSession.value = newSession;
-    },
-);
+watch(liveCurrentSession, (newSession) => {
+    selectedSession.value = newSession;
+});
 
 watch(selectedSession, (session) => {
     const matchIndex = allPatientAppointments.value.findIndex(
@@ -106,54 +270,134 @@ watch(selectedSession, (session) => {
     activeQueueTab.value = 'pending';
 });
 
-function reloadLiveQueue(): void {
-    isRefreshing.value = true;
-    router.reload({
-        only: reloadProps,
-        onFinish: () => {
-            isRefreshing.value = false;
-            lastSyncedAt.value = new Date();
-        },
-    });
-}
-
 let isPageActive = true;
+let fallbackReloadTimer: ReturnType<typeof setTimeout> | null = null;
+let missedUpdateWhileHidden = false;
 
-onUnmounted(() => {
-    isPageActive = false;
-});
-
-// Listen to real-time updates via Laravel Reverb
-useEchoPublic('live-queue', 'QueueUpdated', () => {
+function reloadLiveQueue(): void {
     if (!isPageActive) {
         return;
     }
 
-    reloadLiveQueue();
+    if (fallbackReloadTimer) {
+        clearTimeout(fallbackReloadTimer);
+        fallbackReloadTimer = null;
+    }
+
+    missedUpdateWhileHidden = false;
+    isRefreshing.value = true;
+    router.reload({
+        only: reloadProps,
+        onSuccess: () => {
+            wsSnapshot.value = null;
+        },
+        onFinish: () => {
+            isRefreshing.value = false;
+            lastSyncedAt.value = new Date();
+            nowTick.value = Date.now();
+        },
+    });
+}
+
+function scheduleFallbackReload(): void {
+    if (!isPageActive || fallbackReloadTimer) {
+        return;
+    }
+
+    const jitterMs = 350 + Math.floor(Math.random() * 1100);
+    fallbackReloadTimer = setTimeout(() => {
+        fallbackReloadTimer = null;
+
+        if (!isPageActive) {
+            return;
+        }
+
+        if (document.visibilityState !== 'visible') {
+            missedUpdateWhileHidden = true;
+
+            return;
+        }
+
+        reloadLiveQueue();
+    }, jitterMs);
+}
+
+const handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible') {
+        updateNowMinutes();
+
+        if (missedUpdateWhileHidden) {
+            scheduleFallbackReload();
+        }
+    }
+};
+
+// Track dedicated live-status viewer count in Reverb (zero events broadcast on this channel)
+useEchoPublic('live-status-viewers', '.Ping', () => {});
+
+// Listen to real-time updates via Laravel Reverb with zero-HTTP direct snapshot hydration
+useEchoPublic<QueueUpdatedEvent>('live-queue', 'QueueUpdated', (event) => {
+    if (!isPageActive) {
+        return;
+    }
+
+    if (event && event.affectsPublicQueue === false) {
+        return;
+    }
+
+    if (event?.snapshot) {
+        wsSnapshot.value = event.snapshot;
+        lastSyncedAt.value = new Date();
+        nowTick.value = Date.now();
+
+        // Only if this logged-in patient's own booked token disappeared (deleted/rescheduled), sync their personal list
+        const missingOwnedToken = basePatientAppointments.value.some((apt) => {
+            const list =
+                apt.session === 'Evening'
+                    ? event.snapshot!.e
+                    : event.snapshot!.m;
+
+            return !list.some(([token]) => String(token) === String(apt.token));
+        });
+
+        if (missingOwnedToken) {
+            scheduleFallbackReload();
+        }
+
+        return;
+    }
+
+    if (document.visibilityState !== 'visible') {
+        missedUpdateWhileHidden = true;
+
+        return;
+    }
+
+    scheduleFallbackReload();
 });
 
 const activeQueue = computed(() =>
     selectedSession.value === 'Morning'
-        ? props.morningQueue
-        : props.eveningQueue,
+        ? liveMorningQueue.value
+        : liveEveningQueue.value,
 );
 
 const runningToken = computed(() =>
     selectedSession.value === 'Morning'
-        ? props.morningRunningToken
-        : props.eveningRunningToken,
+        ? liveMorningRunningToken.value
+        : liveEveningRunningToken.value,
 );
 
 const activeTimings = computed(() =>
     selectedSession.value === 'Morning'
-        ? props.morningTimings
-        : props.eveningTimings,
+        ? liveMorningTimings.value
+        : liveEveningTimings.value,
 );
 
 const isActiveSessionClosed = computed(() =>
     selectedSession.value === 'Morning'
-        ? props.isMorningClosed
-        : props.isEveningClosed,
+        ? liveIsMorningClosed.value
+        : liveIsEveningClosed.value,
 );
 
 const visiblePatientAppointment = computed<PatientApt | null>(() => {
@@ -211,9 +455,9 @@ const timeToMinutes = (timeStr: string): number => {
 
 const getMsUntilTransition = (): number | null => {
     const timings =
-        props.currentSession === 'Morning'
-            ? props.morningTimings
-            : props.eveningTimings;
+        liveCurrentSession.value === 'Morning'
+            ? liveMorningTimings.value
+            : liveEveningTimings.value;
 
     if (!timings) {
         return null;
@@ -262,14 +506,23 @@ const scheduleSessionTransition = (): void => {
     const delay = getMsUntilTransition();
 
     if (delay !== null && delay > 0) {
+        const jitterMs = 500 + Math.floor(Math.random() * 2500);
         transitionTimeoutId = setTimeout(() => {
-            reloadLiveQueue();
-        }, delay);
+            if (document.visibilityState === 'visible') {
+                reloadLiveQueue();
+            } else {
+                missedUpdateWhileHidden = true;
+            }
+        }, delay + jitterMs);
     }
 };
 
 watch(
-    () => [props.currentSession, props.morningTimings, props.eveningTimings],
+    () => [
+        liveCurrentSession.value,
+        liveMorningTimings.value,
+        liveEveningTimings.value,
+    ],
     () => {
         scheduleSessionTransition();
     },
@@ -301,9 +554,17 @@ let timeIntervalId: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
     updateNowMinutes();
     timeIntervalId = setInterval(updateNowMinutes, 10000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
 onUnmounted(() => {
+    isPageActive = false;
+
+    if (fallbackReloadTimer) {
+        clearTimeout(fallbackReloadTimer);
+        fallbackReloadTimer = null;
+    }
+
     if (transitionTimeoutId) {
         clearTimeout(transitionTimeoutId);
     }
@@ -311,6 +572,8 @@ onUnmounted(() => {
     if (timeIntervalId) {
         clearInterval(timeIntervalId);
     }
+
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
 const lastSyncedLabel = computed(() => {
@@ -333,59 +596,59 @@ const lastSyncedLabel = computed(() => {
 });
 
 const morningStartMinutes = computed(() => {
-    if (!props.morningTimings) {
+    if (!liveMorningTimings.value) {
         return 9 * 60;
     }
 
-    const startStr = props.morningTimings.split('-')[0]?.trim();
+    const startStr = liveMorningTimings.value.split('-')[0]?.trim();
 
     return startStr ? timeToMinutes(startStr) : 9 * 60;
 });
 
 const morningStartFormatted = computed(() => {
-    if (!props.morningTimings) {
+    if (!liveMorningTimings.value) {
         return '9:00 AM';
     }
 
-    return props.morningTimings.split('-')[0]?.trim() || '9:00 AM';
+    return liveMorningTimings.value.split('-')[0]?.trim() || '9:00 AM';
 });
 
 const morningEndMinutes = computed(() => {
-    if (!props.morningTimings) {
+    if (!liveMorningTimings.value) {
         return 12 * 60;
     }
 
-    const endStr = props.morningTimings.split('-')[1]?.trim();
+    const endStr = liveMorningTimings.value.split('-')[1]?.trim();
 
     return endStr ? timeToMinutes(endStr) : 12 * 60;
 });
 
 const eveningStartMinutes = computed(() => {
-    if (!props.eveningTimings) {
+    if (!liveEveningTimings.value) {
         return 16 * 60;
     }
 
-    const startStr = props.eveningTimings.split('-')[0]?.trim();
+    const startStr = liveEveningTimings.value.split('-')[0]?.trim();
 
     return startStr ? timeToMinutes(startStr) : 16 * 60;
 });
 
 const eveningEndMinutes = computed(() => {
-    if (!props.eveningTimings) {
+    if (!liveEveningTimings.value) {
         return 20 * 60;
     }
 
-    const endStr = props.eveningTimings.split('-')[1]?.trim();
+    const endStr = liveEveningTimings.value.split('-')[1]?.trim();
 
     return endStr ? timeToMinutes(endStr) : 20 * 60;
 });
 
 const eveningStartFormatted = computed(() => {
-    if (!props.eveningTimings) {
+    if (!liveEveningTimings.value) {
         return '4:00 PM';
     }
 
-    return props.eveningTimings.split('-')[0]?.trim() || '4:00 PM';
+    return liveEveningTimings.value.split('-')[0]?.trim() || '4:00 PM';
 });
 
 const formatMinutesAsTime = (totalMinutes: number): string => {
@@ -403,16 +666,16 @@ const getSessionWindow = (session: 'Morning' | 'Evening') => {
         return {
             start: morningStartMinutes.value,
             end: morningEndMinutes.value,
-            timings: props.morningTimings,
-            queue: props.morningQueue,
+            timings: liveMorningTimings.value,
+            queue: liveMorningQueue.value,
         };
     }
 
     return {
         start: eveningStartMinutes.value,
         end: eveningEndMinutes.value,
-        timings: props.eveningTimings,
-        queue: props.eveningQueue,
+        timings: liveEveningTimings.value,
+        queue: liveEveningQueue.value,
     };
 };
 
@@ -482,14 +745,14 @@ const getExpectedTime = (
 
 const isMorningOpenNow = computed(
     () =>
-        !props.isMorningClosed &&
+        !liveIsMorningClosed.value &&
         nowMinutes.value >= morningStartMinutes.value &&
         nowMinutes.value <= morningEndMinutes.value,
 );
 
 const isEveningOpenNow = computed(
     () =>
-        !props.isEveningClosed &&
+        !liveIsEveningClosed.value &&
         nowMinutes.value >= eveningStartMinutes.value &&
         nowMinutes.value <= eveningEndMinutes.value,
 );
@@ -532,7 +795,9 @@ function getSessionBadge(session: 'Morning' | 'Evening'): {
     tone: 'live' | 'upcoming' | 'closed' | 'ended';
 } {
     const isClosed =
-        session === 'Morning' ? props.isMorningClosed : props.isEveningClosed;
+        session === 'Morning'
+            ? liveIsMorningClosed.value
+            : liveIsEveningClosed.value;
 
     if (isClosed) {
         return { label: 'Closed', tone: 'closed' };
@@ -598,13 +863,16 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 <template>
     <div class="live-board">
         <!-- Special Clinic Notice Banner -->
-        <div v-if="noticeEnabled && noticeText" class="alert-strip alert-strip--info">
+        <div
+            v-if="liveNoticeEnabled && liveNoticeText"
+            class="alert-strip alert-strip--info"
+        >
             <div class="alert-strip__icon">
                 <i class="pi pi-megaphone"></i>
             </div>
             <div class="alert-strip__body">
                 <span class="alert-strip__label">Clinic Notice</span>
-                <p class="alert-strip__text">{{ noticeText }}</p>
+                <p class="alert-strip__text">{{ liveNoticeText }}</p>
             </div>
         </div>
 
@@ -675,7 +943,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                     <p class="session-toolbar__sub">
                         <span>
                             <i class="pi pi-calendar"></i>
-                            {{ todayFormatted }}
+                            {{ liveTodayFormatted }}
                         </span>
                         <span v-if="activeTimings" class="sub-sep">·</span>
                         <span v-if="activeTimings">
@@ -810,9 +1078,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                         </div>
                         <strong class="schedule-slot-tile__time">
                             {{
-                                isMorningClosed
+                                liveIsMorningClosed
                                     ? 'Closed Today'
-                                    : morningTimings || '9:00 AM - 1:00 PM'
+                                    : liveMorningTimings || '9:00 AM - 1:00 PM'
                             }}
                         </strong>
                     </button>
@@ -837,9 +1105,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                         </div>
                         <strong class="schedule-slot-tile__time">
                             {{
-                                isEveningClosed
+                                liveIsEveningClosed
                                     ? 'Closed Today'
-                                    : eveningTimings || '5:00 PM - 9:00 PM'
+                                    : liveEveningTimings || '5:00 PM - 9:00 PM'
                             }}
                         </strong>
                     </button>
@@ -915,8 +1183,10 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
                             {{ activePatientAppointment.session }} Session ·
                             {{
                                 activePatientAppointment.session === 'Morning'
-                                    ? morningTimings || morningStartFormatted
-                                    : eveningTimings || eveningStartFormatted
+                                    ? liveMorningTimings ||
+                                      morningStartFormatted
+                                    : liveEveningTimings ||
+                                      eveningStartFormatted
                             }}
                         </span>
                         <small>

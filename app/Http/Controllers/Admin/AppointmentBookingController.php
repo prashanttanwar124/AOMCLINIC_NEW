@@ -112,8 +112,9 @@ class AppointmentBookingController extends Controller
         );
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+        $isToday = $appointment->appointment_date?->toDateString() === BookingSetting::clinicToday()->toDateString();
 
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: $isToday, affectsBooking: true))->toOthers();
 
         $toast = [
             'type' => 'success',

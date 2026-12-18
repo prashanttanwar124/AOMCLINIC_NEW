@@ -118,30 +118,164 @@ class DashboardController extends Controller
 
         // Rolling 30-day indexed window for dashboard analytics
         $windowStart = $referenceDate->copy()->subDays(29);
-        $windowQuery = Appointment::query()->betweenDates($windowStart, $referenceDate);
 
-        // 2. Reference Date KPIs in ONE single SQL aggregate query (0 models hydrated)
-        $refStats = Appointment::query()
-            ->onDate($referenceDate)
-            ->selectRaw('COUNT(*) as total_count')
-            ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) = ? THEN 1 ELSE 0 END) as completed_count', ['', 'complete'])
-            ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) != ? THEN 1 ELSE 0 END) as pending_queue_count', ['', 'complete'])
-            ->selectRaw('SUM(CASE WHEN on_hold = 1 AND LOWER(COALESCE(status, ?)) != ? THEN 1 ELSE 0 END) as on_hold_count', ['', 'complete'])
-            ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) = ? AND (medicine_status = 0 OR medicine_status IS NULL) THEN 1 ELSE 0 END) as pending_dispense_count', ['', 'complete'])
-            ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as morning_count', [Appointment::SLOT_MORNING])
-            ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as evening_count', [Appointment::SLOT_EVENING])
-            ->first();
+        // Memoized loaders so each partial/deferred reload executes ONLY the queries needed for requested props
+        $refStatsCache = null;
+        $getRefStats = function () use (&$refStatsCache, $referenceDate): array {
+            if ($refStatsCache !== null) {
+                return $refStatsCache;
+            }
 
-        $todayAppointmentsCount = (int) ($refStats?->total_count ?? 0);
-        $todayCompletedCount = (int) ($refStats?->completed_count ?? 0);
-        $pendingQueueCount = (int) ($refStats?->pending_queue_count ?? 0);
-        $onHoldCount = (int) ($refStats?->on_hold_count ?? 0);
-        $pendingDispenseCount = (int) ($refStats?->pending_dispense_count ?? 0);
-        $referenceMorningCount = (int) ($refStats?->morning_count ?? 0);
-        $referenceEveningCount = (int) ($refStats?->evening_count ?? 0);
-        $frontDeskLoadCount = $pendingQueueCount;
+            // Reference Date KPIs in ONE single SQL aggregate query (0 models hydrated)
+            $refStats = Appointment::query()
+                ->onDate($referenceDate)
+                ->selectRaw('COUNT(*) as total_count')
+                ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) = ? THEN 1 ELSE 0 END) as completed_count', ['', 'complete'])
+                ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) != ? THEN 1 ELSE 0 END) as pending_queue_count', ['', 'complete'])
+                ->selectRaw('SUM(CASE WHEN on_hold = 1 AND LOWER(COALESCE(status, ?)) != ? THEN 1 ELSE 0 END) as on_hold_count', ['', 'complete'])
+                ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(status, ?)) = ? AND (medicine_status = 0 OR medicine_status IS NULL) THEN 1 ELSE 0 END) as pending_dispense_count', ['', 'complete'])
+                ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as morning_count', [Appointment::SLOT_MORNING])
+                ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as evening_count', [Appointment::SLOT_EVENING])
+                ->first();
 
-        // 3. Patient Retention & Score in pure SQL (scoped to last 30 days, 0 IDs pulled into PHP)
+            return $refStatsCache = [
+                'total' => (int) ($refStats?->total_count ?? 0),
+                'completed' => (int) ($refStats?->completed_count ?? 0),
+                'pendingQueue' => (int) ($refStats?->pending_queue_count ?? 0),
+                'onHold' => (int) ($refStats?->on_hold_count ?? 0),
+                'pendingDispense' => (int) ($refStats?->pending_dispense_count ?? 0),
+                'morning' => (int) ($refStats?->morning_count ?? 0),
+                'evening' => (int) ($refStats?->evening_count ?? 0),
+            ];
+        };
+
+        $referenceDateMedicineBookingRevenueCache = null;
+        $getReferenceDateMedicineBookingRevenue = function () use (&$referenceDateMedicineBookingRevenueCache, $referenceDate): float {
+            if ($referenceDateMedicineBookingRevenueCache !== null) {
+                return $referenceDateMedicineBookingRevenueCache;
+            }
+
+            return $referenceDateMedicineBookingRevenueCache = MedicineBooking::collectedRevenueForQuery(
+                MedicineBooking::query()->collectedBetween($referenceDate, $referenceDate),
+            );
+        };
+
+        $pendingBalanceCache = null;
+        $getPendingBalanceSummary = function () use (&$pendingBalanceCache): array {
+            if ($pendingBalanceCache !== null) {
+                return $pendingBalanceCache;
+            }
+
+            $appointmentBalance = Appointment::pendingBalanceSummaryForQuery(Appointment::query());
+            $medicineBookingBalance = MedicineBooking::pendingBalanceSummaryForQuery(MedicineBooking::query());
+            $parcelBalance = CourierParcel::pendingBalanceSummaryForQuery(CourierParcel::query()->standalone());
+
+            return $pendingBalanceCache = [
+                'total' => round(
+                    $appointmentBalance['amount'] + $medicineBookingBalance['amount'] + $parcelBalance['amount'],
+                    2,
+                ),
+                'count' => $appointmentBalance['count'] + $medicineBookingBalance['count'] + $parcelBalance['count'],
+            ];
+        };
+
+        $sevenDayAnalyticsCache = null;
+        $getSevenDayAnalytics = function () use (
+            &$sevenDayAnalyticsCache,
+            $referenceDate,
+            $today,
+            $getReferenceDateMedicineBookingRevenue,
+        ): array {
+            if ($sevenDayAnalyticsCache !== null) {
+                return $sevenDayAnalyticsCache;
+            }
+
+            return $sevenDayAnalyticsCache = $this->buildSevenDayAnalytics(
+                $referenceDate,
+                $today,
+                $getReferenceDateMedicineBookingRevenue(),
+            );
+        };
+
+        $thirtyDaySplitsCache = null;
+        $getThirtyDaySplits = function () use (&$thirtyDaySplitsCache, $windowStart, $referenceDate): array {
+            if ($thirtyDaySplitsCache !== null) {
+                return $thirtyDaySplitsCache;
+            }
+
+            return $thirtyDaySplitsCache = $this->buildThirtyDaySplits($windowStart, $referenceDate);
+        };
+
+        return Inertia::render('admin/Dashboard', [
+            'referenceDate' => $referenceDate->toDateString(),
+            'referenceDateLabel' => $referenceDate->format('d M Y'),
+            'isReferenceToday' => $referenceDate->isSameDay($today),
+            'stats' => fn (): array => $this->buildStats(
+                $referenceDate,
+                $windowStart,
+                $getRefStats(),
+                $getReferenceDateMedicineBookingRevenue(),
+                $getPendingBalanceSummary(),
+            ),
+            'referenceSessionSplit' => function () use ($getRefStats): array {
+                $refStats = $getRefStats();
+
+                return [
+                    'morning' => $refStats['morning'],
+                    'evening' => $refStats['evening'],
+                ];
+            },
+            'operationsPulse' => fn (): array => $this->buildOperationsPulse($today, $getRefStats()['pendingDispense']),
+            'chartData' => Inertia::defer(
+                fn (): array => $getSevenDayAnalytics()['chartData'],
+                'seven-day-analytics',
+            ),
+            'analyticsSummary' => Inertia::defer(
+                fn (): array => $getSevenDayAnalytics()['analyticsSummary'],
+                'seven-day-analytics',
+            ),
+            'sessionSplit' => Inertia::defer(
+                fn (): array => $getThirtyDaySplits()['sessionSplit'],
+                'thirty-day-analytics',
+            ),
+            'visitTypeSplit' => Inertia::defer(
+                fn (): array => $getThirtyDaySplits()['visitTypeSplit'],
+                'thirty-day-analytics',
+            ),
+            'paymentBreakdown' => Inertia::defer(
+                fn (): array => $this->buildPaymentBreakdown($windowStart, $referenceDate, $getPendingBalanceSummary()),
+                'thirty-day-analytics',
+            ),
+            'queueBreakdown' => function () use ($getRefStats): array {
+                $refStats = $getRefStats();
+
+                return [
+                    'pending' => max(0, $refStats['pendingQueue'] - $refStats['onHold']),
+                    'onHold' => $refStats['onHold'],
+                    'completed' => $refStats['completed'],
+                    'pendingDispense' => $refStats['pendingDispense'],
+                ];
+            },
+            'lowStockMedicines' => fn (): array => $this->buildLowStockMedicines(),
+            'recentAppointments' => fn (): array => $this->buildRecentAppointments($referenceDate),
+        ]);
+    }
+
+    /**
+     * Build the instant top-row KPI statistics for the reference date.
+     *
+     * @param  array{total: int, completed: int, pendingQueue: int, onHold: int, pendingDispense: int, morning: int, evening: int}  $refStats
+     * @param  array{total: float, count: int}  $pendingBalance
+     * @return array<string, int|float>
+     */
+    private function buildStats(
+        CarbonInterface $referenceDate,
+        CarbonInterface $windowStart,
+        array $refStats,
+        float $referenceDateMedicineBookingRevenue,
+        array $pendingBalance,
+    ): array {
+        // Patient Retention & Score in pure SQL (scoped to last 30 days, 0 IDs pulled into PHP)
         $totalPatients = Patient::query()->count();
 
         $activeWindowSub = Appointment::query()
@@ -174,12 +308,9 @@ class DashboardController extends Controller
         $ratingScore = round(min(5.0, 3.8 + ($retentionRate * 1.2)), 1);
         $satisfactionPercentage = (int) round(82 + ($retentionRate * 17));
 
-        // 4. Revenue Pulse (pure SQL sums across Medicine-Tracking-submitted Appointments + Medicine Bookings)
+        // Revenue Pulse (pure SQL sums across Medicine-Tracking-submitted Appointments + Medicine Bookings)
         $referenceDateAppointmentRevenue = Appointment::collectedRevenueForQuery(
             Appointment::query()->onDate($referenceDate),
-        );
-        $referenceDateMedicineBookingRevenue = MedicineBooking::collectedRevenueForQuery(
-            MedicineBooking::query()->collectedBetween($referenceDate, $referenceDate),
         );
         $referenceDateRevenue = (int) round($referenceDateAppointmentRevenue + $referenceDateMedicineBookingRevenue);
 
@@ -197,7 +328,47 @@ class DashboardController extends Controller
             $revenueGrowthPercent = $referenceDateRevenue > 0 ? 100.0 : 0.0;
         }
 
-        // 5. 7-Day Performance Chart via pure SQL GROUP BY aggregates (<= 7 rows per query)
+        return [
+            'todayAppointments' => $refStats['total'],
+            'todayCompleted' => $refStats['completed'],
+            'frontDeskLoad' => $refStats['pendingQueue'],
+            'ratingScore' => $ratingScore,
+            'satisfactionPercentage' => $satisfactionPercentage,
+            'referenceDateRevenue' => $referenceDateRevenue,
+            'referenceDateAppointmentRevenue' => (int) round($referenceDateAppointmentRevenue),
+            'referenceDateMedicineBookingRevenue' => (int) round($referenceDateMedicineBookingRevenue),
+            'revenueGrowthPercent' => $revenueGrowthPercent,
+            'retentionRate' => round($retentionRate * 100, 1),
+            'totalPatients' => $totalPatients,
+            'pendingDispense' => $refStats['pendingDispense'],
+            'pendingBalanceTotal' => $pendingBalance['total'],
+            'pendingBalanceCount' => $pendingBalance['count'],
+        ];
+    }
+
+    /**
+     * Build the deferred 7-day performance chart series and summary metrics.
+     *
+     * @return array{
+     *     chartData: list<array{label: string, shortDay: string, revenue: int, appointments: int, morning: int, evening: int}>,
+     *     analyticsSummary: array{
+     *         weeklyRevenueTotal: int,
+     *         weeklyAppointmentsTotal: int,
+     *         dailyRevenueAverage: int,
+     *         dailyAppointmentsAverage: int,
+     *         peakRevenue: int,
+     *         peakRevenueDay: string,
+     *         peakAppointments: int,
+     *         peakAppointmentsDay: string
+     *     }
+     * }
+     */
+    private function buildSevenDayAnalytics(
+        CarbonInterface $referenceDate,
+        CarbonInterface $today,
+        float $referenceDateMedicineBookingRevenue,
+    ): array {
+        // 7-Day Performance Chart via pure SQL GROUP BY aggregates (<= 7 rows per query)
         $activeDays = Appointment::query()
             ->betweenDates($referenceDate->copy()->subDays(90), $referenceDate)
             ->select('appointment_date')
@@ -346,37 +517,63 @@ class DashboardController extends Controller
         $peakRevenueItem = collect($chartData)->sortByDesc('revenue')->first();
         $peakAppointmentsItem = collect($chartData)->sortByDesc('appointments')->first();
 
-        $peakRevenue = $peakRevenueItem ? $peakRevenueItem['revenue'] : 0;
-        $peakRevenueDay = $peakRevenueItem ? $peakRevenueItem['label'] : '-';
+        return [
+            'chartData' => $chartData,
+            'analyticsSummary' => [
+                'weeklyRevenueTotal' => $weeklyRevenueTotal,
+                'weeklyAppointmentsTotal' => $weeklyAppointmentsTotal,
+                'dailyRevenueAverage' => (int) round($dailyRevenueAverage),
+                'dailyAppointmentsAverage' => (int) round($dailyAppointmentsAverage),
+                'peakRevenue' => $peakRevenueItem ? $peakRevenueItem['revenue'] : 0,
+                'peakRevenueDay' => $peakRevenueItem ? $peakRevenueItem['label'] : '-',
+                'peakAppointments' => $peakAppointmentsItem ? $peakAppointmentsItem['appointments'] : 0,
+                'peakAppointmentsDay' => $peakAppointmentsItem ? $peakAppointmentsItem['label'] : '-',
+            ],
+        ];
+    }
 
-        $peakAppointments = $peakAppointmentsItem ? $peakAppointmentsItem['appointments'] : 0;
-        $peakAppointmentsDay = $peakAppointmentsItem ? $peakAppointmentsItem['label'] : '-';
-
-        // 6. 30-Day Session & Visit Split in ONE single SQL aggregate query
-        $windowSplits = (clone $windowQuery)
+    /**
+     * Build the deferred 30-day session and visit-type distribution in a single SQL aggregate query.
+     *
+     * @return array{
+     *     sessionSplit: array{morning: int, evening: int},
+     *     visitTypeSplit: array{newVisits: int, followUpVisits: int}
+     * }
+     */
+    private function buildThirtyDaySplits(CarbonInterface $windowStart, CarbonInterface $referenceDate): array
+    {
+        $windowSplits = Appointment::query()
+            ->betweenDates($windowStart, $referenceDate)
             ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as morning_total', [Appointment::SLOT_MORNING])
             ->selectRaw('SUM(CASE WHEN slot = ? THEN 1 ELSE 0 END) as evening_total', [Appointment::SLOT_EVENING])
             ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(appointment_type, ?)) LIKE ? THEN 1 ELSE 0 END) as new_total', ['', '%new%'])
             ->selectRaw('SUM(CASE WHEN LOWER(COALESCE(appointment_type, ?)) LIKE ? THEN 1 ELSE 0 END) as follow_up_total', ['', '%follow%'])
             ->first();
 
-        $morningTotal = (int) ($windowSplits?->morning_total ?? 0);
-        $eveningTotal = (int) ($windowSplits?->evening_total ?? 0);
-        $newVisitTotal = (int) ($windowSplits?->new_total ?? 0);
-        $followUpTotal = (int) ($windowSplits?->follow_up_total ?? 0);
+        return [
+            'sessionSplit' => [
+                'morning' => (int) ($windowSplits?->morning_total ?? 0),
+                'evening' => (int) ($windowSplits?->evening_total ?? 0),
+            ],
+            'visitTypeSplit' => [
+                'newVisits' => (int) ($windowSplits?->new_total ?? 0),
+                'followUpVisits' => (int) ($windowSplits?->follow_up_total ?? 0),
+            ],
+        ];
+    }
 
-        // 7. Clinic Pending Balance in pure SQL (0 model hydration, no chunkById loops)
-        $appointmentBalance = Appointment::pendingBalanceSummaryForQuery(Appointment::query());
-        $medicineBookingBalance = MedicineBooking::pendingBalanceSummaryForQuery(MedicineBooking::query());
-        $parcelBalance = CourierParcel::pendingBalanceSummaryForQuery(CourierParcel::query()->standalone());
-
-        $pendingBalanceTotal = round(
-            $appointmentBalance['amount'] + $medicineBookingBalance['amount'] + $parcelBalance['amount'],
-            2,
-        );
-        $pendingBalanceCount = $appointmentBalance['count'] + $medicineBookingBalance['count'] + $parcelBalance['count'];
-
-        // 8. 30-Day Payment Collections Breakdown (pure SQL GROUP BY)
+    /**
+     * Build the deferred 30-day payment collections breakdown via pure SQL GROUP BY queries.
+     *
+     * @param  array{total: float, count: int}  $pendingBalance
+     * @return list<array{method: string, count: int, amount: int}>
+     */
+    private function buildPaymentBreakdown(
+        CarbonInterface $windowStart,
+        CarbonInterface $referenceDate,
+        array $pendingBalance,
+    ): array {
+        $windowQuery = Appointment::query()->betweenDates($windowStart, $referenceDate);
         $methodBuckets = [];
         $addMethodBucket = function (?string $rawMethod, float $amount, int $count) use (&$methodBuckets): void {
             if ($amount <= 0.0 || $count <= 0) {
@@ -458,18 +655,25 @@ class DashboardController extends Controller
             ->sortByDesc('amount')
             ->values();
 
-        if ($pendingBalanceTotal > 0.0) {
+        if ($pendingBalance['total'] > 0.0) {
             $paymentRows->push([
                 'method' => 'Pending Balance',
-                'count' => $pendingBalanceCount,
-                'amount' => (int) round($pendingBalanceTotal),
+                'count' => $pendingBalance['count'],
+                'amount' => (int) round($pendingBalance['total']),
             ]);
         }
 
-        $paymentRows = $paymentRows->all();
+        return $paymentRows->all();
+    }
 
-        // 9. Low Stock Pharmacy Alerts (LIMIT 5 only)
-        $lowStockMedicines = MedicineStock::with(['medicine:id,name', 'category:id,name', 'size:id,name'])
+    /**
+     * Build the Low Stock Pharmacy Alerts list (LIMIT 5 only).
+     *
+     * @return list<array{id: int, name: string, category: ?string, size: ?string, quantity: int}>
+     */
+    private function buildLowStockMedicines(): array
+    {
+        return MedicineStock::with(['medicine:id,name', 'category:id,name', 'size:id,name'])
             ->select(['id', 'medicine_id', 'category_id', 'size_id', 'quantity'])
             ->where('quantity', '<=', 20)
             ->orderBy('quantity')
@@ -483,8 +687,15 @@ class DashboardController extends Controller
                 'quantity' => (int) $stock->quantity,
             ])
             ->all();
+    }
 
-        // 10. Recent Reference Date Appointments (LIMIT 12 only, zero patient.appointments hydration)
+    /**
+     * Build the Recent Reference Date Appointments snapshot (LIMIT 12 only).
+     *
+     * @return list<array{id: int, token: ?string, patientName: string, session: string, type: string, status: string, amount: ?int}>
+     */
+    private function buildRecentAppointments(CarbonInterface $referenceDate): array
+    {
         $recentSource = Appointment::with('patient:id,name')
             ->select([
                 'id',
@@ -528,7 +739,7 @@ class DashboardController extends Controller
                 ->all();
         }
 
-        $recentAppointments = $recentSource
+        return $recentSource
             ->map(function (Appointment $apt) use ($priorVisitMeta): array {
                 $storedType = trim((string) ($apt->appointment_type ?? ''));
 
@@ -566,8 +777,15 @@ class DashboardController extends Controller
             })
             ->values()
             ->all();
+    }
 
-        // 11. Cross-Department Operations Pulse (indexed pure SQL counts)
+    /**
+     * Build the Cross-Department Operations Pulse counters (indexed pure SQL counts).
+     *
+     * @return array<string, int>
+     */
+    private function buildOperationsPulse(CarbonInterface $today, int $pendingDispenseCount): array
+    {
         $medicineBookingCounts = MedicineBooking::query()
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_count', [MedicineBooking::STATUS_PENDING])
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as ready_count', [MedicineBooking::STATUS_READY])
@@ -602,67 +820,14 @@ class DashboardController extends Controller
             ->whereNull('parent_id')
             ->count();
 
-        return Inertia::render('admin/Dashboard', [
-            'referenceDate' => $referenceDate->toDateString(),
-            'referenceDateLabel' => $referenceDate->format('d M Y'),
-            'isReferenceToday' => $referenceDate->isSameDay($today),
-            'stats' => [
-                'todayAppointments' => $todayAppointmentsCount,
-                'todayCompleted' => $todayCompletedCount,
-                'frontDeskLoad' => $frontDeskLoadCount,
-                'ratingScore' => $ratingScore,
-                'satisfactionPercentage' => $satisfactionPercentage,
-                'referenceDateRevenue' => $referenceDateRevenue,
-                'referenceDateAppointmentRevenue' => (int) round($referenceDateAppointmentRevenue),
-                'referenceDateMedicineBookingRevenue' => (int) round($referenceDateMedicineBookingRevenue),
-                'revenueGrowthPercent' => $revenueGrowthPercent,
-                'retentionRate' => round($retentionRate * 100, 1),
-                'totalPatients' => $totalPatients,
-                'pendingDispense' => $pendingDispenseCount,
-                'pendingBalanceTotal' => $pendingBalanceTotal,
-                'pendingBalanceCount' => $pendingBalanceCount,
-            ],
-            'referenceSessionSplit' => [
-                'morning' => $referenceMorningCount,
-                'evening' => $referenceEveningCount,
-            ],
-            'operationsPulse' => [
-                'pendingMedicineRequests' => $pendingMedicineRequests,
-                'readyForPharmacy' => $pendingDispenseCount + $readyMedicineBookings,
-                'activeCourierParcels' => $activeCourierParcels,
-                'pendingFollowUpsToday' => $pendingFollowUpsToday,
-                'missedLast7Days' => $missedLast7Days,
-                'blockedAccounts' => $blockedAccounts,
-            ],
-            'chartData' => $chartData,
-            'analyticsSummary' => [
-                'weeklyRevenueTotal' => $weeklyRevenueTotal,
-                'weeklyAppointmentsTotal' => $weeklyAppointmentsTotal,
-                'dailyRevenueAverage' => (int) round($dailyRevenueAverage),
-                'dailyAppointmentsAverage' => (int) round($dailyAppointmentsAverage),
-                'peakRevenue' => $peakRevenue,
-                'peakRevenueDay' => $peakRevenueDay,
-                'peakAppointments' => $peakAppointments,
-                'peakAppointmentsDay' => $peakAppointmentsDay,
-            ],
-            'sessionSplit' => [
-                'morning' => $morningTotal,
-                'evening' => $eveningTotal,
-            ],
-            'visitTypeSplit' => [
-                'newVisits' => $newVisitTotal,
-                'followUpVisits' => $followUpTotal,
-            ],
-            'paymentBreakdown' => $paymentRows,
-            'queueBreakdown' => [
-                'pending' => max(0, $pendingQueueCount - $onHoldCount),
-                'onHold' => $onHoldCount,
-                'completed' => $todayCompletedCount,
-                'pendingDispense' => $pendingDispenseCount,
-            ],
-            'lowStockMedicines' => $lowStockMedicines,
-            'recentAppointments' => $recentAppointments,
-        ]);
+        return [
+            'pendingMedicineRequests' => $pendingMedicineRequests,
+            'readyForPharmacy' => $pendingDispenseCount + $readyMedicineBookings,
+            'activeCourierParcels' => $activeCourierParcels,
+            'pendingFollowUpsToday' => $pendingFollowUpsToday,
+            'missedLast7Days' => $missedLast7Days,
+            'blockedAccounts' => $blockedAccounts,
+        ];
     }
 
     /**

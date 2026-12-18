@@ -17,7 +17,7 @@ test('guests are redirected to the login page', function () {
     $response->assertRedirect(route('login'));
 });
 
-test('authenticated admins can visit the financial admin dashboard', function () {
+test('authenticated admins can visit the financial admin dashboard with deferred 7-day and 30-day analytics', function () {
     $user = User::factory()->create();
     $user->assignRole(Role::findOrCreate('admin', 'web'));
     $this->actingAs($user);
@@ -32,14 +32,27 @@ test('authenticated admins can visit the financial admin dashboard', function ()
             ->has('stats')
             ->has('referenceSessionSplit')
             ->has('operationsPulse')
-            ->has('chartData')
-            ->has('analyticsSummary')
-            ->has('sessionSplit')
-            ->has('visitTypeSplit')
-            ->has('paymentBreakdown')
             ->has('queueBreakdown')
             ->has('lowStockMedicines')
             ->has('recentAppointments')
+            ->missing('chartData')
+            ->missing('analyticsSummary')
+            ->missing('sessionSplit')
+            ->missing('visitTypeSplit')
+            ->missing('paymentBreakdown')
+            ->loadDeferredProps('seven-day-analytics', fn (Assert $reload) => $reload
+                ->has('chartData')
+                ->has('analyticsSummary')
+                ->missing('sessionSplit')
+                ->missing('paymentBreakdown')
+            )
+            ->loadDeferredProps('thirty-day-analytics', fn (Assert $reload) => $reload
+                ->has('sessionSplit')
+                ->has('visitTypeSplit')
+                ->has('paymentBreakdown')
+                ->missing('chartData')
+                ->missing('analyticsSummary')
+            )
         );
 });
 
@@ -132,8 +145,12 @@ test('admin dashboard collected revenue includes medicine bookings and ignores r
             ->where('stats.referenceDateRevenue', 0)
             ->where('stats.referenceDateAppointmentRevenue', 0)
             ->where('stats.referenceDateMedicineBookingRevenue', 0)
-            ->where('analyticsSummary.weeklyRevenueTotal', 0)
-            ->where('paymentBreakdown', [])
+            ->missing('analyticsSummary')
+            ->missing('paymentBreakdown')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('analyticsSummary.weeklyRevenueTotal', 0)
+                ->where('paymentBreakdown', [])
+            )
         );
 
     // 3. Submitted Appointment in Medicine Tracking (Cash ₹500)
@@ -182,9 +199,12 @@ test('admin dashboard collected revenue includes medicine bookings and ignores r
             ->where('stats.referenceDateRevenue', 950)
             ->where('stats.referenceDateAppointmentRevenue', 500)
             ->where('stats.referenceDateMedicineBookingRevenue', 450)
-            ->where('analyticsSummary.weeklyRevenueTotal', 950)
             ->where('stats.pendingBalanceTotal', 250)
             ->where('stats.pendingBalanceCount', 1)
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('analyticsSummary.weeklyRevenueTotal', 950)
+                ->has('paymentBreakdown')
+            )
         );
 });
 

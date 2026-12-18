@@ -224,7 +224,8 @@ class CurrentAppointmentController extends Controller
         ];
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        $isToday = $appointment->appointment_date?->toDateString() === BookingSetting::clinicToday()->toDateString();
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: $isToday, affectsBooking: false))->toOthers();
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -313,7 +314,9 @@ class CurrentAppointmentController extends Controller
         });
 
         $sessionLabel = Appointment::sessionLabelForSlot($lockedAppointment->slot);
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        $isToday = $lockedAppointment->appointment_date?->toDateString() === BookingSetting::clinicToday()->toDateString();
+        $affectsPublicQueue = $complete && $isToday;
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: $affectsPublicQueue, affectsBooking: false))->toOthers();
 
         $toast = [
             'type' => 'success',

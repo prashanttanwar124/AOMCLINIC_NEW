@@ -338,8 +338,9 @@ class PatientAppointmentController extends Controller
         );
 
         $sessionLabel = Appointment::sessionLabelForSlot($appointment->slot);
+        $isToday = $appointment->appointment_date?->toDateString() === BookingSetting::clinicToday()->toDateString();
 
-        broadcast(new QueueUpdated($sessionLabel))->toOthers();
+        broadcast(new QueueUpdated($sessionLabel, affectsPublicQueue: $isToday, affectsBooking: true))->toOthers();
 
         $assignedToken = (int) $appointment->appointment_order;
         $toastMessage = $assignedToken !== $requestedToken
@@ -374,13 +375,14 @@ class PatientAppointmentController extends Controller
         $newSlot = Appointment::slotForSession($validated['appointment_session']);
         $requestedToken = (int) $validated['appointment_number'];
 
-        [$updated, $oldSessionLabel] = Cache::lock("appointment-slot:{$appointmentDateString}:{$newSlot}", 10)->block(
+        [$updated, $oldSessionLabel, $oldDateString] = Cache::lock("appointment-slot:{$appointmentDateString}:{$newSlot}", 10)->block(
             5,
             fn (): array => DB::transaction(function () use ($appointment, $validated, $appointmentDate, $appointmentDateString, $newSlot, $requestedToken): array {
                 Patient::query()->whereKey($appointment->patient_id)->lockForUpdate()->firstOrFail();
 
                 $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
                 $oldSessionLabel = Appointment::sessionLabelForSlot($locked->slot);
+                $oldDateString = $locked->appointment_date?->toDateString();
                 $settings = BookingSetting::current();
                 $capacity = $settings->capacityForSession($validated['appointment_session']);
 
@@ -492,16 +494,16 @@ class PatientAppointmentController extends Controller
                     ]);
                 }
 
-                return [$locked->fresh(), $oldSessionLabel];
+                return [$locked->fresh(), $oldSessionLabel, $oldDateString];
             }),
         );
 
         $newSessionLabel = Appointment::sessionLabelForSlot($updated->slot);
+        $todayIso = BookingSetting::clinicToday()->toDateString();
+        $affectsTodayQueue = $oldDateString === $todayIso || $updated->appointment_date?->toDateString() === $todayIso;
+        $broadcastSession = $oldSessionLabel !== $newSessionLabel ? 'All' : $newSessionLabel;
 
-        broadcast(new QueueUpdated($newSessionLabel))->toOthers();
-        if ($oldSessionLabel !== $newSessionLabel) {
-            broadcast(new QueueUpdated($oldSessionLabel))->toOthers();
-        }
+        broadcast(new QueueUpdated($broadcastSession, affectsPublicQueue: $affectsTodayQueue, affectsBooking: true))->toOthers();
 
         $assignedToken = (int) $updated->appointment_order;
         $toastMessage = $assignedToken !== $requestedToken
@@ -553,6 +555,7 @@ class PatientAppointmentController extends Controller
             $sessionLabel = Appointment::sessionLabelForSlot($locked->slot);
             $tokenNumber = $locked->appointment_number;
             $dateLabel = $locked->appointment_date->format('d M Y');
+            $dateIso = $locked->appointment_date->toDateString();
 
             $locked->delete();
 
@@ -561,6 +564,7 @@ class PatientAppointmentController extends Controller
                 'sessionLabel' => $sessionLabel,
                 'tokenNumber' => $tokenNumber,
                 'dateLabel' => $dateLabel,
+                'dateIso' => $dateIso,
             ];
         });
 
@@ -570,7 +574,8 @@ class PatientAppointmentController extends Controller
             ]);
         }
 
-        broadcast(new QueueUpdated($result['sessionLabel']))->toOthers();
+        $isToday = $result['dateIso'] === BookingSetting::clinicToday()->toDateString();
+        broadcast(new QueueUpdated($result['sessionLabel'], affectsPublicQueue: $isToday, affectsBooking: true))->toOthers();
 
         Inertia::flash('toast', [
             'type' => 'success',
