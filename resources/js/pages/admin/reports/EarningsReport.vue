@@ -1004,11 +1004,11 @@ function handleClose(): void {
     min-height: 100vh;
     background-color: #f1f5f9;
     font-family:
-        'Inter',
+        'Plus Jakarta Sans',
+        system-ui,
         -apple-system,
         BlinkMacSystemFont,
         'Segoe UI',
-        Roboto,
         sans-serif;
     color: #0f172a;
 }

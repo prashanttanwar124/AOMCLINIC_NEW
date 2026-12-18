@@ -14,10 +14,10 @@ import {
     Radio,
     RefreshCw,
     Send,
-    Sparkles,
     Volume2,
     VolumeX,
     X,
+    Zap,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 import Button from 'primevue/button';
@@ -140,9 +140,12 @@ type DisplayFeedItem = {
     isOlder: boolean;
     isSelf: boolean;
     isTargeted: boolean;
+    isFromDoctor: boolean;
+    showRoleBadge: boolean;
     showDateDivider: boolean;
     dateDividerLabel: string;
     isGroupedWithPrev: boolean;
+    fullTimestampTitle: string;
 };
 
 const feedItems = computed<DisplayFeedItem[]>(() => {
@@ -164,6 +167,11 @@ const feedItems = computed<DisplayFeedItem[]>(() => {
         const { msg, isOlder } = entry;
         const isSelf = msg.senderId === currentUserId.value;
         const isTargeted = isTargetedToMe(msg);
+        const normalizedRole = msg.senderRole.trim().toLowerCase();
+        const isFromDoctor = normalizedRole === 'doctor';
+        const formattedRole = formatRoleLabel(msg.senderRole);
+        const showRoleBadge =
+            msg.senderName.trim().toLowerCase() !== formattedRole.toLowerCase();
 
         const currentDateKey = isOlder
             ? msg.dateLabel || 'Earlier'
@@ -189,14 +197,21 @@ const feedItems = computed<DisplayFeedItem[]>(() => {
             !isTargeted &&
             !isTargetedToMe(prev.msg);
 
+        const fullTimestampTitle = [msg.dateLabel, msg.timeLabel]
+            .filter(Boolean)
+            .join(' · ');
+
         return {
             msg,
             isOlder,
             isSelf,
             isTargeted,
+            isFromDoctor,
+            showRoleBadge,
             showDateDivider,
             dateDividerLabel,
             isGroupedWithPrev,
+            fullTimestampTitle,
         };
     });
 });
@@ -239,30 +254,33 @@ function getTargetTone(target: IntercomTarget): string {
     }
 }
 
-function getStaffQuestionIcon(label: string): LucideIcon {
+function getStaffQuestionMeta(label: string): {
+    icon: LucideIcon;
+    tone: 'amber' | 'sky' | 'rose' | 'teal';
+} {
     const lower = label.toLowerCase();
 
     if (lower.includes('priority')) {
-        return AlertCircle;
+        return { icon: AlertCircle, tone: 'amber' };
     }
 
     if (lower.includes('phone') || lower.includes('call')) {
-        return PhoneCall;
+        return { icon: PhoneCall, tone: 'sky' };
     }
 
     if (lower.includes('stock') || lower.includes('medicine')) {
-        return PackageX;
+        return { icon: PackageX, tone: 'rose' };
     }
 
-    return FileSignature;
+    return { icon: FileSignature, tone: 'teal' };
 }
 
 const composerPlaceholder = computed<string>(() => {
     if (selectedTarget.value === 'all') {
-        return 'Message clinic team (Enter to send)...';
+        return 'Write a message to clinic team...';
     }
 
-    return `Message ${formatRoleLabel(selectedTarget.value)} (Enter to send)...`;
+    return `Write a message to ${formatRoleLabel(selectedTarget.value)}...`;
 });
 
 const drawerPassThrough = {
@@ -280,8 +298,11 @@ const drawerPassThrough = {
 
 <template>
     <div class="clinic-intercom-root">
-        <!-- Topbar Intercom Controls -->
-        <div class="intercom-topbar-controls">
+        <!-- Topbar Intercom Controls (Unified Clinical Widget) -->
+        <div
+            class="intercom-topbar-controls"
+            :class="{ 'has-unread': unreadCount > 0 }"
+        >
             <button
                 type="button"
                 class="intercom-mute-btn"
@@ -309,35 +330,22 @@ const drawerPassThrough = {
                 @click="audioBlocked && !isMuted ? testChime() : toggleMute()"
             >
                 <span class="intercom-icon-box" aria-hidden="true">
-                    <VolumeX
-                        v-if="isMuted"
-                        :size="17"
-                        :stroke-width="2"
-                        :absolute-stroke-width="true"
-                    />
-                    <Volume2
-                        v-else
-                        :size="17"
-                        :stroke-width="2"
-                        :absolute-stroke-width="true"
-                    />
+                    <VolumeX v-if="isMuted" :size="16" :stroke-width="1.65" />
+                    <Volume2 v-else :size="16" :stroke-width="1.65" />
                 </span>
             </button>
+
+            <span class="intercom-topbar-sep" aria-hidden="true" />
 
             <button
                 type="button"
                 class="intercom-trigger-btn"
-                :class="{ 'has-unread': unreadCount > 0 }"
                 aria-label="Open Clinic Intercom"
                 v-tooltip.bottom="'Clinic Intercom'"
                 @click="openDrawer"
             >
                 <span class="intercom-trigger-icon" aria-hidden="true">
-                    <Radio
-                        :size="17"
-                        :stroke-width="2.1"
-                        :absolute-stroke-width="true"
-                    />
+                    <Radio :size="16" :stroke-width="1.65" />
                 </span>
                 <span class="intercom-trigger-label">Intercom</span>
                 <span
@@ -366,11 +374,7 @@ const drawerPassThrough = {
                 >
                     <div class="intercom-toast-header">
                         <span class="intercom-toast-icon" aria-hidden="true">
-                            <BellRing
-                                :size="14"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
-                            />
+                            <BellRing :size="14" :stroke-width="1.65" />
                         </span>
                         <span class="intercom-toast-summary">{{
                             message.summary
@@ -398,11 +402,7 @@ const drawerPassThrough = {
                 <div class="intercom-drawer-header">
                     <div class="intercom-drawer-title-group">
                         <span class="intercom-header-icon" aria-hidden="true">
-                            <Radio
-                                :size="19"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
-                            />
+                            <Radio :size="18" :stroke-width="1.65" />
                         </span>
                         <div class="intercom-header-copy">
                             <div class="intercom-drawer-title-row">
@@ -429,7 +429,9 @@ const drawerPassThrough = {
                                 <span>{{
                                     realtimeConnected ? 'Live' : 'Auto-sync'
                                 }}</span>
-                                <span v-if="formattedTodayDate" aria-hidden="true"
+                                <span
+                                    v-if="formattedTodayDate"
+                                    aria-hidden="true"
                                     >·</span
                                 >
                                 <span v-if="formattedTodayDate">
@@ -440,74 +442,66 @@ const drawerPassThrough = {
                     </div>
 
                     <div class="intercom-header-actions">
+                        <div class="intercom-action-capsule">
+                            <button
+                                type="button"
+                                class="intercom-capsule-btn"
+                                aria-label="Test intercom chime"
+                                v-tooltip.bottom="'Test chime sound'"
+                                @click="testChime"
+                            >
+                                <BellRing :size="15" :stroke-width="1.65" />
+                            </button>
+                            <button
+                                type="button"
+                                class="intercom-capsule-btn"
+                                :class="{ 'is-muted': isMuted }"
+                                :aria-pressed="isMuted"
+                                :aria-label="
+                                    isMuted
+                                        ? 'Unmute intercom chime'
+                                        : 'Mute intercom chime'
+                                "
+                                v-tooltip.bottom="
+                                    isMuted ? 'Unmute sound' : 'Mute sound'
+                                "
+                                @click="toggleMute"
+                            >
+                                <VolumeX
+                                    v-if="isMuted"
+                                    :size="15"
+                                    :stroke-width="1.65"
+                                />
+                                <Volume2
+                                    v-else
+                                    :size="15"
+                                    :stroke-width="1.65"
+                                />
+                            </button>
+                            <button
+                                type="button"
+                                class="intercom-capsule-btn"
+                                :disabled="loading"
+                                aria-label="Refresh intercom feed"
+                                v-tooltip.bottom="'Refresh feed'"
+                                @click="fetchMessages(olderLoaded)"
+                            >
+                                <RefreshCw
+                                    :size="14"
+                                    :stroke-width="1.65"
+                                    :class="{ 'intercom-spin': loading }"
+                                />
+                            </button>
+                        </div>
+
                         <button
                             type="button"
-                            class="intercom-drawer-icon-btn"
-                            aria-label="Test intercom chime"
-                            v-tooltip.bottom="'Test chime sound'"
-                            @click="testChime"
-                        >
-                            <BellRing
-                                :size="16"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
-                            />
-                        </button>
-                        <button
-                            type="button"
-                            class="intercom-drawer-icon-btn"
-                            :class="{ 'is-muted': isMuted }"
-                            :aria-pressed="isMuted"
-                            :aria-label="
-                                isMuted
-                                    ? 'Unmute intercom chime'
-                                    : 'Mute intercom chime'
-                            "
-                            v-tooltip.bottom="
-                                isMuted ? 'Unmute sound' : 'Mute sound'
-                            "
-                            @click="toggleMute"
-                        >
-                            <VolumeX
-                                v-if="isMuted"
-                                :size="16"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
-                            />
-                            <Volume2
-                                v-else
-                                :size="16"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
-                            />
-                        </button>
-                        <button
-                            type="button"
-                            class="intercom-drawer-icon-btn"
-                            :disabled="loading"
-                            aria-label="Refresh intercom feed"
-                            v-tooltip.bottom="'Refresh feed'"
-                            @click="fetchMessages(olderLoaded)"
-                        >
-                            <RefreshCw
-                                :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
-                                :class="{ 'intercom-spin': loading }"
-                            />
-                        </button>
-                        <button
-                            type="button"
-                            class="intercom-drawer-icon-btn intercom-drawer-close-btn"
+                            class="intercom-close-btn"
                             aria-label="Close Clinic Intercom"
                             v-tooltip.bottom="'Close'"
                             @click="drawerOpen = false"
                         >
-                            <X
-                                :size="16"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
-                            />
+                            <X :size="16" :stroke-width="1.65" />
                         </button>
                     </div>
                 </div>
@@ -522,11 +516,7 @@ const drawerPassThrough = {
                     @click="testChime"
                 >
                     <span class="intercom-icon-box" aria-hidden="true">
-                        <BellRing
-                            :size="14"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
-                        />
+                        <BellRing :size="14" :stroke-width="1.65" />
                     </span>
                     <span>
                         Browser paused sound — click here to enable chime
@@ -547,16 +537,10 @@ const drawerPassThrough = {
                         <LoaderCircle
                             v-if="loadingOlder"
                             :size="13"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                             class="intercom-spin"
                         />
-                        <History
-                            v-else
-                            :size="13"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
-                        />
+                        <History v-else :size="13" :stroke-width="1.65" />
                         <span>
                             {{
                                 loadingOlder
@@ -572,8 +556,7 @@ const drawerPassThrough = {
                     <span class="intercom-state-icon" aria-hidden="true">
                         <LoaderCircle
                             :size="20"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                             class="intercom-spin"
                         />
                     </span>
@@ -588,18 +571,14 @@ const drawerPassThrough = {
                     class="intercom-state-box intercom-state-box--empty"
                 >
                     <span class="intercom-empty-circle" aria-hidden="true">
-                        <Radio
-                            :size="24"
-                            :stroke-width="1.9"
-                            :absolute-stroke-width="true"
-                        />
+                        <Radio :size="22" :stroke-width="1.6" />
                     </span>
                     <strong class="intercom-state-title">
                         No messages in today's shift yet
                     </strong>
                     <p class="intercom-state-copy">
-                        Tap a quick preset or type a short note below to alert
-                        Doctor, Reception, or Pharmacy instantly.
+                        Tap a quick preset or send a short message below to
+                        alert Doctor, Reception, or Pharmacy instantly.
                     </p>
                 </div>
 
@@ -654,6 +633,7 @@ const drawerPassThrough = {
                                             {{ item.msg.senderName }}
                                         </strong>
                                         <span
+                                            v-if="item.showRoleBadge"
                                             class="intercom-micro-role"
                                             :class="
                                                 getRoleTone(item.msg.senderRole)
@@ -665,6 +645,11 @@ const drawerPassThrough = {
                                                 )
                                             }}
                                         </span>
+                                        <span
+                                            v-else-if="item.isFromDoctor"
+                                            class="intercom-doctor-dot"
+                                            aria-hidden="true"
+                                        />
                                     </template>
                                     <template v-else>
                                         <span class="intercom-self-label">
@@ -680,9 +665,8 @@ const drawerPassThrough = {
                                         "
                                     >
                                         <ArrowRight
-                                            :size="10"
-                                            :stroke-width="2.4"
-                                            :absolute-stroke-width="true"
+                                            :size="11"
+                                            :stroke-width="1.75"
                                         />
                                         {{
                                             formatRoleLabel(item.msg.targetRole)
@@ -697,11 +681,15 @@ const drawerPassThrough = {
                                     </span>
                                 </div>
 
-                                <!-- Message Bubble -->
+                                <!-- Message Bubble (Inline Compact Timestamp) -->
                                 <div
                                     class="intercom-bubble"
                                     :class="{
                                         'is-self': item.isSelf,
+                                        'is-doctor':
+                                            !item.isSelf &&
+                                            item.isFromDoctor &&
+                                            !item.isTargeted,
                                         'is-targeted': item.isTargeted,
                                         'is-grouped': item.isGroupedWithPrev,
                                         'is-older': item.isOlder,
@@ -710,27 +698,12 @@ const drawerPassThrough = {
                                     <p class="intercom-msg-body">
                                         {{ item.msg.body }}
                                     </p>
-
-                                    <div class="intercom-bubble-meta">
-                                        <span
-                                            v-if="item.msg.targetRole === 'all'"
-                                            class="intercom-all-note"
-                                        >
-                                            All
-                                        </span>
-                                        <span
-                                            v-if="
-                                                item.msg.targetRole === 'all' &&
-                                                item.msg.timeLabel
-                                            "
-                                            class="intercom-meta-sep"
-                                            aria-hidden="true"
-                                            >·</span
-                                        >
-                                        <time class="intercom-msg-time">
-                                            {{ item.msg.timeLabel }}
-                                        </time>
-                                    </div>
+                                    <time
+                                        class="intercom-msg-time"
+                                        :title="item.fullTimestampTitle"
+                                    >
+                                        {{ item.msg.timeLabel }}
+                                    </time>
                                 </div>
 
                                 <!-- Acknowledge Receipt / Action -->
@@ -749,8 +722,7 @@ const drawerPassThrough = {
                                     >
                                         <CheckCheck
                                             :size="13"
-                                            :stroke-width="2.2"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.7"
                                         />
                                         <span>
                                             {{ STAFF_ACK_LABEL }} ·
@@ -782,8 +754,7 @@ const drawerPassThrough = {
                                         <template #icon>
                                             <CheckCheck
                                                 :size="13"
-                                                :stroke-width="2.2"
-                                                :absolute-stroke-width="true"
+                                                :stroke-width="1.7"
                                             />
                                         </template>
                                     </Button>
@@ -809,19 +780,23 @@ const drawerPassThrough = {
                                 }}
                             </span>
                         </div>
-                        <p class="intercom-today-quiet-note">
-                            No messages sent yet in today's shift.
-                        </p>
+                        <div class="intercom-today-quiet-pill">
+                            <Radio :size="13" :stroke-width="1.65" />
+                            <span>
+                                Today's shift is quiet — send a quick update
+                                below
+                            </span>
+                        </div>
                     </template>
 
                     <div ref="feedEndRef" class="intercom-feed-anchor" />
                 </div>
             </div>
 
-            <!-- Compact, Modern Composer Footer -->
+            <!-- Harmonized Clinical Composer Footer -->
             <template #footer>
                 <div class="intercom-composer">
-                    <!-- Row 1: Recipient Segmented Selector + Staff Quick Ack / Preset Toggle -->
+                    <!-- Row 1: Segmented Target Control + Quick Ack & Preset Toggle -->
                     <div class="intercom-composer-top">
                         <div
                             class="intercom-target-track"
@@ -857,11 +832,7 @@ const drawerPassThrough = {
                                 "
                                 @click="quickAcknowledge"
                             >
-                                <CheckCheck
-                                    :size="13"
-                                    :stroke-width="2.3"
-                                    :absolute-stroke-width="true"
-                                />
+                                <CheckCheck :size="14" :stroke-width="1.7" />
                                 <span>Done</span>
                                 <span
                                     v-if="latestPendingIncoming"
@@ -882,69 +853,56 @@ const drawerPassThrough = {
                                 "
                                 @click="showQuickPresets = !showQuickPresets"
                             >
-                                <Sparkles
-                                    :size="13"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
-                                />
+                                <Zap :size="13" :stroke-width="1.65" />
                                 <ChevronDown
                                     v-if="showQuickPresets"
                                     :size="13"
-                                    :stroke-width="2.2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                                 <ChevronUp
                                     v-else
                                     :size="13"
-                                    :stroke-width="2.2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </button>
                         </div>
                     </div>
 
-                    <!-- Row 2: Compact Quick Presets Strip -->
+                    <!-- Row 2: Symmetrical 2x2 Quick Presets Grid -->
                     <div
                         v-if="showQuickPresets"
                         class="intercom-quick-section"
                     >
                         <template v-if="isDoctor">
-                            <div class="intercom-doctor-preset-head">
-                                <div
-                                    class="intercom-doctor-tabs"
-                                    role="tablist"
+                            <div class="intercom-doctor-tabs" role="tablist">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    :aria-selected="doctorPresetTab === 'pings'"
+                                    class="intercom-doctor-tab"
+                                    :class="{
+                                        'is-active':
+                                            doctorPresetTab === 'pings',
+                                    }"
+                                    @click="doctorPresetTab = 'pings'"
                                 >
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        :aria-selected="
-                                            doctorPresetTab === 'pings'
-                                        "
-                                        class="intercom-doctor-tab"
-                                        :class="{
-                                            'is-active':
-                                                doctorPresetTab === 'pings',
-                                        }"
-                                        @click="doctorPresetTab = 'pings'"
-                                    >
-                                        Quick Pings
-                                    </button>
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        :aria-selected="
-                                            doctorPresetTab === 'replies'
-                                        "
-                                        class="intercom-doctor-tab"
-                                        :class="{
-                                            'is-active':
-                                                doctorPresetTab === 'replies',
-                                        }"
-                                        @click="doctorPresetTab = 'replies'"
-                                    >
-                                        Quick Replies
-                                    </button>
-                                </div>
+                                    Quick Pings
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    :aria-selected="
+                                        doctorPresetTab === 'replies'
+                                    "
+                                    class="intercom-doctor-tab"
+                                    :class="{
+                                        'is-active':
+                                            doctorPresetTab === 'replies',
+                                    }"
+                                    @click="doctorPresetTab = 'replies'"
+                                >
+                                    Quick Replies
+                                </button>
                             </div>
 
                             <div
@@ -955,7 +913,7 @@ const drawerPassThrough = {
                                     v-for="preset in DOCTOR_QUICK_PINGS"
                                     :key="preset.label"
                                     type="button"
-                                    class="intercom-preset-btn intercom-preset-btn--ping"
+                                    class="intercom-preset-tile intercom-preset-tile--ping"
                                     :disabled="sending"
                                     @click="
                                         sendMessage(
@@ -965,7 +923,18 @@ const drawerPassThrough = {
                                         )
                                     "
                                 >
-                                    {{ preset.label }}
+                                    <span
+                                        class="intercom-preset-tile__icon is-teal"
+                                        aria-hidden="true"
+                                    >
+                                        <BellRing
+                                            :size="13"
+                                            :stroke-width="1.65"
+                                        />
+                                    </span>
+                                    <span class="intercom-preset-tile__label">
+                                        {{ preset.label }}
+                                    </span>
                                 </button>
                             </div>
 
@@ -974,7 +943,7 @@ const drawerPassThrough = {
                                     v-for="preset in DOCTOR_QUICK_REPLIES"
                                     :key="preset.label"
                                     type="button"
-                                    class="intercom-preset-btn intercom-preset-btn--reply"
+                                    class="intercom-preset-tile intercom-preset-tile--reply"
                                     :disabled="sending"
                                     @click="
                                         sendMessage(
@@ -984,7 +953,18 @@ const drawerPassThrough = {
                                         )
                                     "
                                 >
-                                    {{ preset.label }}
+                                    <span
+                                        class="intercom-preset-tile__icon is-emerald"
+                                        aria-hidden="true"
+                                    >
+                                        <CheckCheck
+                                            :size="13"
+                                            :stroke-width="1.65"
+                                        />
+                                    </span>
+                                    <span class="intercom-preset-tile__label">
+                                        {{ preset.label }}
+                                    </span>
                                 </button>
                             </div>
                         </template>
@@ -994,7 +974,7 @@ const drawerPassThrough = {
                                 v-for="preset in STAFF_QUICK_QUESTIONS"
                                 :key="preset.label"
                                 type="button"
-                                class="intercom-preset-btn intercom-preset-btn--question"
+                                class="intercom-preset-tile"
                                 :disabled="sending"
                                 @click="
                                     sendMessage(
@@ -1005,22 +985,27 @@ const drawerPassThrough = {
                                 "
                             >
                                 <span
-                                    class="intercom-preset-icon"
+                                    class="intercom-preset-tile__icon"
+                                    :class="`is-${getStaffQuestionMeta(preset.label).tone}`"
                                     aria-hidden="true"
                                 >
                                     <component
-                                        :is="getStaffQuestionIcon(preset.label)"
-                                        :size="12"
-                                        :stroke-width="2.1"
-                                        :absolute-stroke-width="true"
+                                        :is="
+                                            getStaffQuestionMeta(preset.label)
+                                                .icon
+                                        "
+                                        :size="13"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
-                                <span>{{ preset.label }}</span>
+                                <span class="intercom-preset-tile__label">
+                                    {{ preset.label }}
+                                </span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Row 3: Unified Pill Composer Input -->
+                    <!-- Row 3: Unified Clinical Composer Bar -->
                     <form
                         class="intercom-input-shell"
                         @submit.prevent="sendCustomMessage"
@@ -1043,17 +1028,11 @@ const drawerPassThrough = {
                         >
                             <LoaderCircle
                                 v-if="sending"
-                                :size="16"
-                                :stroke-width="2.2"
-                                :absolute-stroke-width="true"
+                                :size="15"
+                                :stroke-width="1.65"
                                 class="intercom-spin"
                             />
-                            <Send
-                                v-else
-                                :size="16"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
-                            />
+                            <Send v-else :size="15" :stroke-width="1.65" />
                         </button>
                     </form>
 
@@ -1070,12 +1049,6 @@ const drawerPassThrough = {
 .clinic-intercom-root {
     display: inline-flex;
     align-items: center;
-}
-
-.intercom-topbar-controls {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
 }
 
 .intercom-icon-box {
@@ -1111,22 +1084,57 @@ const drawerPassThrough = {
 }
 
 /* =========================================================================
-   TOPBAR TRIGGER & MUTE BUTTONS
+   TOPBAR TRIGGER & MUTE (UNIFIED 10px CLINICAL WIDGET)
    ========================================================================= */
-.intercom-mute-btn {
-    width: 2.3rem;
-    height: 2.3rem;
-    padding: 0;
-    flex-shrink: 0;
-    border-radius: 999px;
+.intercom-topbar-controls {
+    display: inline-flex;
+    align-items: center;
+    height: 2.25rem;
+    padding: 0.16rem;
+    gap: 0.12rem;
+    border-radius: 10px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
+    transition:
+        border-color 0.16s ease,
+        box-shadow 0.16s ease;
+}
+
+.intercom-topbar-controls:hover {
+    border-color: color-mix(
+        in srgb,
+        var(--primary-color) 40%,
+        var(--surface-border)
+    );
+}
+
+.intercom-topbar-controls.has-unread {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.intercom-topbar-sep {
+    width: 1px;
+    height: 1.1rem;
+    background: var(--surface-border);
+    flex-shrink: 0;
+}
+
+.intercom-mute-btn {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
     color: var(--text-secondary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: all 0.15s ease;
 }
 
 .intercom-mute-btn:hover {
@@ -1135,67 +1143,47 @@ const drawerPassThrough = {
         var(--primary-color) 9%,
         var(--surface-card)
     );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 40%,
-        var(--surface-border)
-    );
     color: var(--primary-color);
 }
 
 .intercom-mute-btn.is-muted {
-    background: color-mix(in srgb, #f59e0b 12%, var(--surface-card));
-    border-color: color-mix(in srgb, #f59e0b 38%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
     color: #d97706;
 }
 
 .intercom-mute-btn.is-blocked {
     background: color-mix(
         in srgb,
-        var(--primary-color) 12%,
+        var(--primary-color) 14%,
         var(--surface-card)
     );
-    border-color: var(--primary-color);
     color: var(--primary-color);
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
 .intercom-trigger-btn {
     position: relative;
-    height: 2.3rem;
-    padding: 0 0.85rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    height: 1.9rem;
+    padding: 0 0.62rem;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
     color: var(--text-color);
-    font-size: 0.83rem;
+    font-size: 0.81rem;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.42rem;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: all 0.15s ease;
 }
 
 .intercom-trigger-btn:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 55%,
-        var(--surface-border)
-    );
     color: var(--primary-color);
     background: color-mix(
         in srgb,
-        var(--primary-color) 7%,
+        var(--primary-color) 8%,
         var(--surface-card)
     );
-}
-
-.intercom-trigger-btn.has-unread {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 16%, transparent);
 }
 
 .intercom-trigger-icon {
@@ -1207,13 +1195,13 @@ const drawerPassThrough = {
 }
 
 .intercom-unread-badge {
-    min-width: 1.2rem;
-    height: 1.2rem;
-    padding: 0 0.35rem;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.32rem;
     border-radius: 999px;
     background: #ef4444;
     color: #ffffff;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -1224,7 +1212,7 @@ const drawerPassThrough = {
 
 @media (max-width: 768px) {
     .intercom-trigger-btn {
-        padding: 0 0.58rem;
+        padding: 0 0.48rem;
     }
 
     .intercom-trigger-label {
@@ -1279,7 +1267,7 @@ const drawerPassThrough = {
    PRIMEVUE DRAWER SHELL PASS-THROUGH OVERRIDES
    ========================================================================= */
 :global(.intercom-drawer .intercom-drawer-pt-header) {
-    padding: 0.9rem 1.1rem !important;
+    padding: 0.88rem 1.05rem !important;
     background: var(--surface-card) !important;
     border-bottom: 1px solid var(--surface-border) !important;
 }
@@ -1288,7 +1276,7 @@ const drawerPassThrough = {
     padding: 0 !important;
     background: color-mix(
         in srgb,
-        var(--surface-ground) 72%,
+        var(--surface-ground) 74%,
         var(--surface-card)
     ) !important;
     overflow-y: auto;
@@ -1297,7 +1285,7 @@ const drawerPassThrough = {
 :global(.app-dark .intercom-drawer .intercom-drawer-pt-content) {
     background: color-mix(
         in srgb,
-        var(--surface-ground) 88%,
+        var(--surface-ground) 90%,
         #020617
     ) !important;
 }
@@ -1309,7 +1297,7 @@ const drawerPassThrough = {
 }
 
 /* =========================================================================
-   DRAWER HEADER
+   DRAWER HEADER (MATCHES AOM CLINIC DASHBOARD / CARD DESIGN FLOW)
    ========================================================================= */
 .intercom-drawer-header {
     display: flex;
@@ -1323,21 +1311,19 @@ const drawerPassThrough = {
 .intercom-drawer-title-group {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.68rem;
     min-width: 0;
 }
 
 .intercom-header-icon {
-    width: 2.45rem;
-    height: 2.45rem;
-    border-radius: 11px;
-    background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--primary-color) 18%, var(--surface-card)),
-        color-mix(in srgb, var(--primary-color) 7%, var(--surface-card))
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 10px;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 12%,
+        var(--surface-card)
     );
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
@@ -1361,7 +1347,7 @@ const drawerPassThrough = {
 
 .intercom-drawer-title {
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 0.96rem;
     font-weight: 800;
     letter-spacing: -0.02em;
     color: var(--text-color);
@@ -1372,9 +1358,9 @@ const drawerPassThrough = {
 .intercom-role-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.12rem 0.5rem;
+    padding: 0.1rem 0.48rem;
     border-radius: 999px;
-    font-size: 0.67rem;
+    font-size: 0.66rem;
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1.25;
@@ -1385,15 +1371,15 @@ const drawerPassThrough = {
     display: inline-flex;
     align-items: center;
     gap: 0.34rem;
-    font-size: 0.74rem;
+    font-size: 0.73rem;
     font-weight: 500;
     color: var(--text-secondary-color);
     line-height: 1.2;
 }
 
 .intercom-live-dot {
-    width: 0.46rem;
-    height: 0.46rem;
+    width: 0.44rem;
+    height: 0.44rem;
     border-radius: 999px;
     flex-shrink: 0;
 }
@@ -1410,55 +1396,70 @@ const drawerPassThrough = {
 .intercom-header-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.32rem;
+    gap: 0.4rem;
     flex-shrink: 0;
 }
 
-.intercom-drawer-icon-btn {
-    width: 2.15rem;
-    height: 2.15rem;
-    padding: 0;
-    flex-shrink: 0;
-    border-radius: 9px;
+.intercom-action-capsule {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12rem;
+    padding: 0.18rem;
+    border-radius: 10px;
+    background: var(--surface-ground);
     border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+}
+
+.intercom-capsule-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
     color: var(--text-secondary-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.14s ease;
 }
 
-.intercom-drawer-icon-btn:hover:not(:disabled) {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 38%,
-        var(--surface-border)
-    );
+.intercom-capsule-btn:hover:not(:disabled) {
+    background: var(--surface-card);
     color: var(--primary-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-.intercom-drawer-icon-btn.is-muted {
-    background: color-mix(in srgb, #f59e0b 12%, var(--surface-card));
-    border-color: color-mix(in srgb, #f59e0b 38%, var(--surface-border));
+.intercom-capsule-btn.is-muted {
+    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
     color: #d97706;
 }
 
-.intercom-drawer-close-btn:hover:not(:disabled) {
-    background: color-mix(in srgb, #ef4444 10%, var(--surface-card));
-    border-color: color-mix(in srgb, #ef4444 32%, var(--surface-border));
-    color: #dc2626;
+.intercom-capsule-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
-.intercom-drawer-icon-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+.intercom-close-btn {
+    width: 2.1rem;
+    height: 2.1rem;
+    padding: 0;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.intercom-close-btn:hover {
+    background: color-mix(in srgb, #ef4444 9%, var(--surface-card));
+    border-color: color-mix(in srgb, #ef4444 22%, transparent);
+    color: #dc2626;
 }
 
 /* =========================================================================
@@ -1466,35 +1467,35 @@ const drawerPassThrough = {
    ========================================================================= */
 .intercom-role-pill.is-teal,
 .intercom-micro-role.is-teal {
-    background: color-mix(in srgb, #0d9488 13%, var(--surface-card));
+    background: color-mix(in srgb, #0d9488 12%, var(--surface-card));
     color: #0f766e;
 }
 
 .intercom-role-pill.is-amber,
 .intercom-micro-role.is-amber,
 .intercom-target-chip.is-amber {
-    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card));
+    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
     color: #b45309;
 }
 
 .intercom-role-pill.is-sky,
 .intercom-micro-role.is-sky,
 .intercom-target-chip.is-sky {
-    background: color-mix(in srgb, #0284c7 13%, var(--surface-card));
+    background: color-mix(in srgb, #0284c7 12%, var(--surface-card));
     color: #0369a1;
 }
 
 .intercom-role-pill.is-emerald,
 .intercom-micro-role.is-emerald,
 .intercom-target-chip.is-emerald {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
+    background: color-mix(in srgb, #10b981 13%, var(--surface-card));
     color: #047857;
 }
 
 .intercom-role-pill.is-slate,
 .intercom-micro-role.is-slate,
 .intercom-target-chip.is-slate {
-    background: color-mix(in srgb, #64748b 13%, var(--surface-card));
+    background: color-mix(in srgb, #64748b 12%, var(--surface-card));
     color: var(--text-secondary-color);
 }
 
@@ -1528,7 +1529,7 @@ const drawerPassThrough = {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-    padding: 0.9rem 1rem 0.75rem;
+    padding: 0.9rem 1rem 0.85rem;
     min-height: 100%;
 }
 
@@ -1540,8 +1541,8 @@ const drawerPassThrough = {
     gap: 0.45rem;
     padding: 0.5rem 0.75rem;
     border-radius: 10px;
-    border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--surface-border));
-    background: color-mix(in srgb, #f59e0b 11%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, #f59e0b 38%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 10%, var(--surface-card));
     color: #b45309;
     font-size: 0.76rem;
     font-weight: 600;
@@ -1550,7 +1551,7 @@ const drawerPassThrough = {
 }
 
 .intercom-audio-unlock-banner:hover {
-    background: color-mix(in srgb, #f59e0b 18%, var(--surface-card));
+    background: color-mix(in srgb, #f59e0b 17%, var(--surface-card));
 }
 
 :global(.app-dark) .intercom-audio-unlock-banner {
@@ -1572,7 +1573,7 @@ const drawerPassThrough = {
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
     color: var(--text-secondary-color);
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 600;
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -1613,16 +1614,14 @@ const drawerPassThrough = {
 }
 
 .intercom-empty-circle {
-    width: 3.4rem;
-    height: 3.4rem;
-    border-radius: 16px;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 12px;
     background: color-mix(
         in srgb,
         var(--primary-color) 11%,
         var(--surface-card)
     );
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 20%, var(--surface-border));
     color: var(--primary-color);
     display: inline-flex;
     align-items: center;
@@ -1647,7 +1646,7 @@ const drawerPassThrough = {
 .intercom-feed-list {
     display: flex;
     flex-direction: column;
-    gap: 0.62rem;
+    gap: 0.85rem;
 }
 
 .intercom-date-divider {
@@ -1655,7 +1654,7 @@ const drawerPassThrough = {
     align-items: center;
     justify-content: center;
     gap: 0.6rem;
-    margin: 0.45rem 0 0.2rem;
+    margin: 0.35rem 0 0.1rem;
 }
 
 .intercom-date-divider::before,
@@ -1663,26 +1662,33 @@ const drawerPassThrough = {
     content: '';
     flex: 1;
     height: 1px;
-    background: color-mix(in srgb, var(--surface-border) 80%, transparent);
+    background: color-mix(in srgb, var(--surface-border) 78%, transparent);
 }
 
 .intercom-date-divider span {
-    padding: 0.18rem 0.68rem;
+    padding: 0.16rem 0.65rem;
     border-radius: 999px;
     background: var(--surface-card);
     border: 1px solid var(--surface-border);
     color: var(--text-secondary-color);
-    font-size: 0.68rem;
+    font-size: 0.67rem;
     font-weight: 700;
     letter-spacing: 0.03em;
     white-space: nowrap;
 }
 
-.intercom-today-quiet-note {
-    margin: 0.25rem 0 0.5rem;
-    text-align: center;
-    font-size: 0.77rem;
+.intercom-today-quiet-pill {
+    margin: 0.1rem auto 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.42rem 0.8rem;
+    border-radius: 10px;
+    border: 1px dashed var(--surface-border);
+    background: color-mix(in srgb, var(--surface-card) 65%, transparent);
     color: var(--text-secondary-color);
+    font-size: 0.75rem;
+    font-weight: 500;
 }
 
 /* =========================================================================
@@ -1696,7 +1702,7 @@ const drawerPassThrough = {
 }
 
 .intercom-msg-row.is-grouped {
-    margin-top: -0.34rem;
+    margin-top: -0.58rem;
 }
 
 .intercom-msg-row.is-self {
@@ -1706,55 +1712,49 @@ const drawerPassThrough = {
 }
 
 .intercom-msg-row.is-older {
-    opacity: 0.9;
+    opacity: 0.94;
 }
 
 .intercom-avatar-slot {
     width: 1.85rem;
     flex-shrink: 0;
-    padding-top: 0.1rem;
+    padding-top: 0.08rem;
 }
 
 .intercom-avatar {
     width: 1.85rem;
     height: 1.85rem;
-    border-radius: 999px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.67rem;
+    font-size: 0.66rem;
     font-weight: 800;
     letter-spacing: 0.02em;
-    border: 1px solid transparent;
 }
 
 .intercom-avatar.is-amber {
     background: color-mix(in srgb, #f59e0b 16%, var(--surface-card));
-    border-color: color-mix(in srgb, #f59e0b 32%, transparent);
     color: #b45309;
 }
 
 .intercom-avatar.is-sky {
-    background: color-mix(in srgb, #0284c7 15%, var(--surface-card));
-    border-color: color-mix(in srgb, #0284c7 30%, transparent);
+    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
     color: #0369a1;
 }
 
 .intercom-avatar.is-emerald {
-    background: color-mix(in srgb, #10b981 15%, var(--surface-card));
-    border-color: color-mix(in srgb, #10b981 30%, transparent);
+    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
     color: #047857;
 }
 
 .intercom-avatar.is-teal {
-    background: color-mix(in srgb, #0d9488 15%, var(--surface-card));
-    border-color: color-mix(in srgb, #0d9488 30%, transparent);
+    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
     color: #0f766e;
 }
 
 .intercom-avatar.is-slate {
-    background: color-mix(in srgb, #64748b 15%, var(--surface-card));
-    border-color: color-mix(in srgb, #64748b 28%, transparent);
+    background: color-mix(in srgb, #64748b 14%, var(--surface-card));
     color: var(--text-secondary-color);
 }
 
@@ -1787,7 +1787,7 @@ const drawerPassThrough = {
     align-items: center;
     flex-wrap: wrap;
     gap: 0.35rem;
-    padding: 0 0.15rem;
+    padding: 0 0.12rem;
 }
 
 .intercom-msg-header.is-self {
@@ -1801,8 +1801,16 @@ const drawerPassThrough = {
     line-height: 1.2;
 }
 
+.intercom-doctor-dot {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 999px;
+    background: #f59e0b;
+    flex-shrink: 0;
+}
+
 .intercom-self-label {
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     font-weight: 600;
     color: var(--text-secondary-color);
 }
@@ -1810,9 +1818,9 @@ const drawerPassThrough = {
 .intercom-micro-role {
     display: inline-flex;
     align-items: center;
-    padding: 0.08rem 0.42rem;
+    padding: 0.07rem 0.42rem;
     border-radius: 999px;
-    font-size: 0.64rem;
+    font-size: 0.63rem;
     font-weight: 700;
     line-height: 1.25;
 }
@@ -1820,10 +1828,10 @@ const drawerPassThrough = {
 .intercom-target-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.18rem;
-    padding: 0.08rem 0.42rem;
+    gap: 0.16rem;
+    padding: 0.07rem 0.42rem;
     border-radius: 999px;
-    font-size: 0.64rem;
+    font-size: 0.63rem;
     font-weight: 700;
     line-height: 1.25;
 }
@@ -1831,24 +1839,28 @@ const drawerPassThrough = {
 .intercom-ping-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.08rem 0.46rem;
+    padding: 0.07rem 0.44rem;
     border-radius: 999px;
     background: #f59e0b;
     color: #ffffff;
-    font-size: 0.64rem;
+    font-size: 0.63rem;
     font-weight: 700;
     line-height: 1.25;
 }
 
+/* Crisp Inline-Timestamp Bubble */
 .intercom-bubble {
-    display: flex;
-    flex-direction: column;
-    gap: 0.24rem;
-    padding: 0.62rem 0.82rem 0.52rem;
-    border-radius: 4px 14px 14px 14px;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    column-gap: 0.68rem;
+    row-gap: 0.2rem;
+    padding: 0.56rem 0.78rem;
+    border-radius: 4px 12px 12px 12px;
     border: 1px solid var(--surface-border);
     background: var(--surface-card);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
     align-self: flex-start;
     max-width: 100%;
     transition:
@@ -1857,12 +1869,17 @@ const drawerPassThrough = {
 }
 
 .intercom-bubble.is-grouped {
-    border-radius: 12px 14px 14px 12px;
+    border-radius: 12px;
+}
+
+.intercom-bubble.is-doctor {
+    border-color: color-mix(in srgb, #f59e0b 32%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 5%, var(--surface-card));
 }
 
 .intercom-bubble.is-self {
     align-self: flex-end;
-    border-radius: 14px 4px 14px 14px;
+    border-radius: 12px 4px 12px 12px;
     border-color: transparent;
     background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
     color: #ffffff;
@@ -1870,19 +1887,19 @@ const drawerPassThrough = {
 }
 
 .intercom-bubble.is-self.is-grouped {
-    border-radius: 14px 12px 12px 14px;
+    border-radius: 12px;
 }
 
 .intercom-bubble.is-targeted {
-    border-color: color-mix(in srgb, #f59e0b 65%, var(--surface-border));
+    border-color: color-mix(in srgb, #f59e0b 60%, var(--surface-border));
     border-left: 3px solid #f59e0b;
     background: color-mix(in srgb, #f59e0b 9%, var(--surface-card));
-    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.12);
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.11);
 }
 
 .intercom-msg-body {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.855rem;
     line-height: 1.44;
     color: var(--text-color);
     white-space: pre-wrap;
@@ -1893,29 +1910,20 @@ const drawerPassThrough = {
     color: #ffffff;
 }
 
-.intercom-bubble-meta {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.26rem;
-    margin-top: 0.05rem;
-}
-
-.intercom-all-note,
-.intercom-meta-sep,
 .intercom-msg-time {
-    font-size: 0.67rem;
+    margin-left: auto;
+    font-size: 0.66rem;
     font-weight: 500;
     color: var(--text-secondary-color);
-    line-height: 1;
+    opacity: 0.82;
+    line-height: 1.35;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
-.intercom-bubble.is-self .intercom-all-note,
-.intercom-bubble.is-self .intercom-meta-sep,
 .intercom-bubble.is-self .intercom-msg-time {
-    color: rgba(255, 255, 255, 0.78);
+    color: rgba(255, 255, 255, 0.8);
+    opacity: 1;
 }
 
 .intercom-msg-footer {
@@ -1937,8 +1945,8 @@ const drawerPassThrough = {
     font-weight: 600;
     padding: 0.16rem 0.52rem;
     border-radius: 999px;
-    background: color-mix(in srgb, #10b981 13%, var(--surface-card));
-    border: 1px solid color-mix(in srgb, #10b981 26%, transparent);
+    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, #10b981 24%, transparent);
     color: #047857;
 }
 
@@ -1959,12 +1967,12 @@ const drawerPassThrough = {
 }
 
 /* =========================================================================
-   COMPOSER FOOTER
+   COMPOSER FOOTER (AOM CLINIC SEGMENTED + 2x2 PRESET TILES)
    ========================================================================= */
 .intercom-composer {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.58rem;
     width: 100%;
 }
 
@@ -1979,23 +1987,23 @@ const drawerPassThrough = {
 .intercom-target-track {
     display: inline-flex;
     align-items: center;
-    gap: 0.18rem;
+    gap: 0.16rem;
     padding: 0.2rem;
-    border-radius: 999px;
+    border-radius: 10px;
     background: var(--surface-ground);
     border: 1px solid var(--surface-border);
 }
 
 .intercom-target-pill {
-    padding: 0.24rem 0.6rem;
-    border-radius: 999px;
-    border: 1px solid transparent;
+    padding: 0.26rem 0.58rem;
+    border-radius: 7px;
+    border: none;
     background: transparent;
     color: var(--text-secondary-color);
     font-size: 0.73rem;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.14s ease;
     white-space: nowrap;
 }
 
@@ -2004,15 +2012,15 @@ const drawerPassThrough = {
 }
 
 .intercom-target-pill.is-active {
-    background: var(--primary-color);
-    color: #ffffff;
-    box-shadow: 0 1px 2px rgba(13, 148, 136, 0.25);
+    background: var(--surface-card);
+    color: var(--primary-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .intercom-composer-top-right {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.32rem;
     margin-left: auto;
 }
 
@@ -2020,11 +2028,11 @@ const drawerPassThrough = {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    height: 1.9rem;
-    padding: 0 0.62rem;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, #10b981 42%, var(--surface-border));
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
+    height: 1.95rem;
+    padding: 0 0.64rem;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, #10b981 36%, var(--surface-border));
+    background: color-mix(in srgb, #10b981 11%, var(--surface-card));
     color: #047857;
     font-size: 0.73rem;
     font-weight: 700;
@@ -2059,10 +2067,10 @@ const drawerPassThrough = {
 .intercom-presets-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.16rem;
-    height: 1.9rem;
-    padding: 0 0.48rem;
-    border-radius: 999px;
+    gap: 0.14rem;
+    height: 1.95rem;
+    padding: 0 0.46rem;
+    border-radius: 9px;
     border: 1px solid var(--surface-border);
     background: var(--surface-ground);
     color: var(--text-secondary-color);
@@ -2070,49 +2078,36 @@ const drawerPassThrough = {
     transition: all 0.15s ease;
 }
 
-.intercom-presets-toggle:hover,
-.intercom-presets-toggle.is-open {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 40%,
-        var(--surface-border)
-    );
-    color: var(--primary-color);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    );
+.intercom-presets-toggle:hover {
+    color: var(--text-color);
+    background: var(--surface-card);
 }
 
-/* Quick Presets */
+.intercom-presets-toggle.is-open {
+    color: var(--primary-color);
+}
+
+/* Quick Presets (Symmetrical 2x2 Grid) */
 .intercom-quick-section {
     display: flex;
     flex-direction: column;
-    gap: 0.42rem;
-}
-
-.intercom-doctor-preset-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    gap: 0.38rem;
 }
 
 .intercom-doctor-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.2rem;
 }
 
 .intercom-doctor-tab {
     padding: 0.16rem 0.52rem;
-    border-radius: 999px;
-    border: 1px solid transparent;
+    border-radius: 7px;
+    border: none;
     background: transparent;
     color: var(--text-secondary-color);
     font-size: 0.7rem;
     font-weight: 700;
-    letter-spacing: 0.02em;
     cursor: pointer;
     transition: all 0.14s ease;
 }
@@ -2123,81 +2118,102 @@ const drawerPassThrough = {
         var(--primary-color) 11%,
         var(--surface-card)
     );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
     color: var(--primary-color);
 }
 
 .intercom-quick-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.34rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.38rem;
 }
 
-.intercom-preset-btn {
-    display: inline-flex;
+.intercom-preset-tile {
+    display: flex;
     align-items: center;
-    gap: 0.32rem;
-    padding: 0.3rem 0.62rem;
-    border-radius: 999px;
+    gap: 0.46rem;
+    padding: 0.42rem 0.55rem;
+    border-radius: 10px;
     border: 1px solid var(--surface-border);
     background: var(--surface-ground);
     color: var(--text-color);
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     font-weight: 600;
+    text-align: left;
     cursor: pointer;
+    min-width: 0;
     transition: all 0.15s ease;
-    line-height: 1.25;
 }
 
-.intercom-preset-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-secondary-color);
-    flex-shrink: 0;
-    transition: color 0.15s ease;
-}
-
-.intercom-preset-btn:hover:not(:disabled) {
+.intercom-preset-tile:hover:not(:disabled) {
     border-color: color-mix(
         in srgb,
-        var(--primary-color) 55%,
+        var(--primary-color) 45%,
         var(--surface-border)
     );
+    background: var(--surface-card);
     color: var(--primary-color);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    );
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
-.intercom-preset-btn:hover:not(:disabled) .intercom-preset-icon {
-    color: var(--primary-color);
-}
-
-.intercom-preset-btn--reply:hover:not(:disabled) {
-    border-color: color-mix(in srgb, #10b981 55%, var(--surface-border));
+.intercom-preset-tile--reply:hover:not(:disabled) {
+    border-color: color-mix(in srgb, #10b981 48%, var(--surface-border));
     color: #047857;
-    background: color-mix(in srgb, #10b981 10%, var(--surface-card));
 }
 
-.intercom-preset-btn:disabled {
+.intercom-preset-tile:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
 
-/* Unified Rounded Composer Bar */
+.intercom-preset-tile__icon {
+    width: 1.45rem;
+    height: 1.45rem;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.intercom-preset-tile__icon.is-amber {
+    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card));
+    color: #d97706;
+}
+
+.intercom-preset-tile__icon.is-sky {
+    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
+    color: #0284c7;
+}
+
+.intercom-preset-tile__icon.is-rose {
+    background: color-mix(in srgb, #ef4444 13%, var(--surface-card));
+    color: #dc2626;
+}
+
+.intercom-preset-tile__icon.is-teal {
+    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
+    color: #0d9488;
+}
+
+.intercom-preset-tile__icon.is-emerald {
+    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
+    color: #059669;
+}
+
+.intercom-preset-tile__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Unified Clinical Composer Bar */
 .intercom-input-shell {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 0.45rem;
-    padding: 0.35rem 0.35rem 0.35rem 0.75rem;
-    border-radius: 14px;
+    min-height: 2.7rem;
+    padding: 0.28rem 0.3rem 0.28rem 0.78rem;
+    border-radius: 12px;
     border: 1px solid var(--surface-border);
     background: var(--surface-ground);
     transition:
@@ -2210,32 +2226,33 @@ const drawerPassThrough = {
     border-color: var(--primary-color);
     background: var(--surface-card);
     box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 14%, transparent);
+        color-mix(in srgb, var(--primary-color) 13%, transparent);
 }
 
 .intercom-textarea {
     flex: 1;
     width: 100%;
-    font-size: 0.85rem !important;
+    font-size: 0.84rem !important;
     line-height: 1.45 !important;
-    padding: 0.35rem 0 !important;
+    padding: 0.24rem 0.125rem !important;
     border: none !important;
+    border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
     resize: none;
-    max-height: 6.5rem;
+    max-height: 6rem;
 }
 
 .intercom-send-btn {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.1rem;
+    height: 2.1rem;
     padding: 0;
     flex-shrink: 0;
-    border-radius: 10px;
-    border: 1px solid transparent;
+    border-radius: 9px;
+    border: none;
     background: color-mix(
         in srgb,
-        var(--surface-border) 70%,
+        var(--surface-border) 68%,
         var(--surface-card)
     );
     color: var(--text-secondary-color);
@@ -2243,23 +2260,22 @@ const drawerPassThrough = {
     align-items: center;
     justify-content: center;
     cursor: not-allowed;
-    transition: all 0.16s ease;
+    transition: all 0.15s ease;
 }
 
 .intercom-send-btn.is-ready {
     background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
     color: #ffffff;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.25);
+    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.24);
 }
 
 .intercom-send-btn.is-ready:hover:not(:disabled) {
     filter: brightness(1.06);
-    transform: translateY(-1px);
 }
 
 .intercom-send-btn:disabled {
-    opacity: 0.7;
+    opacity: 0.72;
 }
 
 .intercom-error-text {
