@@ -1450,7 +1450,7 @@ const submit = (): void => {
 /* Sticky Ticket Summary */
 .booking-summary-column {
     position: sticky;
-    top: 5.5rem;
+    top: 1.5rem;
 }
 
 .summary-ticket-card {

@@ -959,7 +959,7 @@ const closeMobileMenu = (): void => {
             <ClinicConnectCredit variant="sidebar" />
         </aside>
 
-        <div class="layout-main-container">
+        <div class="layout-main-container" scroll-region>
             <div class="layout-main app-shell-page">
                 <section
                     class="page-card admin-page-header admin-page-header-card"

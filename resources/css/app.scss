@@ -236,15 +236,40 @@ a {
     color: rgba(255, 255, 255, 0.72);
 }
 
+html:has(.admin-shell),
+body:has(.admin-shell) {
+    height: 100%;
+    overflow: hidden;
+}
+
 .admin-shell {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+
     .layout-wrapper {
         background: transparent;
     }
 
     .layout-topbar {
+        position: relative;
+        top: auto;
+        left: auto;
+        width: 100%;
+        flex-shrink: 0;
         border-bottom: 1px solid var(--panel-border);
         box-shadow: none;
         background: var(--surface-card);
+    }
+
+    .layout-main-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: clip;
+        padding: 2rem 2rem 0 2rem;
     }
 
     .layout-sidebar {
@@ -2334,8 +2359,9 @@ select,
         padding: 0 1rem;
     }
 
+    .admin-shell .layout-main-container,
     .layout-main-container {
-        padding: 5rem 1rem 0 1rem;
+        padding: 1.25rem 1rem 0 1rem;
     }
 
     .admin-page-header__meta {
@@ -2748,7 +2774,15 @@ select,
     }
 }
 
-/* Global Admin Phone Responsiveness */
+@media print {
+    html:has(.admin-shell),
+    body:has(.admin-shell),
+    .admin-shell,
+    .admin-shell .layout-main-container {
+        height: auto !important;
+        overflow: visible !important;
+    }
+}
 @media (max-width: 640px) {
     .admin-shell {
         overflow-x: clip;
@@ -2762,7 +2796,7 @@ select,
         }
 
         .layout-main-container {
-            padding: 4.5rem 0.75rem 1.25rem 0.75rem;
+            padding: 0.9rem 0.75rem 1.25rem 0.75rem;
             overflow-x: clip;
         }
 

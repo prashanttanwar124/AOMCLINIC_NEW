@@ -1404,7 +1404,7 @@ const submit = (): void => {
 /* Sticky Ticket Summary (Matches BookAppointment.vue) */
 .booking-summary-column {
     position: sticky;
-    top: 5.5rem;
+    top: 1.5rem;
 }
 
 .summary-ticket-card {
