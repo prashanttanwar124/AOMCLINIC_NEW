@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\CurrentAppointmentController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FollowUpReminderController;
 use App\Http\Controllers\Admin\IntercomMessageController;
+use App\Http\Controllers\Admin\LiveDisplayController;
 use App\Http\Controllers\Admin\MedicalCertificateController;
 use App\Http\Controllers\Admin\MedicineBookingController;
 use App\Http\Controllers\Admin\MedicineController;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('live-display', LiveDisplayController::class)->name('admin.live-display');
     Route::get('dashboard/broadcast-status', [DashboardController::class, 'broadcastStatus'])->name('admin.dashboard.broadcast-status');
     Route::post('dashboard/todos', [StaffTodoController::class, 'store'])->name('admin.dashboard.todos.store');
     Route::patch('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'update'])->name('admin.dashboard.todos.update');

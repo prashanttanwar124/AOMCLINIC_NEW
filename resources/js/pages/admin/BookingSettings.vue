@@ -76,6 +76,7 @@ type SettingsData = {
 
 type CompletedDeletePinData = {
     pin: string;
+    walkInPin: string;
     generatedDate: string | null;
     generatedDateLabel: string | null;
 };
@@ -680,6 +681,23 @@ function submitSettings(): void {
                         Required whenever deleting a completed appointment.
                         Auto-rotates daily at <strong>12:00 AM IST</strong>.
                     </p>
+                    <div
+                        v-if="props.completedDeletePin.walkInPin"
+                        class="walkin-pin-derived-row"
+                    >
+                        <i class="pi pi-qrcode"></i>
+                        <span>
+                            Waiting-Room TV QR PIN (+1):
+                            <strong>
+                                {{
+                                    isPinHidden
+                                        ? '••••'
+                                        : props.completedDeletePin.walkInPin
+                                }}
+                            </strong>
+                            <small>· Syncs live to TV when regenerated</small>
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -2245,6 +2263,39 @@ function submitSettings(): void {
     color: var(--text-secondary-color);
 }
 
+.walkin-pin-derived-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 8px;
+    align-self: flex-start;
+    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--primary-color) 20%, transparent);
+    color: var(--primary-color);
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.walkin-pin-derived-row i {
+    font-size: 0.78rem;
+}
+
+.walkin-pin-derived-row strong {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    margin-left: 0.15rem;
+}
+
+.walkin-pin-derived-row small {
+    color: var(--text-secondary-color);
+    font-weight: 500;
+    font-size: 0.72rem;
+}
+
 .delete-pin-card__controls {
     display: flex;
     align-items: center;
@@ -2350,6 +2401,29 @@ function submitSettings(): void {
     .delete-pin-card__controls {
         width: 100%;
         justify-content: space-between;
+    }
+
+    .closure-history-stats {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .closure-history-search-group {
+        width: 100%;
+    }
+
+    .closure-year-select,
+    .closure-search-field,
+    .closure-search-input {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+
+    .settings-save-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
     }
 }
 

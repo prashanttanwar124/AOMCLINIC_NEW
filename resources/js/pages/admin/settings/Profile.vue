@@ -184,8 +184,7 @@ const submit = async (): Promise<void> => {
                     <span class="account-btn-icon" aria-hidden="true">
                         <Check
                             :size="15"
-                            :stroke-width="2.4"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </template>
@@ -203,8 +202,7 @@ const submit = async (): Promise<void> => {
                         >
                             <UserRound
                                 :size="19"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div>
@@ -226,14 +224,12 @@ const submit = async (): Promise<void> => {
                             <CheckCircle2
                                 v-if="hasSavedPhone"
                                 :size="13"
-                                :stroke-width="2.2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                             <Smartphone
                                 v-else
                                 :size="13"
-                                :stroke-width="2.2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>{{
@@ -362,8 +358,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="15"
-                                        :stroke-width="2.4"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </template>
@@ -404,8 +399,7 @@ const submit = async (): Promise<void> => {
                         <span class="identity-meta-icon" aria-hidden="true">
                             <Shield
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="identity-meta-copy">
@@ -422,8 +416,7 @@ const submit = async (): Promise<void> => {
                         <span class="identity-meta-icon" aria-hidden="true">
                             <Mail
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="identity-meta-copy">
@@ -438,8 +431,7 @@ const submit = async (): Promise<void> => {
                         <span class="identity-meta-icon" aria-hidden="true">
                             <Phone
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="identity-meta-copy">
@@ -456,8 +448,7 @@ const submit = async (): Promise<void> => {
                         <span class="identity-meta-icon" aria-hidden="true">
                             <CalendarDays
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="identity-meta-copy">
@@ -474,8 +465,7 @@ const submit = async (): Promise<void> => {
                     <span class="account-inline-icon" aria-hidden="true">
                         <ArrowRight
                             :size="15"
-                            :stroke-width="2.2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </Link>

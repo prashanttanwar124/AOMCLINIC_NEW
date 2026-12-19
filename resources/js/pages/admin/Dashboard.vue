@@ -913,8 +913,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-btn-icon" aria-hidden="true">
                             <CalendarPlus
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </template>
@@ -932,8 +931,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-btn-icon" aria-hidden="true">
                             <PillBottle
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </template>
@@ -950,8 +948,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-btn-icon" aria-hidden="true">
                             <MonitorCheck
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </template>
@@ -987,14 +984,12 @@ const snapshotSessionCounts = computed(() => {
                         <WifiOff
                             v-if="broadcastMetrics?.status === 'offline'"
                             :size="16"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                         <Radio
                             v-else
                             :size="16"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
 
@@ -1062,8 +1057,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-btn-icon" aria-hidden="true">
                             <RefreshCw
                                 :size="13"
-                                :stroke-width="2.2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </template>
@@ -1079,8 +1073,7 @@ const snapshotSessionCounts = computed(() => {
                         >
                             <Smartphone
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="dash-telemetry-metric__copy">
@@ -1108,8 +1101,7 @@ const snapshotSessionCounts = computed(() => {
                         >
                             <Radio
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="dash-telemetry-metric__copy">
@@ -1137,8 +1129,7 @@ const snapshotSessionCounts = computed(() => {
                         >
                             <Activity
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="dash-telemetry-metric__copy">
@@ -1216,8 +1207,7 @@ const snapshotSessionCounts = computed(() => {
                     <span class="dash-kpi-card__icon is-teal" aria-hidden="true">
                         <CalendarCheck2
                             :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <span class="dash-kpi-card__label">
@@ -1230,8 +1220,7 @@ const snapshotSessionCounts = computed(() => {
                     <span class="dash-kpi-card__arrow" aria-hidden="true">
                         <ArrowUpRight
                             :size="15"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </div>
@@ -1276,8 +1265,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-inline-icon" aria-hidden="true">
                             <Sun
                                 :size="12"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         {{ props.referenceSessionSplit.morning }} Morning
@@ -1286,8 +1274,7 @@ const snapshotSessionCounts = computed(() => {
                         <span class="dash-inline-icon" aria-hidden="true">
                             <Moon
                                 :size="12"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         {{ props.referenceSessionSplit.evening }} Evening
@@ -1301,16 +1288,14 @@ const snapshotSessionCounts = computed(() => {
                     <span class="dash-kpi-card__icon is-amber" aria-hidden="true">
                         <Clock
                             :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <span class="dash-kpi-card__label">Live Queue Load</span>
                     <span class="dash-kpi-card__arrow" aria-hidden="true">
                         <ArrowUpRight
                             :size="15"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </div>
@@ -1371,16 +1356,14 @@ const snapshotSessionCounts = computed(() => {
                     >
                         <IndianRupee
                             :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <span class="dash-kpi-card__label">Collected Revenue</span>
                     <span class="dash-kpi-card__arrow" aria-hidden="true">
                         <ArrowUpRight
                             :size="15"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </div>
@@ -1402,14 +1385,12 @@ const snapshotSessionCounts = computed(() => {
                                 <TrendingUp
                                     v-if="props.stats.revenueGrowthPercent >= 0"
                                     :size="11"
-                                    :stroke-width="2.3"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                                 <TrendingDown
                                     v-else
                                     :size="11"
-                                    :stroke-width="2.3"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             {{
@@ -1526,16 +1507,14 @@ const snapshotSessionCounts = computed(() => {
                     <span class="dash-kpi-card__icon is-sky" aria-hidden="true">
                         <Users
                             :size="17"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <span class="dash-kpi-card__label">Patient Retention</span>
                     <span class="dash-kpi-card__arrow" aria-hidden="true">
                         <ArrowUpRight
                             :size="15"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </div>
@@ -1608,8 +1587,7 @@ const snapshotSessionCounts = computed(() => {
                     <component
                         :is="tile.icon"
                         :size="17"
-                        :stroke-width="1.95"
-                        :absolute-stroke-width="true"
+                        :stroke-width="1.65"
                     />
                 </span>
                 <div class="dash-pulse-item__copy">
@@ -1651,8 +1629,7 @@ const snapshotSessionCounts = computed(() => {
                             <span class="dash-inline-icon" aria-hidden="true">
                                 <IndianRupee
                                     :size="13"
-                                    :stroke-width="2.1"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             <span>Revenue</span>
@@ -1670,8 +1647,7 @@ const snapshotSessionCounts = computed(() => {
                             <span class="dash-inline-icon" aria-hidden="true">
                                 <CalendarCheck2
                                     :size="13"
-                                    :stroke-width="2.1"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             <span>Appointments</span>
@@ -2104,7 +2080,6 @@ const snapshotSessionCounts = computed(() => {
                         <TrendingUp
                             :size="18"
                             :stroke-width="1.8"
-                            :absolute-stroke-width="true"
                         />
                     </span>
                     <span>No 7-day trend data available yet.</span>
@@ -2308,8 +2283,7 @@ const snapshotSessionCounts = computed(() => {
                                 >
                                     <Sun
                                         :size="12"
-                                        :stroke-width="2.1"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span class="dash-split-legend__name">
@@ -2327,8 +2301,7 @@ const snapshotSessionCounts = computed(() => {
                                 >
                                     <Moon
                                         :size="12"
-                                        :stroke-width="2.1"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span class="dash-split-legend__name">
@@ -2372,8 +2345,7 @@ const snapshotSessionCounts = computed(() => {
                                 >
                                     <UserPlus
                                         :size="12"
-                                        :stroke-width="2.1"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span class="dash-split-legend__name">
@@ -2391,8 +2363,7 @@ const snapshotSessionCounts = computed(() => {
                                 >
                                     <Repeat
                                         :size="12"
-                                        :stroke-width="2.1"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span class="dash-split-legend__name">
@@ -2504,8 +2475,7 @@ const snapshotSessionCounts = computed(() => {
                                     <component
                                         :is="row.icon"
                                         :size="14"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span class="dash-payment-row__name">
@@ -2537,7 +2507,6 @@ const snapshotSessionCounts = computed(() => {
                         <Wallet
                             :size="18"
                             :stroke-width="1.8"
-                            :absolute-stroke-width="true"
                         />
                     </span>
                     <span>No payment records in the last 30 days.</span>
@@ -2557,8 +2526,7 @@ const snapshotSessionCounts = computed(() => {
                         Manage Stock
                         <ArrowUpRight
                             :size="14"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </Link>
                 </div>
@@ -2583,8 +2551,7 @@ const snapshotSessionCounts = computed(() => {
                         >
                             <Pill
                                 :size="15"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="dash-stock-row__info">
@@ -2628,8 +2595,7 @@ const snapshotSessionCounts = computed(() => {
                     >
                         <CheckCircle2
                             :size="18"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <span>All medicine stock levels are healthy.</span>
@@ -2697,8 +2663,7 @@ const snapshotSessionCounts = computed(() => {
                         View All Appointments
                         <ArrowUpRight
                             :size="14"
-                            :stroke-width="2.1"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </Link>
                 </div>
@@ -2760,14 +2725,12 @@ const snapshotSessionCounts = computed(() => {
                                                 'morning'
                                             "
                                             :size="13"
-                                            :stroke-width="2"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                         <Moon
                                             v-else
                                             :size="13"
-                                            :stroke-width="2"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                     {{ apt.session }}
@@ -2808,8 +2771,7 @@ const snapshotSessionCounts = computed(() => {
                                 >
                                     <ChevronRight
                                         :size="16"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </td>
@@ -2822,7 +2784,6 @@ const snapshotSessionCounts = computed(() => {
                     <CalendarCheck2
                         :size="18"
                         :stroke-width="1.8"
-                        :absolute-stroke-width="true"
                     />
                 </span>
                 <span>
@@ -4671,8 +4632,23 @@ const snapshotSessionCounts = computed(() => {
     .dash-telemetry-metrics {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.55rem;
+        gap: 0.45rem;
         width: 100%;
+    }
+
+    .dash-telemetry-metric {
+        min-width: 0;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.3rem;
+        padding: 0.55rem 0.6rem;
+        border-radius: 10px;
+        background: var(--surface-ground);
+        border: 1px solid var(--surface-border);
+    }
+
+    .dash-telemetry-metric__label {
+        font-size: 0.65rem;
     }
 }
 

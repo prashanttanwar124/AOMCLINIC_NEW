@@ -363,7 +363,7 @@ async function submitSettlement(): Promise<void> {
             <div class="cb-patient-bar">
                 <div class="cb-patient-bar__info">
                     <span class="cb-patient-bar__icon">
-                        <Wallet :size="18" :stroke-width="2.1" />
+                        <Wallet :size="18" :stroke-width="1.65" />
                     </span>
                     <div>
                         <strong class="cb-patient-bar__name">
@@ -580,7 +580,7 @@ async function submitSettlement(): Promise<void> {
                                 <component
                                     :is="paymentIcon(method)"
                                     :size="15"
-                                    :stroke-width="2"
+                                    :stroke-width="1.65"
                                 />
                                 <span>{{ method }}</span>
                             </button>

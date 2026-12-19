@@ -1683,6 +1683,7 @@ const activePagination = computed(() =>
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    flex-wrap: wrap;
 }
 
 .btn-auto {

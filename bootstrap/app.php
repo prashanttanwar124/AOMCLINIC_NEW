@@ -5,14 +5,18 @@ use App\Http\Middleware\AuthenticatePatient;
 use App\Http\Middleware\EnsureAuthSessionValid;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\ClinicSetting;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -51,4 +55,46 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->expectsJson() || $request->is('api/*'),
         );
+
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            if (
+                $response->getStatusCode() !== 404
+                || ! in_array($request->method(), ['GET', 'HEAD'], true)
+                || $request->expectsJson()
+                || $request->is('api/*')
+            ) {
+                return $response;
+            }
+
+            try {
+                $clinicSetting = ClinicSetting::current();
+            } catch (Throwable) {
+                $clinicSetting = new ClinicSetting;
+            }
+
+            $clinicName = trim((string) ($clinicSetting->clinic_name ?? '')) ?: (string) config('app.name', 'ClinicConnect');
+            $isPatientSignedIn = false;
+
+            if ($request->hasSession()) {
+                try {
+                    $isPatientSignedIn = Auth::guard('patient')->check();
+                } catch (Throwable) {
+                    // Ignore guard resolution failures on error responses
+                }
+            }
+
+            return Inertia::render('Error', [
+                'status' => 404,
+                'name' => $clinicName,
+                'clinic' => [
+                    'name' => $clinicName,
+                    'tagline' => $clinicSetting->resolvedTagline(),
+                    'doctorName' => $clinicSetting->doctor_name,
+                    'logoUrl' => $clinicSetting->logoUrl(),
+                    'phone' => $clinicSetting->phone,
+                ],
+                'requestedPath' => '/'.ltrim($request->path(), '/'),
+                'isPatientSignedIn' => $isPatientSignedIn,
+            ])->toResponse($request)->setStatusCode(404);
+        });
     })->create();

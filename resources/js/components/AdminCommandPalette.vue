@@ -25,11 +25,15 @@ import Dialog from 'primevue/dialog';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import http from '@/lib/http';
 import { booking } from '@/routes';
-import { medicineTracking, patients, vitalsTracking } from '@/routes/admin';
+import {
+    liveDisplay,
+    medicineTracking,
+    patients,
+    vitalsTracking,
+} from '@/routes/admin';
 import { book as bookAppointmentRoute } from '@/routes/admin/appointments';
 import { book as bookMedicineRoute } from '@/routes/admin/medicine-bookings';
 import { search as searchPatientsRoute } from '@/routes/admin/patients';
-import { liveStatus as liveStatusRoute } from '@/routes/patient';
 
 export type PalettePageItem = {
     label: string;
@@ -143,8 +147,8 @@ const quickActions = computed<QuickActionItem[]>(() => {
     actions.push({
         id: 'live-status-tv',
         label: 'Live Queue TV',
-        hint: 'Opens new tab',
-        href: liveStatusRoute().url,
+        hint: 'TV Kiosk mode',
+        href: liveDisplay().url,
         icon: Tv,
         tone: 'teal',
         external: true,

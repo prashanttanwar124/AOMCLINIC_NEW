@@ -1220,6 +1220,13 @@ const drawerPassThrough = {
     }
 }
 
+@media (max-width: 480px) {
+    .intercom-mute-btn,
+    .intercom-topbar-sep {
+        display: none;
+    }
+}
+
 /* =========================================================================
    CORNER TOAST NOTIFICATION
    ========================================================================= */

@@ -166,8 +166,7 @@ const submit = async (): Promise<void> => {
                     <span class="security-btn-icon" aria-hidden="true">
                         <Check
                             :size="15"
-                            :stroke-width="2.4"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </template>
@@ -181,8 +180,7 @@ const submit = async (): Promise<void> => {
                     <span class="security-card__icon is-teal" aria-hidden="true">
                         <KeyRound
                             :size="19"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <div>
@@ -297,8 +295,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="12"
-                                        :stroke-width="2.6"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>8+ characters</span>
@@ -314,8 +311,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="12"
-                                        :stroke-width="2.6"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>Upper & lowercase</span>
@@ -331,8 +327,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="12"
-                                        :stroke-width="2.6"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>Number or symbol</span>
@@ -348,8 +343,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="12"
-                                        :stroke-width="2.6"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>Passwords match</span>
@@ -365,8 +359,7 @@ const submit = async (): Promise<void> => {
                             >
                                 <LogOut
                                     :size="13"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             <span>
@@ -391,8 +384,7 @@ const submit = async (): Promise<void> => {
                                 >
                                     <Check
                                         :size="15"
-                                        :stroke-width="2.4"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </template>
@@ -412,8 +404,7 @@ const submit = async (): Promise<void> => {
                     >
                         <ShieldCheck
                             :size="19"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <div>
@@ -434,8 +425,7 @@ const submit = async (): Promise<void> => {
                         >
                             <CheckCircle2
                                 :size="15"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="protection-row__copy">
@@ -457,8 +447,7 @@ const submit = async (): Promise<void> => {
                         >
                             <LogOut
                                 :size="15"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="protection-row__copy">
@@ -482,8 +471,7 @@ const submit = async (): Promise<void> => {
                         >
                             <Smartphone
                                 :size="15"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div class="protection-row__copy">
@@ -512,8 +500,7 @@ const submit = async (): Promise<void> => {
                     <span class="security-inline-icon" aria-hidden="true">
                         <ArrowRight
                             :size="15"
-                            :stroke-width="2.2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                 </Link>

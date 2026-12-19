@@ -1850,7 +1850,7 @@ function submitBookingForm(): void {
                                     <span class="billing-card__icon">
                                         <IndianRupee
                                             :size="17"
-                                            :stroke-width="2.2"
+                                            :stroke-width="1.65"
                                             aria-hidden="true"
                                         />
                                     </span>
@@ -1921,7 +1921,7 @@ function submitBookingForm(): void {
                                             <component
                                                 :is="paymentIcon(method)"
                                                 :size="15"
-                                                :stroke-width="2"
+                                                :stroke-width="1.65"
                                                 class="payment-method-pill__icon"
                                                 aria-hidden="true"
                                             />
@@ -2053,7 +2053,7 @@ function submitBookingForm(): void {
                                                             paymentIcon(method)
                                                         "
                                                         :size="14"
-                                                        :stroke-width="2"
+                                                        :stroke-width="1.65"
                                                         class="payment-method-pill__icon"
                                                         aria-hidden="true"
                                                     />
@@ -2859,7 +2859,7 @@ function submitBookingForm(): void {
                                     <span class="billing-card__icon">
                                         <IndianRupee
                                             :size="17"
-                                            :stroke-width="2.2"
+                                            :stroke-width="1.65"
                                             aria-hidden="true"
                                         />
                                     </span>
@@ -2963,7 +2963,7 @@ function submitBookingForm(): void {
                                             <component
                                                 :is="paymentIcon(method)"
                                                 :size="15"
-                                                :stroke-width="2"
+                                                :stroke-width="1.65"
                                                 class="payment-method-pill__icon"
                                                 aria-hidden="true"
                                             />
@@ -3108,7 +3108,7 @@ function submitBookingForm(): void {
                                                             paymentIcon(method)
                                                         "
                                                         :size="14"
-                                                        :stroke-width="2"
+                                                        :stroke-width="1.65"
                                                         class="payment-method-pill__icon"
                                                         aria-hidden="true"
                                                     />

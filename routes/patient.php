@@ -6,6 +6,7 @@ use App\Http\Controllers\Patient\PatientAppointmentController;
 use App\Http\Controllers\Patient\PatientDashboardController;
 use App\Http\Controllers\Patient\PatientLiveStatusController;
 use App\Http\Controllers\Patient\PatientMedicineBookingController;
+use App\Http\Controllers\Patient\WalkInRegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('care')->name('patient.')->group(function () {
@@ -28,6 +29,23 @@ Route::prefix('care')->name('patient.')->group(function () {
             Route::post('cancel', [PatientOtpPasswordResetController::class, 'cancel'])
                 ->name('cancel');
         });
+
+        Route::post('walk-in/register', [WalkInRegistrationController::class, 'register'])
+            ->middleware('throttle:10,1')
+            ->name('walk-in.register');
+    });
+
+    Route::get('walk-in', [WalkInRegistrationController::class, 'show'])->name('walk-in');
+    Route::prefix('walk-in')->name('walk-in.')->group(function () {
+        Route::post('verify-pin', [WalkInRegistrationController::class, 'verifyPin'])
+            ->middleware('throttle:15,1')
+            ->name('verify-pin');
+        Route::post('check-phone', [WalkInRegistrationController::class, 'checkPhone'])
+            ->middleware('throttle:20,1')
+            ->name('check-phone');
+        Route::post('check-name', [WalkInRegistrationController::class, 'checkName'])
+            ->middleware('throttle:20,1')
+            ->name('check-name');
     });
 
     Route::middleware('auth.patient:patient,web')->group(function () {

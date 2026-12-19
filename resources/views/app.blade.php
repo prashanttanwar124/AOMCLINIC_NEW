@@ -18,8 +18,9 @@
             'patient/LiveStatus' => "Live Queue · {$clinicName}",
             'patient/Booking' => "Book Visit · {$clinicName}",
             'patient/MedicineBooking', 'patient/MedicineBookings' => "Medicines · {$clinicName}",
-            'patient/auth/Login', 'patient/auth/Register', 'patient/auth/ForgotPassword' => "Care Space · {$clinicName}",
+            'patient/auth/Login', 'patient/auth/Register', 'patient/auth/ForgotPassword', 'patient/auth/WalkIn' => "Care Space · {$clinicName}",
             'LegalDocument' => ($legalPageTitle !== '' ? $legalPageTitle : 'Legal')." · {$clinicName}",
+            'Error' => "Page Not Found · {$clinicName}",
             default => $clinicName,
         };
         $metaDescription = match ($component) {
@@ -27,6 +28,7 @@
             'patient/Booking' => "Book a clinic visit online and reserve your token at {$clinicName}.",
             'patient/MedicineBooking', 'patient/MedicineBookings' => "Request medicine refills and track booking status at {$clinicName}.",
             'LegalDocument' => 'Read the '.strtolower($legalPageTitle !== '' ? $legalPageTitle : 'legal policy')." for {$clinicName}.",
+            'Error' => "The page you requested could not be found at {$clinicName}.",
             default => $doctorName !== ''
                 ? "{$doctorName} — book visits, check live queue status, and manage care online at {$clinicName}."
                 : "Book visits, check live queue status, and manage care online at {$clinicName}.",

@@ -24,6 +24,8 @@ test('appointments table has expected columns', function () {
             'follow_up',
             'follow_up_message_sent',
             'days_prescription',
+            'chief_complaint',
+            'present_complaint',
             'pysical_examination',
             'status',
             'on_hold',
@@ -145,4 +147,37 @@ test('appointments table blocks duplicate slot sequence for same day and session
             'updated_at' => now(),
         ]);
     })->toThrow(QueryException::class);
+});
+
+test('complaint column swap migration losslessly exchanges chief_complaint and present_complaint in both directions', function () {
+    $patient = Patient::factory()->create();
+
+    $appointmentId = DB::table('appointments')->insertGetId([
+        'patient_id' => $patient->id,
+        'appointment_date' => '2026-03-25',
+        'appointment_number' => '15',
+        'appointment_order' => 15,
+        'slot' => 'M',
+        'appointment_type' => 'Follow Up',
+        'chief_complaint' => 'Legacy short note',
+        'present_complaint' => 'Chronic migraine with nausea',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $migration = require database_path('migrations/2026_12_20_042825_swap_chief_and_present_complaint_columns_on_appointments_table.php');
+
+    $migration->up();
+
+    $afterUp = DB::table('appointments')->where('id', $appointmentId)->first();
+
+    expect($afterUp->chief_complaint)->toBe('Chronic migraine with nausea')
+        ->and($afterUp->present_complaint)->toBe('Legacy short note');
+
+    $migration->down();
+
+    $afterDown = DB::table('appointments')->where('id', $appointmentId)->first();
+
+    expect($afterDown->chief_complaint)->toBe('Legacy short note')
+        ->and($afterDown->present_complaint)->toBe('Chronic migraine with nausea');
 });

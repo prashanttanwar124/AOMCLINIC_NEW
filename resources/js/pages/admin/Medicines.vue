@@ -978,7 +978,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 @click="selectStockStatus('')"
             >
                 <div class="inventory-stat-icon icon-all">
-                    <Pill :size="22" :stroke-width="2.1" />
+                    <Pill :size="22" :stroke-width="1.65" />
                 </div>
                 <div class="inventory-stat-meta">
                     <span class="inventory-stat-label">Total Catalog</span>
@@ -1003,7 +1003,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 @click="selectStockStatus('in_stock')"
             >
                 <div class="inventory-stat-icon icon-available">
-                    <PackageCheck :size="22" :stroke-width="2.1" />
+                    <PackageCheck :size="22" :stroke-width="1.65" />
                 </div>
                 <div class="inventory-stat-meta">
                     <span class="inventory-stat-label">Healthy Stock</span>
@@ -1027,7 +1027,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 @click="selectStockStatus('low_stock')"
             >
                 <div class="inventory-stat-icon icon-low">
-                    <TriangleAlert :size="22" :stroke-width="2.1" />
+                    <TriangleAlert :size="22" :stroke-width="1.65" />
                 </div>
                 <div class="inventory-stat-meta">
                     <span class="inventory-stat-label">Low Stock Alert</span>
@@ -1051,7 +1051,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 @click="selectStockStatus('out_of_stock')"
             >
                 <div class="inventory-stat-icon icon-out">
-                    <PackageX :size="22" :stroke-width="2.1" />
+                    <PackageX :size="22" :stroke-width="1.65" />
                 </div>
                 <div class="inventory-stat-meta">
                     <span class="inventory-stat-label">Out of Stock</span>
@@ -1091,19 +1091,19 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         <Pill
                             v-if="tab.value === 'ledger'"
                             :size="16"
-                            :stroke-width="2.1"
+                            :stroke-width="1.65"
                             class="workspace-tab-svg"
                         />
                         <FlaskConical
                             v-else-if="tab.value === 'categories'"
                             :size="16"
-                            :stroke-width="2.1"
+                            :stroke-width="1.65"
                             class="workspace-tab-svg"
                         />
                         <Beaker
                             v-else
                             :size="16"
-                            :stroke-width="2.1"
+                            :stroke-width="1.65"
                             class="workspace-tab-svg"
                         />
                         <span>{{ tab.label }}</span>
@@ -1442,7 +1442,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         class="admin-empty-state admin-empty-state--soft"
                     >
                         <div class="empty-state-icon-ring">
-                            <Pill :size="28" :stroke-width="1.9" />
+                            <Pill :size="28" :stroke-width="1.65" />
                         </div>
                         <h3>No medicines found</h3>
                         <p>
@@ -1547,7 +1547,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                             >
                                                 <FlaskConical
                                                     :size="13"
-                                                    :stroke-width="2.2"
+                                                    :stroke-width="1.65"
                                                 />
                                                 {{
                                                     selectedMedicine.category
@@ -1559,7 +1559,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                             >
                                                 <Beaker
                                                     :size="13"
-                                                    :stroke-width="2.2"
+                                                    :stroke-width="1.65"
                                                 />
                                                 {{
                                                     selectedMedicine.size
@@ -1688,7 +1688,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                             <!-- 1-Click Quick Stepper Pills -->
                             <div class="quick-step-bar">
                                 <span class="quick-step-bar__label">
-                                    <Sparkles :size="13" :stroke-width="2.2" />
+                                    <Sparkles :size="13" :stroke-width="1.65" />
                                     Quick Adjust:
                                 </span>
                                 <div class="quick-step-pills">
@@ -1986,7 +1986,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         class="page-card admin-empty-state admin-empty-state--soft admin-selection-placeholder"
                     >
                         <div class="empty-state-icon-ring">
-                            <Pill :size="28" :stroke-width="1.9" />
+                            <Pill :size="28" :stroke-width="1.65" />
                         </div>
                         <h3>No medicine selected</h3>
                         <p>
@@ -2005,7 +2005,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 <article class="page-card config-form-card">
                     <div class="config-form-head">
                         <span class="config-form-icon">
-                            <FlaskConical :size="20" :stroke-width="2.1" />
+                            <FlaskConical :size="20" :stroke-width="1.65" />
                         </span>
                         <div>
                             <h3 class="panel-title section-heading-tight">
@@ -2051,7 +2051,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         class="quick-presets-box"
                     >
                         <span class="quick-presets-box__label">
-                            <Sparkles :size="13" :stroke-width="2.2" />
+                            <Sparkles :size="13" :stroke-width="1.65" />
                             1-Click Standard Potencies:
                         </span>
                         <div class="quick-preset-chips">
@@ -2135,7 +2135,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                     <span class="config-item-badge">
                                         <FlaskConical
                                             :size="16"
-                                            :stroke-width="2.1"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                     <div class="config-item-info">
@@ -2194,7 +2194,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                 <article class="page-card config-form-card">
                     <div class="config-form-head">
                         <span class="config-form-icon config-form-icon--blue">
-                            <Beaker :size="20" :stroke-width="2.1" />
+                            <Beaker :size="20" :stroke-width="1.65" />
                         </span>
                         <div>
                             <h3 class="panel-title section-heading-tight">
@@ -2235,7 +2235,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         class="quick-presets-box"
                     >
                         <span class="quick-presets-box__label">
-                            <Sparkles :size="13" :stroke-width="2.2" />
+                            <Sparkles :size="13" :stroke-width="1.65" />
                             1-Click Standard Container Sizes:
                         </span>
                         <div class="quick-preset-chips">
@@ -2317,7 +2317,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                     >
                                         <Beaker
                                             :size="16"
-                                            :stroke-width="2.1"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                     <div class="config-item-info">
@@ -4324,12 +4324,31 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     .content-split {
         grid-template-columns: 1fr;
     }
+
+    .ledger-filter-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ledger-filter-row .medicine-search-input-wrap {
+        grid-column: 1 / -1;
+    }
 }
 
 @media (max-width: 640px) {
     .inventory-stats-grid,
+    .ledger-filter-row,
+    .config-grid,
     .form-row {
         grid-template-columns: 1fr;
+    }
+
+    .ledger-filter-row {
+        padding: 0.85rem;
+    }
+
+    .config-search-wrap,
+    .config-search-wrap :deep(.p-inputtext) {
+        width: 100%;
     }
 
     .catalog-select-row {
@@ -4339,6 +4358,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     .medicine-stock-highlight {
         width: 100%;
         align-items: flex-start;
+    }
+
+    .dialog-footer {
+        flex-wrap: wrap;
     }
 }
 </style>

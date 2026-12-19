@@ -21,10 +21,12 @@ defineOptions({
     },
 });
 
-defineProps<{
+const props = defineProps<{
     status?: string | null;
+    prefillIdentifier?: string | null;
 }>();
 
+const identifier = ref(props.prefillIdentifier ?? '');
 const remember = ref(false);
 </script>
 
@@ -52,10 +54,11 @@ const remember = ref(false);
                     <label for="email">Phone Number or Email</label>
                     <InputText
                         id="email"
+                        v-model="identifier"
                         type="text"
                         name="email"
                         required
-                        autofocus
+                        :autofocus="!prefillIdentifier"
                         autocomplete="username"
                         placeholder="9876543210 or you@example.com"
                         fluid

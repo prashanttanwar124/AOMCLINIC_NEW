@@ -388,4 +388,55 @@ class BookingSetting extends Model
 
         return hash_equals($expected, $normalized);
     }
+
+    /**
+     * Derive the 4-digit Waiting-Room QR Walk-In PIN by incrementing the daily Delete PIN by 1 (mod 10000).
+     */
+    public static function deriveWalkInPinFromDeletePin(?string $deletePin): string
+    {
+        $normalized = trim((string) ($deletePin ?? ''));
+
+        if (preg_match('/^\d{4}$/', $normalized) !== 1) {
+            $normalized = (string) (self::ensureTodayDeletePin()->completed_appointment_delete_pin ?? '0000');
+        }
+
+        return sprintf('%04d', (((int) $normalized) + 1) % 10000);
+    }
+
+    /**
+     * Return today's active 4-digit Waiting-Room QR Walk-In PIN (IST).
+     */
+    public static function currentWalkInPin(): string
+    {
+        $settings = self::ensureTodayDeletePin();
+
+        return self::deriveWalkInPinFromDeletePin($settings->completed_appointment_delete_pin);
+    }
+
+    /**
+     * Verify a candidate 4-digit PIN against today's active Waiting-Room QR Walk-In PIN.
+     */
+    public static function verifyWalkInPin(?string $candidate): bool
+    {
+        $normalized = trim((string) ($candidate ?? ''));
+
+        if (preg_match('/^\d{4}$/', $normalized) !== 1) {
+            return false;
+        }
+
+        return hash_equals(self::currentWalkInPin(), $normalized);
+    }
+
+    /**
+     * Compute a daily HMAC signature binding a verified walk-in browser session to the current Walk-In PIN.
+     */
+    public static function walkInPinSessionSignature(?self $settings = null): string
+    {
+        $resolved = $settings ?? self::ensureTodayDeletePin();
+        $walkInPin = self::deriveWalkInPinFromDeletePin($resolved->completed_appointment_delete_pin);
+        $pinDate = $resolved->completed_appointment_delete_pin_date?->toDateString()
+            ?? self::clinicToday()->toDateString();
+
+        return hash_hmac('sha256', "{$walkInPin}|{$pinDate}", (string) config('app.key'));
+    }
 }

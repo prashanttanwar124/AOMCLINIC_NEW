@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\LiveDisplayPinUpdated;
 use App\Events\QueueUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\BookingSetting;
@@ -103,6 +104,7 @@ class BookingSettingController extends Controller
             'closureHistory' => $closureHistory,
             'completedDeletePin' => $isAdmin ? [
                 'pin' => $settings->completed_appointment_delete_pin,
+                'walkInPin' => BookingSetting::deriveWalkInPinFromDeletePin($settings->completed_appointment_delete_pin),
                 'generatedDate' => $settings->completed_appointment_delete_pin_date?->toDateString(),
                 'generatedDateLabel' => $settings->completed_appointment_delete_pin_date?->format('d M Y'),
             ] : null,
@@ -237,11 +239,20 @@ class BookingSettingController extends Controller
     {
         abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
 
-        BookingSetting::rotateDeletePin();
+        $settings = BookingSetting::rotateDeletePin();
+        $walkInPin = BookingSetting::deriveWalkInPinFromDeletePin($settings->completed_appointment_delete_pin);
+        $pinDate = $settings->completed_appointment_delete_pin_date?->toDateString()
+            ?? BookingSetting::clinicToday()->toDateString();
+
+        try {
+            broadcast(new LiveDisplayPinUpdated($walkInPin, $pinDate));
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return redirect()->back()->with('toast', [
             'type' => 'success',
-            'message' => 'A new 4-digit completed appointment delete PIN has been generated.',
+            'message' => 'A new 4-digit PIN has been generated and synced to the waiting-room TV QR code.',
         ]);
     }
 

@@ -31,6 +31,7 @@ import {
     Tv,
     UserCog,
     Users,
+    X,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 import ConfirmDialog from 'primevue/confirmdialog';
@@ -57,6 +58,7 @@ import {
     courierParcels,
     medicalCertificates,
     followUpReminders,
+    liveDisplay,
     users,
     roles as rolesRoute,
     bookingSettings,
@@ -68,7 +70,6 @@ import {
     book as bookMedicineRoute,
 } from '@/routes/admin/medicine-bookings';
 import { edit as editAppearance } from '@/routes/appearance';
-import { liveStatus as liveStatusRoute } from '@/routes/patient';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { BreadcrumbItem } from '@/types';
@@ -199,6 +200,18 @@ function handleGlobalShortcut(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         commandPaletteOpen.value = !commandPaletteOpen.value;
+
+        return;
+    }
+
+    if (event.key === 'Escape' && mobileMenuActive.value) {
+        mobileMenuActive.value = false;
+    }
+}
+
+function handleViewportResize(): void {
+    if (window.innerWidth > 1024 && mobileMenuActive.value) {
+        mobileMenuActive.value = false;
     }
 }
 
@@ -209,6 +222,7 @@ onMounted(() => {
     refreshIstClock();
     clockTimer = setInterval(refreshIstClock, 30_000);
     window.addEventListener('keydown', handleGlobalShortcut);
+    window.addEventListener('resize', handleViewportResize, { passive: true });
 });
 
 onBeforeUnmount(() => {
@@ -218,6 +232,7 @@ onBeforeUnmount(() => {
     }
 
     window.removeEventListener('keydown', handleGlobalShortcut);
+    window.removeEventListener('resize', handleViewportResize);
 });
 
 function toggleTheme(): void {
@@ -242,7 +257,7 @@ function visitFromPopover(href: string): void {
 
 function openLiveTvScreen(): void {
     quickMenuRef.value?.hide();
-    window.open(liveStatusRoute().url, '_blank', 'noopener,noreferrer');
+    window.open(liveDisplay().url, '_blank', 'noopener,noreferrer');
 }
 
 function handleOpenPatientHistory(patientId: number): void {
@@ -580,7 +595,7 @@ const containerClass = computed(() => ({
 const isActiveRoute = (href: string): boolean => isItemActive(href);
 
 const toggleMenu = (): void => {
-    if (window.innerWidth > 991) {
+    if (window.innerWidth > 1024) {
         staticMenuInactive.value = !staticMenuInactive.value;
 
         return;
@@ -665,7 +680,7 @@ const closeMobileMenu = (): void => {
                     v-tooltip.bottom="'Quick actions'"
                     @click="toggleQuickMenu"
                 >
-                    <Plus :size="15" :stroke-width="1.85" aria-hidden="true" />
+                    <Plus :size="15" :stroke-width="1.65" aria-hidden="true" />
                     <span class="admin-header-quick-btn__label">Quick</span>
                     <ChevronDown
                         :size="13"
@@ -910,6 +925,48 @@ const closeMobileMenu = (): void => {
         </Popover>
 
         <aside class="layout-sidebar admin-sidebar-surface">
+            <!-- Mobile / Tablet Slide-Over Drawer Header -->
+            <div class="admin-sidebar-drawer-head">
+                <Link
+                    :href="dashboard()"
+                    class="layout-topbar-logo admin-sidebar-drawer-brand"
+                    @click="closeMobileMenu"
+                >
+                    <span class="logo-text"
+                        >Clinic<span class="logo-text-alt">Connect</span></span
+                    >
+                </Link>
+
+                <div class="admin-sidebar-drawer-actions">
+                    <button
+                        type="button"
+                        class="admin-header-icon-btn"
+                        :aria-label="
+                            resolvedAppearance === 'dark'
+                                ? 'Switch to light mode'
+                                : 'Switch to dark mode'
+                        "
+                        @click="toggleTheme"
+                    >
+                        <Sun
+                            v-if="resolvedAppearance === 'dark'"
+                            :size="17"
+                            :stroke-width="1.65"
+                        />
+                        <Moon v-else :size="17" :stroke-width="1.65" />
+                    </button>
+
+                    <button
+                        type="button"
+                        class="admin-header-icon-btn"
+                        aria-label="Close navigation menu"
+                        @click="closeMobileMenu"
+                    >
+                        <X :size="18" :stroke-width="1.65" />
+                    </button>
+                </div>
+            </div>
+
             <AdminScroller
                 class="admin-sidebar-scroller"
                 thumb-size="sm"
@@ -1556,8 +1613,25 @@ const closeMobileMenu = (): void => {
     color: #f87171;
 }
 
+/* Mobile / Tablet Sidebar Drawer Header (hidden on PC >= 1025px) */
+.admin-sidebar-drawer-head {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 0.85rem 0.75rem 1rem;
+    border-bottom: 1px solid var(--surface-border);
+    flex-shrink: 0;
+}
+
+.admin-sidebar-drawer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
 /* =========================================================================
-   RESPONSIVE BREAKPOINTS
+   RESPONSIVE BREAKPOINTS (PC -> TABLET -> PHONE)
    ========================================================================= */
 @media (max-width: 1280px) {
     .admin-header-clock,
@@ -1570,14 +1644,18 @@ const closeMobileMenu = (): void => {
     }
 }
 
-@media (max-width: 991px) {
+@media (max-width: 1024px) {
+    .admin-sidebar-drawer-head {
+        display: flex;
+    }
+
     .admin-header-bar {
         padding: 0 1rem !important;
         gap: 0.65rem;
     }
 
     .admin-header-center {
-        max-width: 17rem;
+        max-width: 18rem;
     }
 
     .admin-header-account-copy,
@@ -1626,7 +1704,27 @@ const closeMobileMenu = (): void => {
 @media (max-width: 640px) {
     .admin-header-bar {
         padding: 0 0.75rem !important;
-        gap: 0.45rem;
+        gap: 0.4rem;
+    }
+
+    .admin-popover-panel--quick,
+    .admin-popover-panel--account {
+        width: min(17rem, calc(100vw - 2.5rem));
+    }
+}
+
+@media (max-width: 420px) {
+    .admin-header-bar {
+        padding: 0 0.55rem !important;
+        gap: 0.3rem;
+    }
+
+    .admin-header-bar .admin-header-left {
+        gap: 0.3rem;
+    }
+
+    .admin-header-bar .admin-header-right {
+        gap: 0.2rem;
     }
 }
 </style>

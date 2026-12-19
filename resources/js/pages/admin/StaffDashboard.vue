@@ -740,8 +740,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             <span class="staff-btn-icon" aria-hidden="true">
                                 <CalendarPlus
                                     :size="15"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                         </template>
@@ -759,8 +758,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             <span class="staff-btn-icon" aria-hidden="true">
                                 <PillBottle
                                     :size="15"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                         </template>
@@ -777,8 +775,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             <span class="staff-btn-icon" aria-hidden="true">
                                 <MonitorCheck
                                     :size="15"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                         </template>
@@ -796,14 +793,12 @@ const hasTeamTodos = computed<boolean>(() =>
                             <Sun
                                 v-if="props.activeSession === 'Morning'"
                                 :size="14"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                             <Moon
                                 v-else
                                 :size="14"
-                                :stroke-width="2.1"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>{{ props.activeSession }} Session</span>
@@ -812,8 +807,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <Clock
                                 :size="12"
-                                :stroke-width="2.2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>{{ currentIstTime }} IST</span>
@@ -850,8 +844,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <UserRound
                                 :size="14"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>Patients</span>
@@ -863,8 +856,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <FileCheck2
                                 :size="14"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>Certificates</span>
@@ -876,8 +868,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <Truck
                                 :size="14"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>Parcels</span>
@@ -886,8 +877,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <Pill
                                 :size="14"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <span>Inventory</span>
@@ -923,8 +913,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-inline-icon" aria-hidden="true">
                             <ArrowRight
                                 :size="14"
-                                :stroke-width="2.3"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </span>
@@ -934,8 +923,7 @@ const hasTeamTodos = computed<boolean>(() =>
                     <span class="staff-spotlight__clear-icon" aria-hidden="true">
                         <CheckCircle2
                             :size="22"
-                            :stroke-width="2"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <strong class="staff-spotlight__title">
@@ -965,8 +953,7 @@ const hasTeamTodos = computed<boolean>(() =>
                     <component
                         :is="lane.icon"
                         :size="17"
-                        :stroke-width="2"
-                        :absolute-stroke-width="true"
+                        :stroke-width="1.65"
                     />
                 </span>
                 <div class="staff-dock-card__copy">
@@ -978,8 +965,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         >
                             <ArrowUpRight
                                 :size="14"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                     </div>
@@ -1009,8 +995,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <span class="staff-panel__icon" aria-hidden="true">
                             <ClipboardList
                                 :size="18"
-                                :stroke-width="2"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <div>
@@ -1104,8 +1089,7 @@ const hasTeamTodos = computed<boolean>(() =>
                     <span class="staff-clear-state__icon" aria-hidden="true">
                         <CheckCircle2
                             :size="28"
-                            :stroke-width="1.9"
-                            :absolute-stroke-width="true"
+                            :stroke-width="1.65"
                         />
                     </span>
                     <strong>All caught up!</strong>
@@ -1123,8 +1107,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <MonitorCheck
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Consultation Queue</h4>
@@ -1137,8 +1120,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1201,8 +1183,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <HeartPulse
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Vitals To Record</h4>
@@ -1218,8 +1199,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1270,8 +1250,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <PackageCheck
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Ready at Pharmacy Counter</h4>
@@ -1287,8 +1266,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1338,8 +1316,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <PillBottle
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Medicine Requests to Prescribe</h4>
@@ -1357,8 +1334,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1411,8 +1387,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <Truck
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Courier Parcels To Pack & Dispatch</h4>
@@ -1428,8 +1403,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1476,8 +1450,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <BellRing
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Follow-Up Reminders Due Today</h4>
@@ -1493,8 +1466,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1535,8 +1507,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <Pill
                                         :size="15"
-                                        :stroke-width="2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <h4>Inventory Restock Needed</h4>
@@ -1552,8 +1523,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <ArrowRight
                                         :size="13"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </Link>
@@ -1609,8 +1579,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             >
                                 <CheckSquare
                                     :size="18"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             <div>
@@ -1702,8 +1671,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                     >
                                         <Plus
                                             :size="15"
-                                            :stroke-width="2.3"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                 </template>
@@ -1741,8 +1709,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <Flag
                                         :size="12"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>
@@ -1769,14 +1736,12 @@ const hasTeamTodos = computed<boolean>(() =>
                                     <Users
                                         v-if="todoForm.is_shared"
                                         :size="12"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                     <Lock
                                         v-else
                                         :size="12"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>
@@ -1808,8 +1773,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <Calendar
                                         :size="12"
-                                        :stroke-width="2.2"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                                 <span>Today</span>
@@ -1852,14 +1816,12 @@ const hasTeamTodos = computed<boolean>(() =>
                             <Sparkles
                                 v-if="activeTodoTab !== 'done'"
                                 :size="22"
-                                :stroke-width="1.9"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                             <CheckCircle2
                                 v-else
                                 :size="22"
-                                :stroke-width="1.9"
-                                :absolute-stroke-width="true"
+                                :stroke-width="1.65"
                             />
                         </span>
                         <p v-if="activeTodoTab === 'done'">
@@ -1917,8 +1879,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                 >
                                     <Check
                                         :size="13"
-                                        :stroke-width="2.8"
-                                        :absolute-stroke-width="true"
+                                        :stroke-width="1.65"
                                     />
                                 </span>
                             </button>
@@ -1946,8 +1907,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                         >
                                             <AlertCircle
                                                 :size="11"
-                                                :stroke-width="2.3"
-                                                :absolute-stroke-width="true"
+                                                :stroke-width="1.65"
                                             />
                                         </span>
                                         <span>Urgent</span>
@@ -1962,8 +1922,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                         >
                                             <Users
                                                 :size="11"
-                                                :stroke-width="2.2"
-                                                :absolute-stroke-width="true"
+                                                :stroke-width="1.65"
                                             />
                                         </span>
                                         <span>Team</span>
@@ -1984,8 +1943,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                         >
                                             <Clock
                                                 :size="11"
-                                                :stroke-width="2.2"
-                                                :absolute-stroke-width="true"
+                                                :stroke-width="1.65"
                                             />
                                         </span>
                                         <span>
@@ -2048,8 +2006,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                     >
                                         <Flag
                                             :size="13"
-                                            :stroke-width="2.1"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                 </button>
@@ -2067,8 +2024,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                     >
                                         <Trash2
                                             :size="13"
-                                            :stroke-width="2"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                 </button>
@@ -2087,8 +2043,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             >
                                 <Clock
                                     :size="16"
-                                    :stroke-width="2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                             <div>
@@ -2108,8 +2063,7 @@ const hasTeamTodos = computed<boolean>(() =>
                             <span class="staff-inline-icon" aria-hidden="true">
                                 <ArrowRight
                                     :size="13"
-                                    :stroke-width="2.2"
-                                    :absolute-stroke-width="true"
+                                    :stroke-width="1.65"
                                 />
                             </span>
                         </Link>
@@ -2136,8 +2090,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                     >
                                         <Sun
                                             :size="14"
-                                            :stroke-width="2.1"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                     <span>Morning</span>
@@ -2185,8 +2138,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                     >
                                         <Moon
                                             :size="14"
-                                            :stroke-width="2.1"
-                                            :absolute-stroke-width="true"
+                                            :stroke-width="1.65"
                                         />
                                     </span>
                                     <span>Evening</span>

@@ -30,8 +30,7 @@ defineOptions({
             <span class="appearance-card__icon" aria-hidden="true">
                 <Palette
                     :size="19"
-                    :stroke-width="2"
-                    :absolute-stroke-width="true"
+                    :stroke-width="1.65"
                 />
             </span>
             <div>

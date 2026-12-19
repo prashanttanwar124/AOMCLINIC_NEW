@@ -39,8 +39,7 @@ const navItems: SettingsNavItem[] = [
                     <component
                         :is="item.icon"
                         :size="16"
-                        :stroke-width="2"
-                        :absolute-stroke-width="true"
+                        :stroke-width="1.65"
                     />
                 </span>
                 <span>{{ item.title }}</span>

@@ -3,6 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { dashboard as adminDashboard } from '@/routes';
+import { liveDisplay as adminLiveDisplay } from '@/routes/admin';
 import { dashboard as patientDashboard } from '@/routes/patient';
 
 defineProps<{
@@ -52,6 +53,14 @@ function handleLogoLoad(event: Event): void {
 watch(clinicLogoUrl, () => {
     isWideLogo.value = false;
 });
+
+const canOpenTvDisplay = computed(
+    () =>
+        Boolean(page.props.auth?.staff) &&
+        ((page.props.auth?.permissions as string[]) ?? []).includes(
+            'access admin panel',
+        ),
+);
 
 const backHref = computed(() => {
     if (page.props.auth?.patient) {
@@ -205,6 +214,16 @@ onUnmounted(() => {
                             "
                         ></i>
                     </button>
+
+                    <Link
+                        v-if="canOpenTvDisplay"
+                        :href="adminLiveDisplay().url"
+                        class="live-tv-switch-btn"
+                        title="Open Waiting-Room TV Kiosk Display"
+                    >
+                        <i class="pi pi-desktop"></i>
+                        <span>TV Mode</span>
+                    </Link>
 
                     <Link :href="backHref" class="live-back-btn">
                         <i class="pi pi-arrow-left"></i>
@@ -476,6 +495,27 @@ onUnmounted(() => {
     background: var(--live-teal-50);
 }
 
+.live-tv-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.52rem 1rem;
+    border-radius: 999px;
+    background: var(--live-teal-600);
+    border: 1px solid var(--live-teal-600);
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.16s ease;
+}
+
+.live-tv-switch-btn:hover {
+    background: var(--live-teal-700);
+    border-color: var(--live-teal-700);
+}
+
 .live-back-btn {
     display: inline-flex;
     align-items: center;
@@ -583,6 +623,7 @@ onUnmounted(() => {
         margin-left: auto;
     }
 
+    .live-tv-switch-btn,
     .live-back-btn {
         padding: 0.4rem 0.78rem;
         font-size: 0.8rem;

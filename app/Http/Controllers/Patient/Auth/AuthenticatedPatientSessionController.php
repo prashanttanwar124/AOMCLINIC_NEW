@@ -21,8 +21,14 @@ class AuthenticatedPatientSessionController extends Controller
      */
     public function create(Request $request): Response
     {
+        $prefillPhone = trim((string) $request->query('phone', ''));
+        $sanitizedPrefill = $prefillPhone !== ''
+            ? substr(preg_replace('/[^0-9+\-\s()]/', '', $prefillPhone) ?? '', 0, 30)
+            : '';
+
         return Inertia::render('patient/auth/Login', [
             'status' => $request->session()->get('status'),
+            'prefillIdentifier' => $sanitizedPrefill !== '' ? $sanitizedPrefill : null,
         ]);
     }
 

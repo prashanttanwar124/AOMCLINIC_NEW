@@ -13,6 +13,10 @@ Broadcast::channel('clinic-intercom', function (mixed $user): bool {
     return $user instanceof User && $user->can('access admin panel');
 });
 
+Broadcast::channel('admin.live-display', function (mixed $user): bool {
+    return $user instanceof User && $user->can('access admin panel');
+});
+
 Broadcast::channel('admin.medicine-bookings', function (mixed $user): bool {
     return $user instanceof User && $user->can('manage patients');
 });

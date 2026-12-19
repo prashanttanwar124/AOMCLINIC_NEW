@@ -210,7 +210,7 @@ function getParcelSeverity(
         position="right"
         header="Patient Timeline History"
         class="patient-history-drawer"
-        :style="{ width: '480px' }"
+        :style="{ width: '480px', maxWidth: '100vw' }"
     >
         <template #header>
             <div class="drawer-header-custom">

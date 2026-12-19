@@ -184,6 +184,8 @@ createInertiaApp({
         switch (true) {
             case name === 'Welcome':
                 return null;
+            case name === 'Error':
+                return null;
             case name === 'LegalDocument':
                 return null;
             case name === 'admin/appointments/Receipt':
@@ -193,6 +195,8 @@ createInertiaApp({
             case name === 'admin/medical-certificates/Print':
                 return null;
             case name === 'admin/reports/EarningsReport':
+                return null;
+            case name === 'admin/LiveDisplay':
                 return null;
             case name === 'patient/LiveStatus':
                 return LiveLayout;

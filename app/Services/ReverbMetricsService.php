@@ -215,6 +215,7 @@ class ReverbMetricsService
             'live-status-viewers' => 'Live Status Viewers',
             'live-queue' => 'Live Queue & Tokens',
             'private-admin.intercom', 'private-clinic-intercom' => 'Clinic Intercom',
+            'private-admin.live-display' => 'Live TV Displays',
             'private-admin.medicine-bookings', 'medicine-bookings', 'private-medicine-bookings' => 'Medicine Bookings',
             default => Str::of($name)
                 ->replaceFirst('private-', '')
