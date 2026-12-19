@@ -220,7 +220,9 @@ watchEffect(() => {
 
 // Auto-submit once 4 numeric digits are typed into the PIN boxes
 watch(pinCode, (next) => {
-    pinError.value = null;
+    if (next.length > 0) {
+        pinError.value = null;
+    }
 
     if (next.length === 4 && /^\d{4}$/.test(next) && !verifyingPin.value) {
         void submitPin();
@@ -568,6 +570,15 @@ function submitRegistration(): void {
                         {{ pinBannerNotice }}
                     </Message>
 
+                    <Message
+                        v-if="pinError"
+                        severity="error"
+                        :closable="false"
+                        data-test="walkin-pin-error"
+                    >
+                        {{ pinError }}
+                    </Message>
+
                     <div class="walkin-pin-hint">
                         <KeyRound :size="16" :stroke-width="1.7" />
                         <span>
@@ -584,10 +595,10 @@ function submitRegistration(): void {
                                 v-model="pinCode"
                                 :length="4"
                                 integer-only
+                                :invalid="!!pinError"
                                 data-test="walkin-pin-input"
                             />
                         </div>
-                        <InputError :message="pinError ?? undefined" />
                     </div>
 
                     <Button
