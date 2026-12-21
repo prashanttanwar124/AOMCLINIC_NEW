@@ -779,3 +779,109 @@ test('medicine booking details update requires amount for saving or sending to t
 
     expect($pendingWithoutAmount->fresh()->status)->toBe(MedicineBooking::STATUS_CANCELLED);
 });
+
+test('admin medicine booking saves, updates, searches, and exposes chief complaint across booking desk, registry, receipt, and history', function () {
+    Event::fake([MedicineBookingUpdated::class]);
+
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Meera Joshi']);
+
+    // 1. Admin creates a medicine booking with chief_complaint from Book Medicine
+    $this->actingAs($staff)
+        ->post(route('admin.medicine-bookings.book.store'), [
+            'patient_id' => $patient->id,
+            'fulfillment_type' => MedicineBooking::FULFILLMENT_PICKUP,
+            'requested_days' => 15,
+            'chief_complaint' => '  Chronic migraine with right temporal throbbing  ',
+            'complaints' => 'Mild eye strain',
+        ])
+        ->assertRedirect(route('booking', ['tab' => 'medicines']));
+
+    /** @var MedicineBooking $booking */
+    $booking = MedicineBooking::query()->where('patient_id', $patient->id)->firstOrFail();
+
+    expect($booking->chief_complaint)->toBe('Chronic migraine with right temporal throbbing')
+        ->and($booking->complaints)->toBe('Mild eye strain');
+
+    // 2. Booking Desk details endpoint returns chiefComplaint
+    $this->actingAs($staff)
+        ->getJson(route('admin.medicine-bookings.details', $booking))
+        ->assertOk()
+        ->assertJsonPath('booking.chiefComplaint', 'Chronic migraine with right temporal throbbing')
+        ->assertJsonPath('booking.complaints', 'Mild eye strain');
+
+    // 3. Doctor updates chief_complaint and sends to Medicine Tracking
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-bookings.update', $booking), [
+            'status' => MedicineBooking::STATUS_READY,
+            'chief_complaint' => 'Cervical spondylosis with radiating shoulder pain',
+            'medicines' => [
+                ['name' => 'RHUS TOX', 'category' => '200C', 'size' => '2 dram', 'quantity' => 1],
+            ],
+            'days_prescription' => 15,
+            'amount' => 400,
+        ])
+        ->assertRedirect(route('booking', ['tab' => 'medicines']));
+
+    expect($booking->fresh()->chief_complaint)->toBe('Cervical spondylosis with radiating shoulder pain');
+
+    // 4. Counter dispenses from Medicine Tracking without sending chief_complaint -> preserves existing chief_complaint
+    $this->actingAs($staff)
+        ->patch(route('admin.medicine-tracking.bookings.update', $booking), [
+            'medicines' => [
+                ['name' => 'RHUS TOX', 'category' => '200C', 'size' => '2 dram', 'quantity' => 1],
+            ],
+            'amount' => 400,
+            'payment_type' => 'Cash',
+        ])
+        ->assertRedirect(route('admin.medicine-tracking', ['tab' => 'bookings']));
+
+    expect($booking->fresh()->chief_complaint)->toBe('Cervical spondylosis with radiating shoulder pain')
+        ->and($booking->fresh()->status)->toBe(MedicineBooking::STATUS_COMPLETED);
+
+    // 5. All Medicine Bookings search matches chief_complaint and exposes chiefComplaint
+    $this->actingAs($staff)
+        ->get(route('admin.medicine-bookings.all', ['search' => 'Cervical spondylosis']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/AllMedicineBookings')
+            ->has('bookings.data', 1)
+            ->where('bookings.data.0.id', $booking->id)
+            ->where('bookings.data.0.chiefComplaint', 'Cervical spondylosis with radiating shoulder pain')
+        );
+
+    // 6. Receipt includes chief_complaint
+    $this->actingAs($staff)
+        ->get(route('admin.medicine-bookings.receipt', $booking))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/medicine-bookings/Receipt')
+            ->where('booking.chief_complaint', 'Cervical spondylosis with radiating shoulder pain')
+        );
+
+    // 7. Patient history sidebar & medicine-history endpoints expose chief complaint
+    $this->actingAs($staff)
+        ->getJson(route('admin.patients.history', $patient))
+        ->assertOk()
+        ->assertJsonPath('timeline.0.type', 'medicine_booking')
+        ->assertJsonPath('timeline.0.chief_complaint', 'Cervical spondylosis with radiating shoulder pain');
+
+    $this->actingAs($staff)
+        ->getJson(route('admin.patients.medicine-history', $patient))
+        ->assertOk()
+        ->assertJsonPath('entries.0.source', 'medicine_booking')
+        ->assertJsonPath('entries.0.chiefComplaint', 'Cervical spondylosis with radiating shoulder pain');
+
+    // 8. Subsequent medicine booking's clinical history sidebar includes Chief Complaint from past booking
+    $followUpBooking = MedicineBooking::factory()->create([
+        'patient_id' => $patient->id,
+        'status' => MedicineBooking::STATUS_PENDING,
+    ]);
+
+    $this->actingAs($staff)
+        ->getJson(route('admin.medicine-bookings.details', $followUpBooking))
+        ->assertOk()
+        ->assertJsonPath('patientHistory.0.source', 'medicine_booking')
+        ->assertJsonPath('patientHistory.0.complaints.0.label', 'Chief Complaint')
+        ->assertJsonPath('patientHistory.0.complaints.0.text', 'Cervical spondylosis with radiating shoulder pain');
+});

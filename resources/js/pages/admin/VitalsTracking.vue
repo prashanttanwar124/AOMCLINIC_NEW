@@ -9,6 +9,7 @@ import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
@@ -410,23 +411,9 @@ function submitForm(): void {
                     </div>
 
                     <div class="queue-search-row">
-                        <span class="queue-search-wrapper">
-                            <i class="pi pi-search queue-search-icon"></i>
-                            <InputText
-                                v-model="searchFilter"
-                                placeholder="Search patient name or token..."
-                                class="queue-search-input"
-                            />
-                        </span>
-                        <Button
-                            v-if="searchFilter"
-                            type="button"
-                            icon="pi pi-times"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            aria-label="Clear search"
-                            @click="searchFilter = ''"
+                        <AdminSearchInput
+                            v-model="searchFilter"
+                            placeholder="Search patient name or token..."
                         />
                     </div>
 
@@ -931,7 +918,6 @@ function submitForm(): void {
                                     id="vital-notes"
                                     v-model="form.notes"
                                     rows="4"
-                                    auto-resize
                                     fluid
                                     placeholder="Add comments regarding patient's general appearance, physical distress, active complaints, or special requirements..."
                                 />

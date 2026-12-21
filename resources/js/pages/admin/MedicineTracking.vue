@@ -12,6 +12,7 @@ import { useToast } from 'primevue/usetoast';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import InputError from '@/components/InputError.vue';
 import { getInitials } from '@/composables/useInitials';
@@ -1206,23 +1207,9 @@ function submitBookingForm(): void {
                     </div>
 
                     <div class="queue-search-row">
-                        <span class="queue-search-wrapper">
-                            <i class="pi pi-search queue-search-icon"></i>
-                            <InputText
-                                v-model="queueSearchQuery"
-                                placeholder="Search patient name or token..."
-                                class="queue-search-input"
-                            />
-                        </span>
-                        <Button
-                            v-if="queueSearchQuery"
-                            type="button"
-                            icon="pi pi-times"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            aria-label="Clear search"
-                            @click="queueSearchQuery = ''"
+                        <AdminSearchInput
+                            v-model="queueSearchQuery"
+                            placeholder="Search patient name or token..."
                         />
                     </div>
 
@@ -2162,23 +2149,9 @@ function submitBookingForm(): void {
                     </div>
 
                     <div class="queue-search-row">
-                        <span class="queue-search-wrapper">
-                            <i class="pi pi-search queue-search-icon"></i>
-                            <InputText
-                                v-model="bookingSearchQuery"
-                                placeholder="Search patient name, #ID, or city..."
-                                class="queue-search-input"
-                            />
-                        </span>
-                        <Button
-                            v-if="bookingSearchQuery"
-                            type="button"
-                            icon="pi pi-times"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            aria-label="Clear search"
-                            @click="bookingSearchQuery = ''"
+                        <AdminSearchInput
+                            v-model="bookingSearchQuery"
+                            placeholder="Search patient name, #ID, or city..."
                         />
                     </div>
 

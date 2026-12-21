@@ -46,6 +46,7 @@ type TimelineItem = {
         spo2?: string | number | null;
     } | null;
     address?: string | null;
+    chief_complaint?: string | null;
     complaints?: string | null;
     days_prescription?: number | null;
     notes?: string | null;
@@ -684,6 +685,17 @@ function getParcelSeverity(
                                         item.type === 'medicine_booking'
                                     "
                                 >
+                                    <div
+                                        v-if="item.chief_complaint"
+                                        class="detail-field"
+                                    >
+                                        <span class="detail-label"
+                                            >Chief Complaint:</span
+                                        >
+                                        <p class="detail-val complaint-text">
+                                            {{ item.chief_complaint }}
+                                        </p>
+                                    </div>
                                     <div
                                         v-if="item.complaints"
                                         class="detail-field"

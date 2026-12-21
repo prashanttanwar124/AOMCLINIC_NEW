@@ -26,6 +26,7 @@ class MedicineBookingFactory extends Factory
             'delivery_address' => null,
             'requested_days' => 15,
             'complaints' => 'Fever, Cough, Cold & Throat Pain',
+            'chief_complaint' => null,
             'medicines' => [],
             'days_prescription' => null,
             'follow_up_date' => null,

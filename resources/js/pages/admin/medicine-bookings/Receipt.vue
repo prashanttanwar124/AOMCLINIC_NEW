@@ -24,6 +24,7 @@ type Props = {
         fulfillment_label: string;
         improvement_percentage: number | null;
         status_label: string;
+        chief_complaint?: string | null;
         complaints: string | null;
         medicines: DispensedMedicine[];
         days_prescription: number;
@@ -309,6 +310,17 @@ function handleClose(): void {
                                             props.booking
                                                 .improvement_percentage
                                         }}% better
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="props.booking.chief_complaint"
+                                    class="details-row"
+                                >
+                                    <span class="details-label">
+                                        Chief Complaint
+                                    </span>
+                                    <span class="details-value">
+                                        {{ props.booking.chief_complaint }}
                                     </span>
                                 </div>
                                 <div class="details-row">

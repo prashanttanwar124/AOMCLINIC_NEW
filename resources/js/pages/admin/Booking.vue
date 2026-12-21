@@ -628,6 +628,13 @@ if (echoIsConfigured()) {
     gap: 1rem;
 }
 
+.header-action-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
 .desk-header-btn {
     width: auto !important;
     white-space: nowrap;

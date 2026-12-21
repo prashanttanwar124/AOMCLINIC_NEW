@@ -85,6 +85,7 @@ class MedicineBookingController extends Controller
                     : null,
                 'requested_days' => $validated['requested_days'] ?? null,
                 'complaints' => $validated['complaints'] ?? null,
+                'chief_complaint' => $validated['chief_complaint'] ?? null,
                 'medicines' => [],
                 'payment_status' => 'unpaid',
             ]);
@@ -138,6 +139,7 @@ class MedicineBookingController extends Controller
         if ($search !== '') {
             $baseQuery->where(function ($q) use ($search): void {
                 $q->whereHas('patient', fn ($pq) => $pq->search($search))
+                    ->orWhere('chief_complaint', 'like', "%{$search}%")
                     ->orWhere('complaints', 'like', "%{$search}%")
                     ->orWhere('delivery_address', 'like', "%{$search}%")
                     ->orWhere('medication_instructions', 'like', "%{$search}%")
@@ -384,6 +386,7 @@ class MedicineBookingController extends Controller
                 'fulfillment_label' => $medicineBooking->fulfillmentTypeLabel(),
                 'improvement_percentage' => $medicineBooking->improvement_percentage,
                 'status_label' => $medicineBooking->statusLabel(),
+                'chief_complaint' => $medicineBooking->chief_complaint,
                 'complaints' => $medicineBooking->complaints,
                 'medicines' => $medicineBooking->parsedMedicines(),
                 'days_prescription' => $medicineBooking->days_prescription ?? $medicineBooking->requested_days ?? 0,

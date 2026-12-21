@@ -188,6 +188,9 @@ class MedicineBookingService
                 'follow_up_reminder_blocked' => array_key_exists('follow_up_reminder_blocked', $validated)
                     ? (bool) $validated['follow_up_reminder_blocked']
                     : (bool) $lockedBooking->follow_up_reminder_blocked,
+                'chief_complaint' => array_key_exists('chief_complaint', $validated)
+                    ? (filled($validated['chief_complaint']) ? trim((string) $validated['chief_complaint']) : null)
+                    : $lockedBooking->chief_complaint,
                 'medication_instructions' => array_key_exists('medication_instructions', $validated)
                     ? (filled($validated['medication_instructions']) ? trim((string) $validated['medication_instructions']) : null)
                     : $lockedBooking->medication_instructions,
@@ -355,6 +358,15 @@ class MedicineBookingService
                 default => 'order_received',
             };
 
+            $parcelComplaints = collect([
+                $lockedBooking->chief_complaint,
+                $lockedBooking->complaints,
+            ])
+                ->map(fn ($v): string => trim((string) $v))
+                ->filter(fn (string $v): bool => $v !== '')
+                ->unique()
+                ->implode(' · ');
+
             $parcelPayload = [
                 'patient_id' => $lockedBooking->patient_id,
                 'parcel_status' => $parcelStatus,
@@ -368,7 +380,7 @@ class MedicineBookingService
                 'payment_settled_at' => $lockedBooking->payment_settled_at,
                 'medicines' => $medicineLabels,
                 'address' => $address,
-                'complaints' => $lockedBooking->complaints,
+                'complaints' => $parcelComplaints !== '' ? $parcelComplaints : null,
                 'days_prescription' => $lockedBooking->days_prescription ?? $lockedBooking->requested_days,
                 'notes' => trim(collect([
                     "Synced from Medicine Booking #{$lockedBooking->id}",
@@ -497,6 +509,12 @@ class MedicineBookingService
                     : ($mb->requested_days !== null && (int) $mb->requested_days > 0 ? (int) $mb->requested_days : null);
 
                 $complaintsList = [];
+                if (filled($mb->chief_complaint)) {
+                    $complaintsList[] = [
+                        'label' => 'Chief Complaint',
+                        'text' => trim((string) $mb->chief_complaint),
+                    ];
+                }
                 if ($mb->improvement_percentage !== null) {
                     $complaintsList[] = [
                         'label' => 'Feeling Better',
@@ -908,6 +926,7 @@ class MedicineBookingService
             'statusLabel' => $booking->statusLabel(),
             'deliveryAddress' => filled($booking->delivery_address) ? $booking->delivery_address : ($fallbackAddress !== '' ? $fallbackAddress : null),
             'requestedDays' => $booking->requested_days,
+            'chiefComplaint' => $booking->chief_complaint,
             'complaints' => $booking->complaints,
             'daysPrescription' => $booking->days_prescription,
             'followUpDate' => $booking->follow_up_date?->toDateString(),

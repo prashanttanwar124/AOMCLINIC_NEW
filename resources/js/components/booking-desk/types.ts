@@ -164,6 +164,7 @@ export type DeskMedicineBooking = {
     statusLabel: string;
     deliveryAddress: string | null;
     requestedDays: number | null;
+    chiefComplaint?: string | null;
     complaints: string | null;
     daysPrescription: number | null;
     followUpDate: string | null;

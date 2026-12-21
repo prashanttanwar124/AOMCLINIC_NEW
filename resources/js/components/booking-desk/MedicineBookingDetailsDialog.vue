@@ -12,6 +12,7 @@ import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import type {
     ClinicalHistoryEntry,
     ClinicalHistoryMedicine,
@@ -61,6 +62,7 @@ const FORM_SECTIONS: FormSection[] = [
         title: 'Prescription & Plan',
         icon: 'pi pi-clipboard',
         errorKeys: [
+            'chief_complaint',
             'medicines',
             'medication_instructions',
             'staff_notes',
@@ -131,6 +133,7 @@ let fetchToken = 0;
 const medicineSuggestions = ref<MedicineSearchOption[]>([]);
 
 const dispenseForm = reactive<{
+    chief_complaint: string;
     medicines: DispensedMedicine[];
     days_prescription: number | null;
     follow_up_date: string;
@@ -142,6 +145,7 @@ const dispenseForm = reactive<{
     processing: boolean;
     errors: Record<string, string>;
 }>({
+    chief_complaint: '',
     medicines: [],
     days_prescription: null,
     follow_up_date: '',
@@ -371,6 +375,7 @@ function sectionHasData(section: FormSection): boolean {
 
     if (section.key === 'prescription') {
         return (
+            Boolean(dispenseForm.chief_complaint.trim()) ||
             dispenseForm.medicines.length > 0 ||
             Boolean(dispenseForm.days_prescription) ||
             dispenseForm.amount !== null ||
@@ -540,6 +545,7 @@ function normalizeMedicineItem(
 }
 
 function hydrateForm(booking: DeskMedicineBooking): void {
+    dispenseForm.chief_complaint = booking.chiefComplaint ?? '';
     dispenseForm.medicines = (booking.medicines ?? [])
         .map((med) => normalizeMedicineItem(med))
         .filter((med): med is DispensedMedicine => med !== null);
@@ -874,6 +880,7 @@ function submitBooking(
         updateBookingAction(current.id).url,
         {
             status: targetStatus,
+            chief_complaint: dispenseForm.chief_complaint.trim() || null,
             medicines: cleanedMedicines,
             days_prescription: dispenseForm.days_prescription,
             follow_up_date: dispenseForm.follow_up_date || null,
@@ -1269,6 +1276,43 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                             </div>
 
                             <div class="booking-form-grid">
+                                <!-- Chief Complaint (1:1 Match with AppointmentDetailsDialog) -->
+                                <div
+                                    class="booking-field booking-field--wide"
+                                    :class="{
+                                        'booking-field--error': Boolean(
+                                            fieldError('chief_complaint'),
+                                        ),
+                                    }"
+                                >
+                                    <div class="booking-field__label-row">
+                                        <label for="mb_dialog_chief_complaint">
+                                            Chief Complaint
+                                        </label>
+                                    </div>
+                                    <Textarea
+                                        id="mb_dialog_chief_complaint"
+                                        v-model="dispenseForm.chief_complaint"
+                                        rows="3"
+                                        :invalid="
+                                            Boolean(
+                                                fieldError('chief_complaint'),
+                                            )
+                                        "
+                                        placeholder="Enter chief complaint..."
+                                        @update:model-value="
+                                            clearFieldError('chief_complaint')
+                                        "
+                                    />
+                                    <small
+                                        v-if="fieldError('chief_complaint')"
+                                        class="booking-field__error"
+                                    >
+                                        <i class="pi pi-exclamation-circle"></i>
+                                        {{ fieldError('chief_complaint') }}
+                                    </small>
+                                </div>
+
                                 <!-- Prescribed Medicines (Multiple) — 1:1 Match with AppointmentDetailsDialog -->
                                 <div
                                     class="booking-field booking-field--wide"
@@ -1359,7 +1403,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                             dispenseForm.medication_instructions
                                         "
                                         rows="3"
-                                        auto-resize
                                         :invalid="
                                             Boolean(
                                                 fieldError(
@@ -1409,7 +1452,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                         id="mb_dialog_staff_notes"
                                         v-model="dispenseForm.staff_notes"
                                         rows="3"
-                                        auto-resize
                                         :invalid="
                                             Boolean(fieldError('staff_notes'))
                                         "
@@ -1880,7 +1922,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                         id="mb_dialog_delivery_address"
                                         v-model="dispenseForm.delivery_address"
                                         rows="3"
-                                        auto-resize
                                         :invalid="
                                             Boolean(
                                                 fieldError('delivery_address'),
@@ -1945,24 +1986,11 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                     </header>
 
                     <div class="medicine-history-panel__controls">
-                        <div class="medicine-history-search">
-                            <i class="pi pi-search"></i>
-                            <input
-                                v-model="historySearch"
-                                type="text"
-                                placeholder="Filter medicine, note, date..."
-                                class="medicine-history-search__input"
-                            />
-                            <button
-                                v-if="historySearch"
-                                type="button"
-                                class="medicine-history-search__clear"
-                                aria-label="Clear search"
-                                @click="historySearch = ''"
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
-                        </div>
+                        <AdminSearchInput
+                            v-model="historySearch"
+                            size="sm"
+                            placeholder="Filter medicine, note, date..."
+                        />
 
                         <div class="medicine-history-filters">
                             <button

@@ -31,6 +31,9 @@ class StoreAdminMedicineBookingRequest extends FormRequest
             'complaints' => $this->filled('complaints')
                 ? trim((string) $this->input('complaints'))
                 : null,
+            'chief_complaint' => $this->filled('chief_complaint')
+                ? trim((string) $this->input('chief_complaint'))
+                : null,
         ]);
     }
 
@@ -64,6 +67,7 @@ class StoreAdminMedicineBookingRequest extends FormRequest
                 'max:1000',
             ],
             'complaints' => ['nullable', 'string', 'max:2000'],
+            'chief_complaint' => ['nullable', 'string', 'max:5000'],
         ];
     }
 

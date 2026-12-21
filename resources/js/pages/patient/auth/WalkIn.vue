@@ -968,7 +968,6 @@ function submitRegistration(): void {
                             id="walkin-address"
                             v-model="registerForm.address"
                             rows="2"
-                            auto-resize
                             required
                             placeholder="Flat / Wing, Building, Road, Landmark"
                             fluid

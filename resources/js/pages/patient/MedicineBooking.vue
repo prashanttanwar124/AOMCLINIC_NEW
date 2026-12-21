@@ -656,8 +656,7 @@ const stepNumber = (base: number): number =>
                                 <Textarea
                                     id="delivery_address"
                                     v-model="form.delivery_address"
-                                    rows="2"
-                                    auto-resize
+                                    rows="3"
                                     fluid
                                     placeholder="Full delivery address with landmark and city..."
                                     :invalid="

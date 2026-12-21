@@ -7,10 +7,10 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
-import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import MedicineBookingDetailsDialog from '@/components/booking-desk/MedicineBookingDetailsDialog.vue';
 import type { DeskMedicineBooking } from '@/components/booking-desk/types';
 import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
@@ -861,25 +861,12 @@ onBeforeUnmount(() => {
             <div class="filter-bar">
                 <div class="filter-bar__primary-row">
                     <div class="filter-bar__search">
-                        <i class="pi pi-search filter-bar__search-icon"></i>
-                        <InputText
+                        <AdminSearchInput
                             v-model="searchQuery"
                             placeholder="Search patient name, phone, #MB-ID, complaints, or address..."
-                            class="filter-bar__search-input"
-                            @keyup.enter="applyFilters"
+                            @submit="applyFilters"
+                            @clear="applyFilters"
                         />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            class="filter-bar__clear-input"
-                            title="Clear search"
-                            @click="
-                                searchQuery = '';
-                                applyFilters();
-                            "
-                        >
-                            <i class="pi pi-times"></i>
-                        </button>
                     </div>
 
                     <div class="filter-bar__date-range">
@@ -1220,6 +1207,13 @@ onBeforeUnmount(() => {
                                     {{ data.improvementPercentage }}% better
                                 </span>
                             </div>
+                            <strong
+                                v-if="data.chiefComplaint"
+                                class="clinical-cell__chief"
+                                :title="data.chiefComplaint"
+                            >
+                                {{ data.chiefComplaint }}
+                            </strong>
                             <span
                                 v-if="data.complaints"
                                 class="clinical-cell__complaint"
@@ -1227,7 +1221,10 @@ onBeforeUnmount(() => {
                             >
                                 {{ data.complaints }}
                             </span>
-                            <span v-else class="text-muted-italic">
+                            <span
+                                v-if="!data.chiefComplaint && !data.complaints"
+                                class="text-muted-italic"
+                            >
                                 Repeat ongoing medicine
                             </span>
                         </div>
@@ -2107,6 +2104,17 @@ onBeforeUnmount(() => {
     line-height: 1.2;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.clinical-cell__chief {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-color);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.35;
 }
 
 .clinical-cell__complaint {

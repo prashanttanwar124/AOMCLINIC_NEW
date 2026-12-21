@@ -41,7 +41,7 @@ class AuthenticatedPatientSessionController extends Controller
     {
         $identifier = trim((string) $request->validated('email'));
         $password = (string) $request->validated('password');
-        $remember = (bool) $request->boolean('remember');
+        $remember = true;
 
         if (filter_var($identifier, FILTER_VALIDATE_EMAIL)) {
             $authenticated = Auth::guard('patient')->attemptWhen(

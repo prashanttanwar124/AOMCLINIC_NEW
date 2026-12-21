@@ -53,7 +53,7 @@ class RegisteredPatientController extends Controller
             ? Cache::lock("patient_phone_unique:{$normalizedPhone}", 10)->block(5, $createPatient)
             : $createPatient();
 
-        auth('patient')->login($patient);
+        auth('patient')->login($patient, true);
 
         $request->session()->regenerate();
 

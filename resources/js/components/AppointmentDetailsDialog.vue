@@ -13,6 +13,7 @@ import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { update as updateAction } from '@/actions/App/Http/Controllers/Admin/CurrentAppointmentController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
@@ -139,6 +140,7 @@ type MedicineHistoryEntry = {
     daysPrescription: number | null;
     instructions: string | null;
     diagnosis: string | null;
+    chiefComplaint?: string | null;
     complaints: string | null;
     treatment: string | null;
 };
@@ -1442,6 +1444,7 @@ const filteredMedicineHistory = computed<MedicineHistoryEntry[]>(() => {
             entry.badge,
             entry.instructions ?? '',
             entry.diagnosis ?? '',
+            entry.chiefComplaint ?? '',
             entry.complaints ?? '',
             entry.treatment ?? '',
             ...entry.medicines.map((m) => m.label),
@@ -2141,7 +2144,6 @@ function formatToken(sequence: number): string {
                                         :id="`field-${field.key}`"
                                         v-model="form[field.key] as string"
                                         rows="4"
-                                        auto-resize
                                         :disabled="
                                             isVitalFieldReadOnly(field.key)
                                         "
@@ -2421,24 +2423,11 @@ function formatToken(sequence: number): string {
                     </header>
 
                     <div class="medicine-history-panel__controls">
-                        <div class="medicine-history-search">
-                            <i class="pi pi-search"></i>
-                            <input
-                                v-model="medicineHistorySearch"
-                                type="text"
-                                placeholder="Filter medicine, note, date..."
-                                class="medicine-history-search__input"
-                            />
-                            <button
-                                v-if="medicineHistorySearch"
-                                type="button"
-                                class="medicine-history-search__clear"
-                                aria-label="Clear search"
-                                @click="medicineHistorySearch = ''"
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
-                        </div>
+                        <AdminSearchInput
+                            v-model="medicineHistorySearch"
+                            size="sm"
+                            placeholder="Filter medicine, note, date..."
+                        />
 
                         <div class="medicine-history-filters">
                             <button
@@ -2624,6 +2613,7 @@ function formatToken(sequence: number): string {
 
                             <div
                                 v-if="
+                                    entry.chiefComplaint ||
                                     entry.complaints ||
                                     entry.diagnosis ||
                                     entry.treatment ||
@@ -2631,6 +2621,10 @@ function formatToken(sequence: number): string {
                                 "
                                 class="med-history-card__notes"
                             >
+                                <p v-if="entry.chiefComplaint">
+                                    <strong>Chief Complaint:</strong>
+                                    {{ entry.chiefComplaint }}
+                                </p>
                                 <p v-if="entry.complaints">
                                     <strong>
                                         {{

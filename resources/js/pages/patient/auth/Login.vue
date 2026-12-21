@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import { ref } from 'vue';
@@ -27,7 +26,6 @@ const props = defineProps<{
 }>();
 
 const identifier = ref(props.prefillIdentifier ?? '');
-const remember = ref(false);
 </script>
 
 <template>
@@ -89,17 +87,6 @@ const remember = ref(false);
                     />
                     <InputError :message="errors.password" />
                 </div>
-
-                <div class="remember-row">
-                    <Checkbox v-model="remember" input-id="remember" binary />
-                    <input
-                        type="hidden"
-                        name="remember"
-                        :value="remember ? '1' : '0'"
-                    />
-                    <label for="remember">Keep me signed in</label>
-                </div>
-                <InputError :message="errors.remember" />
 
                 <Button
                     type="submit"
@@ -179,20 +166,6 @@ const remember = ref(false);
 .care-login__forgot-link {
     font-size: 0.95rem;
     font-weight: 700;
-}
-
-.remember-row {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    font-size: 1rem;
-    font-weight: 600;
-    color: #334155;
-}
-
-.remember-row label {
-    cursor: pointer;
-    user-select: none;
 }
 
 .care-login__legal {

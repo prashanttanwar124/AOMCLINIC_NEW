@@ -289,11 +289,10 @@ const handleTextareaUpdate = (value: string | undefined): void => {
             <Textarea
                 :id="inputId"
                 :model-value="modelValue"
-                :rows="compact ? 2 : 2"
+                :rows="compact ? 2 : 3"
                 :placeholder="placeholder"
                 :disabled="disabled"
                 :invalid="invalid"
-                auto-resize
                 fluid
                 @update:model-value="handleTextareaUpdate"
             />

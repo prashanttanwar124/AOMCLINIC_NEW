@@ -625,6 +625,7 @@ class EarningsReportService
         if ($search !== '') {
             $query->where(function ($q) use ($search): void {
                 $q->whereHas('patient', fn ($pq) => $pq->search($search))
+                    ->orWhere('chief_complaint', 'like', "%{$search}%")
                     ->orWhere('complaints', 'like', "%{$search}%")
                     ->orWhere('delivery_address', 'like', "%{$search}%")
                     ->orWhere('medication_instructions', 'like', "%{$search}%")

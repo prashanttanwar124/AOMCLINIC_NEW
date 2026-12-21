@@ -13,7 +13,7 @@ const options = [
 
 const selected = computed({
     get: () => appearance.value,
-    set: (value) => updateAppearance(value),
+    set: (value) => updateAppearance(value, { animate: true }),
 });
 </script>
 

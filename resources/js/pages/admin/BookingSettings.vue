@@ -5,8 +5,6 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Divider from 'primevue/divider';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
@@ -19,6 +17,7 @@ import {
     regenerateDeletePin,
     update as updateBookingSettings,
 } from '@/actions/App/Http/Controllers/Admin/BookingSettingController';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
@@ -1256,14 +1255,13 @@ function submitSettings(): void {
                         option-value="value"
                         class="closure-year-select"
                     />
-                    <IconField class="closure-search-field">
-                        <InputIcon class="pi pi-search" />
-                        <InputText
+                    <div class="closure-search-field">
+                        <AdminSearchInput
                             v-model="historySearch"
+                            size="sm"
                             placeholder="Search date or reason..."
-                            class="closure-search-input"
                         />
-                    </IconField>
+                    </div>
                 </div>
             </div>
 

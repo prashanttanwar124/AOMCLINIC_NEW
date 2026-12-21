@@ -21,6 +21,7 @@ import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import { dashboard } from '@/routes';
@@ -1160,26 +1161,12 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                         </div>
 
                         <div class="queue-search-row">
-                            <div class="medicine-search-input-wrap">
-                                <i
-                                    class="pi pi-search medicine-search-icon"
-                                ></i>
-                                <InputText
-                                    v-model="searchQuery"
-                                    placeholder="Search medicine, potency (200C), or size (30ml)..."
-                                    class="medicine-search-input"
-                                    @keyup.enter="handleSearch"
-                                />
-                                <button
-                                    v-if="searchQuery"
-                                    type="button"
-                                    class="search-clear-icon-btn"
-                                    title="Clear search"
-                                    @click="handleClearSearch"
-                                >
-                                    <i class="pi pi-times"></i>
-                                </button>
-                            </div>
+                            <AdminSearchInput
+                                v-model="searchQuery"
+                                placeholder="Search medicine, potency (200C), or size (30ml)..."
+                                @submit="handleSearch"
+                                @clear="handleClearSearch"
+                            />
                         </div>
 
                         <div class="catalog-select-row">
@@ -1861,13 +1848,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                                 "
                                 class="variation-filter-wrap"
                             >
-                                <i
-                                    class="pi pi-search medicine-search-icon"
-                                ></i>
-                                <InputText
+                                <AdminSearchInput
                                     v-model="variationSearchQuery"
+                                    size="sm"
                                     placeholder="Filter variations by potency (e.g. 200C) or size (e.g. 30ml)..."
-                                    class="medicine-search-input"
                                 />
                             </div>
 
@@ -2083,11 +2067,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                             </p>
                         </div>
                         <div class="config-search-wrap">
-                            <i class="pi pi-search"></i>
-                            <InputText
+                            <AdminSearchInput
                                 v-model="categorySearch"
+                                size="sm"
                                 placeholder="Filter categories..."
-                                size="small"
                             />
                         </div>
                     </div>
@@ -2265,11 +2248,10 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
                             </p>
                         </div>
                         <div class="config-search-wrap">
-                            <i class="pi pi-search"></i>
-                            <InputText
+                            <AdminSearchInput
                                 v-model="sizeSearch"
+                                size="sm"
                                 placeholder="Filter sizes..."
-                                size="small"
                             />
                         </div>
                     </div>

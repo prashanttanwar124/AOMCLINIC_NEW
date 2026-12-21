@@ -5,10 +5,10 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
-import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import type { BalanceTargetItem } from '@/components/CollectBalanceDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
@@ -1044,25 +1044,12 @@ function queueStatusSeverity(
                 <div class="filter-bar__primary-row">
                     <!-- Search Input -->
                     <div class="filter-bar__search">
-                        <i class="pi pi-search filter-bar__search-icon"></i>
-                        <InputText
+                        <AdminSearchInput
                             v-model="searchQuery"
                             placeholder="Search patient name, phone, token #, diagnosis, or complaint..."
-                            class="filter-bar__search-input"
-                            @keyup.enter="applyFilters"
+                            @submit="applyFilters"
+                            @clear="applyFilters"
                         />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            class="filter-bar__clear-input"
-                            title="Clear search"
-                            @click="
-                                searchQuery = '';
-                                applyFilters();
-                            "
-                        >
-                            <i class="pi pi-times"></i>
-                        </button>
                     </div>
 
                     <!-- Custom Date Range Pickers -->

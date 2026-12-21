@@ -17,6 +17,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -1195,24 +1196,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     </div>
 
                     <div class="queue-search-row">
-                        <div class="search-box-wrap">
-                            <i class="pi pi-search search-icon"></i>
-                            <InputText
-                                id="search-input"
-                                v-model="searchFilter"
-                                placeholder="Search patient, certificate #, or phone..."
-                                class="w-full search-input"
-                            />
-                            <button
-                                v-if="searchFilter"
-                                type="button"
-                                class="search-clear-btn"
-                                title="Clear search"
-                                @click="searchFilter = ''"
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
-                        </div>
+                        <AdminSearchInput
+                            id="search-input"
+                            v-model="searchFilter"
+                            placeholder="Search patient, certificate #, or phone..."
+                        />
                     </div>
 
                     <div class="catalog-select-row">

@@ -6,12 +6,12 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
-import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Skeleton from 'primevue/skeleton';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { computed, ref, watch } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -795,22 +795,11 @@ function confirmAndSend(): void {
                 <div class="filter-bar__primary-row">
                     <!-- Search Input -->
                     <div class="filter-bar__search">
-                        <i class="pi pi-search filter-bar__search-icon"></i>
-                        <InputText
+                        <AdminSearchInput
                             id="reminders-search"
                             v-model="searchQuery"
                             placeholder="Search patient name, ID, mobile, or follow-up date..."
-                            class="filter-bar__search-input"
                         />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            class="filter-bar__clear-input"
-                            title="Clear search"
-                            @click="searchQuery = ''"
-                        >
-                            <i class="pi pi-times"></i>
-                        </button>
                     </div>
 
                     <!-- Custom Date Range Pickers (exact Appointments.vue style) -->

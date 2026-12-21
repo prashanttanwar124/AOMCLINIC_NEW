@@ -8,6 +8,7 @@ import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { computed, ref } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { dashboard } from '@/routes';
@@ -270,21 +271,11 @@ function getPermissionSeverity(
 
             <div class="filter-bar">
                 <div class="filter-bar__search">
-                    <i class="pi pi-search filter-bar__search-icon"></i>
-                    <InputText
+                    <AdminSearchInput
                         v-model="searchQuery"
                         placeholder="Filter by role name or permission scope..."
-                        class="filter-bar__search-input"
+                        clear-label="Clear filter"
                     />
-                    <button
-                        v-if="searchQuery"
-                        type="button"
-                        class="filter-bar__clear-input"
-                        title="Clear filter"
-                        @click="searchQuery = ''"
-                    >
-                        <i class="pi pi-times"></i>
-                    </button>
                 </div>
             </div>
 

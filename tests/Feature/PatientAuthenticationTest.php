@@ -197,19 +197,69 @@ test('patients can stay signed in via remember me with email or phone and standa
     $phoneResponse->assertCookie($recallerName);
 });
 
-test('patient login without remember me does not issue a recaller cookie', function () {
-    $patient = Patient::factory()->create();
+test('patient login always issues a persistent recaller cookie even without remember field and clears it on logout', function () {
+    $patient = Patient::factory()->create([
+        'phone' => '9876543212',
+        'country_calling_code' => '91',
+        'remember_token' => null,
+    ]);
     $recallerName = Auth::guard('patient')->getRecallerName();
 
     $response = $this->post(route('patient.login.store'), [
         'email' => $patient->email,
         'password' => 'password',
-        'remember' => '0',
     ]);
 
     $response->assertSessionHasNoErrors();
     $this->assertAuthenticatedAs($patient, 'patient');
-    $response->assertCookieMissing($recallerName);
+    $response->assertCookie($recallerName);
+
+    $recallerCookie = collect($response->headers->getCookies())
+        ->first(fn (Cookie $cookie): bool => $cookie->getName() === $recallerName);
+
+    expect($recallerCookie)->not->toBeNull()
+        ->and($recallerCookie->getExpiresTime())->toBeGreaterThan(now()->addDays(300)->getTimestamp());
+
+    $plainRecaller = CookieValuePrefix::remove(Crypt::decryptString((string) $recallerCookie->getValue()));
+
+    // Simulate expired session -> patient stays signed in automatically
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('patient.dashboard'))
+        ->assertOk();
+
+    $this->assertAuthenticatedAs($patient, 'patient');
+    expect(Auth::guard('patient')->viaRemember())->toBeTrue();
+
+    // Explicit logout rotates remember_token, expires the cookie, and prevents old recaller cookie from logging back in
+    $patient->refresh();
+    $oldToken = $patient->remember_token;
+
+    $logoutResponse = $this->post(route('patient.logout'));
+    $logoutResponse->assertRedirect(route('patient.login'));
+    $logoutResponse->assertCookieExpired($recallerName);
+
+    $this->assertGuest('patient');
+    expect($patient->fresh()->remember_token)->not->toBe($oldToken);
+
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('patient.dashboard'))
+        ->assertRedirect(route('patient.login'));
+
+    // Phone login without remember parameter also sets persistent recaller cookie
+    $phoneResponse = $this->post(route('patient.login.store'), [
+        'email' => '9876543212',
+        'password' => 'password',
+    ]);
+
+    $phoneResponse->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($patient, 'patient');
+    $phoneResponse->assertCookie($recallerName);
 });
 
 test('patients can authenticate using a leading-zero phone number and legacy un-normalized rows', function () {

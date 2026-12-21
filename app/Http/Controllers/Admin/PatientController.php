@@ -276,6 +276,7 @@ class PatientController extends Controller
                 'paid_amount' => $booking->collectedAmount(),
                 'balance_due' => $booking->balanceDue(),
                 'medicines' => $booking->parsedMedicines(),
+                'chief_complaint' => $booking->chief_complaint,
                 'complaints' => $booking->complaints,
                 'days_prescription' => $booking->days_prescription ?? $booking->requested_days,
                 'address' => $booking->delivery_address,
@@ -520,6 +521,7 @@ class PatientController extends Controller
                     ? (int) $booking->days_prescription
                     : null;
                 $hasContent = ! empty($medicines)
+                    || filled($booking->chief_complaint)
                     || filled($booking->complaints)
                     || filled($booking->medication_instructions)
                     || filled($booking->staff_notes)
@@ -544,6 +546,7 @@ class PatientController extends Controller
                     'daysPrescription' => $daysPrescription,
                     'instructions' => $booking->medication_instructions,
                     'diagnosis' => null,
+                    'chiefComplaint' => $booking->chief_complaint,
                     'complaints' => $booking->complaints,
                     'treatment' => $booking->staff_notes,
                 ];

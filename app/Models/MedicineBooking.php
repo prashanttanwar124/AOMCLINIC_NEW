@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
     'delivery_address',
     'requested_days',
     'complaints',
+    'chief_complaint',
     'medicines',
     'days_prescription',
     'follow_up_date',

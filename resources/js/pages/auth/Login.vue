@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
-import { ref } from 'vue';
 import { store } from '@/actions/Laravel/Fortify/Http/Controllers/AuthenticatedSessionController';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
@@ -24,8 +22,6 @@ defineProps<{
     status?: string;
     canResetPassword: boolean;
 }>();
-
-const remember = ref(false);
 </script>
 
 <template>
@@ -77,17 +73,6 @@ const remember = ref(false);
                     <InputError :message="errors.password" />
                 </div>
 
-                <div class="remember-row">
-                    <Checkbox v-model="remember" input-id="remember" binary />
-                    <input
-                        type="hidden"
-                        name="remember"
-                        :value="remember ? '1' : '0'"
-                    />
-                    <label for="remember">Remember me</label>
-                </div>
-                <InputError :message="errors.remember" />
-
                 <Button
                     type="submit"
                     label="Log in"
@@ -113,19 +98,6 @@ const remember = ref(false);
 </template>
 
 <style scoped>
-.remember-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    font-size: 0.88rem;
-    color: var(--text-secondary-color);
-}
-
-.remember-row label {
-    cursor: pointer;
-    user-select: none;
-}
-
 .staff-login__legal {
     margin: 1rem 0 0;
     padding-top: 0.75rem;

@@ -238,7 +238,7 @@ export function useTvAnnouncer() {
 
             const spokenToken = formatSpokenToken(token);
             const utterance = new SpeechSynthesisUtterance(
-                `Token number ${spokenToken}, please proceed to the consultation room.`,
+                `Token ${spokenToken}, please proceed.`,
             );
             const preferredVoice = pickBestEnglishVoice();
 

@@ -14,6 +14,7 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import AppointmentDetailsDialog from '@/components/AppointmentDetailsDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import InputError from '@/components/InputError.vue';
@@ -914,24 +915,11 @@ function submitPatientForm(): void {
                     </div>
 
                     <div class="queue-search-row">
-                        <span class="patient-search-wrapper">
-                            <i class="pi pi-search patient-search-icon"></i>
-                            <InputText
-                                v-model="searchQuery"
-                                placeholder="Search name, dependent, phone, or ID..."
-                                class="patient-search-input"
-                                @keyup.enter="handleSearch"
-                            />
-                        </span>
-                        <Button
-                            v-if="searchQuery"
-                            type="button"
-                            icon="pi pi-times"
-                            severity="secondary"
-                            outlined
-                            size="small"
-                            aria-label="Clear search"
-                            @click="handleClearSearch"
+                        <AdminSearchInput
+                            v-model="searchQuery"
+                            placeholder="Search name, dependent, phone, or ID..."
+                            @submit="handleSearch"
+                            @clear="handleClearSearch"
                         />
                     </div>
 
@@ -2183,7 +2171,6 @@ function submitPatientForm(): void {
                             id="patient_address"
                             v-model="patientForm.address"
                             rows="2"
-                            auto-resize
                             required
                             fluid
                             placeholder="Street address, apartment, or landmark..."
@@ -2422,7 +2409,6 @@ function submitPatientForm(): void {
                         id="unlink_patient_address"
                         v-model="unlinkForm.address"
                         rows="2"
-                        auto-resize
                         required
                         fluid
                         placeholder="Street address, apartment, or landmark..."

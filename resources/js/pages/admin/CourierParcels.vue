@@ -7,7 +7,6 @@ import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import type { InputNumberInputEvent } from 'primevue/inputnumber';
-import InputText from 'primevue/inputtext';
 import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
@@ -16,6 +15,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
 import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import InputError from '@/components/InputError.vue';
@@ -921,28 +921,13 @@ function formatCurrency(amount: string | number): string {
                     </div>
 
                     <div class="queue-search-row">
-                        <div class="filter-bar__search">
-                            <i class="pi pi-search filter-bar__search-icon"></i>
-                            <InputText
-                                id="search-input"
-                                v-model="searchFilter"
-                                placeholder="Search patient name, phone, or email..."
-                                class="filter-bar__search-input"
-                                @keyup.enter="applyFilters"
-                            />
-                            <button
-                                v-if="searchFilter"
-                                type="button"
-                                class="filter-bar__clear-input"
-                                title="Clear search"
-                                @click="
-                                    searchFilter = '';
-                                    applyFilters();
-                                "
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
-                        </div>
+                        <AdminSearchInput
+                            id="search-input"
+                            v-model="searchFilter"
+                            placeholder="Search patient name, phone, or email..."
+                            @submit="applyFilters"
+                            @clear="applyFilters"
+                        />
                     </div>
 
                     <div class="catalog-select-row">
@@ -1931,7 +1916,6 @@ function formatCurrency(amount: string | number): string {
                             id="parcel-complaints"
                             v-model="form.complaints"
                             rows="2"
-                            auto-resize
                             placeholder="Write patient complaints, symptoms, or reason for medicine parcel..."
                             fluid
                         />

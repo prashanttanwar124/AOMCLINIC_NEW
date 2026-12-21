@@ -17,18 +17,6 @@ class StorePatientLoginRequest extends FormRequest
     }
 
     /**
-     * Normalize standard HTML checkbox values (e.g. "on") before boolean validation.
-     */
-    protected function prepareForValidation(): void
-    {
-        if ($this->has('remember')) {
-            $this->merge([
-                'remember' => $this->boolean('remember'),
-            ]);
-        }
-    }
-
-    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -55,7 +43,6 @@ class StorePatientLoginRequest extends FormRequest
                 },
             ],
             'password' => ['required', 'string'],
-            'remember' => ['nullable', 'boolean'],
         ];
     }
 }

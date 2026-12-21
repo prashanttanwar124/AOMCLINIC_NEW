@@ -9,6 +9,7 @@ import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
@@ -417,22 +418,12 @@ function getRoleSeverity(
             <!-- Search Bar -->
             <div class="filter-bar">
                 <div class="filter-bar__search">
-                    <i class="pi pi-search filter-bar__search-icon"></i>
-                    <InputText
+                    <AdminSearchInput
                         v-model="searchQuery"
                         placeholder="Search staff by name, email, or phone..."
-                        class="filter-bar__search-input"
-                        @keyup.enter="handleSearch"
+                        @submit="handleSearch"
+                        @clear="handleClearSearch"
                     />
-                    <button
-                        v-if="searchQuery"
-                        type="button"
-                        class="filter-bar__clear-input"
-                        title="Clear search"
-                        @click="handleClearSearch"
-                    >
-                        <i class="pi pi-times"></i>
-                    </button>
                 </div>
 
                 <div class="filter-bar__controls">

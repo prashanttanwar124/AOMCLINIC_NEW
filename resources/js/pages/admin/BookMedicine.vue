@@ -123,6 +123,7 @@ const form = useForm({
     improvement_percentage: null as number | null,
     requested_days: 15 as number | null,
     delivery_address: '',
+    chief_complaint: '',
     complaints: '',
 });
 
@@ -778,29 +779,50 @@ const submit = (): void => {
                     </div>
                 </div>
 
-                <!-- Step 4: New Complaints (Optional) -->
+                <!-- Step 4: Chief Complaint & New Complaints (Optional) -->
                 <div class="booking-step booking-step--last">
                     <div class="step-heading">
                         <span class="step-badge">4</span>
                         <div>
                             <h3 class="step-title">
-                                New Complaints
+                                Chief Complaint &amp; New Complaints
                                 <span class="optional-tag">Optional</span>
                             </h3>
                             <p class="step-sub">
-                                Tap symptom groups or enter any new symptoms
-                                (leave blank for standard repeat medicine)
+                                Record the chief complaint or tap symptom groups
+                                for any new symptoms (leave blank for standard
+                                repeat medicine)
                             </p>
                         </div>
                     </div>
 
-                    <QuickVisitReasons
-                        v-model="form.complaints"
-                        variant="admin"
-                        :invalid="!!form.errors.complaints"
-                        placeholder="Add new complaints or leave blank for repeat ongoing medicine..."
-                    />
-                    <InputError :message="form.errors.complaints" />
+                    <div class="field">
+                        <label for="bm_chief_complaint" class="field-label">
+                            Chief Complaint
+                        </label>
+                        <Textarea
+                            id="bm_chief_complaint"
+                            v-model="form.chief_complaint"
+                            rows="3"
+                            fluid
+                            :invalid="!!form.errors.chief_complaint"
+                            placeholder="Enter chief complaint..."
+                        />
+                        <InputError :message="form.errors.chief_complaint" />
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label">
+                            New Complaints / Quick Symptoms
+                        </label>
+                        <QuickVisitReasons
+                            v-model="form.complaints"
+                            variant="admin"
+                            :invalid="!!form.errors.complaints"
+                            placeholder="Add new complaints or leave blank for repeat ongoing medicine..."
+                        />
+                        <InputError :message="form.errors.complaints" />
+                    </div>
                 </div>
             </section>
 
@@ -906,6 +928,21 @@ const submit = (): void => {
                                 class="ticket-detail-row__value ticket-detail-row__note"
                             >
                                 {{ form.delivery_address.trim() }}
+                            </strong>
+                        </div>
+
+                        <div
+                            v-if="form.chief_complaint.trim()"
+                            class="ticket-detail-row ticket-detail-row--note"
+                        >
+                            <span class="ticket-detail-row__label">
+                                <i class="pi pi-info-circle"></i> Chief
+                                Complaint
+                            </span>
+                            <strong
+                                class="ticket-detail-row__value ticket-detail-row__note"
+                            >
+                                {{ form.chief_complaint.trim() }}
                             </strong>
                         </div>
 

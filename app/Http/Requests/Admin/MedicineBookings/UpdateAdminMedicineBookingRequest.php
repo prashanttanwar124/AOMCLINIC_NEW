@@ -25,6 +25,12 @@ class UpdateAdminMedicineBookingRequest extends FormRequest
             'delivery_address' => $this->filled('delivery_address') ? trim((string) $this->input('delivery_address')) : null,
         ];
 
+        if ($this->has('chief_complaint')) {
+            $merged['chief_complaint'] = $this->filled('chief_complaint')
+                ? trim((string) $this->input('chief_complaint'))
+                : null;
+        }
+
         if ($this->has('amount')) {
             $merged['amount'] = $this->filled('amount') ? $this->input('amount') : null;
         }
@@ -80,6 +86,7 @@ class UpdateAdminMedicineBookingRequest extends FormRequest
             'days_prescription' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'follow_up_date' => ['nullable', 'date'],
             'follow_up_reminder_blocked' => ['sometimes', 'boolean'],
+            'chief_complaint' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'medication_instructions' => ['nullable', 'string', 'max:2000'],
             'staff_notes' => ['nullable', 'string', 'max:1000'],
             'delivery_address' => ['nullable', 'string', 'max:1000'],

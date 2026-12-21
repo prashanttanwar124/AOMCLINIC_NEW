@@ -6,11 +6,11 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
-import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { booking, dashboard } from '@/routes';
@@ -826,25 +826,12 @@ const activePagination = computed(() =>
             <div class="filter-bar">
                 <div class="filter-bar__primary-row">
                     <div class="filter-bar__search">
-                        <i class="pi pi-search filter-bar__search-icon"></i>
-                        <InputText
+                        <AdminSearchInput
                             v-model="searchQuery"
                             placeholder="Search patient name, phone, token #, or booking message..."
-                            class="filter-bar__search-input"
-                            @keyup.enter="applyFilters"
+                            @submit="applyFilters"
+                            @clear="applyFilters"
                         />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            class="filter-bar__clear-input"
-                            title="Clear search"
-                            @click="
-                                searchQuery = '';
-                                applyFilters();
-                            "
-                        >
-                            <i class="pi pi-times"></i>
-                        </button>
                     </div>
 
                     <div

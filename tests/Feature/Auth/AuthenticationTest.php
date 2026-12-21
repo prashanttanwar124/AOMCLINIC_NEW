@@ -132,16 +132,58 @@ test('staff login with remember me sets persistent recaller cookie and restores 
         ->assertRedirect(route('dashboard'));
 });
 
-test('staff login without remember me does not issue a recaller cookie', function () {
-    $user = User::factory()->create();
+test('staff login always issues a persistent recaller cookie even without remember field and clears it on logout', function () {
+    Permission::findOrCreate('access admin panel', 'web');
+
+    $user = User::factory()->create([
+        'remember_token' => null,
+    ]);
+    $user->givePermissionTo('access admin panel');
+
     $recallerName = Auth::guard('web')->getRecallerName();
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
         'password' => 'password',
-        'remember' => '0',
     ]);
 
     $this->assertAuthenticatedAs($user, 'web');
-    $response->assertCookieMissing($recallerName);
+    $response->assertCookie($recallerName);
+
+    $recallerCookie = collect($response->headers->getCookies())
+        ->first(fn (Cookie $cookie): bool => $cookie->getName() === $recallerName);
+
+    expect($recallerCookie)->not->toBeNull()
+        ->and($recallerCookie->getExpiresTime())->toBeGreaterThan(now()->addDays(300)->getTimestamp());
+
+    $plainRecaller = CookieValuePrefix::remove(Crypt::decryptString((string) $recallerCookie->getValue()));
+
+    // Simulate expired session -> user stays authenticated via persistent recaller cookie
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('dashboard'))
+        ->assertOk();
+
+    $this->assertAuthenticatedAs($user, 'web');
+    expect(Auth::guard('web')->viaRemember())->toBeTrue();
+
+    // Explicit logout rotates remember_token, expires the cookie, and invalidates the old recaller cookie
+    $user->refresh();
+    $oldToken = $user->remember_token;
+
+    $logoutResponse = $this->post(route('logout'));
+    $logoutResponse->assertRedirect(route('home'));
+    $logoutResponse->assertCookieExpired($recallerName);
+
+    $this->assertGuest('web');
+    expect($user->fresh()->remember_token)->not->toBe($oldToken);
+
+    Auth::forgetGuards();
+    $this->flushSession();
+
+    $this->withCookie($recallerName, $plainRecaller)
+        ->get(route('dashboard'))
+        ->assertRedirect(route('login'));
 });

@@ -236,7 +236,9 @@ onBeforeUnmount(() => {
 });
 
 function toggleTheme(): void {
-    updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark');
+    updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark', {
+        animate: true,
+    });
 }
 
 function toggleQuickMenu(event: Event): void {
@@ -724,12 +726,20 @@ const closeMobileMenu = (): void => {
                     "
                     @click="toggleTheme"
                 >
-                    <Sun
-                        v-if="resolvedAppearance === 'dark'"
-                        :size="17"
-                        :stroke-width="1.65"
-                    />
-                    <Moon v-else :size="17" :stroke-width="1.65" />
+                    <Transition name="admin-theme-icon" mode="out-in">
+                        <Sun
+                            v-if="resolvedAppearance === 'dark'"
+                            key="sun"
+                            :size="17"
+                            :stroke-width="1.65"
+                        />
+                        <Moon
+                            v-else
+                            key="moon"
+                            :size="17"
+                            :stroke-width="1.65"
+                        />
+                    </Transition>
                 </button>
 
                 <span
@@ -948,12 +958,20 @@ const closeMobileMenu = (): void => {
                         "
                         @click="toggleTheme"
                     >
-                        <Sun
-                            v-if="resolvedAppearance === 'dark'"
-                            :size="17"
-                            :stroke-width="1.65"
-                        />
-                        <Moon v-else :size="17" :stroke-width="1.65" />
+                        <Transition name="admin-theme-icon" mode="out-in">
+                            <Sun
+                                v-if="resolvedAppearance === 'dark'"
+                                key="drawer-sun"
+                                :size="17"
+                                :stroke-width="1.65"
+                            />
+                            <Moon
+                                v-else
+                                key="drawer-moon"
+                                :size="17"
+                                :stroke-width="1.65"
+                            />
+                        </Transition>
                     </button>
 
                     <button
@@ -1227,6 +1245,27 @@ const closeMobileMenu = (): void => {
 }
 
 /* Primary + Quick Action Button */
+.admin-header-theme-btn:active {
+    transform: scale(0.92);
+}
+
+.admin-theme-icon-enter-active,
+.admin-theme-icon-leave-active {
+    transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.18s ease;
+}
+
+.admin-theme-icon-enter-from {
+    opacity: 0;
+    transform: rotate(-75deg) scale(0.55);
+}
+
+.admin-theme-icon-leave-to {
+    opacity: 0;
+    transform: rotate(75deg) scale(0.55);
+}
+
 .admin-header-quick-btn {
     height: 2.25rem;
     padding: 0 0.78rem 0 0.68rem;
@@ -1686,7 +1725,28 @@ const closeMobileMenu = (): void => {
         display: none;
     }
 
-    .admin-header-quick-btn {
+    .admin-header-theme-btn:active {
+    transform: scale(0.92);
+}
+
+.admin-theme-icon-enter-active,
+.admin-theme-icon-leave-active {
+    transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.18s ease;
+}
+
+.admin-theme-icon-enter-from {
+    opacity: 0;
+    transform: rotate(-75deg) scale(0.55);
+}
+
+.admin-theme-icon-leave-to {
+    opacity: 0;
+    transform: rotate(75deg) scale(0.55);
+}
+
+.admin-header-quick-btn {
         width: 2.25rem;
         padding: 0;
         justify-content: center;

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { computed, ref } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import type {
     AppointmentCard,
     DeskSession,
@@ -340,22 +340,11 @@ function handleAppointmentDeleted(): void {
                         </div>
 
                         <div class="desk-search">
-                            <i class="pi pi-search"></i>
-                            <InputText
+                            <AdminSearchInput
                                 v-model="searchQuery"
+                                size="sm"
                                 placeholder="Search name, token, phone..."
-                                size="small"
-                                class="desk-search__input"
                             />
-                            <button
-                                v-if="searchQuery"
-                                type="button"
-                                class="desk-search__clear"
-                                aria-label="Clear search"
-                                @click="searchQuery = ''"
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
                         </div>
                     </header>
 

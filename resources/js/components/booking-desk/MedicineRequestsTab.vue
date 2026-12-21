@@ -2,10 +2,10 @@
 import { router } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import InputText from 'primevue/inputtext';
 import Skeleton from 'primevue/skeleton';
 import Tag from 'primevue/tag';
 import { computed, ref } from 'vue';
+import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import type { DeskMedicineBooking } from '@/components/booking-desk/types';
 import { getImprovementMeta } from '@/lib/improvement';
 import { destroy as destroyMedicineBookingRoute } from '@/routes/admin/medicine-bookings';
@@ -57,6 +57,7 @@ function matchesSearch(item: DeskMedicineBooking): boolean {
         item.parentName ?? '',
         item.phone ?? '',
         item.city ?? '',
+        item.chiefComplaint ?? '',
         item.complaints ?? '',
         item.deliveryAddress ?? '',
         item.fulfillmentLabel,
@@ -298,10 +299,23 @@ function confirmDelete(): void {
                             <p class="mb-spotlight__reason">
                                 <i class="pi pi-comment"></i>
                                 <span>
-                                    {{
-                                        spotlightBooking.complaints ||
-                                        'No new complaints — repeat ongoing medicine'
-                                    }}
+                                    <template
+                                        v-if="spotlightBooking.chiefComplaint"
+                                    >
+                                        <strong>Chief Complaint:</strong>
+                                        {{ spotlightBooking.chiefComplaint }}
+                                        <template
+                                            v-if="spotlightBooking.complaints"
+                                        >
+                                            · {{ spotlightBooking.complaints }}
+                                        </template>
+                                    </template>
+                                    <template v-else>
+                                        {{
+                                            spotlightBooking.complaints ||
+                                            'No new complaints — repeat ongoing medicine'
+                                        }}
+                                    </template>
                                 </span>
                             </p>
 
@@ -353,22 +367,11 @@ function confirmDelete(): void {
                         </div>
 
                         <div class="mb-search">
-                            <i class="pi pi-search"></i>
-                            <InputText
+                            <AdminSearchInput
                                 v-model="searchQuery"
+                                size="sm"
                                 placeholder="Search name, phone, city, #ID..."
-                                size="small"
-                                class="mb-search__input"
                             />
-                            <button
-                                v-if="searchQuery"
-                                type="button"
-                                class="mb-search__clear"
-                                aria-label="Clear search"
-                                @click="searchQuery = ''"
-                            >
-                                <i class="pi pi-times"></i>
-                            </button>
                         </div>
                     </header>
 
@@ -469,6 +472,7 @@ function confirmDelete(): void {
 
                                 <p class="mb-queue-row__reason">
                                     {{
+                                        item.chiefComplaint ||
                                         item.complaints ||
                                         'Repeat ongoing medicine'
                                     }}
@@ -622,6 +626,13 @@ function confirmDelete(): void {
                                     </template>
                                     {{ item.waitingLabel }}
                                 </span>
+                            </p>
+
+                            <p
+                                v-if="item.chiefComplaint"
+                                class="mb-queue-row__reason"
+                            >
+                                {{ item.chiefComplaint }}
                             </p>
 
                             <p
