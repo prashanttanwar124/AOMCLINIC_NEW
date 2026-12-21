@@ -568,9 +568,6 @@ const VITAL_KEYS = [
     'blood_pressure',
     'pulse_rate',
     'spo2',
-    'medical_history',
-    'medical_history_other',
-    'notes',
 ] as const;
 
 type VitalKey = (typeof VITAL_KEYS)[number];
@@ -587,11 +584,6 @@ function extractVitals(
         blood_pressure: source?.blood_pressure ?? '',
         pulse_rate: source?.pulse_rate ?? '',
         spo2: source?.spo2 ?? '',
-        medical_history: Array.isArray(source?.medical_history)
-            ? [...source.medical_history]
-            : [],
-        medical_history_other: source?.medical_history_other ?? '',
-        notes: source?.notes ?? '',
     };
 }
 
@@ -903,24 +895,6 @@ const currentAppointmentVitalsSummary = computed<string[]>(() => {
 
     if (current.spo2) {
         parts.push(`SpO2: ${current.spo2}`);
-    }
-
-    if (
-        Array.isArray(current.medical_history) &&
-        current.medical_history.length > 0
-    ) {
-        const historyList = current.medical_history
-            .map((item) =>
-                item === 'Others' && current.medical_history_other
-                    ? `Others (${current.medical_history_other})`
-                    : item,
-            )
-            .join(', ');
-        parts.push(`History: ${historyList}`);
-    }
-
-    if (current.notes) {
-        parts.push(`Notes: ${current.notes}`);
     }
 
     return parts;
@@ -2025,8 +1999,10 @@ function formatToken(sequence: number): string {
                                         <i class="pi pi-info-circle"></i>
                                         Viewing past visit ({{
                                             activeHistoryAppointment?.appointmentDateLabel
-                                        }}) vitals (read-only) — Today's vitals
-                                        will be saved.
+                                        }}) vitals — Temp, Weight, BP, Pulse
+                                        &amp; SpO2 are read-only (today's
+                                        readings will be kept); Medical History
+                                        &amp; Notes can be edited.
                                     </div>
                                     <button
                                         v-if="props.appointment"
