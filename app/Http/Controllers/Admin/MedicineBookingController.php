@@ -78,7 +78,7 @@ class MedicineBookingController extends Controller
                 'patient_id' => $patient->id,
                 'booked_by_user_id' => $staff->id,
                 'fulfillment_type' => $validated['fulfillment_type'],
-                'improvement_percentage' => $validated['improvement_percentage'] ?? null,
+                'improvement_percentage' => $validated['improvement_percentage'],
                 'status' => MedicineBooking::STATUS_PENDING,
                 'delivery_address' => $validated['fulfillment_type'] === MedicineBooking::FULFILLMENT_COURIER
                     ? ($deliveryAddress ?: null)

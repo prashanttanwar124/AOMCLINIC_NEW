@@ -410,6 +410,7 @@ test('medicine history endpoint returns all appointments and courier parcels chr
         ->patchJson(route('booking.update', $todayAppointment), [
             'chief_complaint' => 'Follow up pain',
             'present_complaint' => 'Mild stiffness',
+            'treatment' => 'Extremities - stiffness morning',
             'medication_instructions' => '4 pills twice daily',
             'amount' => '500',
             'days_prescription' => 30,

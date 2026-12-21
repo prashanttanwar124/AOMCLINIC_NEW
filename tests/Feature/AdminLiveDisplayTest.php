@@ -16,9 +16,27 @@ test('guests are redirected to admin login when opening live TV display', functi
 test('patients cannot access the admin live TV display route', function () {
     $patient = Patient::factory()->create();
 
-    $this->actingAs($patient, 'patient')
-        ->get(route('admin.live-display'))
-        ->assertForbidden();
+    $response = $this->actingAs($patient, 'patient')
+        ->get(route('admin.live-display'));
+
+    $response->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Error')
+            ->where('status', 403)
+            ->where('isPatientSignedIn', true)
+        );
+
+    // Even when default guard remains 'web' (real browser with only patient session cookie), patient is blocked with 403 and NOT redirected to staff login
+    auth()->shouldUse('web');
+    auth('patient')->login($patient);
+
+    $this->get(route('admin.live-display'))
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Error')
+            ->where('status', 403)
+            ->where('isPatientSignedIn', true)
+        );
 });
 
 test('authenticated users without access admin panel permission are forbidden from live TV display', function () {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
+use App\Models\User;
 use App\Services\LiveQueueSnapshotService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,6 +22,9 @@ class LiveDisplayController extends Controller
      */
     public function __invoke(Request $request): Response
     {
+        $staff = $request->user('web');
+        abort_unless($staff instanceof User && $staff->can('access admin panel'), 403);
+
         $snapshot = $this->liveQueueSnapshotService->getPublicSnapshot();
         $clinic = ClinicSetting::current();
 

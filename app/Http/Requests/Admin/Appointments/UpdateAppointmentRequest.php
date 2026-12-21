@@ -106,17 +106,33 @@ class UpdateAppointmentRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             'chief_complaint' => ['required', 'string', 'max:5000'],
             'present_complaint' => ['required', 'string', 'max:5000'],
+            'treatment' => ['required', 'string', 'max:5000'],
             'medication_instructions' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
         ];
 
         foreach (self::EDITABLE_FIELDS as $field) {
-            if (! in_array($field, ['chief_complaint', 'present_complaint', 'medication_instructions', 'amount'], true)) {
+            if (! in_array($field, ['chief_complaint', 'present_complaint', 'treatment', 'medication_instructions', 'amount'], true)) {
                 $maxRule = in_array($field, self::LONG_TEXT_FIELDS, true) ? 'max:5000' : 'max:255';
                 $rules[$field] = ['nullable', 'string', $maxRule];
             }
         }
 
         return $rules;
+    }
+
+    /**
+     * Custom attribute names for clear clinical validation messages.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'chief_complaint' => 'chief complaint',
+            'present_complaint' => 'presenting complaint',
+            'treatment' => 'rubric chart data',
+            'medication_instructions' => 'medication instructions',
+        ];
     }
 }

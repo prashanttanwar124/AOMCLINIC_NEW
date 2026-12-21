@@ -563,6 +563,7 @@ test('authorized staff can block and unblock appointment and medicine booking re
         ->patchJson(route('booking.update', $appointment), [
             'chief_complaint' => 'Headache',
             'present_complaint' => 'Migraine since 2 days',
+            'treatment' => 'Head - pain frontal',
             'medication_instructions' => '4 pills twice daily',
             'amount' => 300,
             'days_prescription' => 15,
@@ -581,6 +582,7 @@ test('authorized staff can block and unblock appointment and medicine booking re
         ->patchJson(route('booking.update', $sentAppointment), [
             'chief_complaint' => 'Headache',
             'present_complaint' => 'Recovered',
+            'treatment' => 'Generalities - convalescence',
             'medication_instructions' => 'Stop medicines',
             'amount' => 0,
             'days_prescription' => 0,

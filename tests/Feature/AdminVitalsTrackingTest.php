@@ -155,6 +155,7 @@ test('doctors can update patient vitals from the booking desk', function () {
     $updatePayload = [
         'chief_complaint' => 'Headache',
         'present_complaint' => 'Fever',
+        'treatment' => 'Fever - chilliness with headache',
         'medication_instructions' => 'Take paracetamol',
         'medicines' => [
             ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],

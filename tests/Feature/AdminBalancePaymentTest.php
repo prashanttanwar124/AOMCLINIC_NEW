@@ -655,6 +655,7 @@ test('receipts expose paid amount and balance due and upward fee edits reconcile
             'amount' => '600',
             'chief_complaint' => 'Headache',
             'present_complaint' => 'Migraine episodes',
+            'treatment' => 'Head - pain pulsating',
             'medication_instructions' => 'Take 4 pills thrice daily',
             'medicines' => [['id' => '1', 'label' => 'Belladonna 200C']],
         ])

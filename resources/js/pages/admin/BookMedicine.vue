@@ -243,9 +243,19 @@ const onPatientCreated = (patient: QuickCreatedPatient): void => {
     form.delivery_address = patient.delivery_address || patient.address || '';
 };
 
+watch(
+    () => form.improvement_percentage,
+    (val) => {
+        if (val !== null) {
+            form.clearErrors('improvement_percentage');
+        }
+    },
+);
+
 const canSubmit = computed(
     () =>
         Boolean(form.patient_id) &&
+        form.improvement_percentage !== null &&
         !selectedPatientActiveMedicine.value &&
         (form.fulfillment_type !== 'courier' ||
             form.delivery_address.trim().length > 0),
@@ -718,9 +728,11 @@ const submit = (): void => {
                     <ImprovementBar
                         v-model="form.improvement_percentage"
                         variant="admin"
-                        label="Repeat Ongoing Medicine — Feeling Better (%)"
-                        subtitle="Optional — slide or tap how much improvement the patient reports"
+                        label="Patient Relief Percentage (%)"
+                        subtitle="Required — slide or tap how much relief the patient reports"
                         input-id="admin_book_medicine_improvement"
+                        required
+                        :invalid="Boolean(form.errors.improvement_percentage)"
                     />
                     <InputError :message="form.errors.improvement_percentage" />
 
@@ -895,22 +907,28 @@ const submit = (): void => {
                             </strong>
                         </div>
 
-                        <div
-                            v-if="
-                                form.improvement_percentage !== null &&
-                                improvementMeta
-                            "
-                            class="ticket-detail-row"
-                        >
+                        <div class="ticket-detail-row">
                             <span class="ticket-detail-row__label">
-                                <i class="pi pi-chart-line"></i> Feeling Better
+                                <i class="pi pi-chart-line"></i> Patient
+                                Relief
                             </span>
                             <strong
+                                v-if="
+                                    form.improvement_percentage !== null &&
+                                    improvementMeta
+                                "
                                 class="ticket-detail-row__value"
                                 :style="{ color: improvementMeta.text }"
                             >
                                 {{ form.improvement_percentage }}% ·
                                 {{ improvementMeta.label }}
+                            </strong>
+                            <strong
+                                v-else
+                                class="ticket-detail-row__value"
+                                style="color: var(--p-amber-600)"
+                            >
+                                Select % (Required)
                             </strong>
                         </div>
 

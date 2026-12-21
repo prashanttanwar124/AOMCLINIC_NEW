@@ -149,6 +149,7 @@ test('admin can save edited clinical details without completing', function () {
     $response = $this->actingAs($user)->patch(route('booking.update', $appointment), [
         'chief_complaint' => 'Severe migraine since Monday',
         'present_complaint' => 'Throbbing pain',
+        'treatment' => 'Mind - anxiety; Head - pain temples',
         'medication_instructions' => 'Take twice daily',
         'medicines' => [
             ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],
@@ -264,6 +265,7 @@ test('admin can save edited clinical details with medicines array', function () 
     $response = $this->actingAs($user)->patch(route('booking.update', $appointment), [
         'chief_complaint' => 'Severe migraine since Monday',
         'present_complaint' => 'Throbbing pain',
+        'treatment' => 'Head - pain migraine right side',
         'medication_instructions' => 'Take twice daily',
         'diagnosis' => 'Tension headache',
         'days_prescription' => 7,
@@ -295,6 +297,7 @@ test('validation fails when required fields are missing on update', function () 
     $response->assertSessionHasErrors([
         'chief_complaint',
         'present_complaint',
+        'treatment',
         'medication_instructions',
         'medicines',
         'amount',
@@ -314,10 +317,12 @@ test('validation fails when required fields are missing on update via json reque
         ->assertJsonValidationErrors([
             'chief_complaint',
             'present_complaint',
+            'treatment',
             'medication_instructions',
             'medicines',
             'amount',
-        ]);
+        ])
+        ->assertJsonPath('errors.treatment.0', 'The rubric chart data field is required.');
 });
 
 test('booking desk marks first-time patients as new and returning patients as not new', function () {
@@ -551,6 +556,7 @@ test('partial vitals update preserves omitted nurse-recorded vitals and coalesce
         ->patch(route('booking.update', $appointment), [
             'chief_complaint' => 'Persistent cough',
             'present_complaint' => 'Dry cough at night',
+            'treatment' => 'Cough - dry - night',
             'medication_instructions' => 'Take 4 pills twice daily',
             'medicines' => [
                 ['id' => '1473 | 5 | 3', 'label' => 'SL FOR 15 DAYS | 0'],
@@ -613,6 +619,7 @@ test('updating medicines on an already dispensed appointment reconciles medicine
         ->patch(route('booking.update', $appointment), [
             'chief_complaint' => 'Fever',
             'present_complaint' => 'High fever',
+            'treatment' => 'Fever - intense heat',
             'medication_instructions' => 'Take 4 pills thrice daily',
             'medicines' => [
                 ['id' => $idB, 'label' => 'BELLADONNA | 30C | 2 dram', 'quantity' => 3],
@@ -630,6 +637,7 @@ test('updating medicines on an already dispensed appointment reconciles medicine
         ->patch(route('booking.update', $appointment), [
             'chief_complaint' => 'Fever',
             'present_complaint' => 'High fever',
+            'treatment' => 'Fever - intense heat',
             'medication_instructions' => 'Take 4 pills thrice daily',
             'medicines' => [
                 ['id' => $idB, 'label' => 'BELLADONNA | 30C | 2 dram', 'quantity' => 50],
@@ -654,6 +662,7 @@ test('appointment update enforces 255 char max on varchar columns while allowing
         ->patchJson(route('booking.update', $appointment), [
             'chief_complaint' => str_repeat('a', 400),
             'present_complaint' => str_repeat('b', 400),
+            'treatment' => str_repeat('t', 400),
             'medication_instructions' => str_repeat('c', 260),
             'past_history' => str_repeat('d', 260),
             'medicines' => [
@@ -663,7 +672,7 @@ test('appointment update enforces 255 char max on varchar columns while allowing
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['medication_instructions', 'past_history'])
-        ->assertJsonMissingValidationErrors(['chief_complaint', 'present_complaint']);
+        ->assertJsonMissingValidationErrors(['chief_complaint', 'present_complaint', 'treatment']);
 
     // User without manage patients permission is forbidden
     $noManagePatients = User::factory()->withoutRoles()->create();

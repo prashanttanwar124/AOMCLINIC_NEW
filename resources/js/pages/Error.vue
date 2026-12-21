@@ -79,6 +79,23 @@ const safeDisplayPath = computed<string | null>(() => {
     return raw.length > 48 ? `${raw.slice(0, 45)}...` : raw;
 });
 
+const isForbidden = computed(() => props.status === 403);
+const errorHeading = computed(() =>
+    isForbidden.value
+        ? 'This screen is for clinic staff only'
+        : "We couldn't find that page",
+);
+const errorDescription = computed(() =>
+    isForbidden.value
+        ? 'This display is restricted to clinic staff. Return to your Care Space to check your live queue position, appointments, and medicines.'
+        : 'The link you opened may have moved, expired, or been entered incorrectly. Sign in to Care Space to manage appointments, live tokens, and medicines.',
+);
+const pageTitle = computed(() =>
+    isForbidden.value
+        ? `${props.status} · Access Restricted`
+        : `${props.status} · Page Not Found`,
+);
+
 function detectLogoAspect(img: HTMLImageElement | null): void {
     if (!img || !img.naturalHeight) {
         return;
@@ -113,7 +130,7 @@ watch(clinicLogoUrl, () => {
 
 <template>
     <div class="error-page">
-        <Head :title="`${status} · Page Not Found`" />
+        <Head :title="pageTitle" />
 
         <div class="error-ambient error-ambient--top" aria-hidden="true" />
         <div class="error-ambient error-ambient--bottom" aria-hidden="true" />
@@ -169,13 +186,11 @@ watch(clinicLogoUrl, () => {
                     </div>
 
                     <h1 id="error-heading" class="error-title">
-                        We couldn't find that page
+                        {{ errorHeading }}
                     </h1>
 
                     <p class="error-description">
-                        The link you opened may have moved, expired, or been
-                        entered incorrectly. Sign in to Care Space to manage
-                        appointments, live tokens, and medicines.
+                        {{ errorDescription }}
                     </p>
 
                     <div

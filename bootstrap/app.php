@@ -57,12 +57,30 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            $statusCode = $response->getStatusCode();
+
             if (
-                $response->getStatusCode() !== 404
+                ! in_array($statusCode, [403, 404], true)
                 || ! in_array($request->method(), ['GET', 'HEAD'], true)
                 || $request->expectsJson()
                 || $request->is('api/*')
             ) {
+                return $response;
+            }
+
+            $isPatientSignedIn = false;
+            $isStaffSignedIn = false;
+
+            if ($request->hasSession()) {
+                try {
+                    $isPatientSignedIn = Auth::guard('patient')->check();
+                    $isStaffSignedIn = Auth::guard('web')->check();
+                } catch (Throwable) {
+                    // Ignore guard resolution failures on error responses
+                }
+            }
+
+            if ($statusCode === 403 && (! $isPatientSignedIn || $isStaffSignedIn)) {
                 return $response;
             }
 
@@ -73,18 +91,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             $clinicName = trim((string) ($clinicSetting->clinic_name ?? '')) ?: (string) config('app.name', 'ClinicConnect');
-            $isPatientSignedIn = false;
-
-            if ($request->hasSession()) {
-                try {
-                    $isPatientSignedIn = Auth::guard('patient')->check();
-                } catch (Throwable) {
-                    // Ignore guard resolution failures on error responses
-                }
-            }
 
             return Inertia::render('Error', [
-                'status' => 404,
+                'status' => $statusCode,
                 'name' => $clinicName,
                 'clinic' => [
                     'name' => $clinicName,
@@ -95,6 +104,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 ],
                 'requestedPath' => '/'.ltrim($request->path(), '/'),
                 'isPatientSignedIn' => $isPatientSignedIn,
-            ])->toResponse($request)->setStatusCode(404);
+            ])->toResponse($request)->setStatusCode($statusCode);
         });
     })->create();

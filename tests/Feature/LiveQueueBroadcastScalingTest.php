@@ -130,6 +130,7 @@ test('non-queue saves broadcast affectsPublicQueue=false with null snapshot whil
         ->patchJson(route('booking.update', $firstApt), [
             'chief_complaint' => 'Updated draft clinical notes',
             'present_complaint' => 'Updated draft clinical notes',
+            'treatment' => 'Draft rubric entry',
             'medication_instructions' => 'BD for 4 days',
             'amount' => '300',
             'medicines' => [
@@ -152,6 +153,7 @@ test('non-queue saves broadcast affectsPublicQueue=false with null snapshot whil
         ->patchJson(route('booking.update', $firstApt), [
             'chief_complaint' => 'Finalized visit',
             'present_complaint' => 'Finalized visit',
+            'treatment' => 'Finalized rubric entry',
             'medication_instructions' => 'BD for 4 days',
             'amount' => '300',
             'medicines' => [

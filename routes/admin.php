@@ -23,11 +23,15 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\StaffTodoController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VitalsTrackingController;
+use App\Http\Middleware\EnsureStaffOnlyForLiveDisplay;
 use Illuminate\Support\Facades\Route;
+
+Route::get('live-display', LiveDisplayController::class)
+    ->middleware([EnsureStaffOnlyForLiveDisplay::class])
+    ->name('admin.live-display');
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
-    Route::get('live-display', LiveDisplayController::class)->name('admin.live-display');
     Route::get('dashboard/broadcast-status', [DashboardController::class, 'broadcastStatus'])->name('admin.dashboard.broadcast-status');
     Route::post('dashboard/todos', [StaffTodoController::class, 'store'])->name('admin.dashboard.todos.store');
     Route::patch('dashboard/todos/{staffTodo}', [StaffTodoController::class, 'update'])->name('admin.dashboard.todos.update');

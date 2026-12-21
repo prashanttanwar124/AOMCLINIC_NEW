@@ -562,6 +562,15 @@ const toast = useToast();
 
 const EDITABLE_KEYS = Object.keys(emptyEditable()) as EditableKey[];
 
+const REQUIRED_FIELD_KEYS = new Set<EditableKey>([
+    'chief_complaint',
+    'present_complaint',
+    'medicines',
+    'medication_instructions',
+    'amount',
+    'treatment',
+]);
+
 const VITAL_KEYS = [
     'temperature',
     'weight',
@@ -2050,6 +2059,16 @@ function formatToken(sequence: number): string {
                                     <div class="booking-field__label-row">
                                         <label :for="`field-${field.key}`">
                                             {{ field.label }}
+                                            <span
+                                                v-if="
+                                                    REQUIRED_FIELD_KEYS.has(
+                                                        field.key,
+                                                    )
+                                                "
+                                                class="booking-field__required"
+                                                aria-hidden="true"
+                                                >*</span
+                                            >
                                         </label>
                                         <div
                                             v-if="
@@ -3361,6 +3380,12 @@ function formatToken(sequence: number): string {
 
 .booking-field--error label {
     color: var(--p-red-600);
+}
+
+.booking-field__required {
+    color: var(--p-red-500);
+    font-weight: 800;
+    margin-left: 0.18rem;
 }
 
 .booking-form-grid {

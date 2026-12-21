@@ -15,13 +15,16 @@ class StoreAdminMedicineBookingRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        $improvementInput = $this->input('improvement_percentage');
+        $improvementPercentage = ($improvementInput !== null && $improvementInput !== '')
+            ? (is_numeric($improvementInput) ? (int) $improvementInput : $improvementInput)
+            : null;
+
         $this->merge([
             'fulfillment_type' => $this->filled('fulfillment_type')
                 ? strtolower(trim((string) $this->input('fulfillment_type')))
                 : MedicineBooking::FULFILLMENT_PICKUP,
-            'improvement_percentage' => $this->filled('improvement_percentage')
-                ? (int) $this->input('improvement_percentage')
-                : null,
+            'improvement_percentage' => $improvementPercentage,
             'requested_days' => $this->filled('requested_days')
                 ? (int) $this->input('requested_days')
                 : null,
@@ -58,7 +61,7 @@ class StoreAdminMedicineBookingRequest extends FormRequest
                 MedicineBooking::FULFILLMENT_PICKUP,
                 MedicineBooking::FULFILLMENT_COURIER,
             ])],
-            'improvement_percentage' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'improvement_percentage' => ['required', 'integer', 'min:0', 'max:100'],
             'requested_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'delivery_address' => [
                 Rule::requiredIf(fn (): bool => $this->input('fulfillment_type') === MedicineBooking::FULFILLMENT_COURIER),
@@ -80,6 +83,9 @@ class StoreAdminMedicineBookingRequest extends FormRequest
     {
         return [
             'patient_id.required' => 'Please select a patient.',
+            'improvement_percentage.required' => 'Please select the patient relief percentage.',
+            'improvement_percentage.min' => 'Patient relief percentage must be between 0% and 100%.',
+            'improvement_percentage.max' => 'Patient relief percentage must be between 0% and 100%.',
             'delivery_address.required' => 'Please enter a delivery address for courier delivery.',
         ];
     }

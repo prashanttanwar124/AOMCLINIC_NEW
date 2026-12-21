@@ -612,7 +612,7 @@ test('admin book medicine page loads and stores clinic pickup or courier request
             ->has('today')
         );
 
-    // Courier request requires delivery address
+    // Courier request requires delivery address and patient relief percentage
     $this->actingAs($staff)
         ->post(route('admin.medicine-bookings.book.store'), [
             'patient_id' => $patient->id,
@@ -620,7 +620,17 @@ test('admin book medicine page loads and stores clinic pickup or courier request
             'requested_days' => 15,
             'delivery_address' => '',
         ])
-        ->assertSessionHasErrors('delivery_address');
+        ->assertSessionHasErrors(['delivery_address', 'improvement_percentage']);
+
+    // Out-of-range relief percentage is rejected
+    $this->actingAs($staff)
+        ->post(route('admin.medicine-bookings.book.store'), [
+            'patient_id' => $patient->id,
+            'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 110,
+            'requested_days' => 15,
+        ])
+        ->assertSessionHasErrors('improvement_percentage');
 
     // Valid booking succeeds, broadcasts, and redirects to Booking Desk Medicine Requests tab
     $this->actingAs($staff)
@@ -660,6 +670,7 @@ test('admin book medicine page loads and stores clinic pickup or courier request
         ->post(route('admin.medicine-bookings.book.store'), [
             'patient_id' => $patient->id,
             'fulfillment_type' => 'pickup',
+            'improvement_percentage' => 50,
             'requested_days' => 4,
         ])
         ->assertSessionHasErrors('patient_id');
@@ -786,11 +797,12 @@ test('admin medicine booking saves, updates, searches, and exposes chief complai
     $staff = User::factory()->create();
     $patient = Patient::factory()->create(['name' => 'Meera Joshi']);
 
-    // 1. Admin creates a medicine booking with chief_complaint from Book Medicine
+    // 1. Admin creates a medicine booking with chief_complaint and 0% relief from Book Medicine
     $this->actingAs($staff)
         ->post(route('admin.medicine-bookings.book.store'), [
             'patient_id' => $patient->id,
             'fulfillment_type' => MedicineBooking::FULFILLMENT_PICKUP,
+            'improvement_percentage' => 0,
             'requested_days' => 15,
             'chief_complaint' => '  Chronic migraine with right temporal throbbing  ',
             'complaints' => 'Mild eye strain',
@@ -801,7 +813,8 @@ test('admin medicine booking saves, updates, searches, and exposes chief complai
     $booking = MedicineBooking::query()->where('patient_id', $patient->id)->firstOrFail();
 
     expect($booking->chief_complaint)->toBe('Chronic migraine with right temporal throbbing')
-        ->and($booking->complaints)->toBe('Mild eye strain');
+        ->and($booking->complaints)->toBe('Mild eye strain')
+        ->and($booking->improvement_percentage)->toBe(0);
 
     // 2. Booking Desk details endpoint returns chiefComplaint
     $this->actingAs($staff)
