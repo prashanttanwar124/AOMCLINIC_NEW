@@ -1725,28 +1725,7 @@ const closeMobileMenu = (): void => {
         display: none;
     }
 
-    .admin-header-theme-btn:active {
-    transform: scale(0.92);
-}
-
-.admin-theme-icon-enter-active,
-.admin-theme-icon-leave-active {
-    transition:
-        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.18s ease;
-}
-
-.admin-theme-icon-enter-from {
-    opacity: 0;
-    transform: rotate(-75deg) scale(0.55);
-}
-
-.admin-theme-icon-leave-to {
-    opacity: 0;
-    transform: rotate(75deg) scale(0.55);
-}
-
-.admin-header-quick-btn {
+    .admin-header-quick-btn {
         width: 2.25rem;
         padding: 0;
         justify-content: center;

@@ -420,6 +420,12 @@ onBeforeUnmount(() => {
     overscroll-behavior: contain;
 }
 
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+    .admin-scroller.has-contain-overscroll .admin-scroller__viewport {
+        overscroll-behavior-y: auto;
+    }
+}
+
 .admin-scroller__viewport::-webkit-scrollbar {
     display: none !important;
     width: 0 !important;
