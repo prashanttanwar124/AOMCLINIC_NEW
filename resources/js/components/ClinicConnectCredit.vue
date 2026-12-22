@@ -79,6 +79,7 @@ withDefaults(
     letter-spacing: -0.015em;
     color: #13221e;
     text-decoration: none;
+    white-space: nowrap;
     transition: opacity 0.15s ease;
 }
 

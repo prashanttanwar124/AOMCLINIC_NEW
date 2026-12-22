@@ -2629,8 +2629,14 @@ select,
 }
 
 // Minimalist Text Branding
+.layout-topbar .layout-topbar-logo,
 .layout-topbar-logo {
-    gap: 0.5rem !important;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    flex-shrink: 0;
+    gap: 0.45rem !important;
     transition: opacity 0.2s ease;
     text-decoration: none !important;
 
@@ -2638,24 +2644,28 @@ select,
         opacity: 0.85;
     }
 
+    svg.admin-brand-logo-mark,
     .admin-brand-logo-mark {
-        width: 1.75rem;
-        height: 1.75rem;
+        width: 1.85rem !important;
+        height: 1.85rem !important;
         flex-shrink: 0;
         display: block;
     }
 
     .logo-text {
         display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
+        align-items: baseline;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+        gap: 0;
         font-weight: 800;
-        font-size: 1.35rem;
+        font-size: 1.32rem;
         letter-spacing: -0.03em;
+        line-height: 1;
         color: var(--primary-color);
 
         .logo-text-alt {
-            font-weight: 500;
+            font-weight: 600;
             color: var(--text-color);
         }
 
@@ -3033,8 +3043,19 @@ select,
             padding: 0 0.75rem;
         }
 
+        .layout-topbar .layout-topbar-logo,
+        .layout-topbar-logo {
+            gap: 0.35rem !important;
+
+            svg.admin-brand-logo-mark,
+            .admin-brand-logo-mark {
+                width: 1.55rem !important;
+                height: 1.55rem !important;
+            }
+        }
+
         .layout-topbar-logo .logo-text {
-            font-size: 1.05rem;
+            font-size: 1.08rem;
         }
 
         .layout-main-container {
