@@ -7,6 +7,7 @@ use App\Models\BookingSetting;
 use App\Models\ClinicSetting;
 use App\Models\User;
 use App\Services\LiveQueueSnapshotService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,5 +58,25 @@ class LiveDisplayController extends Controller
                 'logoUrl' => $clinic->logoUrl(),
             ],
         ]);
+    }
+
+    /**
+     * Return a lightweight cached zero-PHI queue & PIN snapshot JSON payload
+     * for Smart TVs and waiting-room displays (automatic WebSocket fallback & drift sync).
+     */
+    public function snapshot(Request $request): JsonResponse
+    {
+        $staff = $request->user('web');
+        abort_unless($staff instanceof User && $staff->can('access admin panel'), 403);
+
+        return response()
+            ->json([
+                'snapshot' => $this->liveQueueSnapshotService->getCompactPublicSnapshot(),
+                'walkInPin' => BookingSetting::currentWalkInPin(),
+                'walkInUrl' => route('patient.walk-in'),
+                'serverTimeMs' => (int) round(microtime(true) * 1000),
+            ])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache');
     }
 }

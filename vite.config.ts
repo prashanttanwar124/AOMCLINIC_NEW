@@ -50,6 +50,11 @@ function escapeCssIconGlyphs(): Plugin {
 }
 
 export default defineConfig({
+    build: {
+        // Ensure compatibility with Smart TV browsers (Android TV WebView, Fire TV Silk,
+        // Samsung Tizen, LG webOS) in addition to modern desktop and mobile browsers.
+        target: ['es2020', 'chrome79', 'safari13.1'],
+    },
     plugins: [
         laravel({
             input: ['resources/css/app.scss', 'resources/js/app.ts'],

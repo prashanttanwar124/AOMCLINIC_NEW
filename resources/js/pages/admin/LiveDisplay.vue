@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { useEcho, useEchoPublic } from '@laravel/echo-vue';
+import {
+    echo,
+    echoIsConfigured,
+    useEcho,
+    useEchoPublic,
+} from '@laravel/echo-vue';
 import {
     ArrowLeft,
     ArrowRight,
@@ -22,11 +27,20 @@ import {
     Wifi,
     X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { useTvAnnouncer } from '@/composables/useTvAnnouncer';
+import http from '@/lib/http';
 import { buildQrSvgModel } from '@/lib/qrcode';
 import { dashboard as adminDashboard } from '@/routes';
+import { snapshot as liveDisplaySnapshot } from '@/routes/admin/live-display';
 
 type QueueItem = {
     token: string;
@@ -73,6 +87,24 @@ type QueueUpdatedEvent = {
 type LiveDisplayPinUpdatedEvent = {
     walkInPin?: string;
     pinDate?: string;
+};
+
+type LiveSnapshotResponse = {
+    snapshot: WsQueueSnapshot;
+    walkInPin?: string;
+    walkInUrl?: string;
+    serverTimeMs?: number;
+};
+
+type PusherConnectionLike = {
+    state?: string;
+    bind?: (event: string, cb: (...args: unknown[]) => void) => void;
+    unbind?: (event: string, cb: (...args: unknown[]) => void) => void;
+};
+
+type PusherClientLike = {
+    connection?: PusherConnectionLike;
+    connect?: () => void;
 };
 
 const props = defineProps<{
@@ -127,6 +159,7 @@ const {
 } = useTvAnnouncer();
 
 const wsSnapshot = ref<WsQueueSnapshot | null>(null);
+const wsConnected = ref(false);
 const manualSessionOverride = ref<'Morning' | 'Evening' | null>(null);
 const isRefreshing = ref(false);
 const lastSyncedAt = ref<Date>(new Date());
@@ -136,18 +169,27 @@ const canFullscreen = ref(false);
 const controlsIdle = ref(false);
 const isWideLogo = ref(false);
 const logoImgRef = ref<HTMLImageElement | null>(null);
+const audioUnlockBtnRef = ref<HTMLButtonElement | null>(null);
 const liveWalkInPin = ref<string>(props.walkInPin);
+const liveWalkInUrl = ref<string>(props.walkInUrl);
 const isPinUpdatedFlash = ref(false);
 const isQrExpanded = ref(false);
 
+const POLL_INTERVAL_FALLBACK_MS = 4_000;
+const POLL_INTERVAL_HEARTBEAT_MS = 25_000;
+
 let isPageActive = true;
+let isPollInFlight = false;
 let calloutTimer: ReturnType<typeof setTimeout> | null = null;
 let pinFlashTimer: ReturnType<typeof setTimeout> | null = null;
 let fallbackReloadTimer: ReturnType<typeof setTimeout> | null = null;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let idleControlsTimer: ReturnType<typeof setTimeout> | null = null;
 let clockInterval: ReturnType<typeof setInterval> | null = null;
 let wakeLockSentinel: { release: () => Promise<void> } | null = null;
 let lastAnnouncedKey: string | null = null;
+let boundPusherConnection: PusherConnectionLike | null = null;
+let boundPusherStateHandler: ((...args: unknown[]) => void) | null = null;
 
 function decodeCompactQueue(tuples: CompactQueueTuple[]): QueueItem[] {
     return tuples.map(([token, sequence, code]) => ({
@@ -286,7 +328,8 @@ const hiddenPendingCount = computed<number>(() =>
 
 const qrModel = computed(() =>
     buildQrSvgModel(
-        props.walkInUrl ||
+        liveWalkInUrl.value ||
+            props.walkInUrl ||
             (typeof window !== 'undefined'
                 ? `${window.location.origin}/care/walk-in`
                 : '/care/walk-in'),
@@ -307,6 +350,15 @@ watch(
     (nextPin) => {
         if (nextPin && nextPin !== liveWalkInPin.value) {
             liveWalkInPin.value = nextPin;
+        }
+    },
+);
+
+watch(
+    () => props.walkInUrl,
+    (nextUrl) => {
+        if (nextUrl && nextUrl !== liveWalkInUrl.value) {
+            liveWalkInUrl.value = nextUrl;
         }
     },
 );
@@ -336,25 +388,30 @@ const allCompleted = computed<boolean>(
         onHoldTokens.value.length === 0,
 );
 
-// Live IST Clock
-const formatIstTime = (): string =>
-    new Date().toLocaleTimeString('en-US', {
-        timeZone: 'Asia/Kolkata',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-    });
+// Deterministic IST Clock (UTC+5:30) — works on every Smart TV even without ICU timezone tables
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+const getIstClockParts = (): { hours24: number; minutes: number } => {
+    const ist = new Date(Date.now() + IST_OFFSET_MS);
+
+    return {
+        hours24: ist.getUTCHours(),
+        minutes: ist.getUTCMinutes(),
+    };
+};
+
+const formatIstTime = (): string => {
+    const { hours24, minutes } = getIstClockParts();
+    const suffix = hours24 >= 12 ? 'PM' : 'AM';
+    const h12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+
+    return `${h12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+};
 
 const getKolkataMinutes = (): number => {
-    const raw = new Date().toLocaleTimeString('en-US', {
-        timeZone: 'Asia/Kolkata',
-        hour12: false,
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-    const [hours, minutes] = raw.split(':').map(Number);
+    const { hours24, minutes } = getIstClockParts();
 
-    return hours * 60 + minutes;
+    return hours24 * 60 + minutes;
 };
 
 const clockTime = ref<string>(formatIstTime());
@@ -379,8 +436,8 @@ const lastSyncedLabel = computed<string>(() => {
         Math.floor((nowTick.value - lastSyncedAt.value.getTime()) / 1000),
     );
 
-    if (diffSec < 15) {
-        return 'Live · Just updated';
+    if (diffSec < 35) {
+        return wsConnected.value ? 'Live · Real-time' : 'Live · Auto-Sync';
     }
 
     if (diffSec < 60) {
@@ -419,10 +476,6 @@ function triggerCalloutEffect(token: string): void {
         clearTimeout(calloutTimer);
     }
 
-    if (pinFlashTimer) {
-        clearTimeout(pinFlashTimer);
-    }
-
     calloutTimer = setTimeout(() => {
         isCallingHighlight.value = false;
     }, 4800);
@@ -453,8 +506,108 @@ watch(
     { immediate: true },
 );
 
+function getPusherClient(): PusherClientLike | null {
+    if (!echoIsConfigured()) {
+        return null;
+    }
+
+    try {
+        const instance = echo() as unknown as {
+            connector?: { pusher?: PusherClientLike };
+        };
+
+        return instance?.connector?.pusher ?? null;
+    } catch {
+        return null;
+    }
+}
+
+function scheduleNextPoll(delayMs?: number): void {
+    if (!isPageActive) {
+        return;
+    }
+
+    if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+    }
+
+    const nextDelay =
+        delayMs ??
+        (wsConnected.value
+            ? POLL_INTERVAL_HEARTBEAT_MS
+            : POLL_INTERVAL_FALLBACK_MS);
+
+    pollTimer = setTimeout(() => {
+        pollTimer = null;
+        void pollSnapshot(false);
+    }, nextDelay);
+}
+
+async function pollSnapshot(showSpinner = false): Promise<void> {
+    if (!isPageActive || isPollInFlight) {
+        return;
+    }
+
+    isPollInFlight = true;
+
+    if (showSpinner) {
+        isRefreshing.value = true;
+    }
+
+    try {
+        const { data } = await http.get<LiveSnapshotResponse>(
+            liveDisplaySnapshot.url({
+                query: { _t: Date.now() },
+            }),
+            {
+                timeout: 8000,
+                headers: {
+                    'Cache-Control': 'no-cache',
+                    Pragma: 'no-cache',
+                },
+            },
+        );
+
+        if (!isPageActive) {
+            return;
+        }
+
+        if (data?.snapshot && Array.isArray(data.snapshot.m)) {
+            wsSnapshot.value = data.snapshot;
+            lastSyncedAt.value = new Date();
+            nowTick.value = Date.now();
+        }
+
+        if (data?.walkInPin && data.walkInPin !== liveWalkInPin.value) {
+            liveWalkInPin.value = data.walkInPin;
+            triggerPinUpdatedFlash();
+        }
+
+        if (data?.walkInUrl && data.walkInUrl !== liveWalkInUrl.value) {
+            liveWalkInUrl.value = data.walkInUrl;
+        }
+    } catch {
+        // Keep displaying current state and automatically retry on next tick
+    } finally {
+        isPollInFlight = false;
+
+        if (showSpinner) {
+            isRefreshing.value = false;
+        }
+
+        scheduleNextPoll();
+    }
+}
+
 function reloadFromServer(): void {
     if (!isPageActive || isRefreshing.value) {
+        return;
+    }
+
+    if (!isPollInFlight) {
+        void pollSnapshot(true);
+
         return;
     }
 
@@ -474,48 +627,129 @@ function reloadFromServer(): void {
 }
 
 // Zero-HTTP real-time hydration via Laravel Reverb WebSocket snapshot
-useEchoPublic('live-queue', 'QueueUpdated', (event?: QueueUpdatedEvent) => {
-    if (!isPageActive) {
-        return;
-    }
-
-    if (event?.affectsPublicQueue === false) {
-        return;
-    }
-
-    if (event?.snapshot && Array.isArray(event.snapshot.m)) {
-        wsSnapshot.value = event.snapshot;
-        lastSyncedAt.value = new Date();
-        nowTick.value = Date.now();
-
-        return;
-    }
-
-    if (fallbackReloadTimer) {
-        clearTimeout(fallbackReloadTimer);
-    }
-
-    fallbackReloadTimer = setTimeout(() => {
-        fallbackReloadTimer = null;
-        reloadFromServer();
-    }, 350);
-});
-
-// Live updates for the waiting-room Walk-In QR PIN (private admin channel — never public)
-useEcho(
-    'admin.live-display',
-    'LiveDisplayPinUpdated',
-    (event?: LiveDisplayPinUpdatedEvent) => {
-        if (!isPageActive || !event?.walkInPin) {
+// Wrapped safely so Smart TVs with blocked/unsupported WebSockets fall back smoothly to JSON Auto-Sync
+try {
+    useEchoPublic('live-queue', 'QueueUpdated', (event?: QueueUpdatedEvent) => {
+        if (!isPageActive) {
             return;
         }
 
-        if (event.walkInPin !== liveWalkInPin.value) {
-            liveWalkInPin.value = event.walkInPin;
-            triggerPinUpdatedFlash();
+        if (event?.affectsPublicQueue === false) {
+            return;
         }
-    },
-);
+
+        wsConnected.value = true;
+
+        if (event?.snapshot && Array.isArray(event.snapshot.m)) {
+            wsSnapshot.value = event.snapshot;
+            lastSyncedAt.value = new Date();
+            nowTick.value = Date.now();
+
+            return;
+        }
+
+        if (fallbackReloadTimer) {
+            clearTimeout(fallbackReloadTimer);
+        }
+
+        fallbackReloadTimer = setTimeout(() => {
+            fallbackReloadTimer = null;
+            void pollSnapshot(false);
+        }, 300);
+    });
+
+    // Live updates for the waiting-room Walk-In QR PIN (private admin channel — never public)
+    useEcho(
+        'admin.live-display',
+        'LiveDisplayPinUpdated',
+        (event?: LiveDisplayPinUpdatedEvent) => {
+            if (!isPageActive || !event?.walkInPin) {
+                return;
+            }
+
+            wsConnected.value = true;
+
+            if (event.walkInPin !== liveWalkInPin.value) {
+                liveWalkInPin.value = event.walkInPin;
+                triggerPinUpdatedFlash();
+            }
+        },
+    );
+} catch {
+    wsConnected.value = false;
+}
+
+function bindEchoConnectionMonitor(): void {
+    const pusher = getPusherClient();
+    const connection = pusher?.connection;
+
+    if (!connection) {
+        wsConnected.value = false;
+
+        return;
+    }
+
+    wsConnected.value = connection.state === 'connected';
+
+    if (typeof connection.bind === 'function') {
+        boundPusherConnection = connection;
+        boundPusherStateHandler = (...args: unknown[]) => {
+            const payload = args[0] as { current?: string } | undefined;
+            const state = payload?.current ?? connection.state ?? '';
+            const nextConnected = state === 'connected';
+
+            if (wsConnected.value !== nextConnected) {
+                wsConnected.value = nextConnected;
+                scheduleNextPoll(
+                    nextConnected
+                        ? POLL_INTERVAL_HEARTBEAT_MS
+                        : POLL_INTERVAL_FALLBACK_MS,
+                );
+            }
+        };
+
+        connection.bind('state_change', boundPusherStateHandler);
+    }
+}
+
+function unbindEchoConnectionMonitor(): void {
+    if (
+        boundPusherConnection &&
+        boundPusherStateHandler &&
+        typeof boundPusherConnection.unbind === 'function'
+    ) {
+        try {
+            boundPusherConnection.unbind(
+                'state_change',
+                boundPusherStateHandler,
+            );
+        } catch {
+            // Ignore cleanup errors
+        }
+    }
+
+    boundPusherConnection = null;
+    boundPusherStateHandler = null;
+}
+
+function handleNetworkOnline(): void {
+    const pusher = getPusherClient();
+
+    if (
+        pusher &&
+        pusher.connection &&
+        pusher.connection.state !== 'connected' &&
+        typeof pusher.connect === 'function'
+    ) {
+        try {
+            pusher.connect();
+        } catch {
+            // Ignore reconnect errors; polling will sync immediately
+        }
+    }
+
+    void pollSnapshot(false);
+}
 
 async function requestScreenWakeLock(): Promise<void> {
     if (
@@ -543,8 +777,24 @@ async function requestScreenWakeLock(): Promise<void> {
     }
 }
 
+type FullscreenDoc = Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitFullscreenEnabled?: boolean;
+    webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenEl = HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+function getFullscreenElement(): Element | null {
+    const doc = document as FullscreenDoc;
+
+    return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
 function syncFullscreenState(): void {
-    isFullscreen.value = Boolean(document.fullscreenElement);
+    isFullscreen.value = Boolean(getFullscreenElement());
 
     if (!isFullscreen.value) {
         controlsIdle.value = false;
@@ -558,11 +808,20 @@ async function toggleFullscreen(): Promise<void> {
         return;
     }
 
+    const doc = document as FullscreenDoc;
+    const root = document.documentElement as FullscreenEl;
+
     try {
-        if (!document.fullscreenElement) {
-            await document.documentElement.requestFullscreen();
-        } else {
-            await document.exitFullscreen();
+        if (!getFullscreenElement()) {
+            if (typeof root.requestFullscreen === 'function') {
+                await root.requestFullscreen();
+            } else if (typeof root.webkitRequestFullscreen === 'function') {
+                await root.webkitRequestFullscreen();
+            }
+        } else if (typeof doc.exitFullscreen === 'function') {
+            await doc.exitFullscreen();
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+            await doc.webkitExitFullscreen();
         }
     } catch {
         // Ignore browser fullscreen restrictions
@@ -586,7 +845,7 @@ function resetIdleControlsTimer(): void {
 function handleVisibilityChange(): void {
     if (document.visibilityState === 'visible') {
         void requestScreenWakeLock();
-        reloadFromServer();
+        void pollSnapshot(false);
     }
 }
 
@@ -623,14 +882,39 @@ onMounted(() => {
         detectLogoAspect(logoImgRef.value);
     }
 
-    canFullscreen.value = Boolean(document.fullscreenEnabled);
+    const doc = document as FullscreenDoc;
+    const root = document.documentElement as FullscreenEl;
+    canFullscreen.value = Boolean(
+        doc.fullscreenEnabled ||
+            doc.webkitFullscreenEnabled ||
+            typeof root.requestFullscreen === 'function' ||
+            typeof root.webkitRequestFullscreen === 'function',
+    );
     syncFullscreenState();
     void requestScreenWakeLock();
 
+    bindEchoConnectionMonitor();
+    // Kick off resilient polling loop (4s when WebSocket offline, 25s heartbeat when online)
+    scheduleNextPoll(
+        wsConnected.value ? POLL_INTERVAL_HEARTBEAT_MS : 2_500,
+    );
+
     document.addEventListener('fullscreenchange', syncFullscreenState);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenState);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleNetworkOnline);
     window.addEventListener('mousemove', resetIdleControlsTimer, {
         passive: true,
+    });
+    window.addEventListener('keydown', resetIdleControlsTimer, {
+        passive: true,
+    });
+
+    // Auto-focus the audio enable button so pressing OK on any Smart TV remote enables sound immediately
+    void nextTick(() => {
+        if (audioMode.value !== 'muted' && !audioUnlocked.value) {
+            audioUnlockBtnRef.value?.focus();
+        }
     });
 
     clockInterval = setInterval(() => {
@@ -643,9 +927,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
     isPageActive = false;
 
+    unbindEchoConnectionMonitor();
+
     document.removeEventListener('fullscreenchange', syncFullscreenState);
+    document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('online', handleNetworkOnline);
     window.removeEventListener('mousemove', resetIdleControlsTimer);
+    window.removeEventListener('keydown', resetIdleControlsTimer);
 
     if (calloutTimer) {
         clearTimeout(calloutTimer);
@@ -657,6 +946,10 @@ onBeforeUnmount(() => {
 
     if (fallbackReloadTimer) {
         clearTimeout(fallbackReloadTimer);
+    }
+
+    if (pollTimer) {
+        clearTimeout(pollTimer);
     }
 
     if (idleControlsTimer) {
@@ -1257,16 +1550,17 @@ onBeforeUnmount(() => {
             </template>
         </footer>
 
-        <!-- One-Click Browser Audio Autoplay Unlock Banner -->
+        <!-- One-Click / TV Remote OK Audio Autoplay Unlock Banner -->
         <button
             v-if="audioMode !== 'muted' && !audioUnlocked"
+            ref="audioUnlockBtnRef"
             type="button"
             class="tv-audio-unlock"
             @click="handleEnableAudio"
         >
-            <Volume2 :size="16" :stroke-width="1.75" />
+            <Volume2 :size="18" :stroke-width="1.8" />
             <span>
-                Click here to enable TV chime &amp; voice token announcements
+                Press OK or Click to Enable TV Chime &amp; Voice Announcements
             </span>
         </button>
 
@@ -1718,7 +2012,8 @@ onBeforeUnmount(() => {
 
 .tv-hero-card__glow {
     position: absolute;
-    inset: -20% -10% auto auto;
+    top: -20%;
+    right: -10%;
     width: 34rem;
     height: 34rem;
     border-radius: 999px;
@@ -1745,12 +2040,11 @@ onBeforeUnmount(() => {
     gap: 0.55rem;
     padding: 0.45rem 1rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     font-size: 0.85rem;
     font-weight: 800;
     letter-spacing: 0.09em;
-    backdrop-filter: blur(8px);
 }
 
 .tv-hero-pill__dot {
@@ -1811,12 +2105,11 @@ onBeforeUnmount(() => {
     gap: 0.6rem;
     padding: 0.68rem 1.25rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.26);
+    background: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     font-size: clamp(0.92rem, 1.2vw, 1.2rem);
     font-weight: 700;
     color: #ffffff;
-    backdrop-filter: blur(8px);
 }
 
 .tv-hero-state-icon {
@@ -2215,7 +2508,9 @@ onBeforeUnmount(() => {
 .tv-qr-tower::before {
     content: '';
     position: absolute;
-    inset: 0 0 auto 0;
+    top: 0;
+    left: 0;
+    right: 0;
     height: 4px;
     background: linear-gradient(90deg, #0b5d56 0%, #0d9488 55%, #14b8a6 100%);
 }
@@ -2290,9 +2585,9 @@ onBeforeUnmount(() => {
 }
 
 .tv-qr-hero-box {
-    width: min(100%, clamp(11rem, min(16.5vw, 30vh), 18rem));
-    aspect-ratio: 1 / 1;
-    height: auto;
+    width: 15rem;
+    height: 15rem;
+    max-width: 100%;
     flex-shrink: 0;
     border-radius: 12px;
     overflow: hidden;
@@ -2408,10 +2703,12 @@ onBeforeUnmount(() => {
 /* Enlarged QR Modal */
 .tv-qr-overlay {
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 60;
-    background: rgba(15, 31, 29, 0.62);
-    backdrop-filter: blur(6px);
+    background: rgba(15, 31, 29, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2565,7 +2862,7 @@ onBeforeUnmount(() => {
     color: #5c7470;
 }
 
-/* Autoplay Unlock Prompt */
+/* Autoplay Unlock Prompt & TV Remote D-Pad Focus */
 .tv-audio-unlock {
     position: fixed;
     left: 50%;
@@ -2574,34 +2871,195 @@ onBeforeUnmount(() => {
     z-index: 40;
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.65rem 1.25rem;
+    gap: 0.6rem;
+    padding: 0.78rem 1.45rem;
     border-radius: 999px;
-    border: 1px solid #0d9488;
+    border: 2px solid #2dd4bf;
     background: #0f1f1d;
     color: #ffffff;
-    font-size: 0.86rem;
+    font-size: 0.92rem;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 12px 30px rgba(15, 31, 29, 0.28);
+    box-shadow: 0 14px 34px rgba(15, 31, 29, 0.36);
     transition: transform 0.16s ease;
 }
 
-.tv-audio-unlock:hover {
+.tv-audio-unlock:hover,
+.tv-audio-unlock:focus-visible {
     transform: translateX(-50%) translateY(-2px);
+    outline: 3px solid #2dd4bf;
+    outline-offset: 3px;
+}
+
+.tv-session-btn:focus-visible,
+.tv-ctrl-btn:focus-visible,
+.tv-qr-hero-frame:focus-visible,
+.tv-qr-modal__close:focus-visible {
+    outline: 3px solid #0d9488;
+    outline-offset: 2px;
 }
 
 /* =========================================================================
-   RESPONSIVE FALLBACK (TABLETS / SMALLER SCREENS)
+   UNIVERSAL SMART TV BREAKPOINTS (1280x720 HD TV, 960x540 SCALED ANDROID TV)
    ========================================================================= */
-@media (max-width: 1220px) {
+@media (max-height: 760px) and (min-width: 821px) {
+    .tv-topbar {
+        height: 3.65rem;
+        padding: 0 1.1rem;
+        gap: 0.75rem;
+    }
+
+    .tv-brand__logo,
+    .tv-brand__mark {
+        width: 2.35rem;
+        height: 2.35rem;
+    }
+
+    .tv-brand__name {
+        font-size: 1.08rem;
+    }
+
+    .tv-brand__sub {
+        font-size: 0.74rem;
+    }
+
+    .tv-clock-block__time {
+        font-size: 1.18rem;
+    }
+
+    .tv-stage {
+        padding: 0.78rem 1.1rem;
+        gap: 0.85rem;
+    }
+
+    .tv-hero-card {
+        border-radius: 18px;
+        padding: 1.05rem 1.35rem;
+    }
+
+    .tv-hero-center {
+        gap: 0.45rem;
+        padding: 0.35rem 0;
+    }
+
+    .tv-hero-token {
+        font-size: clamp(4rem, 8.2vw, 7.2rem);
+    }
+
+    .tv-hero-callout-pill {
+        padding: 0.48rem 0.95rem;
+        font-size: 0.9rem;
+    }
+
+    .tv-hero-bottom {
+        gap: 0.48rem;
+    }
+
+    .tv-hero-metric {
+        padding: 0.56rem 0.82rem;
+        border-radius: 12px;
+    }
+
+    .tv-hero-metric strong {
+        font-size: 1.45rem;
+    }
+
+    .tv-panel {
+        border-radius: 18px;
+        padding: 0.85rem 1rem;
+        gap: 0.62rem;
+    }
+
+    .tv-panel__title {
+        font-size: 1.06rem;
+    }
+
+    .tv-next-spotlight {
+        padding: 0.72rem 0.92rem;
+    }
+
+    .tv-next-rank {
+        width: 2.25rem;
+        height: 2.25rem;
+        font-size: 1.02rem;
+    }
+
+    .tv-next-spotlight__token {
+        font-size: 1.55rem;
+    }
+
+    .tv-upcoming-grid {
+        gap: 0.48rem;
+    }
+
+    .tv-token-tile {
+        padding: 0.52rem 0.68rem;
+        border-radius: 11px;
+    }
+
+    .tv-token-tile__num {
+        font-size: 1.2rem;
+    }
+
+    .tv-qr-tower {
+        padding: 0.85rem 0.95rem;
+        gap: 0.55rem;
+    }
+
+    .tv-qr-tower__sub {
+        display: none;
+    }
+
+    .tv-qr-hero-frame {
+        padding: 0.6rem;
+        gap: 0.5rem;
+    }
+
+    .tv-qr-hero-box {
+        width: 10.25rem;
+        height: 10.25rem;
+    }
+
+    .tv-qr-pin-dock--tower {
+        padding: 0.45rem 0.65rem;
+        gap: 0.25rem;
+    }
+
+    .tv-qr-pin-dock__digit {
+        min-width: 1.85rem;
+        height: 2.05rem;
+        font-size: 1.25rem;
+    }
+
+    .tv-qr-tower__steps {
+        gap: 0.3rem;
+    }
+
+    .tv-qr-tower__steps li {
+        padding: 0.3rem 0.55rem;
+        font-size: 0.74rem;
+    }
+
+    .tv-footer {
+        height: 2.55rem;
+        padding: 0 1.1rem;
+    }
+
+    .tv-audio-unlock {
+        bottom: 3.15rem;
+        padding: 0.62rem 1.2rem;
+        font-size: 0.84rem;
+    }
+}
+
+@media (max-width: 1220px) and (min-width: 821px) {
     .tv-session-hours,
     .tv-ctrl-btn__label {
         display: none;
     }
 
     .tv-stage {
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr);
     }
 
@@ -2615,7 +3073,7 @@ onBeforeUnmount(() => {
         grid-row: 1;
         flex-direction: row;
         justify-content: flex-start;
-        padding: 1rem 1.2rem;
+        padding: 0.75rem 0.95rem;
     }
 
     .tv-qr-tower__head {
@@ -2627,12 +3085,13 @@ onBeforeUnmount(() => {
         order: -1;
         width: auto;
         flex: 0 0 auto;
-        padding: 0.65rem;
-        gap: 0.55rem;
+        padding: 0.5rem;
+        gap: 0.42rem;
     }
 
     .tv-qr-hero-box {
-        width: 10.5rem;
+        width: 8.2rem;
+        height: 8.2rem;
     }
 
     .tv-qr-tower__steps {
@@ -2645,9 +3104,44 @@ onBeforeUnmount(() => {
     }
 }
 
-@media (max-width: 960px) {
+@media (max-height: 600px) and (min-width: 821px) {
+    .tv-topbar {
+        height: 3.15rem;
+    }
+
+    .tv-brand__sub,
+    .tv-clock-block__date,
+    .tv-progress-head,
+    .tv-progress-track {
+        display: none;
+    }
+
+    .tv-hero-token {
+        font-size: clamp(3.3rem, 7vw, 5.2rem);
+    }
+
+    .tv-qr-hero-box {
+        width: 6.8rem;
+        height: 6.8rem;
+    }
+
+    .tv-qr-pin-dock__digit {
+        min-width: 1.55rem;
+        height: 1.75rem;
+        font-size: 1.05rem;
+    }
+
+    .tv-footer {
+        height: 2.25rem;
+    }
+}
+
+/* Portrait Tablets & Mobile Phones Only (keeps 960x540 & 1280x720 Smart TVs in full kiosk mode) */
+@media (max-width: 820px),
+    (max-width: 960px) and (orientation: portrait) {
     .tv-shell {
         height: auto;
+        min-height: 100vh;
         min-height: 100dvh;
         overflow-y: auto;
     }
@@ -2656,6 +3150,11 @@ onBeforeUnmount(() => {
         height: auto;
         padding: 0.85rem 1rem;
         flex-wrap: wrap;
+    }
+
+    .tv-session-hours,
+    .tv-ctrl-btn__label {
+        display: none;
     }
 
     .tv-stage {
@@ -2687,6 +3186,7 @@ onBeforeUnmount(() => {
 
     .tv-qr-hero-box {
         width: 13.5rem;
+        height: 13.5rem;
     }
 
     .tv-qr-tower__steps {

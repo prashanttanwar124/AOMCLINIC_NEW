@@ -74,14 +74,30 @@ class LiveQueueSnapshotService
     }
 
     /**
-     * Build an ultra-compact anonymous WebSocket payload for Reverb `QueueUpdated`.
-     * Returns null if serialized payload exceeds Reverb's safe size budget so clients fall back to staggered HTTP sync.
+     * Build a compact anonymous queue snapshot payload (zero PHI) suitable for both
+     * Reverb WebSocket broadcasts and lightweight Smart TV JSON snapshot polling.
      *
-     * @return array<string, mixed>|null
+     * @return array{
+     *     today: string,
+     *     todayFormatted: string,
+     *     currentSession: string,
+     *     morningTimings: ?string,
+     *     eveningTimings: ?string,
+     *     isMorningClosed: bool,
+     *     isEveningClosed: bool,
+     *     isMorningRunning: bool,
+     *     isEveningRunning: bool,
+     *     noticeEnabled: bool,
+     *     noticeText: ?string,
+     *     morningRunningToken: ?string,
+     *     eveningRunningToken: ?string,
+     *     m: list<array{0: string, 1: int, 2: string}>,
+     *     e: list<array{0: string, 1: int, 2: string}>
+     * }
      */
-    public function buildBroadcastSnapshot(): ?array
+    public function getCompactPublicSnapshot(bool $fresh = false): array
     {
-        $snapshot = $this->getPublicSnapshot(fresh: true);
+        $snapshot = $this->getPublicSnapshot(fresh: $fresh);
 
         $encodeQueue = static function (array $items): array {
             return array_map(
@@ -99,7 +115,7 @@ class LiveQueueSnapshotService
             );
         };
 
-        $compact = [
+        return [
             'today' => $snapshot['today'],
             'todayFormatted' => $snapshot['todayFormatted'],
             'currentSession' => $snapshot['currentSession'],
@@ -116,6 +132,17 @@ class LiveQueueSnapshotService
             'm' => $encodeQueue($snapshot['morningQueue']),
             'e' => $encodeQueue($snapshot['eveningQueue']),
         ];
+    }
+
+    /**
+     * Build an ultra-compact anonymous WebSocket payload for Reverb `QueueUpdated`.
+     * Returns null if serialized payload exceeds Reverb's safe size budget so clients fall back to staggered HTTP sync.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buildBroadcastSnapshot(): ?array
+    {
+        $compact = $this->getCompactPublicSnapshot(fresh: true);
 
         $encoded = json_encode($compact);
 

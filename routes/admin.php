@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('live-display', LiveDisplayController::class)
     ->middleware([EnsureStaffOnlyForLiveDisplay::class])
     ->name('admin.live-display');
+Route::get('live-display/snapshot', [LiveDisplayController::class, 'snapshot'])
+    ->middleware([EnsureStaffOnlyForLiveDisplay::class])
+    ->name('admin.live-display.snapshot');
 
 Route::middleware(['auth', 'permission:access admin panel'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');

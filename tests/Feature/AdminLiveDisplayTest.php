@@ -129,3 +129,111 @@ test('admin and staff with admin panel access can open the waiting-room live TV 
         ->not->toContain('9999988888')
         ->not->toContain('4829');
 });
+
+test('guests receive 401 and patients receive 403 on the live TV snapshot JSON endpoint', function () {
+    $this->getJson(route('admin.live-display.snapshot'))
+        ->assertUnauthorized();
+
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($patient, 'patient')
+        ->getJson(route('admin.live-display.snapshot'))
+        ->assertForbidden();
+
+    auth()->shouldUse('web');
+    auth('patient')->login($patient);
+
+    $this->getJson(route('admin.live-display.snapshot'))
+        ->assertForbidden();
+
+    $user = User::factory()->withoutRoles()->create();
+
+    $this->actingAs($user)
+        ->getJson(route('admin.live-display.snapshot'))
+        ->assertForbidden();
+});
+
+test('authorized staff receive compact live TV snapshot JSON that immediately reflects token changes without patient PHI', function () {
+    $accessPermission = Permission::findOrCreate('access admin panel', 'web');
+    $managePatientsPermission = Permission::findOrCreate('manage patients', 'web');
+    $receptionRole = Role::findOrCreate('reception', 'web');
+    $receptionRole->givePermissionTo([$accessPermission, $managePatientsPermission]);
+
+    $staff = User::factory()->create();
+    $staff->assignRole($receptionRole);
+
+    $secretPatient = Patient::factory()->create([
+        'name' => 'Private Waiting Patient',
+        'phone' => '+919876500001',
+    ]);
+
+    $secondPatient = Patient::factory()->create([
+        'name' => 'Second Waiting Patient',
+        'phone' => '+919876500002',
+    ]);
+
+    $today = BookingSetting::clinicToday()->toDateString();
+
+    BookingSetting::query()->create([
+        'morning_slot_capacity' => 40,
+        'evening_slot_capacity' => 20,
+        'booking_enabled' => true,
+        'booking_open_days' => 2,
+        'completed_appointment_delete_pin' => '3104',
+        'completed_appointment_delete_pin_date' => $today,
+    ]);
+
+    $first = Appointment::factory()->create([
+        'patient_id' => $secretPatient->id,
+        'appointment_date' => $today,
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_number' => '01',
+        'appointment_order' => 1,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    Appointment::factory()->create([
+        'patient_id' => $secondPatient->id,
+        'appointment_date' => $today,
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_number' => '02',
+        'appointment_order' => 2,
+        'status' => 'pending',
+        'on_hold' => false,
+    ]);
+
+    $initial = $this->actingAs($staff)
+        ->getJson(route('admin.live-display.snapshot'));
+
+    $initial->assertOk()
+        ->assertJsonPath('snapshot.today', $today)
+        ->assertJsonPath('snapshot.morningRunningToken', '01')
+        ->assertJsonPath('snapshot.m.0.0', '01')
+        ->assertJsonPath('snapshot.m.0.2', 'r')
+        ->assertJsonPath('snapshot.m.1.0', '02')
+        ->assertJsonPath('snapshot.m.1.2', 'p')
+        ->assertJsonPath('walkInPin', '3105')
+        ->assertJsonPath('walkInUrl', route('patient.walk-in'));
+
+    expect($initial->headers->get('Cache-Control'))->toContain('no-store');
+    expect($initial->getContent())
+        ->not->toContain('Private Waiting Patient')
+        ->not->toContain('9876500001')
+        ->not->toContain('3104');
+
+    // Moving token #01 to hold refreshes the shared snapshot immediately so polling Smart TVs see #02 right away
+    $this->actingAs($staff)
+        ->patchJson(route('booking.hold.toggle', $first), ['on_hold' => true])
+        ->assertOk();
+
+    $updated = $this->actingAs($staff)
+        ->getJson(route('admin.live-display.snapshot'));
+
+    $updated->assertOk()
+        ->assertJsonPath('snapshot.morningRunningToken', '02')
+        ->assertJsonPath('snapshot.m.0.0', '01')
+        ->assertJsonPath('snapshot.m.0.2', 'h')
+        ->assertJsonPath('snapshot.m.1.0', '02')
+        ->assertJsonPath('snapshot.m.1.2', 'r');
+});
