@@ -1,15 +1,15 @@
 @php
     $component = (string) ($page['component'] ?? '');
     $clinic = is_array($page['props']['clinic'] ?? null) ? $page['props']['clinic'] : [];
-    $clinicName = trim((string) ($clinic['name'] ?? '')) ?: (string) config('app.name', 'ClinicConnect');
+    $clinicName = trim((string) ($clinic['name'] ?? '')) ?: (string) config('app.name', 'OurClinic');
     $clinicTagline = trim((string) ($clinic['tagline'] ?? ''));
     $doctorName = trim((string) ($clinic['doctorName'] ?? ''));
     $isWorkspacePage = str_starts_with($component, 'admin/') || str_starts_with($component, 'auth/');
 
     if ($isWorkspacePage) {
-        $metaSiteName = 'ClinicConnect';
-        $metaTitle = $component === 'auth/Login' ? 'Staff Sign In · ClinicConnect' : 'ClinicConnect';
-        $metaDescription = 'Clinic operations, scheduling, live queue, and care workspace powered by ClinicConnect.';
+        $metaSiteName = 'OurClinic';
+        $metaTitle = $component === 'auth/Login' ? 'Staff Sign In · OurClinic' : 'OurClinic';
+        $metaDescription = 'Clinic operations, scheduling, live queue, and care workspace powered by OurClinic.';
     } else {
         $metaSiteName = $clinicName;
         $legalPageTitle = trim((string) ($page['props']['title'] ?? ''));

@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'ClinicConnect'),
+    'name' => env('APP_NAME', 'OurClinic'),
 
     /*
     |--------------------------------------------------------------------------

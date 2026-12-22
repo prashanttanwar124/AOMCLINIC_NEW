@@ -62,7 +62,7 @@ if (typeof reverbKey === 'string' && reverbKey.trim() !== '') {
     });
 }
 
-const platformBrand = 'ClinicConnect';
+const platformBrand = 'OurClinic';
 
 type PageMetaSnapshot = {
     component?: string;
