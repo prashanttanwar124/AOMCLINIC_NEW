@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
+
 withDefaults(
     defineProps<{
         variant?: 'default' | 'inline' | 'sidebar';
@@ -15,28 +17,7 @@ withDefaults(
         :class="`cc-credit--${variant}`"
         aria-label="Designed and built with care by MeraClinic"
     >
-        <span class="cc-credit__icon" aria-hidden="true">
-            <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-            >
-                <path
-                    d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.572"
-                    stroke="currentColor"
-                    stroke-width="1.9"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                />
-                <path
-                    d="M7.5 12h2.2l1.3-2.5 2 5 1.3-2.5h2.2"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                />
-            </svg>
-        </span>
+        <AppLogoIcon class="cc-credit__logo" aria-hidden="true" />
         <span class="cc-credit__text">
             Designed &amp; built with care by
             <a
@@ -56,7 +37,7 @@ withDefaults(
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.42rem;
+    gap: 0.45rem;
     font-size: 0.78rem;
     line-height: 1.4;
     color: #5b7069;
@@ -82,26 +63,10 @@ withDefaults(
     flex-shrink: 0;
 }
 
-.cc-credit__icon {
-    width: 1.4rem;
-    height: 1.4rem;
-    border-radius: 7px;
-    background: linear-gradient(
-        135deg,
-        rgba(15, 118, 110, 0.14) 0%,
-        rgba(20, 184, 166, 0.16) 100%
-    );
-    color: #0f766e;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+.cc-credit__logo {
+    width: 1.35rem;
+    height: 1.35rem;
     flex-shrink: 0;
-}
-
-.cc-credit__icon svg {
-    width: 0.92rem;
-    height: 0.92rem;
-    display: block;
 }
 
 .cc-credit__text {
@@ -128,16 +93,11 @@ withDefaults(
 }
 
 .cc-credit__brand span {
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 :global(.app-dark) .cc-credit {
     color: #94a3b8;
-}
-
-:global(.app-dark) .cc-credit__icon {
-    background: rgba(20, 184, 166, 0.16);
-    color: #2dd4bf;
 }
 
 :global(.app-dark) .cc-credit__brand {

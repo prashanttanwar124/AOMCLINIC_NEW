@@ -41,6 +41,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AdminCommandPalette from '@/components/AdminCommandPalette.vue';
 import type { PalettePageItem } from '@/components/AdminCommandPalette.vue';
 import AdminScroller from '@/components/AdminScroller.vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import ClinicIntercom from '@/components/ClinicIntercom.vue';
@@ -627,6 +628,10 @@ const closeMobileMenu = (): void => {
                 </button>
 
                 <Link :href="dashboard()" class="layout-topbar-logo">
+                    <AppLogoIcon
+                        class="admin-brand-logo-mark"
+                        aria-hidden="true"
+                    />
                     <span class="logo-text"
                         >Mera<span class="logo-text-alt">Clinic</span></span
                     >
@@ -942,6 +947,10 @@ const closeMobileMenu = (): void => {
                     class="layout-topbar-logo admin-sidebar-drawer-brand"
                     @click="closeMobileMenu"
                 >
+                    <AppLogoIcon
+                        class="admin-brand-logo-mark"
+                        aria-hidden="true"
+                    />
                     <span class="logo-text"
                         >Mera<span class="logo-text-alt">Clinic</span></span
                     >

@@ -2638,6 +2638,13 @@ select,
         opacity: 0.85;
     }
 
+    .admin-brand-logo-mark {
+        width: 1.75rem;
+        height: 1.75rem;
+        flex-shrink: 0;
+        display: block;
+    }
+
     .logo-text {
         display: inline-flex;
         align-items: center;

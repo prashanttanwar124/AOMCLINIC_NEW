@@ -1,7 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
-  <g transform="translate(32 34.5) rotate(45)">
-    <path d="M 16.5 -16.5 V 13 Q 16.5 16.5 13 16.5 H -16.5 A 16.5 16.5 0 0 1 -16.5 -16.5 Z" fill="#0D9488" />
-    <path d="M -16.5 -16.5 A 16.5 16.5 0 0 1 16.5 -16.5 V 13 Q 16.5 16.5 13 16.5 H -16.5 Z" fill="#2DD4BF" />
-    <path d="M -16.5 -16.5 H 16.5 V 13 Q 16.5 16.5 13 16.5 H -16.5 Z" fill="#0F766E" />
-  </g>
+    <defs>
+        <linearGradient id="mc-cross-bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#0D8470"/>
+            <stop offset="100%" stop-color="#06483C"/>
+        </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#mc-cross-bg)"/>
+    <rect x="2.5" y="2.5" width="59" height="59" rx="15.5" stroke="#ffffff" stroke-opacity="0.16"/>
+    <rect x="26.5" y="11" width="11" height="16.5" rx="5.5" fill="#FFFFFF"/>
+    <rect x="26.5" y="36.5" width="11" height="16.5" rx="5.5" fill="#FFFFFF"/>
+    <rect x="11" y="26.5" width="16.5" height="11" rx="5.5" fill="#FFFFFF"/>
+    <rect x="36.5" y="26.5" width="16.5" height="11" rx="5.5" fill="#7CEFD9"/>
 </svg>

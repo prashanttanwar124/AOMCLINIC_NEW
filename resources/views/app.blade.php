@@ -85,12 +85,12 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.svg?v=6" type="image/svg+xml">
-        <link rel="icon" href="/favicon-32x32.png?v=6" type="image/png" sizes="32x32">
-        <link rel="icon" href="/favicon-16x16.png?v=6" type="image/png" sizes="16x16">
-        <link rel="icon" href="/favicon.ico?v=6" sizes="any">
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=6">
-        <link rel="manifest" href="/site.webmanifest?v=6">
+        <link rel="icon" href="/favicon.svg?v=7" type="image/svg+xml">
+        <link rel="icon" href="/favicon-32x32.png?v=7" type="image/png" sizes="32x32">
+        <link rel="icon" href="/favicon-16x16.png?v=7" type="image/png" sizes="16x16">
+        <link rel="icon" href="/favicon.ico?v=7" sizes="any">
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=7">
+        <link rel="manifest" href="/site.webmanifest?v=7">
 
         {{ Vite::fonts() }}
         @vite(['resources/css/app.scss', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
