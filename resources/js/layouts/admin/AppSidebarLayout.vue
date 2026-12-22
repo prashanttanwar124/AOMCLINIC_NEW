@@ -628,7 +628,7 @@ const closeMobileMenu = (): void => {
 
                 <Link :href="dashboard()" class="layout-topbar-logo">
                     <span class="logo-text"
-                        >Our<span class="logo-text-alt">Clinic</span></span
+                        >Mera<span class="logo-text-alt">Clinic</span></span
                     >
                 </Link>
             </div>
@@ -943,7 +943,7 @@ const closeMobileMenu = (): void => {
                     @click="closeMobileMenu"
                 >
                     <span class="logo-text"
-                        >Our<span class="logo-text-alt">Clinic</span></span
+                        >Mera<span class="logo-text-alt">Clinic</span></span
                     >
                 </Link>
 

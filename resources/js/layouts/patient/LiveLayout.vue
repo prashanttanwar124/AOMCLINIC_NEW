@@ -25,7 +25,7 @@ const clinic = computed(
 );
 
 const clinicName = computed(
-    () => clinic.value.name || (page.props.name as string) || 'OurClinic',
+    () => clinic.value.name || (page.props.name as string) || 'MeraClinic',
 );
 const clinicSubtext = computed(
     () =>

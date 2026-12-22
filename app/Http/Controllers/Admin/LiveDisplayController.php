@@ -50,7 +50,7 @@ class LiveDisplayController extends Controller
             'walkInPin' => BookingSetting::currentWalkInPin(),
             'walkInUrl' => route('patient.walk-in'),
             'clinicDisplay' => [
-                'name' => trim((string) ($clinic->clinic_name ?? '')) ?: config('app.name', 'OurClinic'),
+                'name' => trim((string) ($clinic->clinic_name ?? '')) ?: config('app.name', 'MeraClinic'),
                 'tagline' => $clinic->resolvedTagline(),
                 'doctorName' => $clinic->doctor_name,
                 'doctorQualifications' => $clinic->doctor_qualifications,

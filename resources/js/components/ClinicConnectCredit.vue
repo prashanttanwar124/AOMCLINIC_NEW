@@ -13,7 +13,7 @@ withDefaults(
     <div
         class="cc-credit"
         :class="`cc-credit--${variant}`"
-        aria-label="Designed and built with care by OurClinic"
+        aria-label="Designed and built with care by MeraClinic"
     >
         <span class="cc-credit__icon" aria-hidden="true">
             <svg
@@ -40,12 +40,12 @@ withDefaults(
         <span class="cc-credit__text">
             Designed &amp; built with care by
             <a
-                href="https://ourclinic.app"
+                href="https://meraclinic.app"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="cc-credit__brand"
             >
-                Our<span>Clinic</span>
+                Mera<span>Clinic</span>
             </a>
         </span>
     </div>
