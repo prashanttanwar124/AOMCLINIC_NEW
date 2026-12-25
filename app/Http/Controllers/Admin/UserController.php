@@ -30,10 +30,14 @@ class UserController extends Controller
         $search = $request->query('search');
 
         $usersQuery = User::query()
+            ->with('roles')
             ->when(filled($search), function ($q) use ($search): void {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%");
+                $escaped = addcslashes(trim((string) $search), '%_\\');
+                $q->where(function ($sub) use ($escaped): void {
+                    $sub->where('name', 'like', "%{$escaped}%")
+                        ->orWhere('email', 'like', "%{$escaped}%")
+                        ->orWhere('phone', 'like', "%{$escaped}%");
+                });
             });
 
         $users = $usersQuery->orderBy('name')
@@ -51,14 +55,12 @@ class UserController extends Controller
             ];
         });
 
-        $roles = Role::query()
-            ->where('guard_name', 'web')
-            ->orderBy('name')
-            ->get(['id', 'name']);
-
         return Inertia::render('admin/Users', [
             'users' => $users,
-            'roles' => $roles,
+            'roles' => fn () => Role::query()
+                ->where('guard_name', 'web')
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'filters' => [
                 'search' => $search,
             ],

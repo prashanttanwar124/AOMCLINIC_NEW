@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
@@ -19,6 +18,8 @@ import type {
     DeskMedicineBooking,
 } from '@/components/booking-desk/types';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
+import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
+import MedicineSelector from '@/components/MedicineSelector.vue';
 import http, { pushToast } from '@/lib/http';
 import { getImprovementMeta } from '@/lib/improvement';
 import { courierParcels, medicineTracking } from '@/routes/admin';
@@ -27,7 +28,6 @@ import {
     receipt as receiptBookingAction,
     update as updateBookingAction,
 } from '@/routes/admin/medicine-bookings';
-import { search as searchMedicinesRoute } from '@/routes/admin/medicines';
 
 type DispensedMedicine = {
     id: string;
@@ -36,15 +36,6 @@ type DispensedMedicine = {
     category: string;
     size: string;
     quantity: number;
-};
-
-type MedicineSearchOption = {
-    id: string;
-    label: string;
-    name: string;
-    category: string;
-    sizeName: string;
-    stock: number;
 };
 
 type SectionKey = 'prescription' | 'request' | 'delivery';
@@ -129,8 +120,6 @@ const historyFilter = ref<
 const confirmCancelStep = ref(false);
 
 let fetchToken = 0;
-
-const medicineSuggestions = ref<MedicineSearchOption[]>([]);
 
 const dispenseForm = reactive<{
     chief_complaint: string;
@@ -660,47 +649,40 @@ function medicineKey(name: string, category: string, size: string): string {
     return `${name.trim().toLowerCase()}|${category.trim().toLowerCase()}|${size.trim().toLowerCase()}`;
 }
 
-const medicinesChips = computed<DispensedMedicine[]>({
-    get: () => dispenseForm.medicines,
-    set: (
-        value: Array<DispensedMedicine | MedicineSearchOption | string>,
-    ) => {
-        const seen = new Set<string>();
-        const normalized: DispensedMedicine[] = [];
+function handleMedicineSelect(option: MedicineSearchOption): void {
+    const normalized = normalizeMedicineItem(option);
 
-        for (const item of value) {
-            const med = normalizeMedicineItem(item);
-
-            if (!med) {
-                continue;
-            }
-
-            const key = medicineKey(med.name, med.category, med.size);
-
-            if (seen.has(key)) {
-                continue;
-            }
-
-            seen.add(key);
-            normalized.push(med);
-        }
-
-        dispenseForm.medicines = normalized;
-        clearFieldError('medicines');
-    },
-});
-
-async function searchMedicines(event: { query: string }): Promise<void> {
-    const query = event.query.trim();
-
-    try {
-        const { data } = await http.get<MedicineSearchOption[]>(
-            searchMedicinesRoute({ query: { query } }).url,
-        );
-        medicineSuggestions.value = Array.isArray(data) ? data : [];
-    } catch {
-        medicineSuggestions.value = [];
+    if (!normalized) {
+        return;
     }
+
+    const key = medicineKey(
+        normalized.name,
+        normalized.category,
+        normalized.size,
+    );
+    const exists = dispenseForm.medicines.some(
+        (m) => medicineKey(m.name, m.category, m.size) === key,
+    );
+
+    if (exists) {
+        pushToast(toast, {
+            type: 'info',
+            message: `${normalized.name || normalized.label} is already added.`,
+        });
+
+        return;
+    }
+
+    dispenseForm.medicines = [...dispenseForm.medicines, normalized];
+    clearFieldError('medicines');
+}
+
+function handleMedicineRemove(index: number): void {
+    dispenseForm.medicines = dispenseForm.medicines.filter(
+        (_item, idx) => idx !== index,
+    );
+    clearFieldError('medicines');
 }
 
 function addSingleMedicineFromHistory(med: ClinicalHistoryMedicine): void {
@@ -1328,49 +1310,18 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                         </label>
                                     </div>
 
-                                    <AutoComplete
+                                    <MedicineSelector
                                         input-id="mb_dialog_medicines"
-                                        v-model="medicinesChips"
-                                        :suggestions="medicineSuggestions"
-                                        multiple
-                                        dropdown
-                                        fluid
-                                        force-selection
-                                        option-label="label"
-                                        data-key="id"
+                                        :items="dispenseForm.medicines"
+                                        variant="field"
                                         :invalid="
                                             Boolean(fieldError('medicines'))
                                         "
-                                        placeholder="Search medicine name, potency (200C), or size (30ml)..."
-                                        class="w-full"
-                                        @complete="searchMedicines"
-                                    >
-                                        <template #option="slotProps">
-                                            <div class="mb-suggestion-row">
-                                                <span
-                                                    class="mb-suggestion-row__label"
-                                                >
-                                                    {{ slotProps.option.label }}
-                                                </span>
-                                                <Tag
-                                                    v-if="
-                                                        slotProps.option
-                                                            .stock !== undefined
-                                                    "
-                                                    :value="`Stock: ${slotProps.option.stock}`"
-                                                    :severity="
-                                                        slotProps.option
-                                                            .stock <= 0
-                                                            ? 'danger'
-                                                            : slotProps.option
-                                                                    .stock < 10
-                                                              ? 'warn'
-                                                              : 'success'
-                                                    "
-                                                />
-                                            </div>
-                                        </template>
-                                    </AutoComplete>
+                                        placeholder="Search & add medicine from inventory..."
+                                        empty-text="No medicines added yet. Search above to add from inventory or copy from Patient History."
+                                        @select="handleMedicineSelect"
+                                        @remove="handleMedicineRemove"
+                                    />
 
                                     <small
                                         v-if="fieldError('medicines')"

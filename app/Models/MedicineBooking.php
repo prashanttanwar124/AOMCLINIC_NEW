@@ -306,7 +306,66 @@ class MedicineBooking extends Model
     }
 
     /**
-     * Sum collected revenue across an Eloquent MedicineBooking query without hydrating models.
+     * Compute status counts, pending balance, and collected revenue in ONE single SQL aggregate pass
+     * (replaces up to 11 separate cloned queries on All Medicine Bookings).
+     *
+     * @param  Builder<MedicineBooking>  $query
+     * @return array{
+     *     total: int,
+     *     pending: int,
+     *     in_tracking: int,
+     *     dispatched: int,
+     *     completed: int,
+     *     cancelled: int,
+     *     pending_balance_count: int,
+     *     pending_balance_amount: float,
+     *     revenue: ?float
+     * }
+     */
+    public static function summaryStatsForQuery(Builder $query, bool $includeRevenue = true): array
+    {
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
+        $dispensedSql = "status IN ('dispatched', 'completed')";
+        $pendingBalanceSql = "({$dispensedSql} AND {$notWaivedSql} AND COALESCE(payment_status, '') != 'paid' AND amount IS NOT NULL AND amount > 0)";
+
+        $revenueSelect = $includeRevenue
+            ? ", COALESCE(SUM(CASE
+                    WHEN {$dispensedSql} AND {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN {$dispensedSql} AND {$notWaivedSql} AND paid_amount IS NULL AND payment_status = 'paid' AND amount > 0 THEN amount
+                    ELSE 0
+                END), 0) AS revenue_total"
+            : '';
+
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count,
+                COALESCE(SUM(CASE WHEN status = 'ready' THEN 1 ELSE 0 END), 0) AS in_tracking_count,
+                COALESCE(SUM(CASE WHEN status = 'dispatched' THEN 1 ELSE 0 END), 0) AS dispatched_count,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_count,
+                COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
+                COALESCE(SUM(CASE WHEN {$pendingBalanceSql} THEN 1 ELSE 0 END), 0) AS pending_balance_count,
+                COALESCE(SUM(CASE WHEN {$pendingBalanceSql} THEN amount - COALESCE(paid_amount, 0) ELSE 0 END), 0) AS pending_balance_amount
+                {$revenueSelect}
+            ")
+            ->first();
+
+        return [
+            'total' => (int) ($row->total_count ?? 0),
+            'pending' => (int) ($row->pending_count ?? 0),
+            'in_tracking' => (int) ($row->in_tracking_count ?? 0),
+            'dispatched' => (int) ($row->dispatched_count ?? 0),
+            'completed' => (int) ($row->completed_count ?? 0),
+            'cancelled' => (int) ($row->cancelled_count ?? 0),
+            'pending_balance_count' => (int) ($row->pending_balance_count ?? 0),
+            'pending_balance_amount' => round(max(0.0, (float) ($row->pending_balance_amount ?? 0)), 2),
+            'revenue' => $includeRevenue ? round(max(0.0, (float) ($row->revenue_total ?? 0)), 2) : null,
+        ];
+    }
+
+    /**
+     * Sum collected revenue across an Eloquent MedicineBooking query in a single SQL pass without hydrating models.
      *
      * Only bookings submitted/dispensed in Medicine Tracking (`dispatched` or `completed`) count.
      *
@@ -314,44 +373,45 @@ class MedicineBooking extends Model
      */
     public static function collectedRevenueForQuery(Builder $query): float
     {
-        $dispensed = (clone $query)
-            ->whereIn('status', self::STOCK_DEDUCTED_STATUSES)
-            ->notWaived();
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
+        $dispensedSql = "status IN ('dispatched', 'completed')";
 
-        $tracked = (float) (clone $dispensed)
-            ->whereNotNull('paid_amount')
-            ->where('paid_amount', '>', 0)
-            ->sum('paid_amount');
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COALESCE(SUM(CASE
+                    WHEN {$dispensedSql} AND {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN {$dispensedSql} AND {$notWaivedSql} AND paid_amount IS NULL AND payment_status = 'paid' AND amount > 0 THEN amount
+                    ELSE 0
+                END), 0) AS revenue_total
+            ")
+            ->first();
 
-        $legacyPaid = (float) (clone $dispensed)
-            ->whereNull('paid_amount')
-            ->where('payment_status', self::PAYMENT_STATUS_PAID)
-            ->where('amount', '>', 0)
-            ->sum('amount');
-
-        return round($tracked + $legacyPaid, 2);
+        return round(max(0.0, (float) ($row->revenue_total ?? 0)), 2);
     }
 
     /**
-     * Compute total pending balance amount & bill count across an Eloquent MedicineBooking query.
+     * Compute total pending balance amount & bill count across an Eloquent MedicineBooking query in a single SQL pass.
      *
      * @param  Builder<MedicineBooking>  $query
      * @return array{amount: float, count: int}
      */
     public static function pendingBalanceSummaryForQuery(Builder $query): array
     {
-        $pending = (clone $query)->withPendingBalance();
-        $count = (clone $pending)->count();
+        $row = (clone $query)
+            ->withPendingBalance()
+            ->toBase()
+            ->selectRaw('COUNT(*) AS aggregate_count, COALESCE(SUM(amount), 0) AS billed_total, COALESCE(SUM(COALESCE(paid_amount, 0)), 0) AS paid_total')
+            ->first();
+
+        $count = (int) ($row->aggregate_count ?? 0);
 
         if ($count === 0) {
             return ['amount' => 0.0, 'count' => 0];
         }
 
-        $billed = (float) (clone $pending)->sum('amount');
-        $paid = (float) (clone $pending)->sum('paid_amount');
-
         return [
-            'amount' => round(max(0.0, $billed - $paid), 2),
+            'amount' => round(max(0.0, (float) ($row->billed_total ?? 0) - (float) ($row->paid_total ?? 0)), 2),
             'count' => $count,
         ];
     }

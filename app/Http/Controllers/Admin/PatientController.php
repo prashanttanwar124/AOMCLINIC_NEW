@@ -37,13 +37,25 @@ class PatientController extends Controller
     {
         $search = $request->query('query');
 
+        $matchedIds = filled($search)
+            ? Patient::matchingIdsForSearch((string) $search)
+            : null;
+
+        if ($matchedIds === []) {
+            return response()->json([]);
+        }
+
         $patients = Patient::query()
             ->with([
                 'parent',
                 'children' => fn ($q) => $q->withCount('appointments'),
             ])
             ->withCount('appointments')
-            ->search($search)
+            ->when(
+                $matchedIds !== null,
+                fn ($q) => $q->whereIn('id', $matchedIds),
+                fn ($q) => $q->search($search),
+            )
             ->orderBy('name')
             ->limit(25)
             ->get();
@@ -584,7 +596,9 @@ class PatientController extends Controller
         $search = $request->query('search');
         $filter = $request->query('filter', 'all');
 
-        $clinicBalance = $this->balancePaymentService->clinicPendingBalanceSummary();
+        $clinicBalance = $filter === 'with_balance'
+            ? $this->balancePaymentService->clinicPendingBalanceSummary()
+            : null;
 
         $query = Patient::query();
 
@@ -597,7 +611,15 @@ class PatientController extends Controller
         }
 
         if (filled($search)) {
-            $query->search($search);
+            $matchedPatientIds = Patient::matchingIdsForSearch((string) $search);
+
+            if ($matchedPatientIds === []) {
+                $query->whereRaw('1 = 0');
+            } elseif ($matchedPatientIds !== null) {
+                $query->whereIn('id', $matchedPatientIds);
+            } else {
+                $query->search($search);
+            }
         }
 
         if (filled($id)) {
@@ -742,11 +764,15 @@ class PatientController extends Controller
 
         return Inertia::render('admin/Patients', [
             'patients' => $paginated,
-            'balanceSummary' => [
-                'totalDue' => $clinicBalance['total_due'],
-                'dueCount' => $clinicBalance['due_count'],
-                'patientsWithBalance' => count($clinicBalance['patient_ids']),
-            ],
+            'balanceSummary' => function () use ($clinicBalance): array {
+                $summary = $clinicBalance ?? $this->balancePaymentService->clinicPendingBalanceSummary();
+
+                return [
+                    'totalDue' => $summary['total_due'],
+                    'dueCount' => $summary['due_count'],
+                    'patientsWithBalance' => count($summary['patient_ids']),
+                ];
+            },
             'filters' => [
                 'id' => $id,
                 'search' => $search,
@@ -980,7 +1006,7 @@ class PatientController extends Controller
             return back()->withErrors(['dependent_id' => 'A patient cannot be joined to themselves.']);
         }
 
-        [$parentName, $dependentName] = DB::transaction(function () use ($patient, $dependentId): array {
+        [$parentName, $dependentName, $previousParentName] = DB::transaction(function () use ($patient, $dependentId): array {
             $ids = [$patient->id, $dependentId];
             sort($ids);
 
@@ -1002,15 +1028,9 @@ class PatientController extends Controller
                 ]);
             }
 
-            if ($lockedDependent->parent_id !== null) {
-                throw ValidationException::withMessages([
-                    'dependent_id' => 'This patient is already linked to another account. Please unlink them first.',
-                ]);
-            }
-
             if ($lockedDependent->children()->exists()) {
                 throw ValidationException::withMessages([
-                    'dependent_id' => 'This patient has their own dependents and cannot be linked as a dependent.',
+                    'dependent_id' => 'This patient is an account holder with their own dependents and cannot be linked under another account.',
                 ]);
             }
 
@@ -1018,6 +1038,20 @@ class PatientController extends Controller
                 throw ValidationException::withMessages([
                     'dependent_id' => 'A dependent patient account cannot have dependents.',
                 ]);
+            }
+
+            $previousParentName = null;
+
+            if ($lockedDependent->parent_id !== null) {
+                if ($lockedDependent->parent_id === $lockedParent->id) {
+                    throw ValidationException::withMessages([
+                        'dependent_id' => 'This patient is already linked as a dependent under this account.',
+                    ]);
+                }
+
+                $previousParentName = Patient::query()
+                    ->whereKey($lockedDependent->parent_id)
+                    ->value('name');
             }
 
             // Check for circular dependency
@@ -1043,12 +1077,16 @@ class PatientController extends Controller
                 'address' => $lockedParent->address,
             ]);
 
-            return [$lockedParent->name, $lockedDependent->name];
+            return [$lockedParent->name, $lockedDependent->name, is_string($previousParentName) ? $previousParentName : null];
         });
+
+        $message = $previousParentName !== null
+            ? "{$dependentName} moved from {$previousParentName}'s account and linked under {$parentName}'s account."
+            : "{$dependentName} successfully added as a dependent under {$parentName}'s account.";
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => "{$dependentName} successfully added as a dependent under {$parentName}'s account.",
+            'message' => $message,
         ]);
     }
 

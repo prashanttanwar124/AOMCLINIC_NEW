@@ -38,13 +38,15 @@ class CourierParcelController extends Controller
         $query = CourierParcel::query()->with(['patient.parent']);
 
         if (filled($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('patient', function ($qp) use ($search) {
-                    $qp->search($search);
-                })
-                    ->orWhere('complaints', 'like', "%{$search}%")
-                    ->orWhere('address', 'like', "%{$search}%")
-                    ->orWhere('notes', 'like', "%{$search}%");
+            $trimmedSearch = trim((string) $search);
+            $matchingPatientIds = Patient::matchingIdsForSearch($trimmedSearch);
+
+            $query->where(function ($q) use ($trimmedSearch, $matchingPatientIds): void {
+                $q->where('complaints', 'like', "%{$trimmedSearch}%")
+                    ->orWhere('address', 'like', "%{$trimmedSearch}%")
+                    ->orWhere('notes', 'like', "%{$trimmedSearch}%");
+
+                Patient::applyRelationSearch($q, $trimmedSearch, $matchingPatientIds);
             });
         }
 
@@ -98,33 +100,17 @@ class CourierParcelController extends Controller
             ];
         });
 
-        // Get medicines inventory for the dropdown list
-        $medicinesInventory = MedicineStock::with(['medicine', 'category', 'size'])
-            ->get()
-            ->map(function (MedicineStock $stock): string {
-                $name = $stock->medicine?->name ?? '';
-                $cat = $stock->category?->name ?? '';
-                $size = $stock->size?->name ?? '';
-
-                return collect([strtoupper($name), strtoupper($cat), strtoupper($size)])
-                    ->filter(fn ($v) => $v !== '')
-                    ->implode(' | ');
-            })
-            ->unique()
-            ->values()
-            ->all();
-
-        $parcelBase = CourierParcel::query();
-        $pendingBalance = CourierParcel::pendingBalanceSummaryForQuery($parcelBase);
-
+        // Single-pass summary aggregate instead of 8 separate cloned queries
         $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
+        $stats = CourierParcel::summaryStatsForQuery(CourierParcel::query(), includeRevenue: $isAdmin);
+
         $summary = [
-            'total' => (clone $parcelBase)->count(),
-            'delivered' => (clone $parcelBase)->where('parcel_status', 'delivered')->count(),
-            'in_progress' => (clone $parcelBase)->whereIn('parcel_status', ['order_received', 'packed', 'dispatched', 'in_transit'])->count(),
-            'unpaid_count' => $pendingBalance['count'],
-            'unpaid_amount' => $isAdmin ? $pendingBalance['amount'] : null,
-            'paid_amount' => $isAdmin ? CourierParcel::collectedRevenueForQuery($parcelBase) : null,
+            'total' => $stats['total'],
+            'delivered' => $stats['delivered'],
+            'in_progress' => $stats['in_progress'],
+            'unpaid_count' => $stats['unpaid_count'],
+            'unpaid_amount' => $isAdmin ? $stats['unpaid_amount'] : null,
+            'paid_amount' => $stats['paid_amount'],
         ];
 
         return Inertia::render('admin/CourierParcels', [
@@ -135,7 +121,21 @@ class CourierParcelController extends Controller
                 'status' => $status,
                 'payment_status' => $paymentStatus,
             ],
-            'medicinesInventory' => $medicinesInventory,
+            // Lazy closure: loaded on initial visit, skipped on partial search/filter reloads
+            'medicinesInventory' => fn (): array => MedicineStock::with(['medicine', 'category', 'size'])
+                ->get()
+                ->map(function (MedicineStock $stock): string {
+                    $name = $stock->medicine?->name ?? '';
+                    $cat = $stock->category?->name ?? '';
+                    $size = $stock->size?->name ?? '';
+
+                    return collect([strtoupper($name), strtoupper($cat), strtoupper($size)])
+                        ->filter(fn ($v) => $v !== '')
+                        ->implode(' | ');
+                })
+                ->unique()
+                ->values()
+                ->all(),
         ]);
     }
 

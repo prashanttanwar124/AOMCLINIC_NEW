@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -526,25 +527,164 @@ class Patient extends Authenticatable
     }
 
     /**
-     * Scope a query to search patients by any combination of first name,
-     * last name, partial phone number, email, city, address, or ID.
+     * Resolve matching patient IDs in a single LEFT JOIN pass (O(1) parent PK lookup)
+     * so related tables (appointments, medicine bookings, courier parcels, certificates)
+     * can filter with an indexed `WHERE patient_id IN (...)` instead of nested `WHERE EXISTS`.
+     *
+     * Returns `null` when more than `$maxIds` patients match so callers can safely fall back
+     * to `whereHas('patient', ...)` without truncating results or hitting placeholder limits.
+     *
+     * @return list<int>|null
+     */
+    public static function matchingIdsForSearch(?string $search, int $maxIds = 500): ?array
+    {
+        $tokens = self::parseSearchTokens($search);
+
+        if ($tokens === []) {
+            return [];
+        }
+
+        $query = self::query()
+            ->leftJoin('patients as search_parents', 'search_parents.id', '=', 'patients.parent_id')
+            ->select('patients.id');
+
+        foreach ($tokens as $token) {
+            $query->where(function (Builder $q) use ($token): void {
+                if (preg_match('/^#(\d+)$/', $token, $matches)) {
+                    $q->where('patients.id', (int) $matches[1]);
+
+                    return;
+                }
+
+                $escapedToken = addcslashes($token, '%_\\');
+                $like = "%{$escapedToken}%";
+
+                $q->where('patients.name', 'like', $like)
+                    ->orWhere('patients.phone', 'like', $like)
+                    ->orWhere('patients.email', 'like', $like)
+                    ->orWhere('patients.city', 'like', $like)
+                    ->orWhere('patients.address', 'like', $like)
+                    ->orWhere('search_parents.name', 'like', $like)
+                    ->orWhere('search_parents.phone', 'like', $like)
+                    ->orWhere('search_parents.email', 'like', $like)
+                    ->orWhere('search_parents.city', 'like', $like)
+                    ->orWhere('search_parents.address', 'like', $like);
+
+                $digits = preg_replace('/\D+/', '', $token) ?? '';
+
+                if ($digits !== '') {
+                    if ($digits !== $token) {
+                        $digitLike = "%{$digits}%";
+                        $q->orWhere('patients.phone', 'like', $digitLike)
+                            ->orWhere('search_parents.phone', 'like', $digitLike);
+                    }
+
+                    $q->orWhere('patients.country_calling_code', $digits);
+
+                    if (ctype_digit($token)) {
+                        $q->orWhere('patients.id', (int) $token)
+                            ->orWhere('patients.parent_id', (int) $token);
+                    }
+
+                    if (str_starts_with($token, '+') && strlen($digits) > 2) {
+                        $suffix2 = '%'.substr($digits, 2).'%';
+                        $suffix1 = '%'.substr($digits, 1).'%';
+                        $q->orWhere('patients.phone', 'like', $suffix2)
+                            ->orWhere('patients.phone', 'like', $suffix1)
+                            ->orWhere('search_parents.phone', 'like', $suffix2)
+                            ->orWhere('search_parents.phone', 'like', $suffix1);
+                    }
+                }
+            });
+        }
+
+        $ids = $query
+            ->limit($maxIds + 1)
+            ->pluck('patients.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if (count($ids) > $maxIds) {
+            return null;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Apply a patient search constraint to a related model query (`appointments`, `medicine_bookings`, etc.)
+     * using pre-resolved indexed `patient_id IN (...)` when bounded, falling back to `whereHas` for ultra-broad queries.
+     *
+     * @param  Builder<Model>  $query
+     * @param  list<int>|null  $preResolvedIds
+     */
+    public static function applyRelationSearch(
+        Builder $query,
+        ?string $search,
+        ?array $preResolvedIds,
+        string $relation = 'patient',
+        string $foreignKey = 'patient_id',
+        string $boolean = 'or',
+    ): void {
+        if ($preResolvedIds === null) {
+            if ($boolean === 'and') {
+                $query->whereHas($relation, fn (Builder $pq) => $pq->search($search));
+            } else {
+                $query->orWhereHas($relation, fn (Builder $pq) => $pq->search($search));
+            }
+
+            return;
+        }
+
+        if ($preResolvedIds === []) {
+            if ($boolean === 'and') {
+                $query->whereRaw('1 = 0');
+            }
+
+            return;
+        }
+
+        if ($boolean === 'and') {
+            $query->whereIn($foreignKey, $preResolvedIds);
+        } else {
+            $query->orWhereIn($foreignKey, $preResolvedIds);
+        }
+    }
+
+    /**
+     * Split a raw patient search string into at most 8 clean search tokens.
+     *
+     * @return list<string>
+     */
+    private static function parseSearchTokens(?string $search): array
+    {
+        $trimmed = trim((string) $search);
+
+        if ($trimmed === '') {
+            return [];
+        }
+
+        return array_values(array_slice(
+            preg_split('/[\s,]+/', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            0,
+            8,
+        ));
+    }
+
+    /**
+     * Search patients by multi-word name, partial phone number, email, city, address, or ID
+     * (including inherited parent account fields via a single parent subquery per token).
      *
      * @param  Builder<Patient>  $query
      * @return Builder<Patient>
      */
     public function scopeSearch(Builder $query, ?string $search): Builder
     {
-        $trimmed = trim((string) $search);
+        $tokens = self::parseSearchTokens($search);
 
-        if ($trimmed === '') {
+        if ($tokens === []) {
             return $query;
         }
-
-        $tokens = array_slice(
-            preg_split('/[\s,]+/', $trimmed, -1, PREG_SPLIT_NO_EMPTY) ?: [],
-            0,
-            8,
-        );
 
         return $query->where(function (Builder $outer) use ($tokens): void {
             foreach ($tokens as $token) {
@@ -556,26 +696,20 @@ class Patient extends Authenticatable
                     }
 
                     $escapedToken = addcslashes($token, '%_\\');
-
-                    $q->where('name', 'like', "%{$escapedToken}%")
-                        ->orWhere('phone', 'like', "%{$escapedToken}%")
-                        ->orWhere('email', 'like', "%{$escapedToken}%")
-                        ->orWhere('city', 'like', "%{$escapedToken}%")
-                        ->orWhere('address', 'like', "%{$escapedToken}%")
-                        ->orWhereHas('parent', function (Builder $pq) use ($escapedToken): void {
-                            $pq->where('name', 'like', "%{$escapedToken}%")
-                                ->orWhere('phone', 'like', "%{$escapedToken}%")
-                                ->orWhere('email', 'like', "%{$escapedToken}%")
-                                ->orWhere('city', 'like', "%{$escapedToken}%")
-                                ->orWhere('address', 'like', "%{$escapedToken}%");
-                        });
-
+                    $like = "%{$escapedToken}%";
                     $digits = preg_replace('/\D+/', '', $token) ?? '';
+                    $hasSeparateDigits = $digits !== '' && $digits !== $token;
+                    $hasPlusPhone = $digits !== '' && str_starts_with($token, '+') && strlen($digits) > 2;
+
+                    $q->where('name', 'like', $like)
+                        ->orWhere('phone', 'like', $like)
+                        ->orWhere('email', 'like', $like)
+                        ->orWhere('city', 'like', $like)
+                        ->orWhere('address', 'like', $like);
 
                     if ($digits !== '') {
-                        if ($digits !== $token) {
-                            $q->orWhere('phone', 'like', "%{$digits}%")
-                                ->orWhereHas('parent', fn (Builder $pq) => $pq->where('phone', 'like', "%{$digits}%"));
+                        if ($hasSeparateDigits) {
+                            $q->orWhere('phone', 'like', "%{$digits}%");
                         }
 
                         $q->orWhere('country_calling_code', $digits);
@@ -585,14 +719,29 @@ class Patient extends Authenticatable
                                 ->orWhere('parent_id', (int) $token);
                         }
 
-                        if (str_starts_with($token, '+') && strlen($digits) > 2) {
+                        if ($hasPlusPhone) {
                             $q->orWhere('phone', 'like', '%'.substr($digits, 2).'%')
-                                ->orWhere('phone', 'like', '%'.substr($digits, 1).'%')
-                                ->orWhereHas('parent', fn (Builder $pq) => $pq
-                                    ->where('phone', 'like', '%'.substr($digits, 2).'%')
-                                    ->orWhere('phone', 'like', '%'.substr($digits, 1).'%'));
+                                ->orWhere('phone', 'like', '%'.substr($digits, 1).'%');
                         }
                     }
+
+                    // Consolidate all parent-inherited checks into a single subquery per token
+                    $q->orWhereHas('parent', function (Builder $pq) use ($like, $digits, $hasSeparateDigits, $hasPlusPhone): void {
+                        $pq->where('name', 'like', $like)
+                            ->orWhere('phone', 'like', $like)
+                            ->orWhere('email', 'like', $like)
+                            ->orWhere('city', 'like', $like)
+                            ->orWhere('address', 'like', $like);
+
+                        if ($hasSeparateDigits) {
+                            $pq->orWhere('phone', 'like', "%{$digits}%");
+                        }
+
+                        if ($hasPlusPhone) {
+                            $pq->orWhere('phone', 'like', '%'.substr($digits, 2).'%')
+                                ->orWhere('phone', 'like', '%'.substr($digits, 1).'%');
+                        }
+                    });
                 });
             }
         });

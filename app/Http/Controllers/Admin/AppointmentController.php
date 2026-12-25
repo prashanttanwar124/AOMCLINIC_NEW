@@ -17,6 +17,8 @@ use App\Services\EarningsReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -76,14 +78,16 @@ class AppointmentController extends Controller
         $baseQuery = Appointment::query();
 
         if (filled($search)) {
-            $baseQuery->where(function ($q) use ($search) {
-                $q->whereHas('patient', function ($pq) use ($search) {
-                    $pq->search($search);
-                })
-                    ->orWhere('appointment_number', 'like', "%{$search}%")
-                    ->orWhere('diagnosis', 'like', "%{$search}%")
-                    ->orWhere('chief_complaint', 'like', "%{$search}%")
-                    ->orWhere('purpose_of_appointment', 'like', "%{$search}%");
+            $trimmedSearch = trim((string) $search);
+            $matchingPatientIds = Patient::matchingIdsForSearch($trimmedSearch);
+
+            $baseQuery->where(function ($q) use ($trimmedSearch, $matchingPatientIds): void {
+                $q->where('appointment_number', 'like', "%{$trimmedSearch}%")
+                    ->orWhere('diagnosis', 'like', "%{$trimmedSearch}%")
+                    ->orWhere('chief_complaint', 'like', "%{$trimmedSearch}%")
+                    ->orWhere('purpose_of_appointment', 'like', "%{$trimmedSearch}%");
+
+                Patient::applyRelationSearch($q, $trimmedSearch, $matchingPatientIds);
             });
         }
 
@@ -148,24 +152,20 @@ class AppointmentController extends Controller
             }
         }
 
-        // Compute status & billing summary via indexed Eloquent queries (never sum full unbounded DB)
+        // Compute all status & billing KPIs in ONE single SQL aggregate query instead of 8 cloned scans
         $isUnboundedAllDates = ! filled($dateFrom) && ! filled($dateTo) && ! $hasNonDateFilter;
-        $totalCount = (clone $baseQuery)->count();
-        $pendingCount = (clone $baseQuery)->where('on_hold', false)->notCompleted()->count();
-        $onHoldCount = (clone $baseQuery)->where('on_hold', true)->notCompleted()->count();
-        $completeCount = max(0, $totalCount - $pendingCount - $onHoldCount);
-        $pendingBalance = Appointment::pendingBalanceSummaryForQuery($baseQuery);
-
         $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
+        $stats = Appointment::summaryStatsForQuery($baseQuery, includeRevenue: $isAdmin && ! $isUnboundedAllDates);
+
         $summary = [
-            'total' => $totalCount,
+            'total' => $stats['total'],
             'today' => Appointment::query()->onDate(BookingSetting::clinicToday())->count(),
-            'pending' => $pendingCount,
-            'on_hold' => $onHoldCount,
-            'complete' => $completeCount,
-            'revenue' => (! $isAdmin || $isUnboundedAllDates) ? null : Appointment::collectedRevenueForQuery($baseQuery),
-            'pending_balance' => $isAdmin ? $pendingBalance['amount'] : null,
-            'pending_balance_count' => $pendingBalance['count'],
+            'pending' => $stats['pending'],
+            'on_hold' => $stats['on_hold'],
+            'complete' => $stats['complete'],
+            'revenue' => $stats['revenue'],
+            'pending_balance' => $isAdmin ? $stats['pending_balance_amount'] : null,
+            'pending_balance_count' => $stats['pending_balance_count'],
         ];
 
         $query = clone $baseQuery;
@@ -179,7 +179,16 @@ class AppointmentController extends Controller
             };
         }
 
-        $paginated = $query->with([
+        // Reuse the exact total from the single-pass summary query to eliminate duplicate COUNT(*) full-table scans
+        $knownFilteredTotal = match ($status) {
+            'complete' => $stats['complete'],
+            'on_hold' => $stats['on_hold'],
+            'pending' => $stats['pending'],
+            null, '' => $stats['total'],
+            default => null,
+        };
+
+        $orderedQuery = $query->with([
             'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address,no_show_flagged,booking_blocked',
             'patient.parent:id,phone,country_calling_code,city,address',
         ])
@@ -187,9 +196,29 @@ class AppointmentController extends Controller
             ->orderByDesc('appointment_date')
             ->orderByRaw("CASE slot WHEN 'M' THEN 0 WHEN 'E' THEN 1 ELSE 2 END")
             ->orderBy('appointment_order')
-            ->orderByDesc('id')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('id');
+
+        if ($knownFilteredTotal !== null) {
+            $currentPage = Paginator::resolveCurrentPage('page');
+            $items = $knownFilteredTotal > 0
+                ? $orderedQuery->forPage($currentPage, $perPage)->get()
+                : collect();
+
+            $paginated = (new LengthAwarePaginator(
+                $items,
+                $knownFilteredTotal,
+                $perPage,
+                $currentPage,
+                [
+                    'path' => Paginator::resolveCurrentPath(),
+                    'pageName' => 'page',
+                ],
+            ))->withQueryString();
+        } else {
+            $paginated = $orderedQuery
+                ->paginate($perPage)
+                ->withQueryString();
+        }
 
         $pagePatientIds = $paginated->getCollection()
             ->pluck('patient_id')

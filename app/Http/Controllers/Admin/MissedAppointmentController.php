@@ -62,14 +62,16 @@ class MissedAppointmentController extends Controller
 
         // Log query
         $logQuery = MissedAppointment::query();
+        $matchingPatientIds = $search !== '' ? Patient::matchingIdsForSearch($search) : [];
 
         if ($search !== '') {
-            $logQuery->where(function (Builder $q) use ($search): void {
+            $logQuery->where(function (Builder $q) use ($search, $matchingPatientIds): void {
                 $q->where('patient_name', 'like', "%{$search}%")
                     ->orWhere('patient_phone', 'like', "%{$search}%")
                     ->orWhere('appointment_number', 'like', "%{$search}%")
-                    ->orWhere('purpose_of_appointment', 'like', "%{$search}%")
-                    ->orWhereHas('patient', fn (Builder $pq) => $pq->search($search));
+                    ->orWhere('purpose_of_appointment', 'like', "%{$search}%");
+
+                Patient::applyRelationSearch($q, $search, $matchingPatientIds);
             });
         }
 
@@ -190,7 +192,13 @@ class MissedAppointmentController extends Controller
             });
 
         if ($search !== '') {
-            $patientsQuery->search($search);
+            if ($matchingPatientIds === null) {
+                $patientsQuery->search($search);
+            } elseif ($matchingPatientIds === []) {
+                $patientsQuery->whereRaw('1 = 0');
+            } else {
+                $patientsQuery->whereIn('id', $matchingPatientIds);
+            }
         }
 
         if ($patientFilter === 'flagged') {
@@ -230,14 +238,37 @@ class MissedAppointmentController extends Controller
             ];
         });
 
-        // Summary KPI cards (clinic-wide fast indexed counts)
+        // Summary KPI cards (single-pass aggregates instead of 7 separate count queries)
+        $todayDate = $today->toDateString();
+        $missedSummaryRow = MissedAppointment::query()
+            ->toBase()
+            ->selectRaw('
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE WHEN DATE(appointment_date) = ? THEN 1 ELSE 0 END), 0) AS today_count,
+                COALESCE(SUM(CASE WHEN source = ? THEN 1 ELSE 0 END), 0) AS nightly_count,
+                COALESCE(SUM(CASE WHEN source = ? THEN 1 ELSE 0 END), 0) AS staff_deleted_count
+            ', [
+                $todayDate,
+                MissedAppointment::SOURCE_NIGHTLY_CLEANUP,
+                MissedAppointment::SOURCE_STAFF_DELETED,
+            ])
+            ->first();
+
+        $patientSummaryRow = Patient::query()
+            ->toBase()
+            ->selectRaw('
+                COALESCE(SUM(CASE WHEN no_show_flagged = 1 THEN 1 ELSE 0 END), 0) AS flagged_count,
+                COALESCE(SUM(CASE WHEN booking_blocked = 1 THEN 1 ELSE 0 END), 0) AS blocked_count
+            ')
+            ->first();
+
         $summary = [
-            'total' => MissedAppointment::query()->count(),
-            'today' => MissedAppointment::query()->dateFrom($today)->dateTo($today)->count(),
-            'nightlyCleanup' => MissedAppointment::query()->where('source', MissedAppointment::SOURCE_NIGHTLY_CLEANUP)->count(),
-            'staffDeleted' => MissedAppointment::query()->where('source', MissedAppointment::SOURCE_STAFF_DELETED)->count(),
-            'flaggedPatients' => Patient::query()->where('no_show_flagged', true)->count(),
-            'blockedPatients' => Patient::query()->where('booking_blocked', true)->count(),
+            'total' => (int) ($missedSummaryRow->total_count ?? 0),
+            'today' => (int) ($missedSummaryRow->today_count ?? 0),
+            'nightlyCleanup' => (int) ($missedSummaryRow->nightly_count ?? 0),
+            'staffDeleted' => (int) ($missedSummaryRow->staff_deleted_count ?? 0),
+            'flaggedPatients' => (int) ($patientSummaryRow->flagged_count ?? 0),
+            'blockedPatients' => (int) ($patientSummaryRow->blocked_count ?? 0),
             'patientsCount' => Patient::query()
                 ->where(function (Builder $q): void {
                     $q->has('missedAppointments')

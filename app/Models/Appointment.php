@@ -617,45 +617,108 @@ class Appointment extends Model
     }
 
     /**
-     * Sum collected revenue across an Eloquent Appointment query without hydrating models.
+     * Compute status counts, pending balances, and collected revenue in ONE single SQL aggregate query
+     * (replaces up to 8 separate cloned full-table scans on filtered/searched listings).
+     *
+     * @param  Builder<Appointment>  $query
+     * @return array{
+     *     total: int,
+     *     pending: int,
+     *     on_hold: int,
+     *     complete: int,
+     *     pending_balance_count: int,
+     *     pending_balance_amount: float,
+     *     revenue: ?float
+     * }
+     */
+    public static function summaryStatsForQuery(Builder $query, bool $includeRevenue = true): array
+    {
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
+        $positiveAmountSql = "(amount IS NOT NULL AND amount NOT IN ('', '0', '0.0', '0.00') AND (amount + 0) > 0)";
+        $pendingBalanceSql = "({$notWaivedSql} AND {$positiveAmountSql} AND ((paid_amount IS NOT NULL AND payment_status IN ('unpaid', 'partial')) OR (paid_amount IS NULL AND LOWER(COALESCE(payment_type, '')) IN ('balance', 'unpaid'))))";
+        $notCompleteSql = "(LOWER(COALESCE(status, '')) != 'complete')";
+
+        $revenueSelect = $includeRevenue
+            ? ", COALESCE(SUM(CASE
+                    WHEN {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN medicine_status = 1 AND {$notWaivedSql} AND {$positiveAmountSql} AND paid_amount IS NULL AND LOWER(COALESCE(payment_type, '')) NOT IN ('balance', 'unpaid') THEN (amount + 0)
+                    ELSE 0
+                END), 0) AS revenue_total"
+            : '';
+
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE WHEN on_hold = 0 AND {$notCompleteSql} THEN 1 ELSE 0 END), 0) AS pending_count,
+                COALESCE(SUM(CASE WHEN on_hold = 1 AND {$notCompleteSql} THEN 1 ELSE 0 END), 0) AS on_hold_count,
+                COALESCE(SUM(CASE WHEN {$pendingBalanceSql} THEN 1 ELSE 0 END), 0) AS pending_balance_count,
+                COALESCE(SUM(CASE WHEN {$pendingBalanceSql} THEN (amount + 0) - COALESCE(paid_amount, 0) ELSE 0 END), 0) AS pending_balance_amount
+                {$revenueSelect}
+            ")
+            ->first();
+
+        $total = (int) ($row->total_count ?? 0);
+        $pending = (int) ($row->pending_count ?? 0);
+        $onHold = (int) ($row->on_hold_count ?? 0);
+
+        return [
+            'total' => $total,
+            'pending' => $pending,
+            'on_hold' => $onHold,
+            'complete' => max(0, $total - $pending - $onHold),
+            'pending_balance_count' => (int) ($row->pending_balance_count ?? 0),
+            'pending_balance_amount' => round(max(0.0, (float) ($row->pending_balance_amount ?? 0)), 2),
+            'revenue' => $includeRevenue ? round(max(0.0, (float) ($row->revenue_total ?? 0)), 2) : null,
+        ];
+    }
+
+    /**
+     * Sum collected revenue across an Eloquent Appointment query in a single SQL pass without hydrating models.
      *
      * @param  Builder<Appointment>  $query
      */
     public static function collectedRevenueForQuery(Builder $query): float
     {
-        $tracked = (float) (clone $query)
-            ->notWaived()
-            ->whereNotNull('paid_amount')
-            ->where('paid_amount', '>', 0)
-            ->sum('paid_amount');
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
+        $positiveAmountSql = "(amount IS NOT NULL AND amount NOT IN ('', '0', '0.0', '0.00') AND (amount + 0) > 0)";
 
-        $legacy = (float) (clone $query)
-            ->legacyCollected()
-            ->sum('amount');
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COALESCE(SUM(CASE
+                    WHEN {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN medicine_status = 1 AND {$notWaivedSql} AND {$positiveAmountSql} AND paid_amount IS NULL AND LOWER(COALESCE(payment_type, '')) NOT IN ('balance', 'unpaid') THEN (amount + 0)
+                    ELSE 0
+                END), 0) AS revenue_total
+            ")
+            ->first();
 
-        return round($tracked + $legacy, 2);
+        return round(max(0.0, (float) ($row->revenue_total ?? 0)), 2);
     }
 
     /**
-     * Compute total pending balance amount & bill count across an Eloquent Appointment query.
+     * Compute total pending balance amount & bill count across an Eloquent Appointment query in a single SQL pass.
      *
      * @param  Builder<Appointment>  $query
      * @return array{amount: float, count: int}
      */
     public static function pendingBalanceSummaryForQuery(Builder $query): array
     {
-        $pending = (clone $query)->withPendingBalance();
-        $count = (clone $pending)->count();
+        $row = (clone $query)
+            ->withPendingBalance()
+            ->toBase()
+            ->selectRaw('COUNT(*) AS aggregate_count, COALESCE(SUM(amount + 0), 0) AS billed_total, COALESCE(SUM(COALESCE(paid_amount, 0)), 0) AS paid_total')
+            ->first();
+
+        $count = (int) ($row->aggregate_count ?? 0);
 
         if ($count === 0) {
             return ['amount' => 0.0, 'count' => 0];
         }
 
-        $billed = (float) (clone $pending)->sum('amount');
-        $paid = (float) (clone $pending)->sum('paid_amount');
-
         return [
-            'amount' => round(max(0.0, $billed - $paid), 2),
+            'amount' => round(max(0.0, (float) ($row->billed_total ?? 0) - (float) ($row->paid_total ?? 0)), 2),
             'count' => $count,
         ];
     }

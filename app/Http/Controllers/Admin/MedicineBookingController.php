@@ -18,6 +18,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -137,13 +139,16 @@ class MedicineBookingController extends Controller
         $baseQuery = MedicineBooking::query();
 
         if ($search !== '') {
-            $baseQuery->where(function ($q) use ($search): void {
-                $q->whereHas('patient', fn ($pq) => $pq->search($search))
-                    ->orWhere('chief_complaint', 'like', "%{$search}%")
+            $matchingPatientIds = Patient::matchingIdsForSearch($search);
+
+            $baseQuery->where(function ($q) use ($search, $matchingPatientIds): void {
+                $q->where('chief_complaint', 'like', "%{$search}%")
                     ->orWhere('complaints', 'like', "%{$search}%")
                     ->orWhere('delivery_address', 'like', "%{$search}%")
                     ->orWhere('medication_instructions', 'like', "%{$search}%")
                     ->orWhere('staff_notes', 'like', "%{$search}%");
+
+                Patient::applyRelationSearch($q, $search, $matchingPatientIds);
 
                 $cleanId = ltrim(Str::upper($search), '#MB-');
                 if ($cleanId !== '' && ctype_digit($cleanId)) {
@@ -196,20 +201,20 @@ class MedicineBookingController extends Controller
         $todayStart = BookingSetting::clinicToday()->setTimezone($appTimezone);
         $todayEnd = BookingSetting::clinicToday()->endOfDay()->setTimezone($appTimezone);
 
-        $pendingBalance = MedicineBooking::pendingBalanceSummaryForQuery($baseQuery);
-
         $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
+        $stats = MedicineBooking::summaryStatsForQuery($baseQuery, includeRevenue: $isAdmin);
+
         $summary = [
-            'total' => (clone $baseQuery)->count(),
+            'total' => $stats['total'],
             'today' => MedicineBooking::whereBetween('created_at', [$todayStart, $todayEnd])->count(),
-            'pending' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_PENDING)->count(),
-            'in_tracking' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_READY)->count(),
-            'dispatched' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_DISPATCHED)->count(),
-            'completed' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_COMPLETED)->count(),
-            'cancelled' => (clone $baseQuery)->where('status', MedicineBooking::STATUS_CANCELLED)->count(),
-            'revenue' => $isAdmin ? MedicineBooking::collectedRevenueForQuery($baseQuery) : null,
-            'pending_balance' => $isAdmin ? $pendingBalance['amount'] : null,
-            'pending_balance_count' => $pendingBalance['count'],
+            'pending' => $stats['pending'],
+            'in_tracking' => $stats['in_tracking'],
+            'dispatched' => $stats['dispatched'],
+            'completed' => $stats['completed'],
+            'cancelled' => $stats['cancelled'],
+            'revenue' => $stats['revenue'],
+            'pending_balance' => $isAdmin ? $stats['pending_balance_amount'] : null,
+            'pending_balance_count' => $stats['pending_balance_count'],
         ];
 
         $query = clone $baseQuery;
@@ -228,7 +233,17 @@ class MedicineBookingController extends Controller
             }
         }
 
-        $paginated = $query
+        $knownFilteredTotal = match ($status) {
+            'in_tracking', MedicineBooking::STATUS_READY => $stats['in_tracking'],
+            MedicineBooking::STATUS_PENDING => $stats['pending'],
+            MedicineBooking::STATUS_DISPATCHED => $stats['dispatched'],
+            MedicineBooking::STATUS_COMPLETED => $stats['completed'],
+            MedicineBooking::STATUS_CANCELLED => $stats['cancelled'],
+            null, '' => $stats['total'],
+            default => null,
+        };
+
+        $orderedQuery = $query
             ->with([
                 'patient:id,parent_id,name,email,phone,country_calling_code,date_of_birth,gender,marital_status,city,address',
                 'patient.parent:id,name,phone,country_calling_code,city,address',
@@ -238,9 +253,29 @@ class MedicineBookingController extends Controller
                 'courierParcel:id,parcel_status,payment_status',
             ])
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('id');
+
+        if ($knownFilteredTotal !== null) {
+            $currentPage = Paginator::resolveCurrentPage('page');
+            $items = $knownFilteredTotal > 0
+                ? $orderedQuery->forPage($currentPage, $perPage)->get()
+                : collect();
+
+            $paginated = (new LengthAwarePaginator(
+                $items,
+                $knownFilteredTotal,
+                $perPage,
+                $currentPage,
+                [
+                    'path' => Paginator::resolveCurrentPath(),
+                    'pageName' => 'page',
+                ],
+            ))->withQueryString();
+        } else {
+            $paginated = $orderedQuery
+                ->paginate($perPage)
+                ->withQueryString();
+        }
 
         $paginated->getCollection()->transform(
             fn (MedicineBooking $booking): array => $this->transformBooking($booking, detailed: true),

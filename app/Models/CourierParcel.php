@@ -175,48 +175,98 @@ class CourierParcel extends Model
     }
 
     /**
-     * Sum collected revenue across an Eloquent CourierParcel query without hydrating models.
+     * Compute dispatch counts, pending balance, and collected revenue in ONE single SQL aggregate pass.
+     *
+     * @param  Builder<CourierParcel>  $query
+     * @return array{
+     *     total: int,
+     *     delivered: int,
+     *     in_progress: int,
+     *     unpaid_count: int,
+     *     unpaid_amount: float,
+     *     paid_amount: ?float
+     * }
+     */
+    public static function summaryStatsForQuery(Builder $query, bool $includeRevenue = true): array
+    {
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
+        $pendingSql = "({$notWaivedSql} AND COALESCE(payment_status, '') != 'paid' AND amount IS NOT NULL AND amount > 0)";
+
+        $revenueSelect = $includeRevenue
+            ? ", COALESCE(SUM(CASE
+                    WHEN {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN {$notWaivedSql} AND paid_amount IS NULL AND payment_status = 'paid' AND amount > 0 THEN amount
+                    ELSE 0
+                END), 0) AS paid_total"
+            : '';
+
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE WHEN parcel_status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_count,
+                COALESCE(SUM(CASE WHEN parcel_status IN ('order_received', 'packed', 'dispatched', 'in_transit') THEN 1 ELSE 0 END), 0) AS in_progress_count,
+                COALESCE(SUM(CASE WHEN {$pendingSql} THEN 1 ELSE 0 END), 0) AS unpaid_count,
+                COALESCE(SUM(CASE WHEN {$pendingSql} THEN amount - COALESCE(paid_amount, 0) ELSE 0 END), 0) AS unpaid_amount
+                {$revenueSelect}
+            ")
+            ->first();
+
+        return [
+            'total' => (int) ($row->total_count ?? 0),
+            'delivered' => (int) ($row->delivered_count ?? 0),
+            'in_progress' => (int) ($row->in_progress_count ?? 0),
+            'unpaid_count' => (int) ($row->unpaid_count ?? 0),
+            'unpaid_amount' => round(max(0.0, (float) ($row->unpaid_amount ?? 0)), 2),
+            'paid_amount' => $includeRevenue ? round(max(0.0, (float) ($row->paid_total ?? 0)), 2) : null,
+        ];
+    }
+
+    /**
+     * Sum collected revenue across an Eloquent CourierParcel query in a single SQL pass without hydrating models.
      *
      * @param  Builder<CourierParcel>  $query
      */
     public static function collectedRevenueForQuery(Builder $query): float
     {
-        $notWaived = (clone $query)->notWaived();
+        $notWaivedSql = "(payment_type IS NULL OR LOWER(payment_type) != 'not applicable')";
 
-        $tracked = (float) (clone $notWaived)
-            ->whereNotNull('paid_amount')
-            ->where('paid_amount', '>', 0)
-            ->sum('paid_amount');
+        $row = (clone $query)
+            ->toBase()
+            ->selectRaw("
+                COALESCE(SUM(CASE
+                    WHEN {$notWaivedSql} AND paid_amount IS NOT NULL AND paid_amount > 0 THEN paid_amount
+                    WHEN {$notWaivedSql} AND paid_amount IS NULL AND payment_status = 'paid' AND amount > 0 THEN amount
+                    ELSE 0
+                END), 0) AS paid_total
+            ")
+            ->first();
 
-        $legacyPaid = (float) (clone $notWaived)
-            ->whereNull('paid_amount')
-            ->where('payment_status', 'paid')
-            ->where('amount', '>', 0)
-            ->sum('amount');
-
-        return round($tracked + $legacyPaid, 2);
+        return round(max(0.0, (float) ($row->paid_total ?? 0)), 2);
     }
 
     /**
-     * Compute total pending balance amount & parcel count across an Eloquent CourierParcel query.
+     * Compute total pending balance amount & parcel count across an Eloquent CourierParcel query in a single SQL pass.
      *
      * @param  Builder<CourierParcel>  $query
      * @return array{amount: float, count: int}
      */
     public static function pendingBalanceSummaryForQuery(Builder $query): array
     {
-        $pending = (clone $query)->withPendingBalance();
-        $count = (clone $pending)->count();
+        $row = (clone $query)
+            ->withPendingBalance()
+            ->toBase()
+            ->selectRaw('COUNT(*) AS aggregate_count, COALESCE(SUM(amount), 0) AS billed_total, COALESCE(SUM(COALESCE(paid_amount, 0)), 0) AS paid_total')
+            ->first();
+
+        $count = (int) ($row->aggregate_count ?? 0);
 
         if ($count === 0) {
             return ['amount' => 0.0, 'count' => 0];
         }
 
-        $billed = (float) (clone $pending)->sum('amount');
-        $paid = (float) (clone $pending)->sum('paid_amount');
-
         return [
-            'amount' => round(max(0.0, $billed - $paid), 2),
+            'amount' => round(max(0.0, (float) ($row->billed_total ?? 0) - (float) ($row->paid_total ?? 0)), 2),
             'count' => $count,
         ];
     }

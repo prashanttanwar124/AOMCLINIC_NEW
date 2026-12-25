@@ -175,13 +175,28 @@ test('validation prevents circular dependency', function () {
         ->assertSessionHasErrors(['dependent_id']);
 });
 
-test('validation prevents linking a patient who already has a parent account', function () {
+test('staff can directly re-link a sub-dependent to another primary account holder without unlinking first', function () {
     $user = User::factory()->create();
-    $parent1 = Patient::factory()->create(['name' => 'Parent 1']);
-    $parent2 = Patient::factory()->create(['name' => 'Parent 2']);
+    $parent1 = Patient::factory()->create([
+        'name' => 'Parent 1',
+        'phone' => '9876511111',
+        'city' => 'Pune',
+        'address' => '10 FC Road',
+    ]);
+    $parent2 = Patient::factory()->create([
+        'name' => 'Parent 2',
+        'phone' => '9876522222',
+        'country_code' => 'IN',
+        'country_calling_code' => '91',
+        'city' => 'Mumbai',
+        'address' => '22 Marine Drive',
+    ]);
     $child = Patient::factory()->create([
-        'name' => 'Child',
+        'name' => 'Sub Dependent',
         'parent_id' => $parent1->id,
+        'phone' => null,
+        'city' => 'Pune',
+        'address' => '10 FC Road',
     ]);
 
     $this->actingAs($user)
@@ -189,9 +204,24 @@ test('validation prevents linking a patient who already has a parent account', f
             'dependent_id' => $child->id,
         ])
         ->assertRedirect()
-        ->assertSessionHasErrors(['dependent_id']);
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('toast.type', 'success');
 
-    expect($child->fresh()->parent_id)->toBe($parent1->id);
+    $freshChild = $child->fresh('parent');
+
+    expect($freshChild->parent_id)->toBe($parent2->id)
+        ->and($freshChild->phone)->toBeNull()
+        ->and($freshChild->effectivePhone())->toBe('+91 9876522222')
+        ->and($freshChild->city)->toBe('Mumbai')
+        ->and($freshChild->address)->toBe('22 Marine Drive');
+
+    // Re-linking to the exact same account holder is cleanly rejected
+    $this->actingAs($user)
+        ->post(route('admin.patients.join', $parent2), [
+            'dependent_id' => $child->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['dependent_id']);
 });
 
 test('validation prevents linking a patient who has their own dependents', function () {

@@ -2,7 +2,6 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { echo, echoIsConfigured, useEchoPublic } from '@laravel/echo-vue';
 import { Ban, Clock, IndianRupee, Landmark, QrCode, Wallet } from '@lucide/vue';
-import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
@@ -15,14 +14,14 @@ import AdminScroller from '@/components/AdminScroller.vue';
 import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import InputError from '@/components/InputError.vue';
+import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
+import MedicineSelector from '@/components/MedicineSelector.vue';
 import { getInitials } from '@/composables/useInitials';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
-import http from '@/lib/http';
 import { dashboard } from '@/routes';
 import { medicineTracking } from '@/routes/admin';
 import { update as updateMedicineAction } from '@/routes/admin/medicine-tracking';
 import { update as updateTrackingBookingAction } from '@/routes/admin/medicine-tracking/bookings';
-import { search as searchMedicinesAction } from '@/routes/admin/medicines';
 
 type Session = 'Morning' | 'Evening';
 type QueueTab = 'appointments' | 'bookings';
@@ -161,15 +160,6 @@ type MedicineInventoryItem = {
     quantity: number;
 };
 
-type QuickFillOption = {
-    label: string;
-    name?: string;
-    category?: string;
-    size?: string;
-    sizeName?: string;
-    stock?: number;
-};
-
 const props = defineProps<{
     activeQueueTab: QueueTab;
     appointments: AppointmentListItem[];
@@ -263,15 +253,12 @@ function reloadAfterBalanceSettled(): void {
     });
 }
 
-const quickFillSuggestions = ref<QuickFillOption[]>([]);
-
 // ================================================================
 // APPOINTMENTS TAB STATE
 // ================================================================
 const activeTab = ref<'current' | 'history'>('current');
 const queueSearchQuery = ref('');
 const sessionFilter = ref<'All' | Session>('All');
-const quickAddMedicine = ref<QuickFillOption | string | null>(null);
 
 const form = useForm({
     medicines: [] as PrescribedMedicine[],
@@ -380,7 +367,6 @@ const appointmentMedicinesError = computed(() =>
 const bookingActiveTab = ref<'current' | 'history'>('current');
 const bookingSearchQuery = ref('');
 const bookingFulfillmentFilter = ref<'all' | 'pickup' | 'courier'>('all');
-const bookingQuickAddMedicine = ref<QuickFillOption | string | null>(null);
 
 const bookingForm = useForm({
     medicines: [] as PrescribedMedicine[],
@@ -573,19 +559,6 @@ function hasDisplayPotency(category?: string | null): boolean {
     return trimmed !== '' && trimmed !== '0';
 }
 
-async function searchQuickFill(event: { query: string }): Promise<void> {
-    const query = event.query.trim();
-
-    try {
-        const { data } = await http.get(
-            searchMedicinesAction({ query: { query } }).url,
-        );
-        quickFillSuggestions.value = data;
-    } catch {
-        quickFillSuggestions.value = [];
-    }
-}
-
 function appendMedicineToList(
     list: PrescribedMedicine[],
     med: PrescribedMedicine,
@@ -611,18 +584,12 @@ function appendMedicineToList(
     return true;
 }
 
-function onQuickAddMedicineSelected(event: { value: QuickFillOption }): void {
-    const option = event.value;
-
-    if (!option || typeof option !== 'object') {
-        return;
-    }
-
+function onQuickAddMedicineSelected(option: MedicineSearchOption): void {
     const parts = (option.label || '').split('|').map((s: string) => s.trim());
     const added = appendMedicineToList(form.medicines, {
         name: parts[0] || option.name || '',
         category: parts[1] || option.category || '',
-        size: parts[2] || option.sizeName || option.size || '',
+        size: parts[2] || option.sizeName || '',
         quantity: 1,
     });
 
@@ -634,8 +601,6 @@ function onQuickAddMedicineSelected(event: { value: QuickFillOption }): void {
             life: 2500,
         });
     }
-
-    quickAddMedicine.value = null;
 }
 
 function removeMedicineRow(index: number): void {
@@ -678,20 +643,12 @@ function copyPastMedicine(med: PrescribedMedicine): void {
     });
 }
 
-function onBookingQuickAddMedicineSelected(event: {
-    value: QuickFillOption;
-}): void {
-    const option = event.value;
-
-    if (!option || typeof option !== 'object') {
-        return;
-    }
-
+function onBookingQuickAddMedicineSelected(option: MedicineSearchOption): void {
     const parts = (option.label || '').split('|').map((s: string) => s.trim());
     const added = appendMedicineToList(bookingForm.medicines, {
         name: parts[0] || option.name || '',
         category: parts[1] || option.category || '',
-        size: parts[2] || option.sizeName || option.size || '',
+        size: parts[2] || option.sizeName || '',
         quantity: 1,
     });
 
@@ -703,8 +660,6 @@ function onBookingQuickAddMedicineSelected(event: {
             life: 2500,
         });
     }
-
-    bookingQuickAddMedicine.value = null;
 }
 
 function removeBookingMedicineRow(index: number): void {
@@ -1554,117 +1509,23 @@ function submitBookingForm(): void {
                                 v-show="activeTab === 'current'"
                                 class="workspace-pane"
                             >
-                                <div class="rx-search-strip">
-                                    <div class="rx-search-box">
-                                        <i
-                                            class="pi pi-search rx-search-box__icon"
-                                        ></i>
-                                        <AutoComplete
-                                            v-model="quickAddMedicine"
-                                            :suggestions="quickFillSuggestions"
-                                            option-label="label"
-                                            dropdown
-                                            fluid
-                                            placeholder="Search & add medicine from inventory..."
-                                            class="rx-search-autocomplete"
-                                            @complete="searchQuickFill"
-                                            @option-select="
-                                                onQuickAddMedicineSelected
-                                            "
-                                        >
-                                            <template #option="slotProps">
-                                                <div class="suggestion-row">
-                                                    <span
-                                                        class="suggestion-row__label"
-                                                    >
-                                                        {{
-                                                            slotProps.option
-                                                                .label
-                                                        }}
-                                                    </span>
-                                                    <Tag
-                                                        v-if="
-                                                            slotProps.option
-                                                                .stock !==
-                                                            undefined
-                                                        "
-                                                        :value="`Stock: ${slotProps.option.stock}`"
-                                                        :severity="
-                                                            slotProps.option
-                                                                .stock <= 0
-                                                                ? 'danger'
-                                                                : slotProps
-                                                                        .option
-                                                                        .stock <
-                                                                    10
-                                                                  ? 'warn'
-                                                                  : 'success'
-                                                        "
-                                                    />
-                                                </div>
-                                            </template>
-                                        </AutoComplete>
-                                    </div>
-                                    <InputError
-                                        :message="appointmentMedicinesError"
-                                    />
-                                </div>
-
-                                <div
-                                    v-if="form.medicines.length === 0"
-                                    class="empty-medicines-state"
+                                <MedicineSelector
+                                    :items="form.medicines"
+                                    variant="panel"
+                                    :invalid="
+                                        Boolean(appointmentMedicinesError)
+                                    "
+                                    placeholder="Search & add medicine from inventory..."
+                                    empty-text="No medicines added yet. Search above to add from inventory or copy from Previous Prescriptions."
+                                    @select="onQuickAddMedicineSelected"
+                                    @remove="removeMedicineRow"
                                 >
-                                    <i class="pi pi-box"></i>
-                                    <p>
-                                        No medicines added yet. Search above to
-                                        add from inventory or copy from Previous
-                                        Prescriptions.
-                                    </p>
-                                </div>
-
-                                <div v-else class="rx-item-list">
-                                    <div
-                                        v-for="(med, idx) in form.medicines"
-                                        :key="idx"
-                                        class="rx-item-card"
-                                    >
-                                        <div class="rx-item-card__main">
-                                            <span class="rx-item-index">
-                                                {{
-                                                    String(idx + 1).padStart(
-                                                        2,
-                                                        '0',
-                                                    )
-                                                }}
-                                            </span>
-                                            <div class="rx-item-details">
-                                                <strong class="rx-item-name">
-                                                    {{ med.name }}
-                                                </strong>
-                                                <span
-                                                    v-if="
-                                                        hasDisplayPotency(
-                                                            med.category,
-                                                        )
-                                                    "
-                                                    class="rx-meta-chip rx-meta-chip--potency"
-                                                >
-                                                    {{ med.category }}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <button
-                                            type="button"
-                                            class="rx-remove-btn"
-                                            title="Remove medicine"
-                                            aria-label="Remove medicine"
-                                            @click="removeMedicineRow(idx)"
-                                        >
-                                            <i class="pi pi-trash"></i>
-                                        </button>
-                                    </div>
-                                </div>
+                                    <template #error>
+                                        <InputError
+                                            :message="appointmentMedicinesError"
+                                        />
+                                    </template>
+                                </MedicineSelector>
                             </div>
 
                             <!-- Tab 2: Previous Prescription History -->
@@ -2547,121 +2408,21 @@ function submitBookingForm(): void {
                                 v-show="bookingActiveTab === 'current'"
                                 class="workspace-pane"
                             >
-                                <div class="rx-search-strip">
-                                    <div class="rx-search-box">
-                                        <i
-                                            class="pi pi-search rx-search-box__icon"
-                                        ></i>
-                                        <AutoComplete
-                                            v-model="bookingQuickAddMedicine"
-                                            :suggestions="quickFillSuggestions"
-                                            option-label="label"
-                                            dropdown
-                                            fluid
-                                            placeholder="Search & add medicine from inventory..."
-                                            class="rx-search-autocomplete"
-                                            @complete="searchQuickFill"
-                                            @option-select="
-                                                onBookingQuickAddMedicineSelected
-                                            "
-                                        >
-                                            <template #option="slotProps">
-                                                <div class="suggestion-row">
-                                                    <span
-                                                        class="suggestion-row__label"
-                                                    >
-                                                        {{
-                                                            slotProps.option
-                                                                .label
-                                                        }}
-                                                    </span>
-                                                    <Tag
-                                                        v-if="
-                                                            slotProps.option
-                                                                .stock !==
-                                                            undefined
-                                                        "
-                                                        :value="`Stock: ${slotProps.option.stock}`"
-                                                        :severity="
-                                                            slotProps.option
-                                                                .stock <= 0
-                                                                ? 'danger'
-                                                                : slotProps
-                                                                        .option
-                                                                        .stock <
-                                                                    10
-                                                                  ? 'warn'
-                                                                  : 'success'
-                                                        "
-                                                    />
-                                                </div>
-                                            </template>
-                                        </AutoComplete>
-                                    </div>
-                                    <InputError
-                                        :message="bookingMedicinesError"
-                                    />
-                                </div>
-
-                                <div
-                                    v-if="bookingForm.medicines.length === 0"
-                                    class="empty-medicines-state"
+                                <MedicineSelector
+                                    :items="bookingForm.medicines"
+                                    variant="panel"
+                                    :invalid="Boolean(bookingMedicinesError)"
+                                    placeholder="Search & add medicine from inventory..."
+                                    empty-text="No medicines in list yet. Search above to add from inventory or copy from Previous Prescriptions."
+                                    @select="onBookingQuickAddMedicineSelected"
+                                    @remove="removeBookingMedicineRow"
                                 >
-                                    <i class="pi pi-box"></i>
-                                    <p>
-                                        No medicines in list yet. Search above
-                                        to add from inventory or copy from
-                                        Previous Prescriptions.
-                                    </p>
-                                </div>
-
-                                <div v-else class="rx-item-list">
-                                    <div
-                                        v-for="(
-                                            med, idx
-                                        ) in bookingForm.medicines"
-                                        :key="idx"
-                                        class="rx-item-card"
-                                    >
-                                        <div class="rx-item-card__main">
-                                            <span class="rx-item-index">
-                                                {{
-                                                    String(idx + 1).padStart(
-                                                        2,
-                                                        '0',
-                                                    )
-                                                }}
-                                            </span>
-                                            <div class="rx-item-details">
-                                                <strong class="rx-item-name">
-                                                    {{ med.name }}
-                                                </strong>
-                                                <span
-                                                    v-if="
-                                                        hasDisplayPotency(
-                                                            med.category,
-                                                        )
-                                                    "
-                                                    class="rx-meta-chip rx-meta-chip--potency"
-                                                >
-                                                    {{ med.category }}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <button
-                                            type="button"
-                                            class="rx-remove-btn"
-                                            title="Remove medicine"
-                                            aria-label="Remove medicine"
-                                            @click="
-                                                removeBookingMedicineRow(idx)
-                                            "
-                                        >
-                                            <i class="pi pi-trash"></i>
-                                        </button>
-                                    </div>
-                                </div>
+                                    <template #error>
+                                        <InputError
+                                            :message="bookingMedicinesError"
+                                        />
+                                    </template>
+                                </MedicineSelector>
                             </div>
 
                             <!-- Tab 2: Patient History -->

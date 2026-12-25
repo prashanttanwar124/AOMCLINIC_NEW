@@ -370,6 +370,7 @@ function handleSearch(): void {
         searchDebounceTimer = null;
     }
 
+    router.cancelAll();
     router.get(
         patientsRoute().url,
         {
@@ -378,6 +379,7 @@ function handleSearch(): void {
                 activeFilter.value !== 'all' ? activeFilter.value : undefined,
         },
         {
+            only: ['patients', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -396,7 +398,7 @@ watch(searchQuery, (newVal) => {
 
     searchDebounceTimer = setTimeout(() => {
         handleSearch();
-    }, 280);
+    }, 400);
 });
 
 onBeforeUnmount(() => {
@@ -415,10 +417,12 @@ function goToPage(url: string | null): void {
         return;
     }
 
+    router.cancelAll();
     router.get(
         url,
         {},
         {
+            only: ['patients', 'filters'],
             preserveScroll: true,
             preserveState: true,
         },
@@ -522,6 +526,42 @@ const dependentSuggestions = ref<any[]>([]);
 const isSubmittingJoin = ref(false);
 const joinError = ref<string | null>(null);
 
+const selectedDependentBlockReason = computed<string | null>(() => {
+    const dep = selectedDependentPatient.value;
+
+    if (!dep || typeof dep !== 'object' || !dep.id || !selectedPatient.value) {
+        return null;
+    }
+
+    if (dep.id === selectedPatient.value.id) {
+        return 'A patient cannot be linked to themselves.';
+    }
+
+    if (dep.parent_id && dep.parent_id === selectedPatient.value.id) {
+        return 'This patient is already linked as a dependent under this account.';
+    }
+
+    if (dep.has_dependents) {
+        return `${dep.name} is an account holder with their own dependents and cannot be linked under another account.`;
+    }
+
+    return null;
+});
+
+const selectedDependentIsMoving = computed<boolean>(() => {
+    const dep = selectedDependentPatient.value;
+
+    return Boolean(
+        dep &&
+            typeof dep === 'object' &&
+            dep.id &&
+            selectedPatient.value &&
+            dep.parent_id &&
+            dep.parent_id !== selectedPatient.value.id &&
+            !dep.has_dependents,
+    );
+});
+
 watch(selectedDependentPatient, () => {
     joinError.value = null;
 });
@@ -555,6 +595,12 @@ function submitJoin(): void {
         return;
     }
 
+    if (selectedDependentBlockReason.value) {
+        joinError.value = selectedDependentBlockReason.value;
+
+        return;
+    }
+
     if (!selectedPatient.value) {
         return;
     }
@@ -582,6 +628,86 @@ function submitJoin(): void {
             },
             onFinish: () => {
                 isSubmittingJoin.value = false;
+            },
+        },
+    );
+}
+
+// Change Account Holder (direct move for sub-dependents without unlinking first)
+const moveParentDialogVisible = ref(false);
+const selectedNewParent = ref<any>(null);
+const newParentSuggestions = ref<any[]>([]);
+const isSubmittingMoveParent = ref(false);
+const moveParentError = ref<string | null>(null);
+
+watch(selectedNewParent, () => {
+    moveParentError.value = null;
+});
+
+function openMoveParentDialog(): void {
+    if (!selectedPatient.value?.parent) {
+        return;
+    }
+
+    selectedNewParent.value = null;
+    newParentSuggestions.value = [];
+    moveParentError.value = null;
+    moveParentDialogVisible.value = true;
+}
+
+const searchNewParentHolders = async (event: { query: string }) => {
+    try {
+        const { data } = await http.get(PatientController.search().url, {
+            params: { query: event.query },
+        });
+        const currentDependentId = selectedPatient.value?.id;
+        const currentParentId = selectedPatient.value?.parent?.id;
+        newParentSuggestions.value = (Array.isArray(data) ? data : []).filter(
+            (candidate: { id?: number; parent_id?: number | null }) =>
+                candidate.parent_id == null &&
+                candidate.id !== currentDependentId &&
+                candidate.id !== currentParentId,
+        );
+    } catch (e) {
+        console.error(e);
+    }
+};
+
+function submitMoveParent(): void {
+    if (
+        !selectedPatient.value?.parent ||
+        !selectedNewParent.value ||
+        typeof selectedNewParent.value !== 'object' ||
+        !selectedNewParent.value.id
+    ) {
+        moveParentError.value = 'Please select a valid primary account holder.';
+
+        return;
+    }
+
+    isSubmittingMoveParent.value = true;
+    moveParentError.value = null;
+
+    router.post(
+        PatientController.join(selectedNewParent.value.id).url,
+        {
+            dependent_id: selectedPatient.value.id,
+        },
+        {
+            onSuccess: () => {
+                moveParentDialogVisible.value = false;
+                selectedNewParent.value = null;
+            },
+            onError: (errors) => {
+                if (errors.dependent_id) {
+                    moveParentError.value = errors.dependent_id;
+                } else {
+                    moveParentError.value =
+                        'An error occurred while moving the dependent.';
+                }
+            },
+            onFinish: () => {
+                isSubmittingMoveParent.value = false;
             },
         },
     );
@@ -1630,6 +1756,17 @@ function submitPatientForm(): void {
                                 @click="openJoinDialog"
                             />
                         </div>
+                        <div v-else class="patient-block-header__actions">
+                            <Button
+                                type="button"
+                                label="Change Account Holder"
+                                icon="pi pi-arrow-right-arrow-left"
+                                size="small"
+                                severity="primary"
+                                outlined
+                                @click="openMoveParentDialog"
+                            />
+                        </div>
                     </div>
 
                     <div
@@ -2244,16 +2381,16 @@ function submitPatientForm(): void {
             modal
             dismissable-mask
             header="Add Dependent"
-            :style="{ width: '450px', maxWidth: '95vw' }"
+            :style="{ width: '460px', maxWidth: '95vw' }"
             class="patient-join-dialog"
         >
             <div class="join-dialog-content">
                 <p class="dialog-description">
-                    Link another patient under
+                    Link a standalone patient or move an existing sub-dependent
+                    directly under
                     <strong>{{ selectedPatient?.name }}</strong
-                    >'s account as a dependent. The selected patient will become
-                    a dependent of <strong>{{ selectedPatient?.name }}</strong
-                    >.
+                    >'s account (no unlink required). Account holders who have
+                    their own dependents cannot be linked.
                 </p>
 
                 <div class="field">
@@ -2282,10 +2419,21 @@ function submitPatientForm(): void {
                         selectedDependentPatient.id
                     "
                     class="parent-details-card"
+                    :class="{
+                        'parent-details-card--warn': Boolean(
+                            selectedDependentBlockReason,
+                        ),
+                    }"
                 >
                     <div class="parent-details-header">
-                        <i class="pi pi-verified"></i>
-                        <span>Selected Dependent Account</span>
+                        <i
+                            :class="
+                                selectedDependentBlockReason
+                                    ? 'pi pi-exclamation-triangle'
+                                    : 'pi pi-verified'
+                            "
+                        ></i>
+                        <span>Selected Patient</span>
                     </div>
                     <div class="parent-details-body">
                         <div>
@@ -2306,6 +2454,31 @@ function submitPatientForm(): void {
                             {{ selectedDependentPatient.email || 'N/A' }}
                         </div>
                     </div>
+
+                    <div
+                        v-if="selectedDependentBlockReason"
+                        class="join-transfer-notice join-transfer-notice--warn"
+                    >
+                        <i class="pi pi-ban"></i>
+                        <span>{{ selectedDependentBlockReason }}</span>
+                    </div>
+
+                    <div
+                        v-else-if="selectedDependentIsMoving"
+                        class="join-transfer-notice"
+                    >
+                        <i class="pi pi-arrow-right-arrow-left"></i>
+                        <span>
+                            Currently a dependent of
+                            <strong>{{
+                                selectedDependentPatient.parent_name ||
+                                'another account'
+                            }}</strong
+                            >. Will be moved directly under
+                            <strong>{{ selectedPatient?.name }}</strong>
+                            without unlinking first.
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -2318,16 +2491,118 @@ function submitPatientForm(): void {
                         @click="joinDialogVisible = false"
                     />
                     <Button
-                        label="Add Dependent"
-                        icon="pi pi-plus"
+                        :label="
+                            selectedDependentIsMoving
+                                ? 'Move & Link Dependent'
+                                : 'Add Dependent'
+                        "
+                        :icon="
+                            selectedDependentIsMoving
+                                ? 'pi pi-arrow-right-arrow-left'
+                                : 'pi pi-plus'
+                        "
                         severity="primary"
                         :loading="isSubmittingJoin"
                         :disabled="
                             !selectedDependentPatient ||
                             typeof selectedDependentPatient !== 'object' ||
-                            !selectedDependentPatient.id
+                            !selectedDependentPatient.id ||
+                            Boolean(selectedDependentBlockReason)
                         "
                         @click="submitJoin"
+                    />
+                </div>
+            </template>
+        </Dialog>
+
+        <!-- Direct Move Dialog for Sub-Dependents -->
+        <Dialog
+            v-model:visible="moveParentDialogVisible"
+            modal
+            dismissable-mask
+            header="Change Account Holder"
+            :style="{ width: '460px', maxWidth: '95vw' }"
+            class="patient-join-dialog"
+        >
+            <div class="join-dialog-content">
+                <p class="dialog-description">
+                    Move <strong>{{ selectedPatient?.name }}</strong> directly
+                    from
+                    <strong>{{ selectedPatient?.parent?.name }}</strong
+                    >'s account to another primary account holder without
+                    unlinking first.
+                </p>
+
+                <div class="field">
+                    <label for="new_parent_search" class="dialog-field-label"
+                        >Select New Account Holder</label
+                    >
+                    <AutoComplete
+                        id="new_parent_search"
+                        v-model="selectedNewParent"
+                        :suggestions="newParentSuggestions"
+                        option-label="label"
+                        placeholder="Search primary account holder by name, ID, or phone..."
+                        fluid
+                        @complete="searchNewParentHolders"
+                    />
+                    <InputError
+                        :message="moveParentError ?? undefined"
+                        class="join-error-msg"
+                    />
+                </div>
+
+                <div
+                    v-if="
+                        selectedNewParent &&
+                        typeof selectedNewParent === 'object' &&
+                        selectedNewParent.id
+                    "
+                    class="parent-details-card"
+                >
+                    <div class="parent-details-header">
+                        <i class="pi pi-verified"></i>
+                        <span>New Account Holder</span>
+                    </div>
+                    <div class="parent-details-body">
+                        <div>
+                            <strong>Name:</strong>
+                            {{ selectedNewParent.name }}
+                        </div>
+                        <div>
+                            <strong>ID:</strong> #{{ selectedNewParent.id }}
+                        </div>
+                        <div>
+                            <strong>Phone:</strong>
+                            {{ selectedNewParent.phone || 'N/A' }}
+                        </div>
+                        <div>
+                            <strong>Email:</strong>
+                            {{ selectedNewParent.email || 'N/A' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <template #footer>
+                <div class="patient-join-dialog-actions">
+                    <Button
+                        label="Cancel"
+                        severity="secondary"
+                        outlined
+                        @click="moveParentDialogVisible = false"
+                    />
+                    <Button
+                        label="Move Dependent"
+                        icon="pi pi-arrow-right-arrow-left"
+                        severity="primary"
+                        :loading="isSubmittingMoveParent"
+                        :disabled="
+                            !selectedNewParent ||
+                            typeof selectedNewParent !== 'object' ||
+                            !selectedNewParent.id
+                        "
+                        @click="submitMoveParent"
                     />
                 </div>
             </template>
@@ -3200,6 +3475,50 @@ function submitPatientForm(): void {
     background: rgba(12, 110, 114, 0.05);
     border: 1px solid rgba(12, 110, 114, 0.15);
     margin-top: 1rem;
+}
+
+.parent-details-card--warn {
+    background: color-mix(in srgb, #f59e0b 8%, var(--surface-card));
+    border-color: color-mix(in srgb, #f59e0b 32%, var(--surface-border));
+}
+
+.parent-details-card--warn .parent-details-header {
+    color: #b45309;
+}
+
+.join-transfer-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.48rem;
+    margin-top: 0.75rem;
+    padding: 0.58rem 0.72rem;
+    border-radius: 8px;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--text-color);
+}
+
+.join-transfer-notice i {
+    margin-top: 0.12rem;
+    color: var(--primary-color);
+    flex-shrink: 0;
+}
+
+.join-transfer-notice--warn {
+    background: color-mix(in srgb, #f59e0b 12%, var(--surface-card));
+    border-color: color-mix(in srgb, #f59e0b 34%, var(--surface-border));
+    color: #92400e;
+}
+
+.join-transfer-notice--warn i {
+    color: #d97706;
 }
 
 .parent-details-header {

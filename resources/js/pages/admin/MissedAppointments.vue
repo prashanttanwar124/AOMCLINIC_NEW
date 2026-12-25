@@ -212,6 +212,7 @@ function applyFilters(): void {
         searchDebounceTimer = null;
     }
 
+    router.cancelAll();
     router.get(
         missedAppointmentsRoute({
             query: {
@@ -232,6 +233,7 @@ function applyFilters(): void {
         }).url,
         {},
         {
+            only: ['records', 'patients', 'summary', 'filters', 'tab'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -250,7 +252,7 @@ watch(searchQuery, (val) => {
 
     searchDebounceTimer = setTimeout(() => {
         applyFilters();
-    }, 320);
+    }, 400);
 });
 
 onBeforeUnmount(() => {

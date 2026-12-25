@@ -7,11 +7,11 @@ import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import type { InputNumberInputEvent } from 'primevue/inputnumber';
-import MultiSelect from 'primevue/multiselect';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
+import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import PatientController from '@/actions/App/Http/Controllers/Admin/PatientController';
 import AdminScroller from '@/components/AdminScroller.vue';
@@ -19,6 +19,8 @@ import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import type { EarningsReportGeneratePayload } from '@/components/EarningsReportDialog.vue';
 import EarningsReportDialog from '@/components/EarningsReportDialog.vue';
 import InputError from '@/components/InputError.vue';
+import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
+import MedicineSelector from '@/components/MedicineSelector.vue';
 import PatientHistorySidebar from '@/components/PatientHistorySidebar.vue';
 import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
@@ -561,6 +563,7 @@ function applyFilters(): void {
         searchDebounceTimer = null;
     }
 
+    router.cancelAll();
     router.get(
         courierParcels().url,
         {
@@ -569,6 +572,7 @@ function applyFilters(): void {
             payment_status: paymentStatusFilter.value || undefined,
         },
         {
+            only: ['parcels', 'summary', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -587,7 +591,7 @@ watch(searchFilter, (val) => {
 
     searchDebounceTimer = setTimeout(() => {
         applyFilters();
-    }, 320);
+    }, 400);
 });
 
 onBeforeUnmount(() => {
@@ -649,6 +653,7 @@ function goToPage(url: string | null): void {
         return;
     }
 
+    router.cancelAll();
     router.get(
         url,
         {
@@ -657,6 +662,7 @@ function goToPage(url: string | null): void {
             payment_status: paymentStatusFilter.value || undefined,
         },
         {
+            only: ['parcels', 'summary', 'filters'],
             preserveScroll: true,
             preserveState: true,
         },
@@ -699,6 +705,36 @@ function submitForm(): void {
 }
 
 const confirm = useConfirm();
+const toast = useToast();
+
+function handleParcelMedicineSelect(option: MedicineSearchOption): void {
+    const label = String(option.label || option.name || '').trim();
+
+    if (!label) {
+        return;
+    }
+
+    const exists = form.medicines.some(
+        (existing) => existing.trim().toLowerCase() === label.toLowerCase(),
+    );
+
+    if (exists) {
+        toast.add({
+            severity: 'info',
+            summary: 'Already Added',
+            detail: `${option.name || label} is already in the list.`,
+            life: 2500,
+        });
+
+        return;
+    }
+
+    form.medicines = [...form.medicines, label];
+}
+
+function handleParcelMedicineRemove(index: number): void {
+    form.medicines = form.medicines.filter((_item, idx) => idx !== index);
+}
 
 // Delete parcel record
 function deleteParcel(parcel: CourierParcelItem): void {
@@ -1678,18 +1714,37 @@ function formatCurrency(amount: string | number): string {
             v-model:visible="showDialog"
             :header="isEditMode ? 'Edit Courier Parcel' : 'Add Courier Parcel'"
             :modal="true"
+            :draggable="false"
             dismissable-mask
             class="courier-dialog"
-            :style="{ width: '38rem', maxWidth: '95vw' }"
-            :breakpoints="{ '640px': '96vw' }"
+            :style="{ width: '680px', maxWidth: '95vw' }"
         >
-            <form class="dialog-form" @submit.prevent="submitForm">
+            <form
+                id="courier-parcel-form"
+                class="dialog-form"
+                @submit.prevent="submitForm"
+            >
                 <div class="dialog-body">
                     <!-- Patient Autocomplete Lookup -->
                     <div class="field">
-                        <label for="patient-search" class="form-label">
-                            Select Patient <span class="required">*</span>
-                        </label>
+                        <div class="field-header-inline">
+                            <label for="patient-search" class="form-label">
+                                Select Patient <span class="required">*</span>
+                            </label>
+                            <button
+                                v-if="
+                                    selectedPatient &&
+                                    typeof selectedPatient === 'object' &&
+                                    selectedPatient.id
+                                "
+                                type="button"
+                                class="inline-link-btn"
+                                @click="viewPatientHistory(selectedPatient.id)"
+                            >
+                                <i class="pi pi-history"></i> Clinical History
+                            </button>
+                        </div>
+
                         <AutoComplete
                             v-if="
                                 !selectedPatient ||
@@ -1746,14 +1801,14 @@ function formatCurrency(amount: string | number): string {
                                         "
                                         class="parcel-dependents-row"
                                     >
-                                        <span class="parcel-dependents-label"
+                                        <span class="parcel-dep-label"
                                             >Switch to dependent:</span
                                         >
                                         <button
                                             v-for="child in selectedPatient.children"
                                             :key="child.id"
                                             type="button"
-                                            class="parcel-dependent-chip"
+                                            class="parcel-dep-chip"
                                             @click="
                                                 selectDependentForParcel(child)
                                             "
@@ -1765,18 +1820,6 @@ function formatCurrency(amount: string | number): string {
                                 </div>
                             </div>
                             <div class="selected-patient-banner__actions">
-                                <Button
-                                    type="button"
-                                    label="Clinical History"
-                                    icon="pi pi-history"
-                                    severity="secondary"
-                                    outlined
-                                    size="small"
-                                    class="btn-auto"
-                                    @click="
-                                        viewPatientHistory(selectedPatient.id)
-                                    "
-                                />
                                 <Button
                                     v-if="!isEditMode"
                                     type="button"
@@ -1793,121 +1836,149 @@ function formatCurrency(amount: string | number): string {
                         <InputError :message="form.errors.patient_id" />
                     </div>
 
-                    <!-- Row: Status & Date -->
-                    <div class="form-row">
-                        <div class="field">
-                            <label for="parcel-status" class="form-label">
-                                Dispatch Status <span class="required">*</span>
-                            </label>
-                            <Select
-                                id="parcel-status"
-                                v-model="form.parcel_status"
-                                :options="statusOptions"
-                                option-label="label"
-                                option-value="value"
-                                placeholder="Select Status"
-                                fluid
-                            />
-                            <InputError :message="form.errors.parcel_status" />
+                    <!-- Dispatch & Billing Group (Matches MedicalCertificates design flow) -->
+                    <div class="dispatch-group">
+                        <div class="dispatch-group__header">
+                            <span class="dispatch-group__title">
+                                <i class="pi pi-truck"></i>
+                                Dispatch &amp; Billing
+                            </span>
                         </div>
 
-                        <div class="field">
-                            <label for="parcel-date" class="form-label">
-                                Parcel Date <span class="required">*</span>
-                            </label>
-                            <DatePicker
-                                id="parcel-date"
-                                v-model="form.parcel_date"
-                                date-format="yy-mm-dd"
-                                placeholder="Select Date"
-                                show-icon
-                                icon-display="input"
-                                fluid
-                            />
-                            <InputError :message="form.errors.parcel_date" />
+                        <div class="dialog-grid-3">
+                            <div class="field">
+                                <label for="parcel-status" class="form-label">
+                                    Dispatch Status
+                                    <span class="required">*</span>
+                                </label>
+                                <Select
+                                    id="parcel-status"
+                                    v-model="form.parcel_status"
+                                    :options="statusOptions"
+                                    option-label="label"
+                                    option-value="value"
+                                    placeholder="Select Status"
+                                    fluid
+                                />
+                                <InputError
+                                    :message="form.errors.parcel_status"
+                                />
+                            </div>
+
+                            <div class="field">
+                                <label for="parcel-date" class="form-label">
+                                    Parcel Date <span class="required">*</span>
+                                </label>
+                                <DatePicker
+                                    id="parcel-date"
+                                    v-model="form.parcel_date"
+                                    date-format="yy-mm-dd"
+                                    placeholder="Select Date"
+                                    show-icon
+                                    icon-display="input"
+                                    fluid
+                                />
+                                <InputError
+                                    :message="form.errors.parcel_date"
+                                />
+                            </div>
+
+                            <div class="field">
+                                <label
+                                    for="parcel-days-prescription"
+                                    class="form-label"
+                                >
+                                    Prescription Days
+                                </label>
+                                <InputNumber
+                                    id="parcel-days-prescription"
+                                    v-model="form.days_prescription"
+                                    :min="1"
+                                    :max="365"
+                                    suffix=" days"
+                                    show-buttons
+                                    placeholder="e.g., 15 days"
+                                    fluid
+                                />
+                                <InputError
+                                    :message="form.errors.days_prescription"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="dialog-grid-2">
+                            <div class="field">
+                                <label for="parcel-amount" class="form-label">
+                                    Amount (₹) <span class="required">*</span>
+                                </label>
+                                <InputNumber
+                                    input-id="parcel-amount"
+                                    v-model="form.amount"
+                                    mode="decimal"
+                                    prefix="₹ "
+                                    :min-fraction-digits="0"
+                                    :max-fraction-digits="2"
+                                    :min="0"
+                                    placeholder="₹ 0.00"
+                                    fluid
+                                    @input="handleParcelAmountInput"
+                                />
+                                <InputError :message="form.errors.amount" />
+                            </div>
+
+                            <div class="field">
+                                <label for="payment-status" class="form-label">
+                                    Payment Status
+                                    <span class="required">*</span>
+                                </label>
+                                <Select
+                                    id="payment-status"
+                                    v-model="form.payment_status"
+                                    :options="paymentStatusOptions"
+                                    option-label="label"
+                                    option-value="value"
+                                    placeholder="Select Payment Status"
+                                    fluid
+                                />
+                                <InputError
+                                    :message="form.errors.payment_status"
+                                />
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Row: Amount & Payment Status -->
-                    <div class="form-row">
-                        <div class="field">
-                            <label for="parcel-amount" class="form-label">
-                                Amount (₹) <span class="required">*</span>
-                            </label>
-                            <InputNumber
-                                input-id="parcel-amount"
-                                v-model="form.amount"
-                                mode="decimal"
-                                prefix="₹ "
-                                :min-fraction-digits="0"
-                                :max-fraction-digits="2"
-                                :min="0"
-                                placeholder="₹ 0.00"
-                                fluid
-                                @input="handleParcelAmountInput"
-                            />
-                            <InputError :message="form.errors.amount" />
-                        </div>
-
-                        <div class="field">
-                            <label for="payment-status" class="form-label">
-                                Payment Status <span class="required">*</span>
-                            </label>
-                            <Select
-                                id="payment-status"
-                                v-model="form.payment_status"
-                                :options="paymentStatusOptions"
-                                option-label="label"
-                                option-value="value"
-                                placeholder="Select Payment Status"
-                                fluid
-                            />
-                            <InputError :message="form.errors.payment_status" />
-                        </div>
-                    </div>
-
-                    <!-- Multi-Select Medicines & Prescription Days -->
-                    <div class="form-row">
-                        <div class="field">
+                    <!-- Dispatched Medicines -->
+                    <div class="field">
+                        <div class="field-header-inline">
                             <label for="parcel-medicines" class="form-label">
                                 Dispatched Medicines
                             </label>
-                            <MultiSelect
-                                id="parcel-medicines"
-                                v-model="form.medicines"
-                                :options="props.medicinesInventory"
-                                placeholder="Select or search medicines..."
-                                filter
-                                display="chip"
-                                fluid
-                            />
-                            <InputError :message="form.errors.medicines" />
-                        </div>
-
-                        <div class="field">
-                            <label
-                                for="parcel-days-prescription"
-                                class="form-label"
+                            <span
+                                v-if="form.medicines.length > 0"
+                                class="parcel-med-count"
                             >
-                                Prescription for Number of Days
-                            </label>
-                            <InputNumber
-                                id="parcel-days-prescription"
-                                v-model="form.days_prescription"
-                                :min="1"
-                                :max="365"
-                                suffix=" days"
-                                show-buttons
-                                placeholder="e.g., 15 days"
-                                fluid
-                            />
-                            <InputError
-                                :message="form.errors.days_prescription"
-                            />
+                                {{ form.medicines.length }}
+                                {{
+                                    form.medicines.length === 1
+                                        ? 'medicine'
+                                        : 'medicines'
+                                }}
+                            </span>
                         </div>
+                        <MedicineSelector
+                            input-id="parcel-medicines"
+                            :items="form.medicines"
+                            variant="field"
+                            :invalid="Boolean(form.errors.medicines)"
+                            placeholder="Search & add medicine from inventory..."
+                            empty-text="No medicines added yet. Search above to add from inventory."
+                            @select="handleParcelMedicineSelect"
+                            @remove="handleParcelMedicineRemove"
+                        />
+                        <InputError :message="form.errors.medicines" />
                     </div>
 
-                    <!-- Complaints / Symptoms Textarea -->
+                    <!-- Complaints / Symptoms -->
                     <div class="field">
                         <label for="parcel-complaints" class="form-label">
                             Patient Complaints / Symptoms
@@ -1922,24 +1993,40 @@ function formatCurrency(amount: string | number): string {
                         <InputError :message="form.errors.complaints" />
                     </div>
 
-                    <!-- Address Textarea -->
-                    <div class="field">
-                        <div class="address-label-row">
-                            <label for="parcel-address" class="form-label">
-                                Delivery Address
-                                <span class="address-auto-badge"
-                                    >Auto-filled from patient profile</span
-                                >
-                            </label>
+                    <!-- Delivery Address & Shipping Notes -->
+                    <div class="dialog-grid-2">
+                        <div class="field">
+                            <div class="field-header-inline">
+                                <label for="parcel-address" class="form-label">
+                                    Delivery Address
+                                </label>
+                                <span class="address-auto-badge">
+                                    Auto-filled
+                                </span>
+                            </div>
+                            <Textarea
+                                id="parcel-address"
+                                v-model="form.address"
+                                rows="2"
+                                placeholder="Automatically populated when a patient is selected..."
+                                fluid
+                            />
+                            <InputError :message="form.errors.address" />
                         </div>
-                        <Textarea
-                            id="parcel-address"
-                            v-model="form.address"
-                            rows="2"
-                            placeholder="Automatically populated when a patient is selected..."
-                            fluid
-                        />
-                        <InputError :message="form.errors.address" />
+
+                        <div class="field">
+                            <label for="parcel-notes" class="form-label">
+                                Internal Shipping Notes / Tracking ID
+                            </label>
+                            <Textarea
+                                id="parcel-notes"
+                                v-model="form.notes"
+                                rows="2"
+                                placeholder="Courier name, AWB tracking number, or handling instructions..."
+                                fluid
+                            />
+                            <InputError :message="form.errors.notes" />
+                        </div>
                     </div>
 
                     <!-- Delivery Completion Section -->
@@ -1951,7 +2038,7 @@ function formatCurrency(amount: string | number): string {
                             <i class="pi pi-check-circle"></i> Delivery
                             Completion Details
                         </div>
-                        <div class="form-row">
+                        <div class="dialog-grid-2">
                             <div class="field">
                                 <label for="delivered-date" class="form-label">
                                     Delivered Date
@@ -1962,6 +2049,7 @@ function formatCurrency(amount: string | number): string {
                                     date-format="yy-mm-dd"
                                     placeholder="yyyy-mm-dd"
                                     show-icon
+                                    icon-display="input"
                                     fluid
                                 />
                                 <InputError
@@ -2007,23 +2095,10 @@ function formatCurrency(amount: string | number): string {
                             />
                         </div>
                     </div>
-
-                    <!-- Internal Notes -->
-                    <div class="field">
-                        <label for="parcel-notes" class="form-label">
-                            Internal Shipping Notes / Tracking ID
-                        </label>
-                        <Textarea
-                            id="parcel-notes"
-                            v-model="form.notes"
-                            rows="2"
-                            placeholder="Courier name, AWB tracking number, or handling instructions..."
-                            fluid
-                        />
-                        <InputError :message="form.errors.notes" />
-                    </div>
                 </div>
+            </form>
 
+            <template #footer>
                 <div class="dialog-footer">
                     <Button
                         type="button"
@@ -2035,6 +2110,7 @@ function formatCurrency(amount: string | number): string {
                     />
                     <Button
                         type="submit"
+                        form="courier-parcel-form"
                         :label="isEditMode ? 'Update Parcel' : 'Save Parcel'"
                         icon="pi pi-check"
                         :loading="form.processing"
@@ -2042,7 +2118,7 @@ function formatCurrency(amount: string | number): string {
                         class="btn-auto"
                     />
                 </div>
-            </form>
+            </template>
         </Dialog>
 
         <!-- Patient History Timeline Sidebar -->
@@ -3033,11 +3109,11 @@ function formatCurrency(amount: string | number): string {
     }
 }
 
-/* Dialog Styles */
+/* Dialog Styles (Consistent with MedicalCertificates & standard admin dialogs) */
 .dialog-form {
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1rem;
 }
 
 .dialog-body {
@@ -3049,7 +3125,32 @@ function formatCurrency(amount: string | number): string {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.38rem;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.field-header-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.inline-link-btn {
+    border: none;
+    background: transparent;
+    color: var(--primary-color);
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+}
+
+.inline-link-btn:hover {
+    text-decoration: underline;
 }
 
 .form-label {
@@ -3062,14 +3163,66 @@ function formatCurrency(amount: string | number): string {
     color: #e11d48;
 }
 
-.form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.9rem;
+.dispatch-group {
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    padding: 0.85rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
 }
 
-@media (max-width: 600px) {
-    .form-row {
+.dispatch-group__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.dispatch-group__title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+}
+
+.dispatch-group__title i {
+    color: var(--primary-color);
+}
+
+.parcel-med-count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+}
+
+.dialog-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.dialog-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+    .dialog-grid-2,
+    .dialog-grid-3 {
         grid-template-columns: 1fr;
     }
 }
@@ -3165,8 +3318,7 @@ function formatCurrency(amount: string | number): string {
     align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--surface-border);
+    width: 100%;
 }
 
 .parcel-clinical-meta {

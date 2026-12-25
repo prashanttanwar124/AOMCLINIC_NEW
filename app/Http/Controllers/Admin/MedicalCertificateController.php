@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateMedicalCertificateRequest;
 use App\Models\CertificateType;
 use App\Models\ClinicSetting;
 use App\Models\MedicalCertificate;
+use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,11 +32,13 @@ class MedicalCertificateController extends Controller
         $query = MedicalCertificate::query()->with(['patient.parent', 'certificateType']);
 
         if (filled($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('patient', function ($qp) use ($search) {
-                    $qp->search($search);
-                })
-                    ->orWhere('certificate_number', 'like', "%{$search}%");
+            $trimmedSearch = trim((string) $search);
+            $matchingPatientIds = Patient::matchingIdsForSearch($trimmedSearch);
+
+            $query->where(function ($q) use ($trimmedSearch, $matchingPatientIds): void {
+                $q->where('certificate_number', 'like', "%{$trimmedSearch}%");
+
+                Patient::applyRelationSearch($q, $trimmedSearch, $matchingPatientIds);
             });
         }
 
@@ -87,49 +90,49 @@ class MedicalCertificateController extends Controller
             ];
         });
 
-        $certificateTypes = CertificateType::query()
-            ->withCount('medicalCertificates')
-            ->orderBy('name')
-            ->get();
         $isAdmin = $request->user() instanceof User && $request->user()->isAdmin();
-        $summary = [
-            'total' => MedicalCertificate::query()->count(),
-            'active' => MedicalCertificate::query()->where('status', 'active')->count(),
-            'paidCount' => MedicalCertificate::query()
-                ->where('status', 'active')
-                ->where('payment_status', 'paid')
-                ->count(),
-            'paidAmount' => $isAdmin
-                ? (float) MedicalCertificate::query()
-                    ->where('status', 'active')
-                    ->where('payment_status', 'paid')
-                    ->sum('charge_amount')
-                : null,
-            'unpaidCount' => MedicalCertificate::query()
-                ->where('status', 'active')
-                ->where('payment_status', 'unpaid')
-                ->count(),
-        ];
+        $summaryRow = MedicalCertificate::query()
+            ->toBase()
+            ->selectRaw("
+                COUNT(*) AS total_count,
+                COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) AS active_count,
+                COALESCE(SUM(CASE WHEN status = 'active' AND payment_status = 'paid' THEN 1 ELSE 0 END), 0) AS paid_count,
+                COALESCE(SUM(CASE WHEN status = 'active' AND payment_status = 'paid' THEN COALESCE(charge_amount, 0) ELSE 0 END), 0) AS paid_amount,
+                COALESCE(SUM(CASE WHEN status = 'active' AND payment_status = 'unpaid' THEN 1 ELSE 0 END), 0) AS unpaid_count
+            ")
+            ->first();
 
-        $settings = ClinicSetting::current();
-        $clinic = [
-            'clinic_name' => $settings->clinic_name,
-            'doctor_name' => $settings->doctor_name,
-            'doctor_qualifications' => $settings->doctor_qualifications,
-            'doctor_title' => $settings->doctor_title,
-            'doctor_registration_no' => $settings->doctor_registration_no,
-            'clinic_registration_no' => $settings->clinic_registration_no,
-            'address' => $settings->address,
-            'phone' => $settings->phone,
-            'email' => $settings->email,
-            'logo_url' => $settings->logoUrl(),
+        $summary = [
+            'total' => (int) ($summaryRow->total_count ?? 0),
+            'active' => (int) ($summaryRow->active_count ?? 0),
+            'paidCount' => (int) ($summaryRow->paid_count ?? 0),
+            'paidAmount' => $isAdmin ? round((float) ($summaryRow->paid_amount ?? 0), 2) : null,
+            'unpaidCount' => (int) ($summaryRow->unpaid_count ?? 0),
         ];
 
         return Inertia::render('admin/MedicalCertificates', [
             'certificates' => $paginated,
-            'certificateTypes' => $certificateTypes,
+            'certificateTypes' => fn () => CertificateType::query()
+                ->withCount('medicalCertificates')
+                ->orderBy('name')
+                ->get(),
             'summary' => $summary,
-            'clinic' => $clinic,
+            'clinic' => function (): array {
+                $settings = ClinicSetting::current();
+
+                return [
+                    'clinic_name' => $settings->clinic_name,
+                    'doctor_name' => $settings->doctor_name,
+                    'doctor_qualifications' => $settings->doctor_qualifications,
+                    'doctor_title' => $settings->doctor_title,
+                    'doctor_registration_no' => $settings->doctor_registration_no,
+                    'clinic_registration_no' => $settings->clinic_registration_no,
+                    'address' => $settings->address,
+                    'phone' => $settings->phone,
+                    'email' => $settings->email,
+                    'logo_url' => $settings->logoUrl(),
+                ];
+            },
             'filters' => [
                 'search' => $search,
                 'status' => $status,

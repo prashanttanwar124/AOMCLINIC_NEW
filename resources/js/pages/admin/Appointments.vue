@@ -476,7 +476,9 @@ function applyFilters(): void {
         searchDebounceTimer = null;
     }
 
+    router.cancelAll();
     router.get(appointmentsRoute().url, buildQueryParams(), {
+        only: ['appointments', 'summary', 'filters'],
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -494,7 +496,7 @@ watch(searchQuery, (val) => {
 
     searchDebounceTimer = setTimeout(() => {
         applyFilters();
-    }, 320);
+    }, 400);
 });
 
 onBeforeUnmount(() => {

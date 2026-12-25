@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AutoComplete from 'primevue/autocomplete';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
@@ -7,7 +6,6 @@ import Dialog from 'primevue/dialog';
 import Divider from 'primevue/divider';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
@@ -16,12 +14,13 @@ import AdminScroller from '@/components/AdminScroller.vue';
 import AdminSearchInput from '@/components/AdminSearchInput.vue';
 import AppointmentRubricChartTab from '@/components/AppointmentRubricChartTab.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
+import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
+import MedicineSelector from '@/components/MedicineSelector.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
 import {
     details as appointmentDetailsRoute,
     receipt,
 } from '@/routes/admin/appointments';
-import { search as searchMedicinesAction } from '@/routes/admin/medicines';
 import { medicineHistory as medicineHistoryRoute } from '@/routes/admin/patients';
 
 type Session = 'Morning' | 'Evening';
@@ -1259,40 +1258,53 @@ function onPrescriptionDaysChange(value: number | null): void {
     clearFieldError('follow_up_day');
 }
 
-const medicinesChips = computed<any[]>({
-    get: () =>
-        (form.medicines || []).map((m: any) => {
-            if (typeof m === 'string') {
-                return { id: m, label: m };
-            }
+function handleMedicineSelect(option: MedicineSearchOption): void {
+    const label = String(option.label || option.name || '').trim();
 
-            return m;
-        }),
-    set: (value: any[]) => {
-        form.medicines = value.map((m) => {
-            if (typeof m === 'string') {
-                return { id: m, label: m };
-            }
-
-            return m;
-        });
-        clearFieldError('medicines');
-    },
-});
-
-const filteredMedicines = ref<any[]>([]);
-
-async function searchMedicines(event: { query: string }): Promise<void> {
-    const query = event.query.trim();
-
-    try {
-        const { data } = await http.get(
-            searchMedicinesAction({ query: { query } }).url,
-        );
-        filteredMedicines.value = data;
-    } catch {
-        filteredMedicines.value = [];
+    if (!label) {
+        return;
     }
+
+    const currentMedicines: any[] = (form.medicines || []).map((m: any) =>
+        typeof m === 'string' ? { id: m, label: m } : m,
+    );
+    const idKey = String(option.id ?? '')
+        .trim()
+        .toLowerCase();
+    const labelKey = label.toLowerCase();
+
+    const exists = currentMedicines.some((m) => {
+        const curId = String(m.id ?? '')
+            .trim()
+            .toLowerCase();
+        const curLabel = String(m.label ?? '')
+            .trim()
+            .toLowerCase();
+
+        return (
+            (idKey !== '' && curId === idKey) ||
+            (labelKey !== '' && curLabel === labelKey)
+        );
+    });
+
+    if (exists) {
+        pushToast(toast, {
+            type: 'info',
+            message: `${option.name || label} is already added.`,
+        });
+
+        return;
+    }
+
+    form.medicines = [...currentMedicines, { ...option }];
+    clearFieldError('medicines');
+}
+
+function handleMedicineRemove(index: number): void {
+    form.medicines = (form.medicines || []).filter(
+        (_item: unknown, idx: number) => idx !== index,
+    );
+    clearFieldError('medicines');
 }
 
 function formatCurrency(amount: string | null): string | null {
@@ -2229,62 +2241,19 @@ function formatToken(sequence: number): string {
                                             />
                                         </div>
                                     </div>
-                                    <AutoComplete
+                                    <MedicineSelector
                                         v-else-if="field.type === 'chips'"
-                                        :id="`field-${field.key}`"
-                                        v-model="medicinesChips"
-                                        :suggestions="filteredMedicines"
-                                        multiple
-                                        dropdown
-                                        fluid
-                                        forceSelection
-                                        option-label="label"
-                                        dataKey="id"
+                                        :input-id="`field-${field.key}`"
+                                        :items="form.medicines ?? []"
+                                        variant="field"
                                         :invalid="
                                             Boolean(fieldError(field.key))
                                         "
-                                        placeholder="Search medicine name, potency (200C), or size (30ml)..."
-                                        class="w-full"
-                                        @complete="searchMedicines"
-                                    >
-                                        <template #option="slotProps">
-                                            <div
-                                                style="
-                                                    display: flex;
-                                                    align-items: center;
-                                                    justify-content: space-between;
-                                                    width: 100%;
-                                                    gap: 0.75rem;
-                                                "
-                                            >
-                                                <span
-                                                    style="
-                                                        font-weight: 700;
-                                                        font-size: 0.85rem;
-                                                    "
-                                                    >{{
-                                                        slotProps.option.label
-                                                    }}</span
-                                                >
-                                                <Tag
-                                                    v-if="
-                                                        slotProps.option
-                                                            .stock !== undefined
-                                                    "
-                                                    :value="`Stock: ${slotProps.option.stock}`"
-                                                    :severity="
-                                                        slotProps.option
-                                                            .stock <= 0
-                                                            ? 'danger'
-                                                            : slotProps.option
-                                                                    .stock < 10
-                                                              ? 'warn'
-                                                              : 'success'
-                                                    "
-                                                />
-                                            </div>
-                                        </template>
-                                    </AutoComplete>
+                                        placeholder="Search & add medicine from inventory..."
+                                        empty-text="No medicines added yet. Search above to add from inventory or copy from Patient History."
+                                        @select="handleMedicineSelect"
+                                        @remove="handleMedicineRemove"
+                                    />
                                     <DatePicker
                                         v-else-if="field.type === 'date'"
                                         :input-id="`field-${field.key}`"

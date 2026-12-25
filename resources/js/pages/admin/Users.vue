@@ -147,10 +147,12 @@ function handleSearch(): void {
         searchDebounceTimer = null;
     }
 
+    router.cancelAll();
     router.get(
         usersRoute().url,
         { search: searchQuery.value.trim() || undefined },
         {
+            only: ['users', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -169,7 +171,7 @@ watch(searchQuery, (val) => {
 
     searchDebounceTimer = setTimeout(() => {
         handleSearch();
-    }, 300);
+    }, 400);
 });
 
 onBeforeUnmount(() => {
@@ -206,10 +208,12 @@ function goToPage(url: string | null): void {
         return;
     }
 
+    router.cancelAll();
     router.get(
         url,
         {},
         {
+            only: ['users', 'filters'],
             preserveScroll: true,
             preserveState: true,
         },

@@ -279,10 +279,17 @@ const buildFilterQuery = (): Record<string, string | number | undefined> => ({
 });
 
 const applyFilters = (): void => {
+    if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+    }
+
+    router.cancelAll();
     router.get(
         allMedicineBookingsRoute({ query: buildFilterQuery() }).url,
         {},
         {
+            only: ['bookings', 'summary', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -290,14 +297,18 @@ const applyFilters = (): void => {
     );
 };
 
-watch(searchQuery, () => {
+watch(searchQuery, (val) => {
+    if (val.trim() === (props.filters?.search ?? '').trim()) {
+        return;
+    }
+
     if (searchTimer) {
         clearTimeout(searchTimer);
     }
 
     searchTimer = setTimeout(() => {
         applyFilters();
-    }, 320);
+    }, 400);
 });
 
 const selectDatePreset = (preset: string | null): void => {

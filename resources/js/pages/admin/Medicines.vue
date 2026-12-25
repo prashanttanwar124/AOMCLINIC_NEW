@@ -314,14 +314,18 @@ watch(selectedMedicine, (newMed) => {
 
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-watch(searchQuery, () => {
+watch(searchQuery, (val) => {
+    if (val.trim() === (props.filters.search ?? '').trim()) {
+        return;
+    }
+
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
 
     searchDebounceTimer = setTimeout(() => {
         applyQuery();
-    }, 300);
+    }, 400);
 });
 
 onBeforeUnmount(() => {
@@ -331,6 +335,12 @@ onBeforeUnmount(() => {
 });
 
 function applyQuery(): void {
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+    }
+
+    router.cancelAll();
     router.get(
         medicinesIndexRoute().url,
         {
@@ -340,6 +350,7 @@ function applyQuery(): void {
             size_id: sizeFilter.value || undefined,
         },
         {
+            only: ['medicines', 'summary', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -384,10 +395,12 @@ function goToPage(url: string | null): void {
         return;
     }
 
+    router.cancelAll();
     router.get(
         url,
         {},
         {
+            only: ['medicines', 'summary', 'filters'],
             preserveScroll: true,
             preserveState: true,
         },

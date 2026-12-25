@@ -797,6 +797,12 @@ function deleteCert(cert: MedicalCertificateItem): void {
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 function applyCertFilters(): void {
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+    }
+
+    router.cancelAll();
     router.get(
         medicalCertificates().url,
         {
@@ -806,6 +812,7 @@ function applyCertFilters(): void {
             type_id: typeFilter.value || undefined,
         },
         {
+            only: ['certificates', 'summary', 'filters'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -813,14 +820,18 @@ function applyCertFilters(): void {
     );
 }
 
-watch(searchFilter, () => {
+watch(searchFilter, (val) => {
+    if (val.trim() === (props.filters.search ?? '').trim()) {
+        return;
+    }
+
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
     }
 
     searchDebounceTimer = setTimeout(() => {
         applyCertFilters();
-    }, 300);
+    }, 400);
 });
 
 watch([statusFilter, paymentStatusFilter, typeFilter], () => {
@@ -879,6 +890,7 @@ function goToPage(url: string | null): void {
         return;
     }
 
+    router.cancelAll();
     router.get(
         url,
         {
@@ -888,6 +900,7 @@ function goToPage(url: string | null): void {
             type_id: typeFilter.value || undefined,
         },
         {
+            only: ['certificates', 'summary', 'filters'],
             preserveScroll: true,
             preserveState: true,
         },

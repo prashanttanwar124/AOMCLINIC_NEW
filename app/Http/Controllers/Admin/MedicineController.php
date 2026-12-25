@@ -150,26 +150,28 @@ class MedicineController extends Controller
 
         $names = $paginatedNames->pluck('name')->toArray();
 
-        $allVariations = MedicineStock::whereHas('medicine', function ($q) use ($names) {
-            $q->whereIn('name', $names);
-        })
-            ->when(filled($categoryId), function ($q) use ($categoryId) {
-                $q->where('category_id', (int) $categoryId);
+        $allVariations = $names === []
+            ? collect()
+            : MedicineStock::whereHas('medicine', function ($q) use ($names) {
+                $q->whereIn('name', $names);
             })
-            ->when(filled($sizeId), function ($q) use ($sizeId) {
-                $q->where('size_id', (int) $sizeId);
-            })
-            ->when($stockStatus === 'out_of_stock', function ($q) {
-                $q->where('quantity', '<=', 0);
-            })
-            ->when($stockStatus === 'low_stock', function ($q) {
-                $q->whereBetween('quantity', [1, 9]);
-            })
-            ->when($stockStatus === 'in_stock', function ($q) {
-                $q->where('quantity', '>=', 10);
-            })
-            ->with(['medicine', 'category', 'size'])
-            ->get();
+                ->when(filled($categoryId), function ($q) use ($categoryId) {
+                    $q->where('category_id', (int) $categoryId);
+                })
+                ->when(filled($sizeId), function ($q) use ($sizeId) {
+                    $q->where('size_id', (int) $sizeId);
+                })
+                ->when($stockStatus === 'out_of_stock', function ($q) {
+                    $q->where('quantity', '<=', 0);
+                })
+                ->when($stockStatus === 'low_stock', function ($q) {
+                    $q->whereBetween('quantity', [1, 9]);
+                })
+                ->when($stockStatus === 'in_stock', function ($q) {
+                    $q->where('quantity', '>=', 10);
+                })
+                ->with(['medicine', 'category', 'size'])
+                ->get();
 
         $paginatedNames->getCollection()->transform(function ($item) use ($allVariations) {
             $name = $item->name;
@@ -199,22 +201,29 @@ class MedicineController extends Controller
 
         $medicines = $paginatedNames;
 
-        $categories = Category::withCount('stocks')->orderBy('name')->get();
-        $sizes = Size::withCount('stocks')->orderBy('name')->get();
+        $stockSummary = MedicineStock::query()
+            ->selectRaw('
+                COUNT(*) as total_variations,
+                COALESCE(SUM(quantity), 0) as total_units,
+                SUM(CASE WHEN quantity >= 10 THEN 1 ELSE 0 END) as in_stock_count,
+                SUM(CASE WHEN quantity BETWEEN 1 AND 9 THEN 1 ELSE 0 END) as low_stock_count,
+                SUM(CASE WHEN quantity <= 0 THEN 1 ELSE 0 END) as out_of_stock_count
+            ')
+            ->first();
 
         $summary = [
             'totalMedicines' => Medicine::query()->distinct('name')->count('name'),
-            'totalVariations' => MedicineStock::query()->count(),
-            'totalUnits' => (int) MedicineStock::query()->sum('quantity'),
-            'inStockCount' => MedicineStock::query()->where('quantity', '>=', 10)->count(),
-            'lowStockCount' => MedicineStock::query()->whereBetween('quantity', [1, 9])->count(),
-            'outOfStockCount' => MedicineStock::query()->where('quantity', '<=', 0)->count(),
+            'totalVariations' => (int) ($stockSummary?->total_variations ?? 0),
+            'totalUnits' => (int) ($stockSummary?->total_units ?? 0),
+            'inStockCount' => (int) ($stockSummary?->in_stock_count ?? 0),
+            'lowStockCount' => (int) ($stockSummary?->low_stock_count ?? 0),
+            'outOfStockCount' => (int) ($stockSummary?->out_of_stock_count ?? 0),
         ];
 
         return Inertia::render('admin/Medicines', [
             'medicines' => $medicines,
-            'categories' => $categories,
-            'sizes' => $sizes,
+            'categories' => fn () => Category::withCount('stocks')->orderBy('name')->get(),
+            'sizes' => fn () => Size::withCount('stocks')->orderBy('name')->get(),
             'summary' => $summary,
             'filters' => [
                 'search' => $search,
