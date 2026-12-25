@@ -2379,6 +2379,108 @@ select,
     color: #dc2626;
 }
 
+/* Lock PrimeVue AutoComplete overlays to the exact input width (PrimeVue sets inline min-width = input outerWidth)
+   so long patient/medicine labels never overflow dialogs or viewports */
+.p-autocomplete-overlay {
+    width: 0;
+    max-width: calc(100vw - 1.5rem) !important;
+    box-sizing: border-box;
+    border-radius: 10px;
+}
+
+.p-autocomplete-overlay .p-autocomplete-list {
+    padding: 0.35rem;
+    gap: 0.125rem;
+}
+
+.p-autocomplete-overlay .p-autocomplete-option {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    border-radius: 8px;
+    padding: 0.52rem 0.7rem;
+}
+
+.ac-patient-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.ac-patient-option__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.ac-patient-option__identity {
+    display: flex;
+    align-items: baseline;
+    gap: 0.38rem;
+    min-width: 0;
+    flex: 1;
+    flex-wrap: wrap;
+}
+
+.ac-patient-option__name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--p-text-color, #0f172a);
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.ac-patient-option__id {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--p-text-muted-color, #64748b);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.ac-patient-option__badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+    line-height: 1.35;
+}
+
+.ac-patient-option__badge--move {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    color: var(--primary-color);
+}
+
+.ac-patient-option__badge--warn {
+    background: color-mix(in srgb, #f59e0b 15%, transparent);
+    color: #b45309;
+}
+
+.app-dark .ac-patient-option__badge--warn,
+.dark .ac-patient-option__badge--warn {
+    color: #fcd34d;
+}
+
+.ac-patient-option__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.55rem;
+    font-size: 0.76rem;
+    color: var(--p-text-muted-color, #64748b);
+    line-height: 1.3;
+}
+
+.ac-patient-option__dep {
+    color: color-mix(in srgb, var(--primary-color) 85%, var(--p-text-color, #0f172a));
+    font-weight: 500;
+}
+
 /* PrimeVue 4 stacked InputNumber renders buttons inside the input (1px inset), so keep all 4 input corners matching --p-form-field-border-radius */
 .p-inputnumber-stacked .p-inputnumber-input {
     border-radius: var(--p-form-field-border-radius, 6px);

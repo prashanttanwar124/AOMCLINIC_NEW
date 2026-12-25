@@ -224,7 +224,30 @@ async function submitNewPatient(): Promise<void> {
                         placeholder="Search parent by name, phone, or ID..."
                         fluid
                         @complete="searchParentPatients"
-                    />
+                    >
+                        <template #option="{ option }">
+                            <div class="ac-patient-option">
+                                <div class="ac-patient-option__top">
+                                    <div class="ac-patient-option__identity">
+                                        <span class="ac-patient-option__name">{{
+                                            option.name
+                                        }}</span>
+                                        <span class="ac-patient-option__id"
+                                            >#{{ option.id }}</span
+                                        >
+                                    </div>
+                                </div>
+                                <div class="ac-patient-option__meta">
+                                    <span v-if="option.phone">{{
+                                        option.phone
+                                    }}</span>
+                                    <span v-else-if="option.email">{{
+                                        option.email
+                                    }}</span>
+                                </div>
+                            </div>
+                        </template>
+                    </AutoComplete>
                     <InputError :message="errors.parent_id" />
                 </div>
                 <p class="dependent-parent-box__hint">

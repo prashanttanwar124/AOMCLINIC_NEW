@@ -2119,7 +2119,33 @@ function submitPatientForm(): void {
                             fluid
                             :invalid="!!patientForm.errors.parent_id"
                             @complete="searchParentPatients"
-                        />
+                        >
+                            <template #option="{ option }">
+                                <div class="ac-patient-option">
+                                    <div class="ac-patient-option__top">
+                                        <div
+                                            class="ac-patient-option__identity"
+                                        >
+                                            <span
+                                                class="ac-patient-option__name"
+                                                >{{ option.name }}</span
+                                            >
+                                            <span class="ac-patient-option__id"
+                                                >#{{ option.id }}</span
+                                            >
+                                        </div>
+                                    </div>
+                                    <div class="ac-patient-option__meta">
+                                        <span v-if="option.phone">{{
+                                            option.phone
+                                        }}</span>
+                                        <span v-else-if="option.email">{{
+                                            option.email
+                                        }}</span>
+                                    </div>
+                                </div>
+                            </template>
+                        </AutoComplete>
                         <InputError :message="patientForm.errors.parent_id" />
                     </div>
                     <p class="dependent-parent-box__hint">
@@ -2405,7 +2431,45 @@ function submitPatientForm(): void {
                         placeholder="Search by name, ID, or phone..."
                         fluid
                         @complete="searchDependents"
-                    />
+                    >
+                        <template #option="{ option }">
+                            <div class="ac-patient-option">
+                                <div class="ac-patient-option__top">
+                                    <div class="ac-patient-option__identity">
+                                        <span class="ac-patient-option__name">{{
+                                            option.name
+                                        }}</span>
+                                        <span class="ac-patient-option__id"
+                                            >#{{ option.id }}</span
+                                        >
+                                    </div>
+                                    <span
+                                        v-if="option.has_dependents"
+                                        class="ac-patient-option__badge ac-patient-option__badge--warn"
+                                    >
+                                        Account Holder
+                                    </span>
+                                    <span
+                                        v-else-if="option.parent_id"
+                                        class="ac-patient-option__badge ac-patient-option__badge--move"
+                                    >
+                                        Move Directly
+                                    </span>
+                                </div>
+                                <div class="ac-patient-option__meta">
+                                    <span v-if="option.phone">{{
+                                        option.phone
+                                    }}</span>
+                                    <span
+                                        v-if="option.parent_name"
+                                        class="ac-patient-option__dep"
+                                    >
+                                        Dependent of {{ option.parent_name }}
+                                    </span>
+                                </div>
+                            </div>
+                        </template>
+                    </AutoComplete>
                     <InputError
                         :message="joinError ?? undefined"
                         class="join-error-msg"
@@ -2545,7 +2609,30 @@ function submitPatientForm(): void {
                         placeholder="Search primary account holder by name, ID, or phone..."
                         fluid
                         @complete="searchNewParentHolders"
-                    />
+                    >
+                        <template #option="{ option }">
+                            <div class="ac-patient-option">
+                                <div class="ac-patient-option__top">
+                                    <div class="ac-patient-option__identity">
+                                        <span class="ac-patient-option__name">{{
+                                            option.name
+                                        }}</span>
+                                        <span class="ac-patient-option__id"
+                                            >#{{ option.id }}</span
+                                        >
+                                    </div>
+                                </div>
+                                <div class="ac-patient-option__meta">
+                                    <span v-if="option.phone">{{
+                                        option.phone
+                                    }}</span>
+                                    <span v-else-if="option.email">{{
+                                        option.email
+                                    }}</span>
+                                </div>
+                            </div>
+                        </template>
+                    </AutoComplete>
                     <InputError
                         :message="moveParentError ?? undefined"
                         class="join-error-msg"

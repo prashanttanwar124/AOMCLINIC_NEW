@@ -45,7 +45,7 @@ class PatientController extends Controller
             return response()->json([]);
         }
 
-        $patients = Patient::query()
+        $patientsQuery = Patient::query()
             ->with([
                 'parent',
                 'children' => fn ($q) => $q->withCount('appointments'),
@@ -55,7 +55,30 @@ class PatientController extends Controller
                 $matchedIds !== null,
                 fn ($q) => $q->whereIn('id', $matchedIds),
                 fn ($q) => $q->search($search),
-            )
+            );
+
+        $trimmedSearch = trim((string) $search);
+
+        if ($trimmedSearch !== '') {
+            $lowerSearch = Str::lower($trimmedSearch);
+            $escapedSearch = addcslashes($lowerSearch, '%_\\');
+            $digitsOnly = preg_replace('/\D+/', '', $trimmedSearch) ?? '';
+
+            if (preg_match('/^#?(\d+)$/', $trimmedSearch, $idMatch)) {
+                $exactId = (int) $idMatch[1];
+                $patientsQuery->orderByRaw(
+                    'CASE WHEN id = ? THEN 0 WHEN phone LIKE ? THEN 1 ELSE 2 END',
+                    [$exactId, "%{$digitsOnly}%"],
+                );
+            } else {
+                $patientsQuery->orderByRaw(
+                    'CASE WHEN LOWER(name) LIKE ? THEN 0 WHEN LOWER(name) LIKE ? THEN 1 ELSE 2 END',
+                    ["{$escapedSearch}%", "%{$escapedSearch}%"],
+                );
+            }
+        }
+
+        $patients = $patientsQuery
             ->orderBy('name')
             ->limit(25)
             ->get();

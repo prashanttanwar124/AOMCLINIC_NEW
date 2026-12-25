@@ -302,6 +302,9 @@ function handleRemove(index: number): void {
 .med-sel__option-label {
     font-weight: 700;
     font-size: 0.85rem;
+    min-width: 0;
+    flex: 1;
+    word-break: break-word;
 }
 
 .med-sel__list {

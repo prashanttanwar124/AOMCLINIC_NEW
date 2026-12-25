@@ -350,6 +350,9 @@ test('all appointments search on all dates uses bounded SQL queries with no N+1 
     Appointment::factory()->create([
         'patient_id' => $dependent->id,
         'appointment_date' => now()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_order' => 1,
+        'appointment_number' => '1',
         'status' => 'pending',
         'on_hold' => false,
     ]);
@@ -357,6 +360,9 @@ test('all appointments search on all dates uses bounded SQL queries with no N+1 
     Appointment::factory()->create([
         'patient_id' => $other->id,
         'appointment_date' => now()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_order' => 2,
+        'appointment_number' => '2',
         'status' => 'complete',
         'amount' => '999',
         'paid_amount' => 999,
@@ -620,4 +626,33 @@ test('partial inertia search reloads skip lazy secondary props on patients, cour
                 ->missing('roles')
             )
         );
+});
+
+test('patient autocomplete search ranks name prefix matches ahead of middle-name and address matches', function () {
+    $admin = makeAdminUser();
+
+    $addressMatch = Patient::factory()->create([
+        'name' => 'Aayush Poojary',
+        'address' => 'Prashant Nagar Road',
+    ]);
+    $middleNameMatch = Patient::factory()->create([
+        'name' => 'Aarya Prashant Bhoir',
+        'address' => 'Station Road',
+    ]);
+    $prefixMatch = Patient::factory()->create([
+        'name' => 'Prashant Tanwar',
+        'address' => 'Main Street',
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->getJson(route('admin.patients.search', ['query' => 'prash']))
+        ->assertSuccessful();
+
+    $returnedIds = collect($response->json())->pluck('id')->all();
+
+    expect($returnedIds)->toBe([
+        $prefixMatch->id,
+        $middleNameMatch->id,
+        $addressMatch->id,
+    ]);
 });

@@ -1759,7 +1759,37 @@ function formatCurrency(amount: string | number): string {
                             fluid
                             :disabled="isEditMode"
                             @complete="searchPatients"
-                        />
+                        >
+                            <template #option="{ option }">
+                                <div class="ac-patient-option">
+                                    <div class="ac-patient-option__top">
+                                        <div
+                                            class="ac-patient-option__identity"
+                                        >
+                                            <span
+                                                class="ac-patient-option__name"
+                                                >{{ option.name }}</span
+                                            >
+                                            <span class="ac-patient-option__id"
+                                                >#{{ option.id }}</span
+                                            >
+                                        </div>
+                                    </div>
+                                    <div class="ac-patient-option__meta">
+                                        <span v-if="option.phone">{{
+                                            option.phone
+                                        }}</span>
+                                        <span
+                                            v-if="option.parent_name"
+                                            class="ac-patient-option__dep"
+                                        >
+                                            Dependent of
+                                            {{ option.parent_name }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </template>
+                        </AutoComplete>
 
                         <!-- Selected Patient Banner -->
                         <div v-else class="selected-patient-banner">
