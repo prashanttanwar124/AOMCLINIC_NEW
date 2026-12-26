@@ -658,6 +658,36 @@ const currentAppointmentVitals = ref<VitalFields>(extractVitals(null));
 const currentVitalsBaseline = ref<VitalFields>(extractVitals(null));
 const loadedVitalsAppointmentId = ref<number | null>(null);
 
+type EditableVitalExtras = {
+    medical_history: string[];
+    medical_history_other: string;
+    notes: string;
+};
+
+function extractVitalExtras(
+    source: Partial<EditableAppointment> | null | undefined,
+): EditableVitalExtras {
+    return {
+        medical_history: Array.isArray(source?.medical_history)
+            ? [...source.medical_history]
+            : [],
+        medical_history_other: source?.medical_history_other ?? '',
+        notes: source?.notes ?? '',
+    };
+}
+
+const currentVitalExtras = ref<EditableVitalExtras>(extractVitalExtras(null));
+const hasEditedVitalExtras = ref(false);
+
+function syncEditedVitalExtras(): void {
+    if (!props.saveToCurrentAppointment) {
+        return;
+    }
+
+    hasEditedVitalExtras.value = true;
+    currentVitalExtras.value = extractVitalExtras(form);
+}
+
 function parseAmountValue(
     value: string | number | null | undefined,
 ): number | null {
@@ -711,6 +741,7 @@ function toggleMedicalHistoryCondition(condition: string): void {
     }
 
     clearFieldError('medical_history');
+    syncEditedVitalExtras();
 }
 
 function formData(): EditableAppointment {
@@ -906,6 +937,23 @@ const currentAppointmentVitalsSummary = computed<string[]>(() => {
         parts.push(`SpO2: ${current.spo2}`);
     }
 
+    const extras = currentVitalExtras.value;
+
+    if (extras.medical_history.length > 0) {
+        const formatted = extras.medical_history
+            .map((item) =>
+                item === 'Others' && extras.medical_history_other
+                    ? `Others (${extras.medical_history_other})`
+                    : item,
+            )
+            .join(', ');
+        parts.push(`History: ${formatted}`);
+    }
+
+    if (extras.notes.trim()) {
+        parts.push(`Notes: ${extras.notes.trim()}`);
+    }
+
     return parts;
 });
 
@@ -1000,6 +1048,7 @@ function syncFormFromHistory(
 
     const currentAppointmentId = currentAppointment?.id ?? null;
     let vitalsOverride: VitalFields | null = null;
+    let vitalExtrasOverride: EditableVitalExtras | null = null;
 
     if (props.saveToCurrentAppointment && currentAppointment?.editable) {
         const isNewOrReset =
@@ -1014,14 +1063,45 @@ function syncFormFromHistory(
             currentVitalsBaseline.value = extractVitals(
                 currentAppointment.editable,
             );
+            currentVitalExtras.value = extractVitalExtras(
+                currentAppointment.editable,
+            );
+            hasEditedVitalExtras.value = false;
             loadedVitalsAppointmentId.value = currentAppointmentId;
         }
 
         if (historyApt.id === currentAppointmentId) {
             vitalsOverride = extractVitals(currentAppointmentVitals.value);
+            vitalExtrasOverride = extractVitalExtras(currentVitalExtras.value);
+        } else {
+            const pastExtras = extractVitalExtras(historyApt.editable);
+            const todayExtras = currentVitalExtras.value;
+
+            if (hasEditedVitalExtras.value) {
+                vitalExtrasOverride = extractVitalExtras(todayExtras);
+            } else {
+                const mergedHistory = Array.from(
+                    new Set([
+                        ...todayExtras.medical_history,
+                        ...pastExtras.medical_history,
+                    ]),
+                );
+                const mergedOther = mergedHistory.includes('Others')
+                    ? todayExtras.medical_history_other ||
+                      pastExtras.medical_history_other
+                    : '';
+                const mergedNotes = todayExtras.notes || pastExtras.notes;
+
+                vitalExtrasOverride = {
+                    medical_history: mergedHistory,
+                    medical_history_other: mergedOther,
+                    notes: mergedNotes,
+                };
+            }
         }
     } else {
         loadedVitalsAppointmentId.value = null;
+        hasEditedVitalExtras.value = false;
     }
 
     Object.assign(
@@ -1034,6 +1114,7 @@ function syncFormFromHistory(
                 : [],
         },
         vitalsOverride ?? {},
+        vitalExtrasOverride ?? {},
     );
     form.errors = {};
 }
@@ -2164,7 +2245,10 @@ function formatToken(sequence: number): string {
                                             field.placeholder ?? field.label
                                         "
                                         @update:model-value="
-                                            clearFieldError(field.key)
+                                            clearFieldError(field.key);
+                                            if (field.key === 'notes') {
+                                                syncEditedVitalExtras();
+                                            }
                                         "
                                     />
                                     <div
@@ -2239,7 +2323,8 @@ function formatToken(sequence: number): string {
                                                 @update:model-value="
                                                     clearFieldError(
                                                         'medical_history_other',
-                                                    )
+                                                    );
+                                                    syncEditedVitalExtras();
                                                 "
                                             />
                                         </div>
@@ -2313,7 +2398,10 @@ function formatToken(sequence: number): string {
                                             field.placeholder ?? field.label
                                         "
                                         @update:model-value="
-                                            clearFieldError(field.key)
+                                            clearFieldError(field.key);
+                                            if (field.key === 'notes') {
+                                                syncEditedVitalExtras();
+                                            }
                                         "
                                     />
 

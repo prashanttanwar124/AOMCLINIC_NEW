@@ -266,3 +266,48 @@ test('staff can record and update quick medical history conditions on vitals tra
         ])
         ->assertSessionHasErrors('medical_history.0');
 });
+
+test('past appointments expose quick medical history checklist and vitals notes in patient history and details modal', function () {
+    $user = User::factory()->create();
+    $patient = Patient::factory()->create(['name' => 'Kavita Deshmukh']);
+
+    $pastApt = Appointment::factory()->withVitals([
+        'temperature' => '98.4',
+        'blood_pressure' => '130/85',
+        'medical_history' => ['Hypertension', 'Others'],
+        'medical_history_other' => 'Migraine since 2020',
+        'notes' => 'Takes Amlodipine 5mg',
+    ])->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->subDays(10)->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_order' => 1,
+        'status' => 'complete',
+    ]);
+
+    $todayApt = Appointment::factory()->create([
+        'patient_id' => $patient->id,
+        'appointment_date' => today()->toDateString(),
+        'slot' => Appointment::SLOT_MORNING,
+        'appointment_order' => 1,
+        'status' => 'pending',
+    ]);
+
+    // Patient Clinical History sidebar includes medical_history, medical_history_other, and notes
+    $this->actingAs($user)
+        ->getJson(route('admin.patients.history', $patient))
+        ->assertSuccessful()
+        ->assertJsonPath('timeline.1.id', $pastApt->id)
+        ->assertJsonPath('timeline.1.vitals.medical_history', ['Hypertension', 'Others'])
+        ->assertJsonPath('timeline.1.vitals.medical_history_other', 'Migraine since 2020')
+        ->assertJsonPath('timeline.1.vitals.notes', 'Takes Amlodipine 5mg');
+
+    // Appointment Details modal history payload exposes past appointment medical_history and notes
+    $this->actingAs($user)
+        ->getJson(route('admin.appointments.details', $todayApt))
+        ->assertSuccessful()
+        ->assertJsonPath('appointment.history.1.id', $pastApt->id)
+        ->assertJsonPath('appointment.history.1.editable.medical_history', ['Hypertension', 'Others'])
+        ->assertJsonPath('appointment.history.1.editable.medical_history_other', 'Migraine since 2020')
+        ->assertJsonPath('appointment.history.1.editable.notes', 'Takes Amlodipine 5mg');
+});

@@ -2073,6 +2073,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     (entry.vitals.blood_pressure ||
                                         entry.vitals.temperature ||
                                         entry.vitals.weight ||
+                                        entry.vitals.pulse_rate ||
                                         entry.vitals.spo2)
                                 "
                                 class="med-history-vitals"
@@ -2086,10 +2087,43 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                 <span v-if="entry.vitals.weight">
                                     Wt {{ entry.vitals.weight }}
                                 </span>
+                                <span v-if="entry.vitals.pulse_rate">
+                                    Pulse {{ entry.vitals.pulse_rate }}
+                                </span>
                                 <span v-if="entry.vitals.spo2">
                                     SpO2 {{ entry.vitals.spo2 }}
                                 </span>
                             </div>
+
+                            <div
+                                v-if="
+                                    entry.vitals?.medical_history &&
+                                    entry.vitals.medical_history.length > 0
+                                "
+                                class="med-history-conditions"
+                            >
+                                <span
+                                    v-for="condition in entry.vitals
+                                        .medical_history"
+                                    :key="condition"
+                                    class="med-history-condition-pill"
+                                >
+                                    {{
+                                        condition === 'Others' &&
+                                        entry.vitals.medical_history_other
+                                            ? `Others: ${entry.vitals.medical_history_other}`
+                                            : condition
+                                    }}
+                                </span>
+                            </div>
+
+                            <p
+                                v-if="entry.vitals?.notes"
+                                class="med-history-vital-note"
+                            >
+                                <strong>Vitals Notes:</strong>
+                                {{ entry.vitals.notes }}
+                            </p>
 
                             <div
                                 v-if="entry.medicines.length > 0"
@@ -3492,6 +3526,34 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     color: var(--text-color-secondary);
     font-size: 0.7rem;
     font-weight: 700;
+}
+
+.med-history-conditions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+}
+
+.med-history-condition-pill {
+    padding: 0.12rem 0.46rem;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        var(--p-amber-500) 12%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--p-amber-500) 28%, var(--surface-border));
+    color: var(--text-color);
+    font-size: 0.69rem;
+    font-weight: 600;
+}
+
+.med-history-vital-note {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--text-color-secondary);
+    line-height: 1.35;
 }
 
 .med-history-card__medicines {

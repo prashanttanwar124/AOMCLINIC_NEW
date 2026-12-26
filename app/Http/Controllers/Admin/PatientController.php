@@ -262,6 +262,9 @@ class PatientController extends Controller
                     'bp' => $apt->vital->blood_pressure,
                     'pulse' => $apt->vital->pulse_rate,
                     'spo2' => $apt->vital->spo2,
+                    'medical_history' => is_array($apt->vital->medical_history) ? $apt->vital->medical_history : [],
+                    'medical_history_other' => $apt->vital->medical_history_other,
+                    'notes' => $apt->vital->notes,
                 ] : null,
             ]);
 

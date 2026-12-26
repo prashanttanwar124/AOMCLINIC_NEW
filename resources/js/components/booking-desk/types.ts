@@ -221,6 +221,8 @@ export type ClinicalHistoryEntry = {
         pulse_rate?: string | null;
         spo2?: string | null;
         medical_history?: string[];
+        medical_history_other?: string | null;
+        notes?: string | null;
     } | null;
     medicines: ClinicalHistoryMedicine[];
     daysPrescription: number | null;

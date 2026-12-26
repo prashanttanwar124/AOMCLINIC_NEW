@@ -45,6 +45,9 @@ type TimelineItem = {
         bp?: string | null;
         pulse?: string | number | null;
         spo2?: string | number | null;
+        medical_history?: string[] | null;
+        medical_history_other?: string | null;
+        notes?: string | null;
     } | null;
     address?: string | null;
     chief_complaint?: string | null;
@@ -579,9 +582,18 @@ function getParcelSeverity(
                                             <i
                                                 class="pi pi-heart-fill mr-1 text-xxs"
                                             ></i>
-                                            Vitals Metrics
+                                            Vitals &amp; Medical History
                                         </span>
-                                        <div class="vitals-grid text-xxs">
+                                        <div
+                                            v-if="
+                                                item.vitals.weight ||
+                                                item.vitals.temp ||
+                                                item.vitals.bp ||
+                                                item.vitals.pulse ||
+                                                item.vitals.spo2
+                                            "
+                                            class="vitals-grid text-xxs"
+                                        >
                                             <span v-if="item.vitals.weight"
                                                 ><strong>Weight:</strong>
                                                 {{ item.vitals.weight }}
@@ -605,6 +617,36 @@ function getParcelSeverity(
                                                 {{ item.vitals.spo2 }}%</span
                                             >
                                         </div>
+                                        <div
+                                            v-if="
+                                                item.vitals.medical_history &&
+                                                item.vitals.medical_history
+                                                    .length > 0
+                                            "
+                                            class="vitals-history-chips"
+                                        >
+                                            <span
+                                                v-for="condition in item.vitals
+                                                    .medical_history"
+                                                :key="condition"
+                                                class="vitals-history-chip"
+                                            >
+                                                {{
+                                                    condition === 'Others' &&
+                                                    item.vitals
+                                                        .medical_history_other
+                                                        ? `Others: ${item.vitals.medical_history_other}`
+                                                        : condition
+                                                }}
+                                            </span>
+                                        </div>
+                                        <p
+                                            v-if="item.vitals.notes"
+                                            class="detail-val text-xs italic vitals-history-notes"
+                                        >
+                                            <strong>Notes:</strong>
+                                            {{ item.vitals.notes }}
+                                        </p>
                                     </div>
                                     <div
                                         v-if="item.diagnosis"
@@ -1117,6 +1159,30 @@ function getParcelSeverity(
     background: var(--surface-hover);
     padding: 0.4rem 0.5rem;
     border-radius: 4px;
+}
+
+.vitals-history-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+}
+
+.vitals-history-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--primary-color) 11%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
+    color: var(--text-color);
+}
+
+.vitals-history-notes {
+    margin-top: 0.25rem;
+    color: var(--text-color-secondary);
 }
 
 .instruction-highlight {
