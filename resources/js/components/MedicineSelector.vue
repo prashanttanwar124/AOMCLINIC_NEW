@@ -32,6 +32,12 @@ type NormalizedMedicineRow = {
     size: string;
 };
 
+type MedicineAutocompleteOption = MedicineSearchOption & {
+    displayName: string;
+    displayCategory: string;
+    displayLabel: string;
+};
+
 const props = withDefaults(
     defineProps<{
         items: MedicineDisplayInput[];
@@ -57,14 +63,34 @@ const emit = defineEmits<{
     remove: [index: number];
 }>();
 
-const searchInput = ref<MedicineSearchOption | string | null>(null);
-const suggestions = ref<MedicineSearchOption[]>([]);
+const searchInput = ref<MedicineAutocompleteOption | string | null>(null);
+const suggestions = ref<MedicineAutocompleteOption[]>([]);
 let searchSeq = 0;
 
 function hasDisplayPotency(category?: string | null): boolean {
     const trimmed = (category ?? '').trim();
 
     return trimmed !== '' && trimmed !== '0';
+}
+
+function toAutocompleteOption(
+    option: MedicineSearchOption,
+): MedicineAutocompleteOption {
+    const parts = (option.label ?? '')
+        .split('|')
+        .map((segment) => segment.trim());
+    const displayName = (option.name || parts[0] || '').trim().toUpperCase();
+    const displayCategory = (option.category || parts[1] || '').trim();
+    const displayLabel = hasDisplayPotency(displayCategory)
+        ? `${displayName} | ${displayCategory}`
+        : displayName;
+
+    return {
+        ...option,
+        displayName,
+        displayCategory,
+        displayLabel,
+    };
 }
 
 function normalizeDisplayItem(
@@ -111,7 +137,9 @@ async function handleComplete(event: { query: string }): Promise<void> {
             return;
         }
 
-        suggestions.value = Array.isArray(data) ? data : [];
+        suggestions.value = Array.isArray(data)
+            ? data.map((option) => toAutocompleteOption(option))
+            : [];
     } catch {
         if (seq === searchSeq) {
             suggestions.value = [];
@@ -119,14 +147,23 @@ async function handleComplete(event: { query: string }): Promise<void> {
     }
 }
 
-function handleOptionSelect(event: { value: MedicineSearchOption }): void {
+function handleOptionSelect(event: {
+    value: MedicineAutocompleteOption;
+}): void {
     const option = event.value;
 
     if (!option || typeof option !== 'object') {
         return;
     }
 
-    emit('select', option);
+    emit('select', {
+        id: option.id,
+        label: option.label,
+        name: option.name,
+        category: option.category,
+        sizeName: option.sizeName,
+        stock: option.stock,
+    });
     searchInput.value = null;
 }
 
@@ -159,7 +196,7 @@ function handleRemove(index: number): void {
                     :input-id="inputId"
                     v-model="searchInput"
                     :suggestions="suggestions"
-                    option-label="label"
+                    option-label="displayLabel"
                     dropdown
                     fluid
                     :disabled="disabled"
@@ -171,9 +208,21 @@ function handleRemove(index: number): void {
                 >
                     <template #option="slotProps">
                         <div class="med-sel__option">
-                            <span class="med-sel__option-label">
-                                {{ slotProps.option.label }}
-                            </span>
+                            <div class="med-sel__option-main">
+                                <span class="med-sel__option-label">
+                                    {{ slotProps.option.displayName }}
+                                </span>
+                                <span
+                                    v-if="
+                                        hasDisplayPotency(
+                                            slotProps.option.displayCategory,
+                                        )
+                                    "
+                                    class="med-sel__potency"
+                                >
+                                    {{ slotProps.option.displayCategory }}
+                                </span>
+                            </div>
                             <Tag
                                 v-if="slotProps.option.stock !== undefined"
                                 :value="`Stock: ${slotProps.option.stock}`"
@@ -299,11 +348,18 @@ function handleRemove(index: number): void {
     gap: 0.75rem;
 }
 
+.med-sel__option-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1;
+}
+
 .med-sel__option-label {
     font-weight: 700;
     font-size: 0.85rem;
-    min-width: 0;
-    flex: 1;
     word-break: break-word;
 }
 
