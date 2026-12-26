@@ -10,6 +10,7 @@ import type {
 } from '@/components/CollectBalanceDialog.vue';
 import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import http from '@/lib/http';
+import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 
 type TimelineItem = {
     type: 'appointment' | 'medicine_booking' | 'parcel';
@@ -866,12 +867,7 @@ function getParcelSeverity(
                                             v-for="(med, idx) in item.medicines"
                                             :key="idx"
                                             :value="
-                                                typeof med === 'string'
-                                                    ? med
-                                                    : med.label ||
-                                                      med.name ||
-                                                      med.id ||
-                                                      ''
+                                                formatMedicineDisplayLabel(med)
                                             "
                                             severity="secondary"
                                             class="timeline-med-chip"

@@ -22,6 +22,7 @@ import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
 import MedicineSelector from '@/components/MedicineSelector.vue';
 import http, { pushToast } from '@/lib/http';
 import { getImprovementMeta } from '@/lib/improvement';
+import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 import { courierParcels, medicineTracking } from '@/routes/admin';
 import {
     details as detailsBookingAction,
@@ -2102,7 +2103,9 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                                     title="Click to add this medicine"
                                     @click="addSingleMedicineFromHistory(med)"
                                 >
-                                    <span>{{ med.label || med.name }}</span>
+                                    <span>{{
+                                        formatMedicineDisplayLabel(med)
+                                    }}</span>
                                     <em v-if="med.quantity > 1">
                                         ×{{ med.quantity }}
                                     </em>

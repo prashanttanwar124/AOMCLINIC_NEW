@@ -26,6 +26,7 @@ import { useAdminHeaderTeleport } from '@/composables/useAdminHeaderTeleport';
 import { useSplitViewScroll } from '@/composables/useSplitViewScroll';
 import http from '@/lib/http';
 import { getIstDateString } from '@/lib/ist';
+import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 import { dashboard } from '@/routes';
 import { courierParcels } from '@/routes/admin';
 import courierParcelsRoute, {
@@ -1646,7 +1647,9 @@ function formatCurrency(amount: string | number): string {
                                 <span class="packed-med-chip__idx">
                                     {{ idx + 1 }}
                                 </span>
-                                <span>{{ med }}</span>
+                                <span>{{
+                                    formatMedicineDisplayLabel(med)
+                                }}</span>
                             </span>
                         </div>
                         <p v-else class="text-muted-italic mb-0">

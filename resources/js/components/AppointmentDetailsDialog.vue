@@ -17,6 +17,7 @@ import CollectBalanceDialog from '@/components/CollectBalanceDialog.vue';
 import type { MedicineSearchOption } from '@/components/MedicineSelector.vue';
 import MedicineSelector from '@/components/MedicineSelector.vue';
 import http, { extractErrors, pushToast } from '@/lib/http';
+import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 import {
     details as appointmentDetailsRoute,
     receipt,
@@ -1576,10 +1577,12 @@ function addSingleMedicineFromHistory(med: MedicineHistoryItem): void {
         );
     });
 
+    const displayName = formatMedicineDisplayLabel(med) || label;
+
     if (exists) {
         pushToast(toast, {
             type: 'info',
-            message: `${label} is already added.`,
+            message: `${displayName} is already added.`,
         });
 
         return;
@@ -1598,7 +1601,7 @@ function addSingleMedicineFromHistory(med: MedicineHistoryItem): void {
 
     pushToast(toast, {
         type: 'success',
-        message: `Added ${label}.`,
+        message: `Added ${displayName}.`,
     });
 }
 
@@ -2571,7 +2574,7 @@ function formatToken(sequence: number): string {
                                     title="Click to add this medicine"
                                     @click="addSingleMedicineFromHistory(med)"
                                 >
-                                    {{ med.label }}
+                                    {{ formatMedicineDisplayLabel(med) }}
                                 </button>
                             </div>
 

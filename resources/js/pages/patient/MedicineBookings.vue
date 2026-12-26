@@ -8,6 +8,7 @@ import { useToast } from 'primevue/usetoast';
 import { computed, onUnmounted, ref } from 'vue';
 import http, { pushToast } from '@/lib/http';
 import { getImprovementMeta } from '@/lib/improvement';
+import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 import {
     bookings as myMedicineBookings,
     destroy as destroyMedicineBooking,
@@ -798,7 +799,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             class="order-med-chip"
                         >
                             <i class="pi pi-box"></i>
-                            {{ med.label }}
+                            {{ formatMedicineDisplayLabel(med) }}
                             <small v-if="med.quantity > 1">
                                 ×{{ med.quantity }}
                             </small>
