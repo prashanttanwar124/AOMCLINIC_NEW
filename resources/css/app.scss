@@ -31,6 +31,10 @@
     --emerald-accent: var(--primary-color);
     --violet-accent: var(--primary-color);
     --text-secondary-color: var(--text-color-secondary);
+    --mc-logo-g1: #06483c;
+    --mc-logo-g2: #0b6e5c;
+    --mc-logo-g3: #24c8a8;
+    --mc-logo-cross: #ffffff;
 }
 
 html {
@@ -48,6 +52,10 @@ html {
 html.app-dark {
     background-color: #020617;
     color-scheme: dark;
+    --mc-logo-g1: #0b6e5c;
+    --mc-logo-g2: #18a58b;
+    --mc-logo-g3: #4ae3c4;
+    --mc-logo-cross: #ffffff;
 }
 
 body {

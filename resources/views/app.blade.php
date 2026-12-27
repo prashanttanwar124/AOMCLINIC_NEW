@@ -47,7 +47,7 @@
     }
 
     $baseUrl = $origin !== '' ? $origin : $configuredUrl;
-    $ogImageUrl = $baseUrl.'/og-image.png?v=1';
+    $ogImageUrl = $baseUrl.'/og-image.png?v=2';
     $canonicalUrl = $baseUrl.request()->getRequestUri();
 @endphp
 <!DOCTYPE html>
@@ -56,7 +56,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="theme-color" content="#0f766e">
+        <meta name="theme-color" content="#0b6e5c">
         <meta name="apple-mobile-web-app-title" content="{{ $metaSiteName }}">
         <meta name="description" content="{{ $metaDescription }}">
 
@@ -85,12 +85,12 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.svg?v=7" type="image/svg+xml">
-        <link rel="icon" href="/favicon-32x32.png?v=7" type="image/png" sizes="32x32">
-        <link rel="icon" href="/favicon-16x16.png?v=7" type="image/png" sizes="16x16">
-        <link rel="icon" href="/favicon.ico?v=7" sizes="any">
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=7">
-        <link rel="manifest" href="/site.webmanifest?v=7">
+        <link rel="icon" href="/favicon.svg?v=8" type="image/svg+xml">
+        <link rel="icon" href="/favicon-32x32.png?v=8" type="image/png" sizes="32x32">
+        <link rel="icon" href="/favicon-16x16.png?v=8" type="image/png" sizes="16x16">
+        <link rel="icon" href="/favicon.ico?v=8" sizes="any">
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=8">
+        <link rel="manifest" href="/site.webmanifest?v=8">
 
         {{ Vite::fonts() }}
         @vite(['resources/css/app.scss', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])

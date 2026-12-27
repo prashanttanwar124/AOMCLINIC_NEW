@@ -12,7 +12,7 @@ test('returns a successful response with Open Graph preview tags', function () {
 
     $response = $this->get(route('home'));
 
-    $expectedOgImage = url('/og-image.png?v=1');
+    $expectedOgImage = url('/og-image.png?v=2');
 
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -30,7 +30,7 @@ test('returns a successful response with Open Graph preview tags', function () {
 });
 
 test('uses MeraClinic metadata on staff login page', function () {
-    $expectedOgImage = url('/og-image.png?v=1');
+    $expectedOgImage = url('/og-image.png?v=2');
 
     $response = $this->get(route('login'));
 
