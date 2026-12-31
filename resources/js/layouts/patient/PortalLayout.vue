@@ -167,7 +167,7 @@ function closeMobileNav(): void {
 }
 
 watch(mobileNavOpen, (open) => {
-    document.body.style.overflow = open ? 'hidden' : '';
+    document.documentElement.style.overflowY = open ? 'hidden' : '';
 });
 
 onMounted(() => {
@@ -186,7 +186,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-    document.body.style.overflow = '';
+    document.documentElement.style.overflowY = '';
 
     if (scrollRafId !== null) {
         window.cancelAnimationFrame(scrollRafId);

@@ -272,13 +272,13 @@ onMounted(() => {
 
 watch(mobileMenuActive, (open) => {
     if (typeof document !== 'undefined') {
-        document.body.style.overflow = open ? 'hidden' : '';
+        document.documentElement.style.overflowY = open ? 'hidden' : '';
     }
 });
 
 onBeforeUnmount(() => {
     if (typeof document !== 'undefined') {
-        document.body.style.overflow = '';
+        document.documentElement.style.overflowY = '';
     }
 
     if (scrollRafId !== null) {

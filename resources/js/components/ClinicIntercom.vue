@@ -78,7 +78,18 @@ const doctorPresetTab = ref<'pings' | 'replies'>('pings');
 
 function scrollToBottom(behavior: ScrollBehavior = 'smooth'): void {
     nextTick(() => {
-        feedEndRef.value?.scrollIntoView({ behavior, block: 'end' });
+        const scrollEl = feedEndRef.value?.closest(
+            '.intercom-drawer-pt-content, .p-drawer-content',
+        ) as HTMLElement | null;
+
+        if (!scrollEl) {
+            return;
+        }
+
+        scrollEl.scrollTo({
+            top: scrollEl.scrollHeight,
+            behavior,
+        });
     });
 }
 

@@ -2161,12 +2161,19 @@ select,
     overflow: hidden !important;
 }
 
+/* Lock scroll on html only — keep body overflow-y: visible so position: sticky sidebars & topbars never shift up when a drawer/dialog opens */
 html:has(.p-drawer-mask),
-body:has(.p-drawer-mask),
 html:has(.p-dialog-mask),
-body:has(.p-dialog-mask),
 html:has(body.p-overflow-hidden) {
-    overflow: hidden !important;
+    overflow-y: hidden !important;
+    overflow-x: clip !important;
+}
+
+body.p-overflow-hidden,
+body:has(.p-drawer-mask),
+body:has(.p-dialog-mask) {
+    overflow-y: visible !important;
+    overflow-x: clip !important;
 }
 
 html.app-dark .p-dialog-mask,
