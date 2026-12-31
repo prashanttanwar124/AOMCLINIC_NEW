@@ -1093,12 +1093,12 @@ const submit = (): void => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.85rem;
-    height: 1.85rem;
+    width: 1.95rem;
+    height: 1.95rem;
     flex-shrink: 0;
     border-radius: 9999px;
-    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
-    color: var(--p-primary-700);
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
     font-size: 0.82rem;
     font-weight: 800;
 }
@@ -1161,15 +1161,10 @@ const submit = (): void => {
 
 /* Selected Patient Card */
 .patient-details-card {
-    padding: 0.9rem 1rem;
-    border-radius: 10px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 6%,
-        var(--surface-card)
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--p-primary-500) 24%, var(--surface-border));
+    padding: 1rem 1.15rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
@@ -1471,7 +1466,7 @@ const submit = (): void => {
 
 .ticket-hero {
     padding: 1.25rem 1.3rem;
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
+    background: linear-gradient(135deg, #0b6e5c 0%, #0b6e5c 55%, #0284c7 100%);
     color: #ffffff;
     display: flex;
     flex-direction: column;
@@ -1479,7 +1474,7 @@ const submit = (): void => {
 }
 
 .ticket-hero--courier {
-    background: linear-gradient(135deg, #0369a1 0%, #0284c7 55%, #0d9488 100%);
+    background: linear-gradient(135deg, #0369a1 0%, #0284c7 55%, #0b6e5c 100%);
 }
 
 .ticket-hero__top {

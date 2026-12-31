@@ -271,6 +271,55 @@ function formatCurrency(val: string | number | null | undefined): string {
     return Number.isNaN(num) ? `₹${val}` : `₹${num.toLocaleString('en-IN')}`;
 }
 
+
+const patientDetailsOpen = ref(true);
+
+const patientQuickMeta = computed<string[]>(() => {
+    const current = activeBooking.value;
+
+    if (!current) {
+        return [];
+    }
+
+    const parts: string[] = [];
+
+    if (current.patientId) {
+        parts.push(`#${current.patientId}`);
+    }
+
+    const demo = [
+        current.gender || null,
+        current.age !== null ? `${current.age}y` : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
+
+    if (demo) {
+        parts.push(demo);
+    }
+
+    if (current.phone) {
+        parts.push(current.phone);
+    }
+
+    if (current.city) {
+        parts.push(current.city);
+    }
+
+    const orderMeta = [
+        current.fulfillmentLabel,
+        current.statusLabel,
+        current.requestedDays ? `${current.requestedDays}d` : null,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
+    if (orderMeta) {
+        parts.push(orderMeta);
+    }
+
+    return parts;
+});
 const patientSummary = computed(() => {
     const current = activeBooking.value;
 
@@ -988,33 +1037,42 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
                     <Avatar
                         :label="activeBooking.patientName.charAt(0).toUpperCase()"
                         shape="circle"
-                        size="large"
                         class="booking-detail-avatar"
                     />
-                    <div>
-                        <div class="booking-token-line">
-                            Request #MB-{{ activeBooking.id }}
+                    <div class="booking-detail-identity__meta">
+                        <div class="booking-detail-identity__headline">
+                            <h3>{{ activeBooking.patientName }}</h3>
+                            <span class="booking-token-line">
+                                #MB-{{ activeBooking.id }}
+                            </span>
                         </div>
-                        <h3>{{ activeBooking.patientName }}</h3>
-                        <p>
-                            {{ activeBooking.fulfillmentLabel }}
-                            · {{ activeBooking.statusLabel }}
-                            <template v-if="activeBooking.requestedDays">
-                                · {{ activeBooking.requestedDays }}d Requested
-                            </template>
-                            <template
-                                v-if="
-                                    activeBooking.status === 'pending' &&
-                                    activeBooking.waitingLabel
-                                "
-                            >
-                                · {{ activeBooking.waitingLabel }}
-                            </template>
+                        <p
+                            v-if="patientQuickMeta.length > 0"
+                            class="booking-quick-meta"
+                        >
+                            {{ patientQuickMeta.join(' · ') }}
                         </p>
                     </div>
                 </div>
 
                 <div class="booking-detail-identity__actions">
+                    <button
+                        type="button"
+                        class="patient-info-toggle-btn"
+                        :class="{ 'is-active': patientDetailsOpen }"
+                        :aria-expanded="patientDetailsOpen"
+                        @click="patientDetailsOpen = !patientDetailsOpen"
+                    >
+                        <i class="pi pi-user"></i>
+                        <span>Patient Info</span>
+                        <i
+                            :class="
+                                patientDetailsOpen
+                                    ? 'pi pi-chevron-up'
+                                    : 'pi pi-chevron-down'
+                            "
+                        ></i>
+                    </button>
                     <button
                         v-if="
                             activeBooking.patientId && effectiveDueAmount > 0
@@ -1059,7 +1117,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
             </div>
 
             <!-- Patient Summary Grid Card (1:1 Design Match with AppointmentDetailsDialog) -->
-            <div class="booking-patient-summary">
+            <div v-if="patientDetailsOpen" class="booking-patient-summary">
                 <div
                     v-for="item in patientSummary"
                     :key="item.label"
@@ -2395,7 +2453,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .booking-detail-dialog .p-dialog-header {
     flex-shrink: 0;
-    padding-bottom: 0.85rem;
 }
 
 .booking-detail-dialog .p-dialog-content {
@@ -2404,64 +2461,91 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding-bottom: 0.9rem;
+}
+
+@media (min-width: 1025px) {
+    .p-dialog.booking-detail-dialog:not(.cmd-palette-dialog) .p-dialog-content {
+        padding-bottom: 0 !important;
+        overflow: hidden !important;
+    }
 }
 
 .booking-detail-dialog .p-dialog-footer {
     flex-shrink: 0;
-    border-top: 1px solid var(--surface-border);
-    padding: 0.9rem 1.25rem 1rem;
-}
-
-@media (max-width: 640px) {
-    .booking-detail-dialog .p-dialog-footer {
-        padding: 0.8rem 1rem 0.9rem;
-    }
 }
 </style>
 
 <style scoped>
 .booking-detail-identity {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
     flex-shrink: 0;
 }
 
-.booking-token-line {
-    color: var(--text-color-secondary);
-    font-size: 0.83rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
 .booking-detail-identity__profile {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.85rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.booking-detail-identity__meta {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.booking-detail-identity__headline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.55rem;
 }
 
 .booking-detail-identity__profile h3 {
-    margin: 0.15rem 0 0.1rem;
-    font-size: 1.55rem;
+    margin: 0;
+    font-size: 1.32rem;
     font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.2;
 }
 
-.booking-detail-identity__profile p {
-    margin: 0;
-    color: var(--text-color-secondary);
-    font-size: 0.9rem;
+.booking-token-line {
+    display: inline-flex;
+    align-items: center;
+    height: 1.55rem;
+    padding: 0 0.62rem;
+    border-radius: 999px;
+    background: var(--mc-brand-soft);
+    color: var(--mc-brand);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.booking-quick-meta {
+    margin: 0.28rem 0 0;
+    color: var(--mc-ink-2, var(--text-color-secondary));
+    font-size: 0.86rem;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .booking-detail-avatar {
     background: var(--p-primary-500) !important;
     color: white !important;
     font-weight: 700;
-    width: 3rem !important;
-    height: 3rem !important;
+    font-size: 1.08rem !important;
+    width: 2.85rem !important;
+    height: 2.85rem !important;
     flex-shrink: 0 !important;
 }
 
@@ -2474,11 +2558,48 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     flex-shrink: 0;
 }
 
+.patient-info-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    height: 2.55rem;
+    padding: 0 0.9rem;
+    border: 1px solid var(--mc-line-strong, var(--surface-border));
+    border-radius: 999px;
+    background: var(--mc-surface);
+    color: var(--mc-ink-2, var(--text-color-secondary));
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1;
+    box-sizing: border-box;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+        border-color 0.15s ease,
+        color 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.patient-info-toggle-btn:hover,
+.patient-info-toggle-btn.is-active {
+    border-color: var(--p-primary-400);
+    background: var(--mc-brand-soft);
+    color: var(--mc-brand);
+}
+
+.patient-info-toggle-btn i {
+    font-size: 0.78rem;
+}
+
 .balance-due-toggle-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
-    padding: 0.45rem 0.85rem;
+    height: 2.55rem;
+    padding: 0 0.9rem;
     border: 1px solid color-mix(in srgb, var(--p-amber-500) 45%, transparent);
     border-radius: 999px;
     background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
@@ -2486,6 +2607,8 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     font-family: inherit;
     font-size: 0.82rem;
     font-weight: 700;
+    line-height: 1;
+    box-sizing: border-box;
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.15s ease;
@@ -2496,23 +2619,26 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     border-color: var(--p-amber-500);
 }
 
-:global(.app-dark) .balance-due-toggle-btn,
-:global(.dark) .balance-due-toggle-btn {
+:global(html.app-dark .balance-due-toggle-btn) {
     color: var(--p-amber-300);
 }
 
 .med-history-toggle-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.45rem;
-    padding: 0.45rem 0.85rem;
-    border: 1px solid var(--surface-border);
+    height: 2.55rem;
+    padding: 0 0.9rem;
+    border: 1px solid var(--mc-line-strong);
     border-radius: 999px;
-    background: var(--surface-50);
-    color: var(--text-color);
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
     font-family: inherit;
     font-size: 0.82rem;
     font-weight: 600;
+    line-height: 1;
+    box-sizing: border-box;
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.15s ease;
@@ -2520,7 +2646,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .med-history-toggle-btn:hover {
     border-color: var(--p-primary-400);
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .med-history-toggle-btn.is-active {
@@ -2530,7 +2656,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--surface-card)
     );
     border-color: var(--p-primary-400);
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .med-history-toggle-btn__count {
@@ -2539,7 +2665,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     justify-content: center;
     min-width: 1.35rem;
     height: 1.35rem;
-    padding: 0 0.35rem;
+    padding: 0 0.36rem;
     border-radius: 999px;
     background: var(--p-primary-500);
     color: #ffffff;
@@ -2550,63 +2676,63 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .booking-patient-summary {
     display: grid;
-    gap: 0.75rem 1.15rem;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-    margin-top: 0.75rem;
-    padding: 0.95rem 1.15rem;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+    gap: 0.7rem 1.1rem;
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    margin-top: 0.6rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    border-radius: 14px;
     flex-shrink: 0;
 }
 
 .booking-patient-summary__item {
     display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
 }
 
 .booking-patient-summary__icon-container {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    background: var(--surface-100);
-    border-radius: 6px;
-    color: var(--p-primary-500);
+    width: 1.9rem;
+    height: 1.9rem;
+    background: var(--mc-brand-soft);
+    border-radius: 8px;
+    color: var(--mc-brand);
     flex-shrink: 0;
 }
 
 .booking-patient-summary__icon-container i {
-    font-size: 1rem;
+    font-size: 0.85rem;
 }
 
 .booking-patient-summary__content {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.08rem;
     min-width: 0;
 }
 
 .booking-patient-summary__content span {
-    color: var(--text-color-secondary);
-    font-size: 0.72rem;
+    color: var(--mc-ink-3, var(--text-color-secondary));
+    font-size: 0.66rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     font-weight: 700;
 }
 
 .booking-patient-summary__content strong {
-    font-size: 0.9rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--text-color);
     word-break: break-word;
 }
 
 .booking-detail-divider {
-    margin: 0.75rem 0 !important;
+    margin: 0.55rem 0 0 !important;
     flex-shrink: 0;
 }
 
@@ -2615,7 +2741,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     display: grid;
     grid-template-columns: 15.5rem minmax(0, 1fr);
     gap: 1.25rem;
-    margin-top: 0.25rem;
+    margin-top: 0;
     align-items: stretch;
     min-height: 0;
 }
@@ -2640,7 +2766,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     width: 100%;
     padding: 0.8rem 1rem;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 12px;
     background: transparent;
     color: var(--text-color-secondary);
     font-family: inherit;
@@ -2654,7 +2780,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .booking-modal-tab:hover {
     background: var(--surface-hover);
-    color: var(--p-primary-600);
+    color: var(--mc-brand);
 }
 
 .booking-modal-tab.is-active {
@@ -2669,7 +2795,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--surface-border)
     );
     border-left: 3.5px solid var(--p-primary-500);
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .booking-modal-tab i {
@@ -2679,7 +2805,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 }
 
 .booking-modal-tab.is-active i {
-    color: var(--p-primary-600);
+    color: var(--mc-brand);
 }
 
 .booking-modal-tab__label {
@@ -2752,7 +2878,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--p-primary-500) 16%,
         var(--surface-card)
     );
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
     font-size: 0.7rem;
     font-weight: 700;
     line-height: 1;
@@ -2780,7 +2906,8 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .booking-modal-form-pane .booking-form-card {
     border: none;
-    padding: 0 0 1.25rem;
+    gap: 1rem;
+    padding: 0 0 1.5rem;
     background: transparent;
 }
 
@@ -2845,7 +2972,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     padding: 0.7rem 0.9rem;
     border: 1px solid var(--surface-border);
     border-radius: 8px;
-    background: var(--surface-50);
+    background: var(--mc-subtle);
 }
 
 .request-context-strip__row {
@@ -2906,7 +3033,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     width: 6.5rem;
     height: 0.42rem;
     border-radius: 999px;
-    background: var(--surface-200);
+    background: var(--mc-line-strong);
     overflow: hidden;
 }
 
@@ -3010,7 +3137,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     padding: 0.7rem 0.85rem;
     border: 1px solid var(--surface-border);
     border-radius: 8px;
-    background: var(--surface-50);
+    background: var(--mc-subtle);
     font-size: 0.88rem;
     color: var(--text-color);
 }
@@ -3038,20 +3165,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     color: var(--text-color-secondary);
 }
 
-/* Medicines Picker */
-.mb-suggestion-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: 0.75rem;
-}
-
-.mb-suggestion-row__label {
-    font-weight: 700;
-    font-size: 0.85rem;
-}
-
 .mb-day-pills {
     display: inline-flex;
     align-items: center;
@@ -3062,7 +3175,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     padding: 0.12rem 0.46rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    background: var(--mc-subtle);
     color: var(--text-color-secondary);
     font-family: inherit;
     font-size: 0.7rem;
@@ -3087,7 +3200,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     padding: 0.14rem 0.52rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    background: var(--mc-subtle);
     color: var(--text-color-secondary);
     font-family: inherit;
     font-size: 0.7rem;
@@ -3105,7 +3218,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .followup-sms-toggle:hover {
     border-color: var(--p-primary-500);
-    color: var(--p-primary-600);
+    color: var(--mc-brand);
 }
 
 .followup-sms-toggle.is-blocked {
@@ -3126,10 +3239,10 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--surface-50) 75%, var(--surface-card));
-    padding: 0.85rem;
+    border: 1px solid var(--mc-line);
+    border-radius: 16px;
+    background: var(--mc-surface);
+    padding: 0.9rem 1rem;
     gap: 0.65rem;
 }
 
@@ -3161,7 +3274,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 }
 
 .medicine-history-panel__title i {
-    color: var(--p-primary-600);
+    color: var(--mc-brand);
     font-size: 0.95rem;
 }
 
@@ -3178,7 +3291,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--p-primary-500) 14%,
         var(--surface-card)
     );
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
     font-size: 0.72rem;
     font-weight: 700;
 }
@@ -3222,61 +3335,6 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     flex-shrink: 0;
 }
 
-.medicine-history-search {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.medicine-history-search > i {
-    position: absolute;
-    left: 0.7rem;
-    font-size: 0.8rem;
-    color: var(--text-color-secondary);
-    pointer-events: none;
-}
-
-.medicine-history-search__input {
-    width: 100%;
-    padding: 0.46rem 1.85rem 0.46rem 2rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    background: var(--surface-card);
-    color: var(--text-color);
-    font-family: inherit;
-    font-size: 0.8rem;
-    outline: none;
-    transition:
-        border-color 0.15s ease,
-        box-shadow 0.15s ease;
-}
-
-.medicine-history-search__input:focus {
-    border-color: var(--p-primary-500);
-    box-shadow: 0 0 0 2px
-        color-mix(in srgb, var(--p-primary-500) 15%, transparent);
-}
-
-.medicine-history-search__clear {
-    position: absolute;
-    right: 0.35rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.4rem;
-    height: 1.4rem;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--text-color-secondary);
-    cursor: pointer;
-}
-
-.medicine-history-search__clear:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
-}
-
 .medicine-history-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
@@ -3304,7 +3362,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .medicine-history-filter-pill:hover {
     color: var(--text-color);
-    background: var(--surface-50);
+    background: var(--mc-subtle);
 }
 
 .medicine-history-filter-pill.is-active {
@@ -3322,7 +3380,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-    padding: 0.1rem 0 0.25rem;
+    padding: 0.1rem 0 0.75rem;
 }
 
 .med-history-skeleton-list {
@@ -3474,7 +3532,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--p-primary-500) 12%,
         var(--surface-card)
     );
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .med-history-card__source.is-parcel {
@@ -3506,7 +3564,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 .med-history-card__days {
     padding: 0.12rem 0.45rem;
     border-radius: 6px;
-    background: var(--surface-100);
+    background: var(--mc-subtle);
     color: var(--text-color);
     font-weight: 700;
     font-size: 0.7rem;
@@ -3522,38 +3580,10 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 .med-history-vitals span {
     padding: 0.12rem 0.42rem;
     border-radius: 5px;
-    background: var(--surface-100);
+    background: var(--mc-subtle);
     color: var(--text-color-secondary);
     font-size: 0.7rem;
     font-weight: 700;
-}
-
-.med-history-conditions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.28rem;
-}
-
-.med-history-condition-pill {
-    padding: 0.12rem 0.46rem;
-    border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--p-amber-500) 12%,
-        var(--surface-card)
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--p-amber-500) 28%, var(--surface-border));
-    color: var(--text-color);
-    font-size: 0.69rem;
-    font-weight: 600;
-}
-
-.med-history-vital-note {
-    margin: 0;
-    font-size: 0.72rem;
-    color: var(--text-color-secondary);
-    line-height: 1.35;
 }
 
 .med-history-card__medicines {
@@ -3595,12 +3625,12 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--p-primary-500) 16%,
         var(--surface-card)
     );
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .med-history-chip em {
     font-style: normal;
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
 }
 
 .med-history-card__notes {
@@ -3609,7 +3639,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
     gap: 0.25rem;
     padding: 0.42rem 0.55rem;
     border-radius: 7px;
-    background: var(--surface-50);
+    background: var(--mc-subtle);
     font-size: 0.75rem;
     line-height: 1.4;
     color: var(--text-color-secondary);
@@ -3643,7 +3673,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         var(--p-primary-500) 8%,
         var(--surface-card)
     );
-    color: var(--p-primary-700);
+    color: var(--mc-brand);
     font-family: inherit;
     font-size: 0.74rem;
     font-weight: 700;
@@ -3734,6 +3764,9 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         flex: 1 1 0 !important;
         height: auto !important;
         min-height: 17.5rem !important;
+        margin-top: 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
         grid-template-rows: minmax(0, 1fr) !important;
         overflow: hidden !important;
     }
@@ -3742,6 +3775,7 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         overflow-y: auto !important;
         height: 100% !important;
         min-height: 0 !important;
+        padding: 1rem 1rem 1.25rem 0 !important;
     }
 
     .booking-modal-form-pane {
@@ -3749,8 +3783,13 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         min-height: 0 !important;
     }
 
+    .booking-modal-form-pane :deep(.admin-scroller__viewport) {
+        padding: 1.15rem 0.75rem 1.75rem 0.25rem !important;
+    }
+
     .medicine-history-panel {
-        height: 100% !important;
+        margin: 0.95rem 0 !important;
+        height: calc(100% - 1.9rem) !important;
         min-height: 0 !important;
         overflow: hidden !important;
     }
@@ -3807,10 +3846,20 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         grid-template-columns: 1fr;
     }
 
-    .booking-detail-identity,
-    .booking-form-footer__actions {
+    .booking-detail-identity {
         flex-direction: column;
         align-items: stretch;
+        gap: 0.45rem;
+    }
+
+    .booking-form-footer {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.45rem;
+    }
+
+    .booking-form-footer__status:empty {
+        display: none;
     }
 
     .booking-detail-identity__actions {
@@ -3818,12 +3867,30 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
         flex-wrap: wrap;
     }
 
+    .booking-quick-meta {
+        white-space: normal;
+        font-size: 0.76rem;
+    }
+
+    .booking-patient-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem 0.7rem;
+        padding: 0.65rem 0.75rem;
+    }
+
     .booking-form-footer__actions {
-        gap: 0.5rem;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+        width: 100%;
     }
 
     .booking-form-footer__actions :deep(.p-button) {
         width: 100% !important;
+        height: 2.35rem;
+        padding: 0 0.65rem;
+        font-size: 0.8rem;
+        justify-content: center;
     }
 }
 
@@ -3842,5 +3909,33 @@ function sourceIcon(source: ClinicalHistoryEntry['source']): string {
 
 .booking-form-footer__actions :deep(.p-button-outlined:not(:disabled)):hover {
     box-shadow: 0 4px 12px rgba(15, 118, 110, 0.08);
+}
+
+.med-history-conditions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+}
+
+.med-history-condition-pill {
+    padding: 0.12rem 0.46rem;
+    border-radius: 999px;
+    background: color-mix(
+        in srgb,
+        var(--p-amber-500) 12%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--p-amber-500) 28%, var(--surface-border));
+    color: var(--text-color);
+    font-size: 0.69rem;
+    font-weight: 600;
+}
+
+.med-history-vital-note {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--text-color-secondary);
+    line-height: 1.35;
 }
 </style>

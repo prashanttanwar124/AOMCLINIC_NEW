@@ -668,15 +668,21 @@ const dialogPassThrough = {
 
 <style scoped>
 :global(.cmd-palette-dialog) {
-    border-radius: 16px !important;
+    border-radius: 20px !important;
     overflow: hidden !important;
-    border: 1px solid var(--surface-border) !important;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2) !important;
+    background: var(--mc-popup-bg) !important;
+    background-color: var(--mc-popup-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--mc-popup-border) !important;
+    box-shadow: var(--mc-popup-shadow) !important;
 }
 
 :global(.cmd-palette-dialog__content) {
+    overflow: hidden !important;
+    border-radius: inherit !important;
     padding: 0 !important;
-    background: var(--surface-card) !important;
+    background: var(--mc-popup-bg) !important;
 }
 
 .cmd-spin {
@@ -696,15 +702,15 @@ const dialogPassThrough = {
 .cmd-palette {
     display: flex;
     flex-direction: column;
-    background: var(--surface-card);
+    background: transparent;
 }
 
 .cmd-palette__search {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    padding: 0.88rem 1rem;
-    border-bottom: 1px solid var(--surface-border);
+    padding: 0.95rem 1.1rem;
+    border-bottom: 1px solid var(--mc-line);
 }
 
 .cmd-palette__search-icon {
@@ -755,25 +761,63 @@ const dialogPassThrough = {
 }
 
 .cmd-palette__esc {
-    padding: 0.18rem 0.48rem;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-secondary-color);
+    padding: 0.2rem 0.5rem;
+    border-radius: 7px;
+    border: 1px solid var(--mc-line-strong);
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
     font-size: 0.66rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     cursor: pointer;
     flex-shrink: 0;
+    transition:
+        border-color 0.14s ease,
+        color 0.14s ease;
+}
+
+.cmd-palette__esc:hover {
+    border-color: var(--mc-input-border-hover);
+    color: var(--mc-ink);
 }
 
 .cmd-palette__body {
     max-height: min(62vh, 440px);
     overflow-y: auto;
-    padding: 0.75rem 0.85rem;
+    overflow-x: hidden;
+    padding: 0.85rem 1.05rem;
+    margin-right: 4px;
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(76, 91, 97, 0.28) transparent;
+}
+
+.cmd-palette__body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.cmd-palette__body::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 6px 0;
+}
+
+.cmd-palette__body::-webkit-scrollbar-thumb {
+    background: rgba(76, 91, 97, 0.28);
+    border-radius: 999px;
+}
+
+.cmd-palette__body::-webkit-scrollbar-thumb:hover {
+    background: rgba(11, 110, 92, 0.45);
+}
+
+:global(html.app-dark .cmd-palette__body) {
+    scrollbar-color: rgba(154, 176, 171, 0.28) transparent;
+}
+
+:global(html.app-dark .cmd-palette__body::-webkit-scrollbar-thumb) {
+    background: rgba(154, 176, 171, 0.28);
 }
 
 .cmd-palette__section {
@@ -810,64 +854,65 @@ const dialogPassThrough = {
 .cmd-quick-tile {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.58rem 0.65rem;
-    border-radius: 11px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    gap: 0.58rem;
+    padding: 0.65rem 0.72rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line-strong);
+    background: rgba(15, 23, 26, 0.025);
     text-align: left;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.15s ease;
     min-width: 0;
 }
 
+:global(html.app-dark .cmd-quick-tile) {
+    background: rgba(255, 255, 255, 0.04);
+}
+
 .cmd-quick-tile:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 48%,
-        var(--surface-border)
-    );
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 6%,
-        var(--surface-card)
-    );
+    border-color: var(--mc-brand-border);
+    background: var(--mc-surface);
+    box-shadow: 0 4px 12px -6px rgba(15, 23, 26, 0.12);
     transform: translateY(-1px);
 }
 
+:global(html.app-dark .cmd-quick-tile:hover) {
+    background: rgba(255, 255, 255, 0.08);
+}
+
 .cmd-quick-tile__icon {
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 9px;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-.cmd-quick-tile__icon.is-teal {
-    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
-    color: #0d9488;
-}
-
+.cmd-quick-tile__icon.is-teal,
 .cmd-quick-tile__icon.is-emerald {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .cmd-quick-tile__icon.is-sky {
-    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
-    color: #0284c7;
+    background: var(--mc-badge-sky-bg);
+    color: var(--mc-badge-sky-ink);
 }
 
 .cmd-quick-tile__icon.is-amber {
-    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .cmd-quick-tile__icon.is-violet {
-    background: color-mix(in srgb, #7c3aed 14%, var(--surface-card));
-    color: #7c3aed;
+    background: var(--mc-badge-lavender-bg);
+    color: var(--mc-badge-lavender-ink);
 }
 
 .cmd-quick-tile__copy {
@@ -908,9 +953,9 @@ const dialogPassThrough = {
 .cmd-patient-row {
     display: flex;
     align-items: center;
-    gap: 0.68rem;
-    padding: 0.56rem 0.68rem;
-    border-radius: 11px;
+    gap: 0.7rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--mc-radius-inner, 14px);
     border: 1px solid transparent;
     cursor: pointer;
     transition: all 0.14s ease;
@@ -918,28 +963,16 @@ const dialogPassThrough = {
 
 .cmd-patient-row.is-active,
 .cmd-patient-row:hover {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 7%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
+    background: var(--mc-subtle);
+    border-color: var(--mc-brand-border);
 }
 
 .cmd-patient-avatar {
-    width: 2.05rem;
-    height: 2.05rem;
+    width: 2.1rem;
+    height: 2.1rem;
     border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 13%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
     font-size: 0.72rem;
     font-weight: 800;
     display: inline-flex;
@@ -988,30 +1021,18 @@ const dialogPassThrough = {
 }
 
 .cmd-pill.is-teal {
-    background: color-mix(in srgb, #0d9488 13%, var(--surface-card));
-    color: #0f766e;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .cmd-pill.is-rose {
-    background: color-mix(in srgb, #ef4444 13%, var(--surface-card));
-    color: #dc2626;
+    background: var(--mc-badge-rose-bg);
+    color: var(--mc-badge-rose-ink);
 }
 
 .cmd-pill.is-amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #b45309;
-}
-
-:global(.app-dark) .cmd-pill.is-teal {
-    color: #2dd4bf;
-}
-
-:global(.app-dark) .cmd-pill.is-rose {
-    color: #f87171;
-}
-
-:global(.app-dark) .cmd-pill.is-amber {
-    color: #fbbf24;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .cmd-patient-meta {
@@ -1073,12 +1094,12 @@ const dialogPassThrough = {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.52rem 0.65rem;
-    border-radius: 10px;
+    gap: 0.65rem;
+    padding: 0.56rem 0.72rem;
+    border-radius: var(--mc-radius-control, 12px);
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text-color);
+    color: var(--mc-ink);
     text-align: left;
     cursor: pointer;
     transition: all 0.14s ease;
@@ -1086,24 +1107,16 @@ const dialogPassThrough = {
 
 .cmd-page-row.is-active,
 .cmd-page-row:hover {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 7%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 24%,
-        var(--surface-border)
-    );
+    background: var(--mc-subtle);
+    border-color: var(--mc-brand-border);
 }
 
 .cmd-page-icon {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 8px;
-    background: var(--surface-ground);
-    color: var(--primary-color);
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 999px;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1148,11 +1161,17 @@ const dialogPassThrough = {
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    padding: 0.58rem 0.95rem;
-    border-top: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    font-size: 0.71rem;
-    color: var(--text-secondary-color);
+    padding: 0.72rem 1.15rem;
+    border-top: 1px solid var(--mc-line);
+    background: rgba(15, 23, 26, 0.02);
+    border-bottom-left-radius: 19px;
+    border-bottom-right-radius: 19px;
+    font-size: 0.72rem;
+    color: var(--mc-ink-3);
+}
+
+:global(html.app-dark .cmd-palette__footer) {
+    background: rgba(255, 255, 255, 0.03);
 }
 
 .cmd-palette__hints {
@@ -1193,7 +1212,7 @@ const dialogPassThrough = {
     }
 
     .cmd-palette__tip,
-    .cmd-action-hint {
+.cmd-action-hint {
         display: none;
     }
 }

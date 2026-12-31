@@ -1776,28 +1776,29 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     display: flex;
     align-items: center;
     gap: 0.9rem;
-    padding: 0.9rem 1.15rem;
-    border-radius: 16px;
-    border: 1px solid #e2ece7;
-    background: #ffffff;
-    box-shadow: 0 4px 14px rgba(15, 45, 38, 0.04);
+    padding: 1rem 1.25rem;
+    border-radius: var(--mc-radius-card, 20px);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
     flex-wrap: wrap;
 }
 
 .alert-strip--info {
-    background: #fffbeb;
-    border-color: #fde68a;
+    background: var(--mc-warn-bg, #fefaf0);
+    border-color: var(--mc-warn-border, #f3d79e);
 }
 
 .alert-strip--teal {
-    background: #f0fdfa;
-    border-color: #99f6e4;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border-color: var(--mc-brand-border, #bfe8db);
 }
 
 .alert-strip__icon {
     width: 2.35rem;
     height: 2.35rem;
-    border-radius: 11px;
+    border-radius: 10px;
     display: grid;
     place-items: center;
     font-size: 1rem;
@@ -1805,13 +1806,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .alert-strip--info .alert-strip__icon {
-    background: #fef3c7;
-    color: #b45309;
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
+    color: var(--mc-warn-ink, #92400e);
 }
 
 .alert-strip--teal .alert-strip__icon {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .alert-strip__body {
@@ -1825,13 +1827,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .alert-strip__text {
     margin: 0.18rem 0 0;
     font-size: 0.9rem;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     line-height: 1.48;
 }
 
@@ -1840,61 +1842,60 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     align-items: center;
     gap: 0.42rem;
     min-height: 2.45rem;
-    padding: 0.48rem 0.92rem;
+    padding: 0.48rem 1.05rem;
     border-radius: 999px;
     border: none;
-    background: #0f766e;
-    color: #ffffff;
-    font-size: 0.86rem;
-    font-weight: 800;
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    font-size: 0.84rem;
+    font-weight: 600;
     cursor: pointer;
     font-family: inherit;
-    transition: background-color 0.15s ease;
+    transition: opacity 0.15s ease;
 }
 
 .alert-strip__action:hover {
-    background: #115e59;
+    opacity: 0.88;
 }
 
-/* Session Toolbar */
+/* Frosted Airy Session Toolbar */
 .session-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1.1rem 1.3rem;
-    border-radius: 18px;
-    background: #ffffff;
-    border: 1px solid #e2ece7;
-    box-shadow: 0 6px 20px rgba(15, 45, 38, 0.04);
+    padding: 1.15rem 1.4rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
     flex-wrap: wrap;
 }
 
 .session-toolbar__left {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
+    gap: 0.85rem;
 }
 
 .session-avatar {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 14px;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 9px;
     display: grid;
     place-items: center;
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     color: #ffffff;
     flex-shrink: 0;
 }
 
 .session-avatar--morning {
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-    box-shadow: 0 6px 14px rgba(15, 118, 110, 0.24);
+    background: #0b6e5c;
 }
 
 .session-avatar--evening {
-    background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
-    box-shadow: 0 6px 14px rgba(217, 119, 6, 0.24);
+    background: #0e2420;
 }
 
 .session-toolbar__heading {
@@ -1908,7 +1909,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0;
     font-size: 1.65rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     letter-spacing: -0.025em;
     line-height: 1.18;
 }
@@ -1917,7 +1918,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0.2rem 0 0;
     font-size: 0.88rem;
     font-weight: 600;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
     display: flex;
     align-items: center;
     gap: 0.45rem;
@@ -1926,12 +1927,12 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .session-toolbar__sub i {
     font-size: 0.84rem;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     margin-right: 0.2rem;
 }
 
 .sub-sep {
-    color: #cbd5e1;
+    color: var(--mc-line-strong, rgba(15, 23, 26, 0.13));
 }
 
 .session-state-pill {
@@ -1966,9 +1967,24 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     color: #b91c1c;
 }
 
+:global(html.app-dark .session-state-pill--live) {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+}
+
+:global(html.app-dark .session-state-pill--upcoming) {
+    background: rgba(14, 165, 233, 0.2);
+    color: #7dd3fc;
+}
+
+:global(html.app-dark .session-state-pill--closed) {
+    background: rgba(220, 38, 38, 0.2);
+    color: #fca5a5;
+}
+
 .session-state-pill--ended {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .state-dot {
@@ -1989,38 +2005,39 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .session-segmented {
     display: inline-flex;
     align-items: center;
-    padding: 0.25rem;
-    border-radius: 999px;
-    background: #f2f8f5;
-    border: 1px solid #e2ece7;
-    gap: 0.2rem;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, #e4ebe8);
+    gap: 3px;
 }
 
 .session-segmented__btn {
     display: inline-flex;
     align-items: center;
     gap: 0.42rem;
-    min-height: 2.45rem;
-    padding: 0.45rem 0.92rem;
-    border-radius: 999px;
+    min-height: 2.25rem;
+    padding: 0.38rem 0.85rem;
+    border-radius: 8px;
     border: none;
     background: transparent;
-    color: #435751;
-    font-size: 0.88rem;
-    font-weight: 800;
+    color: var(--mc-ink-2, #4b5c62);
+    font-size: 0.85rem;
+    font-weight: 600;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.16s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .session-segmented__btn:hover {
-    color: #172521;
+    color: var(--mc-ink, #11181c);
 }
 
 .session-segmented__btn.is-active {
-    background: #ffffff;
-    color: #0f766e;
-    box-shadow: 0 2px 8px rgba(15, 45, 38, 0.08);
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-brand, #0b6e5c);
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(15, 23, 26, 0.08);
 }
 
 .mini-dot {
@@ -2049,42 +2066,42 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     width: auto !important;
     flex-shrink: 0;
     white-space: nowrap;
-    min-height: 2.65rem;
-    padding: 0.45rem 1.05rem !important;
-    border-radius: 999px !important;
+    min-height: 2.4rem;
+    padding: 0.42rem 0.95rem !important;
+    border-radius: 9px !important;
 }
 
-/* Shared Surface Card */
+/* Shared Architectural Window Surface */
 .surface-card {
-    background: #ffffff;
-    border: 1px solid #e2ece7;
-    border-radius: 20px;
-    box-shadow: 0 8px 24px rgba(15, 45, 38, 0.04);
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
 }
 
 .card-kicker {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.8rem;
-    font-weight: 800;
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #0f766e;
+    letter-spacing: 0.08em;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 /* Split Stage (Big Screen: 2 Columns | Tablet/Mobile: 1 Column) */
 .live-stage {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.35rem;
+    gap: 1.25rem;
     align-items: stretch;
 }
 
 .live-stage__primary {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1.15rem;
     min-width: 0;
 }
 
@@ -2094,34 +2111,20 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     min-width: 0;
 }
 
-/* Now Serving Hero Card */
+/* Architectural Dark Forest Now-Serving Hero Window (Matches / Dark Sections) */
 .now-serving-hero {
     position: relative;
     overflow: hidden;
-    border-radius: 24px;
-    padding: 1.65rem 1.85rem;
-    background: linear-gradient(145deg, #0d6962 0%, #0d9488 56%, #14b8a6 100%);
+    border-radius: 12px;
+    padding: 1.55rem 1.7rem;
+    background: #0e2420;
+    border: 1px solid #1b3b35;
     color: #ffffff;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1.5rem;
-    box-shadow: 0 20px 42px -16px rgba(15, 118, 110, 0.48);
-}
-
-.now-serving-hero::before {
-    content: '';
-    position: absolute;
-    inset: -30% -20% auto auto;
-    width: 24rem;
-    height: 24rem;
-    border-radius: 50%;
-    background: radial-gradient(
-        circle,
-        rgba(255, 255, 255, 0.16) 0%,
-        rgba(255, 255, 255, 0) 70%
-    );
-    pointer-events: none;
+    gap: 1.35rem;
+    box-shadow: none;
 }
 
 .now-serving-hero > * {
@@ -2141,28 +2144,28 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     display: inline-flex;
     align-items: center;
     gap: 0.48rem;
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding: 0.34rem 0.85rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    padding: 0.3rem 0.72rem;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(124, 239, 217, 0.24);
+    color: #7cefd9;
 }
 
 .eyebrow-dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: #86efac;
-    box-shadow: 0 0 0 4px rgba(134, 239, 172, 0.28);
+    background: #7cefd9;
 }
 
 .now-serving-hero__sync {
-    font-size: 0.82rem;
-    font-weight: 700;
-    opacity: 0.9;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.78);
 }
 
 .now-serving-hero__center {
@@ -2323,7 +2326,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0.18rem 0 0;
     font-size: 1.1rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .family-token-chips {
@@ -2335,9 +2338,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .family-token-chip {
     padding: 0.36rem 0.78rem;
     border-radius: 999px;
-    border: 1.5px solid #d4e6de;
-    background: #f2f8f5;
-    color: #13221e;
+    border: 1.5px solid var(--mc-line-strong, #cdd8d4);
+    background: var(--mc-subtle, #f7f9f8);
+    color: var(--mc-ink, #11181c);
     font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
@@ -2346,16 +2349,16 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .family-token-chip.is-active {
-    background: #0f766e;
-    border-color: #0f766e;
+    background: #0b6e5c;
+    border-color: var(--mc-brand, #0b6e5c);
     color: #ffffff;
 }
 
 .personal-token-hero {
     padding: 1.1rem 1rem;
     border-radius: 16px;
-    background: #f2f8f5;
-    border: 1px dashed #99d5c8;
+    background: var(--mc-subtle, #f7f9f8);
+    border: 1px dashed var(--mc-brand-border, #c5e5dc);
     text-align: center;
 }
 
@@ -2365,7 +2368,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .personal-token-hero__number {
@@ -2373,7 +2376,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-size: 2.75rem;
     font-weight: 900;
     line-height: 1.05;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     letter-spacing: -0.04em;
     margin-top: 0.18rem;
     font-variant-numeric: tabular-nums;
@@ -2388,8 +2391,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .personal-stat-box {
     padding: 0.8rem 0.9rem;
     border-radius: 14px;
-    background: #f8fbfa;
-    border: 1px solid #dce8e2;
+    background: var(--mc-subtle, #f7f9f8);
+    border: 1px solid var(--mc-line, #e4ebe8);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -2400,13 +2403,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .personal-stat-box__val {
     font-size: 1.24rem;
     font-weight: 900;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     font-variant-numeric: tabular-nums;
 }
 
@@ -2431,9 +2434,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-callout--waiting {
-    background: #f0fdfa;
-    border: 1px solid #ccfbf1;
-    color: #115e59;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .personal-callout--running {
@@ -2449,9 +2452,21 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .personal-callout--hold {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #991b1b;
+    background: var(--mc-danger-bg, #fef2f2);
+    border: 1px solid var(--mc-danger-border, #fecaca);
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+:global(html.app-dark .personal-callout--running) {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.34);
+    color: #a7f3d0;
+}
+
+:global(html.app-dark .personal-callout--complete) {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(74, 222, 128, 0.3);
+    color: #bbf7d0;
 }
 
 /* Queue Board Card */
@@ -2465,8 +2480,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     justify-content: space-between;
     gap: 1rem;
     padding: 1.15rem 1.4rem;
-    border-bottom: 1px solid #e2ece7;
-    background: #f9fcfb;
+    border-bottom: 1px solid var(--mc-line, #e4ebe8);
+    background: var(--mc-subtle, #f7f9f8);
     flex-wrap: wrap;
 }
 
@@ -2474,13 +2489,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0;
     font-size: 1.08rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .queue-board-card__header p {
     margin: 0.15rem 0 0;
     font-size: 0.85rem;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .queue-tabs {
@@ -2497,9 +2512,9 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     min-height: 2.45rem;
     padding: 0.42rem 0.88rem;
     border-radius: 999px;
-    border: 1.5px solid #dce8e2;
-    background: #ffffff;
-    color: #435751;
+    border: 1.5px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
     font-size: 0.88rem;
     font-weight: 700;
     cursor: pointer;
@@ -2508,13 +2523,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .queue-tab:hover {
-    color: #13221e;
-    border-color: #b7d7cc;
+    color: var(--mc-ink, #11181c);
+    border-color: var(--mc-line-strong, #cdd8d4);
 }
 
 .queue-tab.is-active {
-    background: #0f766e;
-    border-color: #0f766e;
+    background: #0b6e5c;
+    border-color: var(--mc-brand, #0b6e5c);
     color: #ffffff;
 }
 
@@ -2550,39 +2565,37 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1.05rem 1.2rem;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
-    border: 1.5px solid #99f6e4;
-    box-shadow: 0 6px 18px rgba(15, 118, 110, 0.07);
+    padding: 1rem 1.15rem;
+    border-radius: 11px;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #c5e5dc);
 }
 
 .next-spotlight.is-own {
-    border-color: #0f766e;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+    border-color: var(--mc-brand, #0b6e5c);
+    box-shadow: 0 0 0 2px rgba(11, 110, 92, 0.12);
 }
 
 .next-spotlight__left {
     display: flex;
     align-items: center;
-    gap: 0.95rem;
+    gap: 0.9rem;
     min-width: 0;
 }
 
 .next-spotlight__badge {
-    min-width: 3.6rem;
-    height: 3.4rem;
-    padding: 0 0.7rem;
-    border-radius: 13px;
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    min-width: 3.4rem;
+    height: 3.2rem;
+    padding: 0 0.65rem;
+    border-radius: 9px;
+    background: #0b6e5c;
     color: #ffffff;
-    font-size: 1.25rem;
-    font-weight: 900;
+    font-size: 1.2rem;
+    font-weight: 700;
     display: grid;
     place-items: center;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
-    box-shadow: 0 6px 14px rgba(15, 118, 110, 0.25);
 }
 
 .next-spotlight__info {
@@ -2601,14 +2614,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .next-spotlight__title-row strong {
     font-size: 1.15rem;
     font-weight: 900;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     font-variant-numeric: tabular-nums;
 }
 
 .next-spotlight__sub {
     font-size: 0.85rem;
     font-weight: 700;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     line-height: 1.35;
 }
 
@@ -2625,29 +2638,29 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     gap: 0.75rem;
     padding: 0.85rem 1rem;
     border-radius: 14px;
-    background: #fafcfb;
-    border: 1px solid #e2ece7;
+    background: var(--mc-subtle, #f7f9f8);
+    border: 1px solid var(--mc-line, #e4ebe8);
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
 
 .token-tile:hover {
-    border-color: #b7d7cc;
+    border-color: var(--mc-line-strong, #cdd8d4);
 }
 
 .token-tile.is-next {
-    background: #f0fdfa;
-    border-color: #99f6e4;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border-color: var(--mc-brand-border, #c5e5dc);
 }
 
 .token-tile.is-own {
-    background: #ecfdf5;
-    border-color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border-color: var(--mc-brand, #0b6e5c);
     box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
 }
 
 .token-tile--held {
-    background: #fef2f2;
-    border-color: #fecaca;
+    background: var(--mc-danger-bg, #fef2f2);
+    border-color: var(--mc-danger-border, #fecaca);
 }
 
 .token-tile__left {
@@ -2661,8 +2674,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     width: 2.35rem;
     height: 2.35rem;
     border-radius: 10px;
-    background: #e2f1ea;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
     font-size: 0.92rem;
     font-weight: 800;
     display: grid;
@@ -2673,7 +2686,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 
 .token-tile.is-next .token-tile__pos,
 .token-tile.is-own .token-tile__pos {
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -2698,7 +2711,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .token-tile__title-row strong {
     font-size: 0.98rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     font-variant-numeric: tabular-nums;
 }
 
@@ -2709,19 +2722,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     letter-spacing: 0.04em;
     padding: 0.14rem 0.48rem;
     border-radius: 999px;
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
 .token-tile__eta {
     font-size: 0.82rem;
     font-weight: 600;
-    color: #435751;
-}
-
-.token-tile__eta--next {
-    color: #0f766e;
-    font-weight: 800;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .token-tile__status {
@@ -2729,18 +2737,18 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-weight: 800;
     padding: 0.24rem 0.64rem;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #334155;
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink, #11181c);
     white-space: nowrap;
 }
 
 .token-tile__status.is-next {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .token-tile__status.is-own {
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -2764,8 +2772,14 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     font-weight: 700;
 }
 
+:global(html.app-dark .completed-token-chip) {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(74, 222, 128, 0.3);
+    color: #86efac;
+}
+
 .completed-token-chip.is-own {
-    border-color: #0f766e;
+    border-color: var(--mc-brand, #0b6e5c);
     box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
 }
 
@@ -2779,8 +2793,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     width: 3.3rem;
     height: 3.3rem;
     border-radius: 50%;
-    background: #f2f8f5;
-    color: #0f766e;
+    background: var(--mc-subtle, #f7f9f8);
+    color: var(--mc-brand, #0b6e5c);
     display: grid;
     place-items: center;
     font-size: 1.4rem;
@@ -2791,13 +2805,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0;
     font-size: 1.06rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .queue-empty__sub {
     margin: 0.28rem 0 0;
     font-size: 0.88rem;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 /* Inactive / Timing-Only Layout */
@@ -2817,12 +2831,12 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .schedule-status-card__icon {
-    width: 3.75rem;
-    height: 3.75rem;
-    border-radius: 18px;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 11px;
     display: grid;
     place-items: center;
-    font-size: 1.65rem;
+    font-size: 1.45rem;
 }
 
 .schedule-status-card__icon.is-upcoming {
@@ -2835,16 +2849,26 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     color: #dc2626;
 }
 
+:global(html.app-dark .schedule-status-card__icon.is-upcoming) {
+    background: rgba(14, 165, 233, 0.18);
+    color: #7dd3fc;
+}
+
+:global(html.app-dark .schedule-status-card__icon.is-closed) {
+    background: rgba(220, 38, 38, 0.2);
+    color: #fca5a5;
+}
+
 .schedule-status-card__icon.is-ended {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .schedule-status-card__title {
     margin: 0;
     font-size: 1.32rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     letter-spacing: -0.025em;
 }
 
@@ -2852,7 +2876,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     margin: 0;
     max-width: 34rem;
     font-size: 0.92rem;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
     line-height: 1.5;
 }
 
@@ -2868,8 +2892,8 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .schedule-slot-tile {
     padding: 1rem 1.1rem;
     border-radius: 16px;
-    border: 1px solid #e2ece7;
-    background: #f9fcfb;
+    border: 1px solid var(--mc-line, #e4ebe8);
+    background: var(--mc-subtle, #f7f9f8);
     text-align: left;
     cursor: pointer;
     font-family: inherit;
@@ -2880,13 +2904,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .schedule-slot-tile:hover {
-    border-color: #99d5c8;
+    border-color: var(--mc-brand-border, #c5e5dc);
 }
 
 .schedule-slot-tile.is-selected {
-    background: #ffffff;
-    border-color: #0f766e;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+    background: var(--mc-surface, #ffffff);
+    border-color: var(--mc-brand, #0b6e5c);
+    box-shadow: 0 0 0 2px rgba(11, 110, 92, 0.12);
 }
 
 .schedule-slot-tile__top {
@@ -2902,13 +2926,13 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     gap: 0.42rem;
     font-size: 0.86rem;
     font-weight: 700;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .schedule-slot-tile__time {
     font-size: 1rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .schedule-status-card__cta {
@@ -2942,10 +2966,10 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 }
 
 .token-square-badge {
-    min-width: 5rem;
-    padding: 0.7rem 0.9rem;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    min-width: 4.8rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    background: #0e2420;
     color: #ffffff;
     display: flex;
     flex-direction: column;
@@ -2976,18 +3000,18 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
 .booked-token-preview__details strong {
     font-size: 1.06rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .booked-token-preview__details span {
     font-size: 0.9rem;
     font-weight: 700;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .booked-token-preview__details small {
     font-size: 0.84rem;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
     line-height: 1.45;
 }
 
@@ -3227,7 +3251,7 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     }
 
     .hero-metrics-row,
-    .hero-metrics-row.is-three {
+.hero-metrics-row.is-three {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.55rem;
     }
@@ -3258,15 +3282,47 @@ function selectPatientAppointment(index: number, apt: PatientApt): void {
     }
 
     .queue-board-card__header {
-        padding: 0.9rem 1rem;
-        gap: 0.65rem;
+        padding: 0.85rem 0.95rem;
+        gap: 0.6rem;
+    }
+
+    .queue-tabs {
+        width: 100%;
+        max-width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .queue-tabs::-webkit-scrollbar {
+        display: none;
     }
 
     .queue-tab {
         font-size: 0.78rem;
-        min-height: 2.15rem;
-        padding: 0.34rem 0.68rem;
+        min-height: 2.1rem;
+        padding: 0.32rem 0.68rem;
         gap: 0.35rem;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .family-token-chips {
+        max-width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .family-token-chips::-webkit-scrollbar {
+        display: none;
+    }
+
+    .family-token-chip {
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .queue-content {

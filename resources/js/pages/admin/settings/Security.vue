@@ -534,8 +534,13 @@ const submit = async (): Promise<void> => {
 .security-card {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    padding: 1.35rem;
+    gap: 0.25rem;
+    padding: 1.5rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .security-card__header {
@@ -545,26 +550,32 @@ const submit = async (): Promise<void> => {
 }
 
 .security-card__icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 10px;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
 .security-card__icon.is-teal {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .security-card__icon.is-emerald {
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
+}
+
+:global(html.app-dark .security-card__icon.is-teal) {
+    background: color-mix(in srgb, #38bdf8 16%, var(--mc-surface));
+    color: #7dd3fc;
+}
+
+:global(html.app-dark .security-card__icon.is-emerald) {
+    background: color-mix(in srgb, #1ec4a5 16%, var(--mc-surface));
+    color: #5eead4;
 }
 
 .security-card__title {
@@ -624,11 +635,11 @@ const submit = async (): Promise<void> => {
 .password-checklist-box {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.9rem 1rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    gap: 0.7rem;
+    padding: 1rem 1.15rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
 }
 
 .password-checklist-box__top {
@@ -781,31 +792,42 @@ const submit = async (): Promise<void> => {
 }
 
 .protection-row__icon {
-    width: 2.05rem;
-    height: 2.05rem;
-    border-radius: 9px;
+    width: 2.2rem;
+    height: 2.2rem;
+    border-radius: 11px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
 .protection-row__icon.is-emerald {
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .protection-row__icon.is-teal {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .protection-row__icon.is-amber {
-    background: color-mix(in srgb, #f59e0b 13%, var(--surface-card));
-    color: #b45309;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
+}
+
+:global(html.app-dark .protection-row__icon.is-emerald) {
+    background: color-mix(in srgb, #1ec4a5 16%, var(--mc-surface));
+    color: #5eead4;
+}
+
+:global(html.app-dark .protection-row__icon.is-teal) {
+    background: color-mix(in srgb, #38bdf8 16%, var(--mc-surface));
+    color: #7dd3fc;
+}
+
+:global(html.app-dark .protection-row__icon.is-amber) {
+    background: color-mix(in srgb, #f59e0b 16%, var(--mc-surface));
+    color: #fcd34d;
 }
 
 .protection-row__copy {
@@ -833,11 +855,11 @@ const submit = async (): Promise<void> => {
     justify-content: space-between;
     gap: 0.5rem;
     margin-top: 1.1rem;
-    padding: 0.72rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color);
+    padding: 0.72rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
     font-size: 0.8rem;
     font-weight: 700;
     text-decoration: none;

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { Moon, Sun } from '@lucide/vue';
 import Button from 'primevue/button';
 import { computed, onMounted, ref, watch } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
+import { useAppearance } from '@/composables/useAppearance';
 import { parseLegalDocument } from '@/lib/legalDocument';
 import { home } from '@/routes';
 import {
@@ -29,6 +32,14 @@ const props = defineProps<{
     privacyPolicy: string;
     updatedAtLabel: string;
 }>();
+
+const { resolvedAppearance, updateAppearance } = useAppearance();
+
+function toggleTheme(): void {
+    updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark', {
+        animate: true,
+    });
+}
 
 const isTerms = computed(() => props.activeDocument === 'terms');
 const logoImgRef = ref<HTMLImageElement | null>(null);
@@ -93,9 +104,11 @@ function printDocument(): void {
                         :class="{ 'is-wide': isWideLogo }"
                         @load="handleLogoLoad"
                     />
-                    <span v-else class="legal-brand__mark" aria-hidden="true">
-                        <i class="pi pi-heart-fill"></i>
-                    </span>
+                    <AppLogoIcon
+                        v-else
+                        class="legal-brand__mark"
+                        aria-hidden="true"
+                    />
                     <span
                         v-if="!clinic.logoUrl || !isWideLogo"
                         class="legal-brand__text"
@@ -137,6 +150,19 @@ function printDocument(): void {
                         class="legal-print-btn"
                         @click="printDocument"
                     />
+                    <button
+                        type="button"
+                        class="legal-theme-btn"
+                        :aria-label="
+                            resolvedAppearance === 'dark'
+                                ? 'Switch to light mode'
+                                : 'Switch to dark mode'
+                        "
+                        @click="toggleTheme"
+                    >
+                        <Sun v-if="resolvedAppearance === 'dark'" :size="16" />
+                        <Moon v-else :size="16" />
+                    </button>
                 </div>
             </header>
 
@@ -249,8 +275,9 @@ function printDocument(): void {
 <style scoped>
 .legal-page {
     min-height: 100vh;
-    background: linear-gradient(180deg, #fafaf7 0%, #f1f7f4 100%);
+    background: transparent;
     padding: 1.5rem 1rem 3rem;
+    overflow-x: clip;
 }
 
 .legal-shell {
@@ -258,7 +285,7 @@ function printDocument(): void {
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 1.15rem;
+    gap: 1.25rem;
 }
 
 .legal-topbar {
@@ -266,19 +293,27 @@ function printDocument(): void {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.9rem 1.2rem;
-    background: #ffffff;
-    border: 1px solid #dce8e2;
-    border-radius: 16px;
-    box-shadow: 0 2px 12px rgba(15, 45, 38, 0.04);
+    padding: 0.85rem 1.2rem;
+    background-color: var(--mc-surface, #ffffff);
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid var(--mc-line);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
+}
+
+:global(html.app-dark .legal-topbar) {
+    background-color: var(--mc-surface, #11191c);
 }
 
 .legal-brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.65rem;
     text-decoration: none;
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .legal-brand__logo {
@@ -287,7 +322,7 @@ function printDocument(): void {
     height: 2.5rem;
     padding: 0.18rem;
     border-radius: 11px;
-    border: 1px solid #dce8e2;
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     background: #ffffff;
     object-fit: contain;
     flex-shrink: 0;
@@ -306,12 +341,7 @@ function printDocument(): void {
 .legal-brand__mark {
     width: 2.4rem;
     height: 2.4rem;
-    border-radius: 11px;
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-    color: #ffffff;
-    display: grid;
-    place-items: center;
-    font-size: 1rem;
+    flex-shrink: 0;
 }
 
 .legal-brand__text {
@@ -321,15 +351,16 @@ function printDocument(): void {
 }
 
 .legal-brand__text strong {
-    font-size: 1.1rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--mc-ink, #11181c);
 }
 
 .legal-brand__text small {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .legal-topbar__actions {
@@ -341,31 +372,54 @@ function printDocument(): void {
 .legal-login-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.48rem 0.9rem;
-    border-radius: 10px;
-    background: #0f766e;
-    color: #ffffff;
-    font-size: 0.86rem;
-    font-weight: 700;
+    gap: 0.42rem;
+    padding: 0.5rem 1.05rem;
+    border-radius: 999px;
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    font-size: 0.85rem;
+    font-weight: 600;
     text-decoration: none;
-    transition: background-color 0.15s ease;
+    transition: opacity 0.15s ease;
 }
 
 .legal-login-link:hover {
-    background: #115e59;
+    opacity: 0.88;
 }
 
 .legal-print-btn {
     width: auto !important;
-    border-radius: 10px !important;
+    border-radius: 999px !important;
+}
+
+.legal-theme-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line-strong);
+    background: var(--mc-surface);
+    color: var(--mc-ink-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.legal-theme-btn:hover {
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
 }
 
 .legal-card {
-    background: #ffffff;
-    border: 1px solid #dce8e2;
-    border-radius: 20px;
-    box-shadow: 0 4px 18px rgba(15, 45, 38, 0.04);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
     overflow: hidden;
 }
 
@@ -375,82 +429,83 @@ function printDocument(): void {
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    padding: 0.9rem 1.4rem;
-    border-bottom: 1px solid #e7f0ec;
-    background: #f9fcfa;
+    padding: 0.95rem 1.5rem;
+    border-bottom: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
 }
 
 .legal-switcher {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.28rem;
     padding: 0.25rem;
-    border-radius: 11px;
-    background: #edf5f1;
-    border: 1px solid #d5e6df;
+    border-radius: 999px;
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
 .legal-switcher__tab {
     display: inline-flex;
     align-items: center;
     gap: 0.42rem;
-    padding: 0.45rem 0.9rem;
-    border-radius: 8px;
-    color: #435751;
-    font-size: 0.86rem;
-    font-weight: 700;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    color: var(--mc-ink-2, #4c5b61);
+    font-size: 0.84rem;
+    font-weight: 600;
     text-decoration: none;
     transition: all 0.15s ease;
 }
 
 .legal-switcher__tab.is-active {
-    background: #ffffff;
-    color: #0f766e;
-    box-shadow: 0 1px 4px rgba(15, 45, 38, 0.08);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .legal-updated-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.36rem;
-    padding: 0.3rem 0.72rem;
+    padding: 0.32rem 0.8rem;
     border-radius: 999px;
-    background: #eef7f3;
-    color: #0f766e;
-    font-size: 0.8rem;
-    font-weight: 700;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.78rem;
+    font-weight: 600;
 }
 
 .legal-hero {
-    padding: 1.5rem 1.75rem 1.1rem;
-    border-bottom: 1px solid #edf4f0;
+    padding: 1.6rem 1.85rem 1.15rem;
+    border-bottom: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
 .legal-hero__eyebrow {
-    font-size: 0.78rem;
-    font-weight: 800;
+    font-size: 0.76rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #0f766e;
+    letter-spacing: 0.07em;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .legal-hero__title {
-    margin: 0.25rem 0 0;
+    margin: 0.3rem 0 0;
+    font-family: var(--mc-font-display);
     font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: #13221e;
+    font-weight: 700;
+    letter-spacing: -0.028em;
+    color: var(--mc-ink, #11181c);
 }
 
 .legal-hero__sub {
-    margin: 0.35rem 0 0;
-    font-size: 0.95rem;
-    color: #435751;
-    line-height: 1.5;
+    margin: 0.38rem 0 0;
+    font-size: 0.94rem;
+    color: var(--mc-ink-2, #4c5b61);
+    line-height: 1.55;
 }
 
 .legal-prose {
-    padding: 1.4rem 1.75rem 1.85rem;
+    padding: 1.5rem 1.85rem 1.9rem;
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
@@ -459,15 +514,15 @@ function printDocument(): void {
 .legal-prose__heading {
     margin: 0.75rem 0 0;
     font-size: 1.06rem;
-    font-weight: 800;
-    color: #13221e;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
 }
 
 .legal-prose__paragraph {
     margin: 0;
-    font-size: 0.95rem;
-    line-height: 1.68;
-    color: #334155;
+    font-size: 0.94rem;
+    line-height: 1.7;
+    color: var(--mc-ink, #11181c);
 }
 
 .legal-prose__list {
@@ -476,9 +531,9 @@ function printDocument(): void {
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
-    font-size: 0.93rem;
-    line-height: 1.62;
-    color: #334155;
+    font-size: 0.92rem;
+    line-height: 1.64;
+    color: var(--mc-ink, #11181c);
 }
 
 .legal-card__footer {
@@ -487,18 +542,18 @@ function printDocument(): void {
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    padding: 1rem 1.75rem;
-    border-top: 1px solid #e7f0ec;
-    background: #f9fcfa;
+    padding: 1rem 1.85rem;
+    border-top: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
 }
 
 .legal-back-link {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: #0f766e;
+    font-size: 0.87rem;
+    font-weight: 600;
+    color: var(--mc-brand, #0b6e5c);
     text-decoration: none;
 }
 
@@ -506,7 +561,64 @@ function printDocument(): void {
     text-decoration: underline;
 }
 
+:global(html.app-dark .legal-page) {
+    color: var(--mc-ink);
+}
+
+:global(html.app-dark .legal-switcher) {
+    background: var(--mc-subtle);
+}
+
 @media (max-width: 640px) {
+    .legal-page {
+        padding: 0.9rem 0.75rem 2.5rem;
+    }
+
+    .legal-topbar {
+        padding: 0.58rem 0.85rem;
+        gap: 0.55rem;
+        border-radius: 16px;
+        flex-wrap: nowrap;
+    }
+
+    .legal-brand__text {
+        min-width: 0;
+    }
+
+    .legal-brand__text strong {
+        font-size: 0.94rem;
+        line-height: 1.18;
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .legal-brand__text small {
+        display: none;
+    }
+
+    .legal-topbar__actions {
+        gap: 0.4rem;
+        flex-shrink: 0;
+    }
+
+    .legal-login-link {
+        padding: 0.42rem 0.8rem;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
+
+    .legal-print-btn {
+        display: none !important;
+    }
+
+    .legal-theme-btn {
+        width: 34px;
+        height: 34px;
+    }
+
     .legal-hero,
     .legal-prose,
     .legal-card__footer,
@@ -543,8 +655,12 @@ function printDocument(): void {
 
     .legal-card,
     .legal-topbar {
-        box-shadow: none;
-        border: none;
+        background: #ffffff !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
     }
 }
 </style>

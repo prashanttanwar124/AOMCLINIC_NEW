@@ -9,9 +9,9 @@ import {
     FileSignature,
     History,
     LoaderCircle,
+    MessagesSquare,
     PackageX,
     PhoneCall,
-    Radio,
     RefreshCw,
     Send,
     Volume2,
@@ -345,8 +345,13 @@ const drawerPassThrough = {
                 @click="openDrawer"
             >
                 <span class="intercom-trigger-icon" aria-hidden="true">
-                    <Radio :size="16" :stroke-width="1.65" />
+                    <MessagesSquare :size="15" :stroke-width="1.75" />
                 </span>
+                <span
+                    class="intercom-trigger-dot"
+                    :class="realtimeConnected ? 'is-live' : 'is-sync'"
+                    aria-hidden="true"
+                />
                 <span class="intercom-trigger-label">Intercom</span>
                 <span
                     v-if="unreadCount > 0"
@@ -392,6 +397,7 @@ const drawerPassThrough = {
         <Drawer
             v-model:visible="drawerOpen"
             position="right"
+            block-scroll
             :show-close-icon="false"
             class="intercom-drawer"
             :pt="drawerPassThrough"
@@ -402,7 +408,7 @@ const drawerPassThrough = {
                 <div class="intercom-drawer-header">
                     <div class="intercom-drawer-title-group">
                         <span class="intercom-header-icon" aria-hidden="true">
-                            <Radio :size="18" :stroke-width="1.65" />
+                            <MessagesSquare :size="18" :stroke-width="1.7" />
                         </span>
                         <div class="intercom-header-copy">
                             <div class="intercom-drawer-title-row">
@@ -571,7 +577,7 @@ const drawerPassThrough = {
                     class="intercom-state-box intercom-state-box--empty"
                 >
                     <span class="intercom-empty-circle" aria-hidden="true">
-                        <Radio :size="22" :stroke-width="1.6" />
+                        <MessagesSquare :size="22" :stroke-width="1.65" />
                     </span>
                     <strong class="intercom-state-title">
                         No messages in today's shift yet
@@ -781,7 +787,7 @@ const drawerPassThrough = {
                             </span>
                         </div>
                         <div class="intercom-today-quiet-pill">
-                            <Radio :size="13" :stroke-width="1.65" />
+                            <MessagesSquare :size="13" :stroke-width="1.7" />
                             <span>
                                 Today's shift is quiet — send a quick update
                                 below
@@ -1075,115 +1081,109 @@ const drawerPassThrough = {
 @keyframes intercom-pulse {
     0%,
     100% {
-        box-shadow: 0 0 0 0 color-mix(in srgb, #10b981 45%, transparent);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
     }
 
-    60% {
-        box-shadow: 0 0 0 5px color-mix(in srgb, #10b981 0%, transparent);
+    65% {
+        box-shadow: 0 0 0 5px rgba(16, 185, 129, 0);
     }
 }
 
 /* =========================================================================
-   TOPBAR TRIGGER & MUTE (UNIFIED 10px CLINICAL WIDGET)
+   TOPBAR TRIGGER PILL (38px LIQUID FROSTED GLASS)
    ========================================================================= */
 .intercom-topbar-controls {
     display: inline-flex;
     align-items: center;
-    height: 2.25rem;
-    padding: 0.16rem;
-    gap: 0.12rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    height: 38px;
+    padding: 0 4px;
+    gap: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-glass-border);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    box-shadow: var(--mc-glass-shadow);
     transition:
         border-color 0.16s ease,
-        box-shadow 0.16s ease;
+        box-shadow 0.16s ease,
+        background-color 0.16s ease;
 }
 
 .intercom-topbar-controls:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 40%,
-        var(--surface-border)
-    );
+    border-color: var(--mc-brand-border);
+    background-color: var(--mc-glass-bg-strong);
 }
 
 .intercom-topbar-controls.has-unread {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 14%, transparent);
+    border-color: rgba(220, 38, 38, 0.35);
+    box-shadow:
+        0 0 0 3px rgba(220, 38, 38, 0.1),
+        var(--mc-glass-shadow);
 }
 
 .intercom-topbar-sep {
     width: 1px;
-    height: 1.1rem;
-    background: var(--surface-border);
+    height: 16px;
+    background: var(--mc-line);
     flex-shrink: 0;
 }
 
 .intercom-mute-btn {
-    width: 1.9rem;
-    height: 1.9rem;
+    width: 30px;
+    height: 30px;
     padding: 0;
     flex-shrink: 0;
-    border-radius: 7px;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .intercom-mute-btn:hover {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 9%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-mute-btn.is-muted {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .intercom-mute-btn.is-blocked {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 14%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-trigger-btn {
     position: relative;
-    height: 1.9rem;
-    padding: 0 0.62rem;
-    border-radius: 7px;
+    height: 30px;
+    padding: 0 11px 0 8px;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-color);
+    color: var(--mc-ink);
+    font-family: inherit;
     font-size: 0.81rem;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
+    gap: 6px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .intercom-trigger-btn:hover {
-    color: var(--primary-color);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    );
+    color: var(--mc-brand);
+    background: var(--mc-badge-mint-bg);
 }
 
 .intercom-trigger-icon {
@@ -1191,39 +1191,92 @@ const drawerPassThrough = {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--primary-color);
+    color: var(--mc-brand);
+}
+
+.intercom-trigger-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.intercom-trigger-dot.is-live {
+    background: #10b981;
+    animation: intercom-pulse 2.2s ease-out infinite;
+}
+
+.intercom-trigger-dot.is-sync {
+    background: #f59e0b;
 }
 
 .intercom-unread-badge {
-    min-width: 1.15rem;
-    height: 1.15rem;
-    padding: 0 0.32rem;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
     border-radius: 999px;
-    background: #ef4444;
+    background: #e11d48;
     color: #ffffff;
-    font-size: 0.66rem;
+    font-size: 0.65rem;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
     font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3);
 }
 
 @media (max-width: 768px) {
-    .intercom-trigger-btn {
-        padding: 0 0.48rem;
+    .intercom-topbar-controls {
+        position: relative;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        gap: 0;
+        justify-content: center;
     }
 
+    .intercom-mute-btn,
+    .intercom-topbar-sep,
     .intercom-trigger-label {
         display: none;
+    }
+
+    .intercom-trigger-btn {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        gap: 0;
+        justify-content: center;
+    }
+
+    .intercom-trigger-dot {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        box-shadow: 0 0 0 1.5px var(--mc-surface, #ffffff);
+    }
+
+    :global(html.app-dark .intercom-trigger-dot) {
+        box-shadow: 0 0 0 1.5px var(--mc-surface, #11191c);
+    }
+
+    .intercom-unread-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        font-size: 0.6rem;
     }
 }
 
 @media (max-width: 480px) {
-    .intercom-mute-btn,
-    .intercom-topbar-sep {
-        display: none;
+    .intercom-topbar-controls {
+        width: 34px;
+        height: 34px;
     }
 }
 
@@ -1233,78 +1286,127 @@ const drawerPassThrough = {
 .intercom-toast-card {
     display: flex;
     flex-direction: column;
-    gap: 0.28rem;
+    gap: 0.32rem;
     cursor: pointer;
     width: 100%;
+    font-family: var(--mc-font-sans);
 }
 
 .intercom-toast-header {
     display: flex;
     align-items: center;
-    gap: 0.42rem;
+    gap: 0.65rem;
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: 0.875rem;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+    color: var(--mc-ink);
 }
 
 .intercom-toast-icon {
-    width: 1.45rem;
-    height: 1.45rem;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
-    color: var(--primary-color);
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
+.intercom-toast-summary {
+    color: var(--mc-ink);
+    font-weight: 700;
+}
+
 .intercom-toast-detail {
     margin: 0;
-    font-size: 0.84rem;
-    line-height: 1.4;
+    padding-left: calc(34px + 0.65rem);
+    font-size: 0.81rem;
+    line-height: 1.45;
+    color: var(--mc-ink-2);
 }
 
 .intercom-toast-hint {
+    padding-left: calc(34px + 0.65rem);
     font-size: 0.72rem;
     font-weight: 600;
-    color: var(--primary-color);
+    color: var(--mc-brand);
 }
 
 /* =========================================================================
-   PRIMEVUE DRAWER SHELL PASS-THROUGH OVERRIDES
+   FLOATING 22px SOLID OPAQUE DRAWER
    ========================================================================= */
+:global(.intercom-drawer) {
+    margin: 12px !important;
+    height: calc(100dvh - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+    border-radius: 22px !important;
+    overflow: hidden !important;
+    border: 1px solid var(--mc-popup-border) !important;
+    background: var(--mc-popup-bg) !important;
+    background-color: var(--mc-popup-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: var(--mc-popup-shadow) !important;
+}
+
 :global(.intercom-drawer .intercom-drawer-pt-header) {
-    padding: 0.88rem 1.05rem !important;
-    background: var(--surface-card) !important;
-    border-bottom: 1px solid var(--surface-border) !important;
+    padding: 0.95rem 1.1rem !important;
+    background: #ffffff !important;
+    border-bottom: 1px solid var(--mc-line) !important;
+}
+
+:global(html.app-dark .intercom-drawer .intercom-drawer-pt-header) {
+    background: #10191e !important;
 }
 
 :global(.intercom-drawer .intercom-drawer-pt-content) {
     padding: 0 !important;
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 74%,
-        var(--surface-card)
-    ) !important;
+    background: var(--mc-popup-bg) !important;
+    min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(76, 91, 97, 0.25) transparent;
 }
 
-:global(.app-dark .intercom-drawer .intercom-drawer-pt-content) {
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 90%,
-        #020617
-    ) !important;
+:global(.intercom-drawer .intercom-drawer-pt-content::-webkit-scrollbar) {
+    width: 6px;
+}
+
+:global(.intercom-drawer .intercom-drawer-pt-content::-webkit-scrollbar-thumb) {
+    background: rgba(76, 91, 97, 0.24);
+    border-radius: 999px;
+}
+
+:global(html.app-dark .intercom-drawer .intercom-drawer-pt-content) {
+    scrollbar-color: rgba(154, 176, 171, 0.26) transparent;
 }
 
 :global(.intercom-drawer .intercom-drawer-pt-footer) {
-    padding: 0.78rem 1rem 0.88rem !important;
-    background: var(--surface-card) !important;
-    border-top: 1px solid var(--surface-border) !important;
+    padding: 0.85rem 1.05rem 0.98rem !important;
+    background: #f8fbfa !important;
+    border-top: 1px solid var(--mc-line) !important;
+}
+
+:global(html.app-dark .intercom-drawer .intercom-drawer-pt-footer) {
+    background: #0d1519 !important;
+}
+
+@media (max-width: 640px) {
+    :global(.intercom-drawer) {
+        margin: 0 !important;
+        height: 100dvh !important;
+        width: 100% !important;
+        max-width: 100%;
+        border-radius: 0 !important;
+    }
 }
 
 /* =========================================================================
-   DRAWER HEADER (MATCHES AOM CLINIC DASHBOARD / CARD DESIGN FLOW)
+   DRAWER HEADER
    ========================================================================= */
 .intercom-drawer-header {
     display: flex;
@@ -1325,13 +1427,10 @@ const drawerPassThrough = {
 .intercom-header-icon {
     width: 2.35rem;
     height: 2.35rem;
-    border-radius: 10px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    border-radius: 13px;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
+    border: 1px solid var(--mc-brand-border);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1354,22 +1453,25 @@ const drawerPassThrough = {
 
 .intercom-drawer-title {
     margin: 0;
-    font-size: 0.96rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: var(--text-color);
+    font-family: var(--mc-font-display);
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: -0.022em;
+    color: var(--mc-ink);
     line-height: 1.2;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .intercom-role-pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.1rem 0.48rem;
+    padding: 0.12rem 0.52rem;
     border-radius: 999px;
     font-size: 0.66rem;
     font-weight: 700;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.015em;
     line-height: 1.25;
     white-space: nowrap;
 }
@@ -1380,8 +1482,11 @@ const drawerPassThrough = {
     gap: 0.34rem;
     font-size: 0.73rem;
     font-weight: 500;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .intercom-live-dot {
@@ -1410,37 +1515,44 @@ const drawerPassThrough = {
 .intercom-action-capsule {
     display: inline-flex;
     align-items: center;
-    gap: 0.12rem;
-    padding: 0.18rem;
-    border-radius: 10px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--mc-glass-bg-subtle);
+    border: 1px solid var(--mc-line);
 }
 
 .intercom-capsule-btn {
-    width: 1.85rem;
-    height: 1.85rem;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: none;
-    border-radius: 7px;
+    border-radius: 999px;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease,
+        box-shadow 0.14s ease;
 }
 
 .intercom-capsule-btn:hover:not(:disabled) {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    background: var(--mc-surface);
+    color: var(--mc-brand);
+    box-shadow: 0 2px 6px rgba(15, 23, 26, 0.06);
+}
+
+:global(html.app-dark .intercom-capsule-btn:hover:not(:disabled)) {
+    background: rgba(255, 255, 255, 0.12);
 }
 
 .intercom-capsule-btn.is-muted {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .intercom-capsule-btn:disabled {
@@ -1449,94 +1561,70 @@ const drawerPassThrough = {
 }
 
 .intercom-close-btn {
-    width: 2.1rem;
-    height: 2.1rem;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-radius: 9px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-secondary-color);
+    border-radius: 999px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
+    color: var(--mc-ink-2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .intercom-close-btn:hover {
-    background: color-mix(in srgb, #ef4444 9%, var(--surface-card));
-    border-color: color-mix(in srgb, #ef4444 22%, transparent);
-    color: #dc2626;
+    background: var(--mc-badge-rose-bg);
+    border-color: var(--mc-danger-border);
+    color: var(--mc-badge-rose-ink);
 }
 
 /* =========================================================================
-   ROLE & TARGET COLOR TONES (LIGHT + DARK MODE SAFE)
+   PASTEL ROLE & TARGET TONES
    ========================================================================= */
 .intercom-role-pill.is-teal,
-.intercom-micro-role.is-teal {
-    background: color-mix(in srgb, #0d9488 12%, var(--surface-card));
-    color: #0f766e;
+.intercom-micro-role.is-teal,
+.intercom-role-pill.is-emerald,
+.intercom-micro-role.is-emerald,
+.intercom-target-chip.is-emerald {
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-role-pill.is-amber,
 .intercom-micro-role.is-amber,
 .intercom-target-chip.is-amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #b45309;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .intercom-role-pill.is-sky,
 .intercom-micro-role.is-sky,
 .intercom-target-chip.is-sky {
-    background: color-mix(in srgb, #0284c7 12%, var(--surface-card));
-    color: #0369a1;
-}
-
-.intercom-role-pill.is-emerald,
-.intercom-micro-role.is-emerald,
-.intercom-target-chip.is-emerald {
-    background: color-mix(in srgb, #10b981 13%, var(--surface-card));
-    color: #047857;
+    background: var(--mc-badge-sky-bg);
+    color: var(--mc-badge-sky-ink);
 }
 
 .intercom-role-pill.is-slate,
 .intercom-micro-role.is-slate,
 .intercom-target-chip.is-slate {
-    background: color-mix(in srgb, #64748b 12%, var(--surface-card));
-    color: var(--text-secondary-color);
-}
-
-:global(.app-dark) .intercom-role-pill.is-teal,
-:global(.app-dark) .intercom-micro-role.is-teal {
-    color: #2dd4bf;
-}
-
-:global(.app-dark) .intercom-role-pill.is-amber,
-:global(.app-dark) .intercom-micro-role.is-amber,
-:global(.app-dark) .intercom-target-chip.is-amber {
-    color: #fbbf24;
-}
-
-:global(.app-dark) .intercom-role-pill.is-sky,
-:global(.app-dark) .intercom-micro-role.is-sky,
-:global(.app-dark) .intercom-target-chip.is-sky {
-    color: #38bdf8;
-}
-
-:global(.app-dark) .intercom-role-pill.is-emerald,
-:global(.app-dark) .intercom-micro-role.is-emerald,
-:global(.app-dark) .intercom-target-chip.is-emerald {
-    color: #34d399;
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
 }
 
 /* =========================================================================
-   DRAWER BODY & CONVERSATION FEED
+   DRAWER BODY & FEED
    ========================================================================= */
 .intercom-drawer-body {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.9rem 1rem 0.85rem;
+    gap: 0.7rem;
+    padding: 0.95rem 1rem 0.9rem;
     min-height: 100%;
 }
 
@@ -1546,23 +1634,19 @@ const drawerPassThrough = {
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 10px;
-    border: 1px solid color-mix(in srgb, #f59e0b 38%, var(--surface-border));
-    background: color-mix(in srgb, #f59e0b 10%, var(--surface-card));
-    color: #b45309;
+    padding: 0.54rem 0.85rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-warn-border);
+    background: var(--mc-warn-bg);
+    color: var(--mc-warn-ink);
     font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: filter 0.15s ease;
 }
 
 .intercom-audio-unlock-banner:hover {
-    background: color-mix(in srgb, #f59e0b 17%, var(--surface-card));
-}
-
-:global(.app-dark) .intercom-audio-unlock-banner {
-    color: #fbbf24;
+    filter: brightness(0.97);
 }
 
 .intercom-history-bar {
@@ -1575,29 +1659,28 @@ const drawerPassThrough = {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.34rem 0.78rem;
+    padding: 0.36rem 0.85rem;
     border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-secondary-color);
+    border: 1px solid var(--mc-glass-border);
+    background: var(--mc-glass-bg-subtle);
+    color: var(--mc-ink-2);
     font-size: 0.74rem;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        color 0.15s ease,
+        background-color 0.15s ease;
 }
 
 .intercom-history-pill:hover:not(:disabled) {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 45%,
-        var(--surface-border)
-    );
-    color: var(--primary-color);
+    border-color: var(--mc-brand-border);
+    background: var(--mc-surface);
+    color: var(--mc-brand);
 }
 
 .intercom-history-pill:disabled {
-    opacity: 0.65;
+    opacity: 0.6;
     cursor: wait;
 }
 
@@ -1607,47 +1690,45 @@ const drawerPassThrough = {
     align-items: center;
     justify-content: center;
     text-align: center;
-    gap: 0.55rem;
-    padding: 3.25rem 1.25rem;
+    gap: 0.58rem;
+    padding: 3.25rem 1.4rem;
     margin: auto 0;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .intercom-state-icon {
-    color: var(--primary-color);
+    color: var(--mc-brand);
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
 .intercom-empty-circle {
-    width: 3.25rem;
-    height: 3.25rem;
-    border-radius: 12px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: 18px;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
+    border: 1px solid var(--mc-brand-border);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 0.2rem;
+    margin-bottom: 0.25rem;
+    box-shadow: 0 8px 22px -10px rgba(11, 110, 92, 0.25);
 }
 
 .intercom-state-title {
-    font-size: 0.9rem;
+    font-size: 0.92rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .intercom-state-copy {
     margin: 0;
-    font-size: 0.8rem;
-    line-height: 1.48;
-    max-width: 19rem;
-    color: var(--text-secondary-color);
+    font-size: 0.81rem;
+    line-height: 1.5;
+    max-width: 19.5rem;
+    color: var(--mc-ink-2);
 }
 
 .intercom-feed-list {
@@ -1669,15 +1750,15 @@ const drawerPassThrough = {
     content: '';
     flex: 1;
     height: 1px;
-    background: color-mix(in srgb, var(--surface-border) 78%, transparent);
+    background: var(--mc-line);
 }
 
 .intercom-date-divider span {
-    padding: 0.16rem 0.65rem;
+    padding: 0.2rem 0.72rem;
     border-radius: 999px;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    color: var(--text-secondary-color);
+    background: var(--mc-glass-bg-subtle);
+    border: 1px solid var(--mc-line);
+    color: var(--mc-ink-3);
     font-size: 0.67rem;
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -1689,22 +1770,22 @@ const drawerPassThrough = {
     display: inline-flex;
     align-items: center;
     gap: 0.42rem;
-    padding: 0.42rem 0.8rem;
-    border-radius: 10px;
-    border: 1px dashed var(--surface-border);
-    background: color-mix(in srgb, var(--surface-card) 65%, transparent);
-    color: var(--text-secondary-color);
+    padding: 0.44rem 0.85rem;
+    border-radius: 999px;
+    border: 1px dashed var(--mc-line-strong);
+    background: var(--mc-glass-bg-subtle);
+    color: var(--mc-ink-2);
     font-size: 0.75rem;
     font-weight: 500;
 }
 
 /* =========================================================================
-   CHAT BUBBLES & AVATARS
+   FROSTED 16px CHAT BUBBLES & AVATARS
    ========================================================================= */
 .intercom-msg-row {
     display: flex;
     align-items: flex-start;
-    gap: 0.55rem;
+    gap: 0.58rem;
     max-width: 92%;
 }
 
@@ -1719,19 +1800,19 @@ const drawerPassThrough = {
 }
 
 .intercom-msg-row.is-older {
-    opacity: 0.94;
+    opacity: 0.92;
 }
 
 .intercom-avatar-slot {
-    width: 1.85rem;
+    width: 1.9rem;
     flex-shrink: 0;
     padding-top: 0.08rem;
 }
 
 .intercom-avatar {
-    width: 1.85rem;
-    height: 1.85rem;
-    border-radius: 10px;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1741,44 +1822,24 @@ const drawerPassThrough = {
 }
 
 .intercom-avatar.is-amber {
-    background: color-mix(in srgb, #f59e0b 16%, var(--surface-card));
-    color: #b45309;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .intercom-avatar.is-sky {
-    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
-    color: #0369a1;
+    background: var(--mc-badge-sky-bg);
+    color: var(--mc-badge-sky-ink);
 }
 
-.intercom-avatar.is-emerald {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #047857;
-}
-
+.intercom-avatar.is-emerald,
 .intercom-avatar.is-teal {
-    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
-    color: #0f766e;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-avatar.is-slate {
-    background: color-mix(in srgb, #64748b 14%, var(--surface-card));
-    color: var(--text-secondary-color);
-}
-
-:global(.app-dark) .intercom-avatar.is-amber {
-    color: #fbbf24;
-}
-
-:global(.app-dark) .intercom-avatar.is-sky {
-    color: #38bdf8;
-}
-
-:global(.app-dark) .intercom-avatar.is-emerald {
-    color: #34d399;
-}
-
-:global(.app-dark) .intercom-avatar.is-teal {
-    color: #2dd4bf;
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
 }
 
 .intercom-msg-col {
@@ -1794,7 +1855,7 @@ const drawerPassThrough = {
     align-items: center;
     flex-wrap: wrap;
     gap: 0.35rem;
-    padding: 0 0.12rem;
+    padding: 0 0.14rem;
 }
 
 .intercom-msg-header.is-self {
@@ -1804,7 +1865,7 @@ const drawerPassThrough = {
 .intercom-sender-name {
     font-size: 0.78rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink);
     line-height: 1.2;
 }
 
@@ -1819,24 +1880,15 @@ const drawerPassThrough = {
 .intercom-self-label {
     font-size: 0.71rem;
     font-weight: 600;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-3);
 }
 
-.intercom-micro-role {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.07rem 0.42rem;
-    border-radius: 999px;
-    font-size: 0.63rem;
-    font-weight: 700;
-    line-height: 1.25;
-}
-
+.intercom-micro-role,
 .intercom-target-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.16rem;
-    padding: 0.07rem 0.42rem;
+    gap: 0.18rem;
+    padding: 0.08rem 0.46rem;
     border-radius: 999px;
     font-size: 0.63rem;
     font-weight: 700;
@@ -1846,7 +1898,7 @@ const drawerPassThrough = {
 .intercom-ping-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.07rem 0.44rem;
+    padding: 0.08rem 0.48rem;
     border-radius: 999px;
     background: #f59e0b;
     color: #ffffff;
@@ -1855,7 +1907,6 @@ const drawerPassThrough = {
     line-height: 1.25;
 }
 
-/* Crisp Inline-Timestamp Bubble */
 .intercom-bubble {
     display: inline-flex;
     flex-wrap: wrap;
@@ -1863,11 +1914,13 @@ const drawerPassThrough = {
     justify-content: space-between;
     column-gap: 0.68rem;
     row-gap: 0.2rem;
-    padding: 0.56rem 0.78rem;
-    border-radius: 4px 12px 12px 12px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+    padding: 0.62rem 0.88rem;
+    border-radius: 6px 16px 16px 16px;
+    border: 1px solid var(--mc-glass-border);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow:
+        0 4px 14px -6px rgba(15, 23, 26, 0.07),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
     align-self: flex-start;
     max-width: 100%;
     transition:
@@ -1875,40 +1928,46 @@ const drawerPassThrough = {
         background-color 0.15s ease;
 }
 
+:global(html.app-dark .intercom-bubble) {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.35);
+}
+
 .intercom-bubble.is-grouped {
-    border-radius: 12px;
+    border-radius: 16px;
 }
 
 .intercom-bubble.is-doctor {
-    border-color: color-mix(in srgb, #f59e0b 32%, var(--surface-border));
-    background: color-mix(in srgb, #f59e0b 5%, var(--surface-card));
+    border-color: var(--mc-warn-border);
+    background: var(--mc-warn-bg);
 }
 
 .intercom-bubble.is-self {
     align-self: flex-end;
-    border-radius: 12px 4px 12px 12px;
+    border-radius: 16px 6px 16px 16px;
     border-color: transparent;
-    background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+    background: linear-gradient(135deg, #095c4d 0%, #0e8a74 100%);
     color: #ffffff;
-    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.18);
+    box-shadow: 0 6px 16px -6px rgba(9, 92, 77, 0.4);
 }
 
 .intercom-bubble.is-self.is-grouped {
-    border-radius: 12px;
+    border-radius: 16px;
 }
 
 .intercom-bubble.is-targeted {
-    border-color: color-mix(in srgb, #f59e0b 60%, var(--surface-border));
+    border-color: var(--mc-warn-border);
     border-left: 3px solid #f59e0b;
-    background: color-mix(in srgb, #f59e0b 9%, var(--surface-card));
-    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.11);
+    background: var(--mc-warn-bg);
+    box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.18);
 }
 
 .intercom-msg-body {
     margin: 0;
     font-size: 0.855rem;
-    line-height: 1.44;
-    color: var(--text-color);
+    line-height: 1.46;
+    color: var(--mc-ink);
     white-space: pre-wrap;
     word-break: break-word;
 }
@@ -1921,16 +1980,14 @@ const drawerPassThrough = {
     margin-left: auto;
     font-size: 0.66rem;
     font-weight: 500;
-    color: var(--text-secondary-color);
-    opacity: 0.82;
+    color: var(--mc-ink-3);
     line-height: 1.35;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
 .intercom-bubble.is-self .intercom-msg-time {
-    color: rgba(255, 255, 255, 0.8);
-    opacity: 1;
+    color: rgba(255, 255, 255, 0.82);
 }
 
 .intercom-msg-footer {
@@ -1950,22 +2007,18 @@ const drawerPassThrough = {
     gap: 0.28rem;
     font-size: 0.7rem;
     font-weight: 600;
-    padding: 0.16rem 0.52rem;
+    padding: 0.18rem 0.56rem;
     border-radius: 999px;
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
-    border: 1px solid color-mix(in srgb, #10b981 24%, transparent);
-    color: #047857;
-}
-
-:global(.app-dark) .intercom-ack-chip {
-    color: #34d399;
+    background: var(--mc-badge-mint-bg);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-card-ack-btn {
     width: auto !important;
     flex-shrink: 0;
     font-size: 0.73rem !important;
-    padding: 0.22rem 0.6rem !important;
+    padding: 0.22rem 0.64rem !important;
     border-radius: 999px !important;
 }
 
@@ -1974,12 +2027,12 @@ const drawerPassThrough = {
 }
 
 /* =========================================================================
-   COMPOSER FOOTER (AOM CLINIC SEGMENTED + 2x2 PRESET TILES)
+   COMPOSER FOOTER (OBSIDIAN TARGET PILLS + PASTEL PRESET TILES)
    ========================================================================= */
 .intercom-composer {
     display: flex;
     flex-direction: column;
-    gap: 0.58rem;
+    gap: 0.62rem;
     width: 100%;
 }
 
@@ -1994,40 +2047,44 @@ const drawerPassThrough = {
 .intercom-target-track {
     display: inline-flex;
     align-items: center;
-    gap: 0.16rem;
-    padding: 0.2rem;
-    border-radius: 10px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--mc-glass-bg-subtle);
+    border: 1px solid var(--mc-line);
 }
 
 .intercom-target-pill {
-    padding: 0.26rem 0.58rem;
-    border-radius: 7px;
+    padding: 0.28rem 0.68rem;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
+    font-family: inherit;
     font-size: 0.73rem;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease,
+        box-shadow 0.14s ease;
     white-space: nowrap;
 }
 
 .intercom-target-pill:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .intercom-target-pill.is-active {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    background: var(--mc-pill-dark);
+    color: var(--mc-pill-dark-ink);
+    box-shadow: 0 4px 10px -4px rgba(15, 23, 26, 0.28);
 }
 
 .intercom-composer-top-right {
     display: inline-flex;
     align-items: center;
-    gap: 0.32rem;
+    gap: 0.34rem;
     margin-left: auto;
 }
 
@@ -2035,22 +2092,25 @@ const drawerPassThrough = {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    height: 1.95rem;
-    padding: 0 0.64rem;
-    border-radius: 9px;
-    border: 1px solid color-mix(in srgb, #10b981 36%, var(--surface-border));
-    background: color-mix(in srgb, #10b981 11%, var(--surface-card));
-    color: #047857;
+    height: 30px;
+    padding: 0 0.68rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-brand-border);
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
+    font-family: inherit;
     font-size: 0.73rem;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
     white-space: nowrap;
 }
 
 .intercom-ack-quick-btn:hover:not(:disabled) {
-    background: #10b981;
-    border-color: #10b981;
+    background: #0b6e5c;
+    border-color: #0b6e5c;
     color: #ffffff;
 }
 
@@ -2059,13 +2119,9 @@ const drawerPassThrough = {
     cursor: not-allowed;
 }
 
-:global(.app-dark) .intercom-ack-quick-btn {
-    color: #34d399;
-}
-
 .intercom-ack-pending-dot {
-    width: 0.42rem;
-    height: 0.42rem;
+    width: 6px;
+    height: 6px;
     border-radius: 999px;
     background: #f59e0b;
     flex-shrink: 0;
@@ -2074,97 +2130,108 @@ const drawerPassThrough = {
 .intercom-presets-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.14rem;
-    height: 1.95rem;
-    padding: 0 0.46rem;
-    border-radius: 9px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-secondary-color);
+    gap: 2px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
+    color: var(--mc-ink-2);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .intercom-presets-toggle:hover {
-    color: var(--text-color);
-    background: var(--surface-card);
+    color: var(--mc-ink);
+    background: var(--mc-surface);
 }
 
 .intercom-presets-toggle.is-open {
-    color: var(--primary-color);
+    color: var(--mc-brand);
 }
 
-/* Quick Presets (Symmetrical 2x2 Grid) */
 .intercom-quick-section {
     display: flex;
     flex-direction: column;
-    gap: 0.38rem;
+    gap: 0.4rem;
 }
 
 .intercom-doctor-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.24rem;
 }
 
 .intercom-doctor-tab {
-    padding: 0.16rem 0.52rem;
-    border-radius: 7px;
+    padding: 0.2rem 0.62rem;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
-    font-size: 0.7rem;
-    font-weight: 700;
+    color: var(--mc-ink-2);
+    font-family: inherit;
+    font-size: 0.71rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .intercom-doctor-tab.is-active {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-quick-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.38rem;
+    gap: 0.42rem;
 }
 
 .intercom-preset-tile {
     display: flex;
     align-items: center;
-    gap: 0.46rem;
-    padding: 0.42rem 0.55rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color);
+    gap: 0.5rem;
+    padding: 0.5rem 0.66rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-line);
+    background: rgba(255, 255, 255, 0.62);
+    color: var(--mc-ink);
+    font-family: inherit;
     font-size: 0.75rem;
     font-weight: 600;
     text-align: left;
     cursor: pointer;
     min-width: 0;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.14s ease;
+}
+
+:global(html.app-dark .intercom-preset-tile) {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.1);
 }
 
 .intercom-preset-tile:hover:not(:disabled) {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 45%,
-        var(--surface-border)
-    );
-    background: var(--surface-card);
-    color: var(--primary-color);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    border-color: var(--mc-brand-border);
+    background: var(--mc-surface);
+    color: var(--mc-brand);
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 26, 0.14);
+    transform: translateY(-1px);
+}
+
+:global(html.app-dark .intercom-preset-tile:hover:not(:disabled)) {
+    background: rgba(255, 255, 255, 0.1);
 }
 
 .intercom-preset-tile--reply:hover:not(:disabled) {
-    border-color: color-mix(in srgb, #10b981 48%, var(--surface-border));
-    color: #047857;
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-preset-tile:disabled {
@@ -2173,9 +2240,9 @@ const drawerPassThrough = {
 }
 
 .intercom-preset-tile__icon {
-    width: 1.45rem;
-    height: 1.45rem;
-    border-radius: 7px;
+    width: 1.65rem;
+    height: 1.65rem;
+    border-radius: 9px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2183,28 +2250,24 @@ const drawerPassThrough = {
 }
 
 .intercom-preset-tile__icon.is-amber {
-    background: color-mix(in srgb, #f59e0b 15%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg);
+    color: var(--mc-badge-amber-ink);
 }
 
 .intercom-preset-tile__icon.is-sky {
-    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
-    color: #0284c7;
+    background: var(--mc-badge-sky-bg);
+    color: var(--mc-badge-sky-ink);
 }
 
 .intercom-preset-tile__icon.is-rose {
-    background: color-mix(in srgb, #ef4444 13%, var(--surface-card));
-    color: #dc2626;
+    background: var(--mc-badge-rose-bg);
+    color: var(--mc-badge-rose-ink);
 }
 
-.intercom-preset-tile__icon.is-teal {
-    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
-    color: #0d9488;
-}
-
+.intercom-preset-tile__icon.is-teal,
 .intercom-preset-tile__icon.is-emerald {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg);
+    color: var(--mc-badge-mint-ink);
 }
 
 .intercom-preset-tile__label {
@@ -2213,27 +2276,33 @@ const drawerPassThrough = {
     text-overflow: ellipsis;
 }
 
-/* Unified Clinical Composer Bar */
+/* Crisp Airy Composer Input Bar */
 .intercom-input-shell {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    min-height: 2.7rem;
-    padding: 0.28rem 0.3rem 0.28rem 0.78rem;
-    border-radius: 12px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    min-height: 2.85rem;
+    padding: 4px 4px 4px 15px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-input-border, rgba(15, 23, 26, 0.16));
+    background: var(--mc-input-bg, rgba(255, 255, 255, 0.9));
+    box-shadow:
+        0 1px 2px rgba(15, 23, 26, 0.04),
+        inset 0 1px 2px rgba(15, 23, 26, 0.03);
     transition:
         border-color 0.16s ease,
         box-shadow 0.16s ease,
         background-color 0.16s ease;
 }
 
+.intercom-input-shell:hover:not(:focus-within) {
+    border-color: var(--mc-input-border-hover, rgba(15, 23, 26, 0.28));
+}
+
 .intercom-input-shell:focus-within {
-    border-color: var(--primary-color);
-    background: var(--surface-card);
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 13%, transparent);
+    border-color: var(--mc-brand);
+    background: var(--mc-surface);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 16%, transparent);
 }
 
 .intercom-textarea {
@@ -2251,34 +2320,34 @@ const drawerPassThrough = {
 }
 
 .intercom-send-btn {
-    width: 2.1rem;
-    height: 2.1rem;
+    width: 36px;
+    height: 36px;
     padding: 0;
     flex-shrink: 0;
-    border-radius: 9px;
+    border-radius: 999px;
     border: none;
-    background: color-mix(
-        in srgb,
-        var(--surface-border) 68%,
-        var(--surface-card)
-    );
-    color: var(--text-secondary-color);
+    background: var(--mc-line-strong);
+    color: var(--mc-ink-3);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: not-allowed;
-    transition: all 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease,
+        transform 0.14s ease,
+        box-shadow 0.15s ease;
 }
 
 .intercom-send-btn.is-ready {
-    background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
-    color: #ffffff;
+    background: var(--mc-pill-dark);
+    color: var(--mc-pill-dark-ink);
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.24);
+    box-shadow: 0 6px 14px -5px rgba(15, 23, 26, 0.34);
 }
 
 .intercom-send-btn.is-ready:hover:not(:disabled) {
-    filter: brightness(1.06);
+    transform: scale(1.04);
 }
 
 .intercom-send-btn:disabled {
@@ -2288,11 +2357,12 @@ const drawerPassThrough = {
 .intercom-error-text {
     margin: 0;
     font-size: 0.75rem;
-    color: #ef4444;
+    color: var(--mc-danger-ink);
     font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .intercom-trigger-dot.is-live,
     .intercom-live-dot.is-live {
         animation: none;
     }

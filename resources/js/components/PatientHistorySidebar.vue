@@ -1005,10 +1005,10 @@ function getParcelSeverity(
 .patient-contact-card {
     display: flex;
     gap: 1rem;
-    background: var(--surface-hover);
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    padding: 0.75rem;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
+    border-radius: var(--mc-radius-inner, 14px);
+    padding: 0.85rem 1rem;
     font-size: 0.775rem;
 }
 
@@ -1070,28 +1070,29 @@ function getParcelSeverity(
 }
 
 .timeline-node.appointment .node-icon-wrapper {
-    border-color: #0d9488;
-    color: #0d9488;
-    background: #f0fdfa;
+    border-color: var(--mc-brand-border);
+    color: var(--mc-brand);
+    background: var(--mc-badge-mint-bg, #e6f7f1);
 }
 
 .timeline-node.medicine_booking .node-icon-wrapper {
-    border-color: #0284c7;
-    color: #0284c7;
-    background: #f0f9ff;
+    border-color: color-mix(in srgb, var(--mc-badge-sky-ink, #0284c7) 35%, transparent);
+    color: var(--mc-badge-sky-ink, #0284c7);
+    background: var(--mc-badge-sky-bg, #e8f4fd);
 }
 
 .timeline-node.parcel .node-icon-wrapper {
-    border-color: #7c3aed;
-    color: #7c3aed;
-    background: #f5f3ff;
+    border-color: color-mix(in srgb, var(--mc-badge-lavender-ink, #7c3aed) 35%, transparent);
+    color: var(--mc-badge-lavender-ink, #7c3aed);
+    background: var(--mc-badge-lavender-bg, #f1ecfe);
 }
 
 .node-card {
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 10px;
-    padding: 1rem;
+    background: var(--mc-surface);
+    border: 1px solid var(--mc-line);
+    border-radius: var(--mc-radius-inner, 14px);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--mc-glass-shadow);
     transition:
         transform 0.2s ease,
         box-shadow 0.2s ease;
@@ -1161,30 +1162,6 @@ function getParcelSeverity(
     border-radius: 4px;
 }
 
-.vitals-history-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.3rem;
-}
-
-.vitals-history-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.14rem 0.48rem;
-    border-radius: 999px;
-    font-size: 0.69rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--primary-color) 11%, var(--surface-card));
-    border: 1px solid color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
-    color: var(--text-color);
-}
-
-.vitals-history-notes {
-    margin-top: 0.25rem;
-    color: var(--text-color-secondary);
-}
-
 .instruction-highlight {
     background: rgba(13, 148, 136, 0.06);
     border: 1px dashed rgba(13, 148, 136, 0.25);
@@ -1193,7 +1170,7 @@ function getParcelSeverity(
 }
 
 .instruction-title {
-    color: #0d9488;
+    color: #0b6e5c;
     display: flex;
     align-items: center;
 }
@@ -1378,5 +1355,29 @@ function getParcelSeverity(
 
 .node-balance-action__meta strong {
     color: #92400e;
+}
+
+.vitals-history-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+}
+
+.vitals-history-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-ink);
+}
+
+.vitals-history-notes {
+    margin-top: 0.25rem;
+    color: var(--mc-ink-2);
 }
 </style>

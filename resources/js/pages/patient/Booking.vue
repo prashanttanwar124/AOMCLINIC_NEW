@@ -1,9 +1,26 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useEchoPublic } from '@laravel/echo-vue';
-import Button from 'primevue/button';
+import {
+    ArrowRight,
+    Ban,
+    Calendar,
+    CheckCircle2,
+    Clock,
+    Hash,
+    Info,
+    Loader2,
+    Lock,
+    Megaphone,
+    MessageSquare,
+    Moon,
+    ShieldCheck,
+    Sun,
+    Ticket,
+    User,
+    Users,
+} from '@lucide/vue';
 import Select from 'primevue/select';
-import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
@@ -44,7 +61,6 @@ type TokenGroupOption = {
     label: string;
     token: number;
     count: number;
-    slots: boolean[];
 };
 
 type ActiveAppointmentNotice = {
@@ -192,6 +208,7 @@ const effectiveDateOptions = computed<DateOption[]>(() => {
         };
     });
 });
+
 
 useEchoPublic<{ affectsBooking?: boolean; affectsPublicQueue?: boolean }>(
     'live-queue',
@@ -348,17 +365,12 @@ const tokenGroupOptions = computed<TokenGroupOption[]>(() => {
     return [...groups.entries()].map(([groupStart, availableTokens]) => {
         const minToken = Math.min(...availableTokens);
         const groupEnd = groupStart + 4;
-        const availableSet = new Set(availableTokens);
-        const slots = Array.from({ length: 5 }, (_, idx) =>
-            availableSet.has(groupStart + idx),
-        );
 
         return {
             groupStart,
             label: `${groupStart}–${groupEnd}`,
             token: minToken,
             count: availableTokens.length,
-            slots,
         };
     });
 });
@@ -388,6 +400,9 @@ const selectedTokenGroupLabel = computed(() => {
 
     return `${start}–${start + 4}`;
 });
+
+const stepIndex = (base: number): string =>
+    String(hasMultiplePatients.value ? base : base - 1).padStart(2, '0');
 
 watch([() => form.appointment_date, () => form.appointment_session], () => {
     form.appointment_number = tokenGroupOptions.value[0]?.token ?? null;
@@ -452,20 +467,6 @@ function getInitials(name: string): string {
     );
 }
 
-function getSessionAvailabilityTone(
-    session: SessionOption,
-): 'closed' | 'low' | 'open' {
-    if (session.disabled) {
-        return 'closed';
-    }
-
-    if (session.remaining <= 5) {
-        return 'low';
-    }
-
-    return 'open';
-}
-
 const selectedPatientActiveAppointment =
     computed<ActiveAppointmentNotice | null>(() => {
         const found = props.bookablePatients.find(
@@ -487,6 +488,39 @@ const selectedPatientBlockedReason = computed<string>(
         props.accountBookingBlockedReason?.trim() ||
         'Online appointment and medicine booking is currently restricted for your family account. Please contact the clinic reception for assistance.',
 );
+
+const otherOpenMembers = computed(() =>
+    props.bookablePatients.filter(
+        (p) =>
+            p.id !== form.patient_id &&
+            !p.active_appointment &&
+            !p.booking_blocked,
+    ),
+);
+
+const disabledReason = computed<string>(() => {
+    if (!props.bookingEnabled) {
+        return 'Online booking is currently paused.';
+    }
+
+    if (selectedPatientBookingBlocked.value) {
+        return 'Online booking is restricted for this account.';
+    }
+
+    if (!selectedDate.value || selectedDate.value.disabled) {
+        return 'No open dates are available right now.';
+    }
+
+    if (!selectedSession.value || selectedSession.value.disabled) {
+        return 'Select an available OPD session to continue.';
+    }
+
+    if (!form.appointment_number) {
+        return 'Choose an available token group to continue.';
+    }
+
+    return '';
+});
 
 const canSubmit = computed(
     () =>
@@ -539,150 +573,108 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-    <div class="booking-page">
+    <div
+        class="booking-page"
+        :class="{ 'has-mobile-confirm-bar': !selectedPatientActiveAppointment }"
+    >
         <Head title="Book Appointment" />
 
-        <!-- Page Header -->
-        <header class="care-page-header">
-            <div class="care-page-header__row">
-                <h1 class="care-page-header__title">Book Appointment</h1>
-                <span
-                    class="mobile-status-pill"
-                    :class="{ 'is-ready': canSubmit }"
-                >
-                    <i
-                        class="pi"
-                        :class="canSubmit ? 'pi-ticket' : 'pi-clock'"
-                    ></i>
-                    <template v-if="canSubmit">
-                        {{ selectedTokenShort }} ·
-                        {{ selectedSession?.label }}
-                    </template>
-                    <template v-else>Select slot</template>
-                </span>
+        <!-- Borderless Clean Header -->
+        <header class="page-head">
+            <div class="page-head__copy">
+                <span class="page-eyebrow">Appointments</span>
+                <h1 class="page-title">Book Appointment</h1>
+                <p class="page-sub">
+                    Choose a date, OPD session, and available token window.
+                </p>
             </div>
+
+            <span
+                v-if="!selectedPatientActiveAppointment"
+                class="mobile-status-pill"
+                :class="{ 'is-ready': canSubmit }"
+            >
+                <Ticket v-if="canSubmit" :size="13" aria-hidden="true" />
+                <Clock v-else :size="13" aria-hidden="true" />
+                <template v-if="canSubmit">
+                    {{ selectedTokenShort }} · {{ selectedSession?.label }}
+                </template>
+                <template v-else>Select slot</template>
+            </span>
         </header>
 
+        <!-- Contextual Alerts -->
         <section
             v-if="selectedPatientBookingBlocked"
-            class="care-alert-banner care-alert-banner--rose"
+            class="alert-banner alert-banner--danger"
             role="alert"
             aria-live="polite"
         >
-            <div class="care-alert-banner__lead">
-                <span class="care-alert-banner__icon" aria-hidden="true">
-                    <i class="pi pi-ban"></i>
+            <span class="alert-banner__icon" aria-hidden="true">
+                <Ban :size="17" />
+            </span>
+            <div class="alert-banner__copy">
+                <span class="alert-banner__eyebrow">
+                    Online Booking Restricted
                 </span>
-                <div class="care-alert-banner__copy">
-                    <span class="care-alert-banner__eyebrow">
-                        Online Booking Restricted
-                    </span>
-                    <strong class="care-alert-banner__title">
-                        Online appointment &amp; medicine booking is disabled
-                        for your family account
-                    </strong>
-                    <p class="care-alert-banner__text">
-                        {{ selectedPatientBlockedReason }}
-                    </p>
-                </div>
+                <strong>
+                    Online appointment &amp; medicine booking is disabled for
+                    your family account
+                </strong>
+                <p>{{ selectedPatientBlockedReason }}</p>
             </div>
         </section>
 
-        <!-- Polished Care Space Top Alerts -->
         <section
             v-if="noticeEnabled && noticeText"
-            class="care-alert-banner care-alert-banner--teal"
+            class="alert-banner alert-banner--brand"
             role="status"
         >
-            <div class="care-alert-banner__lead">
-                <span class="care-alert-banner__icon" aria-hidden="true">
-                    <i class="pi pi-megaphone"></i>
-                </span>
-                <div class="care-alert-banner__copy">
-                    <span class="care-alert-banner__eyebrow"
-                        >Clinic Notice</span
-                    >
-                    <p class="care-alert-banner__text">{{ noticeText }}</p>
-                </div>
+            <span class="alert-banner__icon" aria-hidden="true">
+                <Megaphone :size="17" />
+            </span>
+            <div class="alert-banner__copy">
+                <span class="alert-banner__eyebrow">Clinic Notice</span>
+                <p>{{ noticeText }}</p>
             </div>
         </section>
 
         <section
             v-if="!bookingEnabled"
-            class="care-alert-banner care-alert-banner--amber"
+            class="alert-banner alert-banner--warn"
             role="alert"
         >
-            <div class="care-alert-banner__lead">
-                <span class="care-alert-banner__icon" aria-hidden="true">
-                    <i class="pi pi-lock"></i>
+            <span class="alert-banner__icon" aria-hidden="true">
+                <Lock :size="17" />
+            </span>
+            <div class="alert-banner__copy">
+                <span class="alert-banner__eyebrow">
+                    Booking Temporarily Closed
                 </span>
-                <div class="care-alert-banner__copy">
-                    <span class="care-alert-banner__eyebrow">
-                        Booking Temporarily Closed
-                    </span>
-                    <strong class="care-alert-banner__title">
-                        Online appointment booking is currently paused
-                    </strong>
-                    <p class="care-alert-banner__text">
-                        Please contact the clinic directly to schedule your
-                        appointment.
-                    </p>
-                </div>
+                <strong>Online appointment booking is currently paused</strong>
+                <p>
+                    Please contact the clinic directly to schedule your
+                    appointment.
+                </p>
             </div>
         </section>
 
-        <section
-            v-if="selectedPatientActiveAppointment"
-            class="care-alert-banner care-alert-banner--amber"
-            role="status"
-            aria-live="polite"
+        <!-- Main 2-Column Split (Single Column when Active Pass Shown) -->
+        <form
+            class="booking-grid"
+            :class="{
+                'booking-grid--single': Boolean(
+                    selectedPatientActiveAppointment,
+                ),
+            }"
+            @submit.prevent="submit"
         >
-            <div class="care-alert-banner__lead">
-                <span class="care-alert-banner__icon" aria-hidden="true">
-                    <i class="pi pi-calendar-clock"></i>
-                </span>
-                <div class="care-alert-banner__copy">
-                    <div class="care-alert-banner__eyebrow-row">
-                        <span class="care-alert-banner__eyebrow">
-                            <span class="care-alert-banner__dot"></span>
-                            Active Appointment Booked
-                        </span>
-                        <span class="care-alert-banner__status-pill">
-                            Token #{{ selectedPatientActiveAppointment.token }}
-                        </span>
-                    </div>
-                    <strong class="care-alert-banner__title">
-                        {{ selectedPatientName }} already has an upcoming
-                        appointment
-                    </strong>
-                    <div class="care-alert-banner__meta">
-                        <span>
-                            <i class="pi pi-calendar"></i>
-                            {{ selectedPatientActiveAppointment.date }}
-                        </span>
-                        <span>
-                            <i class="pi pi-clock"></i>
-                            {{ selectedPatientActiveAppointment.session }}
-                            Session
-                        </span>
-                    </div>
-                </div>
-            </div>
-
-            <Link :href="myAppointments()" class="care-alert-banner__cta">
-                <span>View My Appointments</span>
-                <i class="pi pi-arrow-right"></i>
-            </Link>
-        </section>
-
-        <form class="booking-split-layout" @submit.prevent="submit">
-            <!-- Left Column: Guided Booking Steps -->
-            <section class="page-card booking-form-card">
-                <!-- Step 1 (optional): Select Family Member -->
-                <div v-if="hasMultiplePatients" class="booking-step">
-                    <div class="step-heading">
-                        <span class="step-badge">1</span>
-                        <h3 class="step-title">Booking For</h3>
+            <div class="steps-col">
+                <!-- Member Selector Card (only for family accounts) -->
+                <section v-if="hasMultiplePatients" class="card step-card">
+                    <div class="step-head">
+                        <span class="step-num">01</span>
+                        <h2 class="step-title">Booking For</h2>
                     </div>
 
                     <Select
@@ -695,22 +687,19 @@ const submit = async (): Promise<void> => {
                         :invalid="Boolean(form.errors.patient_id)"
                         append-to="self"
                         fluid
-                        class="patient-select"
+                        class="member-select"
                         aria-label="Select family member"
                     >
                         <template #value>
-                            <div
-                                v-if="selectedPatient"
-                                class="patient-select-item"
-                            >
-                                <span class="patient-select-item__avatar">
+                            <div v-if="selectedPatient" class="member-option">
+                                <span class="member-option__avatar">
                                     {{ getInitials(selectedPatient.name) }}
                                 </span>
-                                <span class="patient-select-item__name">
+                                <span class="member-option__name">
                                     {{ selectedPatient.name }}
                                 </span>
                                 <span
-                                    class="patient-select-item__status"
+                                    class="member-option__status"
                                     :class="
                                         selectedPatient.booking_blocked
                                             ? 'is-blocked'
@@ -728,21 +717,21 @@ const submit = async (): Promise<void> => {
                                     }}
                                 </span>
                             </div>
-                            <span v-else class="patient-select-placeholder">
+                            <span v-else class="member-placeholder">
                                 Select family member
                             </span>
                         </template>
 
                         <template #option="{ option }">
-                            <div class="patient-select-item">
-                                <span class="patient-select-item__avatar">
+                            <div class="member-option">
+                                <span class="member-option__avatar">
                                     {{ getInitials(option.name) }}
                                 </span>
-                                <span class="patient-select-item__name">
+                                <span class="member-option__name">
                                     {{ option.name }}
                                 </span>
                                 <span
-                                    class="patient-select-item__status"
+                                    class="member-option__status"
                                     :class="
                                         option.booking_blocked
                                             ? 'is-blocked'
@@ -763,213 +752,329 @@ const submit = async (): Promise<void> => {
                         </template>
                     </Select>
                     <InputError :message="form.errors.patient_id" />
-                </div>
+                </section>
 
-                <!-- Step 2: Date & Session -->
-                <div class="booking-step">
-                    <div class="step-heading">
-                        <span class="step-badge">{{
-                            hasMultiplePatients ? 2 : 1
-                        }}</span>
-                        <h3 class="step-title">Date &amp; Session</h3>
-                        <span
-                            v-if="selectedDateShort"
-                            class="step-selected-chip"
-                        >
-                            {{ selectedDateShort }}
-                        </span>
-                    </div>
-
-                    <div class="date-cards-grid">
-                        <button
-                            v-for="(option, index) in effectiveDateOptions"
-                            :key="option.value"
-                            type="button"
-                            class="date-card-btn"
-                            :class="{
-                                'date-card-btn--active':
-                                    option.value === form.appointment_date,
-                                'date-card-btn--disabled': option.disabled,
-                            }"
-                            :disabled="!bookingEnabled || option.disabled"
-                            @click="chooseDate(option)"
-                        >
-                            <i
-                                v-if="option.value === form.appointment_date"
-                                class="pi pi-check-circle date-card-btn__check"
-                            ></i>
-                            <span class="date-card-btn__weekday">
-                                {{
-                                    index === 0
-                                        ? 'Today'
-                                        : index === 1
-                                          ? 'Tomorrow'
-                                          : option.label.split(',')[0]
-                                }}
+                <!-- Active Appointment Pass (replaces dead form) -->
+                <section
+                    v-if="selectedPatientActiveAppointment"
+                    class="card active-pass-card"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div class="active-pass__top">
+                        <div class="active-pass__copy">
+                            <span class="active-pass__pill">
+                                <CheckCircle2 :size="13" aria-hidden="true" />
+                                Active Appointment
                             </span>
-                            <strong class="date-card-btn__day">
-                                {{
-                                    option.label
-                                        .replace(/^[^,]+,\s*/, '')
-                                        .replace(/\s+\d{4}$/, '')
-                                }}
+                            <h2 class="active-pass__title">
+                                {{ selectedPatientName }} is already booked
+                            </h2>
+                            <p class="active-pass__desc">
+                                Each family member can hold one upcoming
+                                appointment at a time. Reschedule or cancel it
+                                anytime before the session starts.
+                            </p>
+                        </div>
+
+                        <div class="active-pass__token">
+                            <span>TOKEN</span>
+                            <strong>
+                                #{{ selectedPatientActiveAppointment.token }}
                             </strong>
-                            <span
-                                class="date-card-btn__status"
-                                :class="{ 'is-closed': option.disabled }"
-                            >
-                                {{ option.disabled ? 'Closed' : 'Open' }}
-                            </span>
-                        </button>
+                        </div>
                     </div>
-                    <InputError :message="form.errors.appointment_date" />
 
-                    <div class="session-cards-grid">
-                        <button
-                            v-for="option in sessionOptions"
-                            :key="option.value"
-                            type="button"
-                            class="session-card-btn"
-                            :class="{
-                                'session-card-btn--active':
-                                    option.value === form.appointment_session,
-                                'session-card-btn--disabled': option.disabled,
-                            }"
-                            :disabled="option.disabled"
-                            @click="chooseSession(option)"
-                        >
-                            <div class="session-card-btn__header">
-                                <div class="session-card-btn__title">
-                                    <span
-                                        class="session-icon-box"
-                                        :class="option.value"
-                                    >
-                                        <i
-                                            :class="
-                                                option.value === 'morning'
-                                                    ? 'pi pi-sun'
-                                                    : 'pi pi-moon'
-                                            "
-                                        />
-                                    </span>
-                                    <div class="session-card-btn__text">
-                                        <div class="session-card-btn__name-row">
-                                            <strong>{{ option.label }}</strong>
-                                            <span
-                                                class="avail-dot"
-                                                :class="`avail-dot--${getSessionAvailabilityTone(option)}`"
-                                            ></span>
-                                        </div>
-                                        <p class="session-card-btn__sub">
-                                            {{
-                                                option.closed
-                                                    ? 'Closed'
-                                                    : option.disabled
-                                                      ? 'Full'
-                                                      : `${option.remaining} left · Next #${String(option.availableTokens[0] ?? '-').padStart(2, '0')}`
-                                            }}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <Tag
-                                    class="session-card-btn__tag"
-                                    :severity="
-                                        option.disabled
-                                            ? 'danger'
-                                            : option.remaining <= 5
-                                              ? 'warn'
-                                              : 'success'
-                                    "
-                                    :value="
-                                        option.closed
-                                            ? 'Closed'
-                                            : option.disabled
-                                              ? 'Full'
-                                              : `${option.remaining} open`
-                                    "
-                                    rounded
-                                />
-                            </div>
-                        </button>
-                    </div>
-                    <InputError :message="form.errors.appointment_session" />
-                </div>
-
-                <!-- Step 3: Token Group (Groups of 5 with 5-slot availability dots) -->
-                <div class="booking-step">
-                    <div class="step-heading">
-                        <span class="step-badge">{{
-                            hasMultiplePatients ? 3 : 2
-                        }}</span>
-                        <h3 class="step-title">Token Group</h3>
-                        <span
-                            v-if="form.appointment_number"
-                            class="step-selected-chip"
-                        >
-                            Assigns {{ selectedTokenShort }}
+                    <div class="active-pass__meta">
+                        <span class="pass-meta-pill">
+                            <Calendar :size="14" aria-hidden="true" />
+                            {{ selectedPatientActiveAppointment.date }}
                         </span>
+                        <span class="pass-meta-pill">
+                            <Sun
+                                v-if="
+                                    selectedPatientActiveAppointment.session
+                                        .toLowerCase()
+                                        .includes('morning')
+                                "
+                                :size="14"
+                                aria-hidden="true"
+                            />
+                            <Moon v-else :size="14" aria-hidden="true" />
+                            {{ selectedPatientActiveAppointment.session }}
+                            Session
+                        </span>
+                    </div>
+
+                    <div class="active-pass__actions">
+                        <Link
+                            :href="myAppointments()"
+                            class="active-pass__cta"
+                        >
+                            <span>Manage in My Appointments</span>
+                            <ArrowRight :size="14" aria-hidden="true" />
+                        </Link>
                     </div>
 
                     <div
-                        v-if="tokenGroupOptions.length > 0"
-                        class="token-pills-grid"
+                        v-if="otherOpenMembers.length > 0"
+                        class="active-pass__switch"
                     >
-                        <button
-                            v-for="tokenGroup in tokenGroupOptions"
-                            :key="tokenGroup.label"
-                            type="button"
-                            class="token-group-pill"
-                            :class="{
-                                'token-group-pill--active':
-                                    tokenGroup.token ===
-                                    form.appointment_number,
-                            }"
-                            @click="chooseTokenGroup(tokenGroup)"
-                        >
-                            <span class="token-group-pill__range">
-                                {{ tokenGroup.label }}
-                            </span>
-                            <small class="token-group-pill__meta">
-                                #{{ String(tokenGroup.token).padStart(2, '0') }}
-                            </small>
-                            <span
-                                class="token-group-dots"
-                                :aria-label="`${tokenGroup.count} of 5 open`"
-                            >
-                                <span
-                                    v-for="(isOpen, dotIdx) in tokenGroup.slots"
-                                    :key="dotIdx"
-                                    class="token-group-dot"
-                                    :class="{ 'is-open': isOpen }"
-                                ></span>
-                            </span>
-                        </button>
-                    </div>
-
-                    <div v-else class="token-empty-notice">
-                        <i class="pi pi-info-circle"></i>
-                        <span>
-                            Select an available session above to view open token
-                            groups.
+                        <span class="active-pass__switch-label">
+                            <Users :size="13" aria-hidden="true" />
+                            Book for another family member:
                         </span>
+                        <div class="active-pass__chips">
+                            <button
+                                v-for="member in otherOpenMembers"
+                                :key="member.id"
+                                type="button"
+                                class="quick-member-btn"
+                                @click="form.patient_id = member.id"
+                            >
+                                <span class="quick-member-btn__avatar">
+                                    {{ getInitials(member.name) }}
+                                </span>
+                                <span>{{ member.name }}</span>
+                            </button>
+                        </div>
                     </div>
-                    <InputError :message="form.errors.appointment_number" />
-                </div>
+                </section>
 
-                <!-- Step 4: Reason for Visit (Optional, always clearly visible) -->
-                <div class="booking-step booking-step--last booking-step--note">
-                    <div class="step-heading">
-                        <span class="step-badge">{{
-                            hasMultiplePatients ? 4 : 3
-                        }}</span>
-                        <h3 class="step-title">
-                            Reason for Appointment
-                            <span class="optional-tag">Optional</span>
-                        </h3>
-                    </div>
+                <!-- Booking Steps (only when selected member has no active appointment) -->
+                <template v-else>
+                    <!-- Step Card: Date & Session -->
+                    <section class="card step-card">
+                        <div class="step-head">
+                            <span class="step-num">{{ stepIndex(2) }}</span>
+                            <h2 class="step-title">Date &amp; Session</h2>
+                        </div>
 
-                    <div class="note-body">
+                        <div class="step-group">
+                            <span class="group-label">Select Date</span>
+                            <div
+                                class="date-rail"
+                                role="radiogroup"
+                                aria-label="Appointment date"
+                            >
+                                <button
+                                    v-for="(
+                                        option, index
+                                    ) in effectiveDateOptions"
+                                    :key="option.value"
+                                    type="button"
+                                    role="radio"
+                                    :aria-checked="
+                                        option.value === form.appointment_date
+                                    "
+                                    class="date-tab"
+                                    :class="{
+                                        'is-active':
+                                            option.value ===
+                                            form.appointment_date,
+                                        'is-disabled': option.disabled,
+                                    }"
+                                    :disabled="
+                                        !bookingEnabled || option.disabled
+                                    "
+                                    @click="chooseDate(option)"
+                                >
+                                    <span class="date-tab__copy">
+                                        <span class="date-tab__weekday">
+                                            {{
+                                                index === 0
+                                                    ? 'Today'
+                                                    : index === 1
+                                                      ? 'Tomorrow'
+                                                      : option.label.split(
+                                                            ',',
+                                                        )[0]
+                                            }}
+                                        </span>
+                                        <strong class="date-tab__day">
+                                            {{
+                                                option.label
+                                                    .replace(/^[^,]+,\s*/, '')
+                                                    .replace(/\s+\d{4}$/, '')
+                                            }}
+                                        </strong>
+                                    </span>
+                                    <span
+                                        v-if="option.disabled"
+                                        class="status-chip status-chip--danger"
+                                    >
+                                        Closed
+                                    </span>
+                                    <span
+                                        v-else-if="
+                                            option.value ===
+                                            form.appointment_date
+                                        "
+                                        class="date-tab__dot"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.appointment_date" />
+                        </div>
+
+                        <div class="step-group">
+                            <span class="group-label">OPD Session</span>
+                            <div class="session-grid">
+                                <button
+                                    v-for="option in sessionOptions"
+                                    :key="option.value"
+                                    type="button"
+                                    class="session-card"
+                                    :class="{
+                                        'is-active':
+                                            option.value ===
+                                            form.appointment_session,
+                                        'is-disabled': option.disabled,
+                                    }"
+                                    :disabled="option.disabled"
+                                    @click="chooseSession(option)"
+                                >
+                                    <span
+                                        class="session-icon"
+                                        :class="option.value"
+                                        aria-hidden="true"
+                                    >
+                                        <Sun
+                                            v-if="option.value === 'morning'"
+                                            :size="17"
+                                        />
+                                        <Moon v-else :size="17" />
+                                    </span>
+
+                                    <div class="session-card__copy">
+                                        <strong>{{ option.label }}</strong>
+                                        <span>
+                                            {{
+                                                option.closed
+                                                    ? 'Closed for today'
+                                                    : option.disabled
+                                                      ? 'All tokens booked'
+                                                      : `${option.remaining} open · Next #${String(option.availableTokens[0] ?? '-').padStart(2, '0')}`
+                                            }}
+                                        </span>
+                                    </div>
+
+                                    <span
+                                        v-if="option.disabled"
+                                        class="status-chip status-chip--danger"
+                                    >
+                                        {{ option.closed ? 'Closed' : 'Full' }}
+                                    </span>
+                                    <CheckCircle2
+                                        v-else-if="
+                                            option.value ===
+                                            form.appointment_session
+                                        "
+                                        :size="18"
+                                        class="select-check"
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        v-else
+                                        class="select-ring"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </div>
+                            <InputError
+                                :message="form.errors.appointment_session"
+                            />
+                        </div>
+                    </section>
+
+                    <!-- Step Card: Token Group -->
+                    <section class="card step-card">
+                        <div class="step-head">
+                            <span class="step-num">{{ stepIndex(3) }}</span>
+                            <h2 class="step-title">Token Group</h2>
+                            <span class="step-caption">
+                                5 tokens per window
+                            </span>
+                        </div>
+
+                        <div
+                            v-if="tokenGroupOptions.length > 0"
+                            class="token-grid"
+                        >
+                            <button
+                                v-for="tokenGroup in tokenGroupOptions"
+                                :key="tokenGroup.label"
+                                type="button"
+                                class="token-card"
+                                :class="{
+                                    'is-active':
+                                        tokenGroup.token ===
+                                        form.appointment_number,
+                                }"
+                                @click="chooseTokenGroup(tokenGroup)"
+                            >
+                                <div class="token-card__top">
+                                    <strong class="token-card__range">
+                                        {{ tokenGroup.label }}
+                                    </strong>
+                                    <span class="token-card__badge">
+                                        #{{
+                                            String(tokenGroup.token).padStart(
+                                                2,
+                                                '0',
+                                            )
+                                        }}
+                                    </span>
+                                </div>
+                                <div class="token-card__bottom">
+                                    <span
+                                        class="token-ticks"
+                                        aria-hidden="true"
+                                    >
+                                        <span
+                                            v-for="n in 5"
+                                            :key="n"
+                                            class="token-tick"
+                                            :class="{
+                                                'is-open':
+                                                    n <= tokenGroup.count,
+                                            }"
+                                        />
+                                    </span>
+                                    <small
+                                        class="token-card__left"
+                                        :class="{
+                                            'is-low':
+                                                tokenGroup.count <= 2 &&
+                                                tokenGroup.token !==
+                                                    form.appointment_number,
+                                        }"
+                                    >
+                                        {{ tokenGroup.count }} left
+                                    </small>
+                                </div>
+                            </button>
+                        </div>
+
+                        <div v-else class="token-empty">
+                            <Info :size="15" aria-hidden="true" />
+                            <span>
+                                Select an available session above to view open
+                                token groups.
+                            </span>
+                        </div>
+                        <InputError :message="form.errors.appointment_number" />
+                    </section>
+
+                    <!-- Step Card: Reason for Appointment -->
+                    <section class="card step-card">
+                        <div class="step-head">
+                            <span class="step-num">{{ stepIndex(4) }}</span>
+                            <h2 class="step-title">Reason for Appointment</h2>
+                            <span class="optional-chip">Optional</span>
+                        </div>
+
                         <QuickVisitReasons
                             v-model="form.reason_for_visit"
                             variant="patient"
@@ -977,27 +1082,27 @@ const submit = async (): Promise<void> => {
                             placeholder="Share extra symptoms or reason for your appointment (optional)..."
                         />
                         <InputError :message="form.errors.reason_for_visit" />
-                    </div>
-                </div>
-            </section>
+                    </section>
+                </template>
+            </div>
 
-            <!-- Right Column: Desktop Boarding-Pass Ticket Summary -->
-            <aside class="booking-summary-column">
-                <section class="page-card summary-ticket-card">
-                    <div class="ticket-hero">
-                        <div class="ticket-hero__top">
-                            <span class="ticket-hero__eyebrow">
-                                <i class="pi pi-ticket"></i>
-                                Appointment Ticket
+            <!-- Right Column: Clean Sticky Summary Panel -->
+            <aside v-if="!selectedPatientActiveAppointment" class="summary-col">
+                <section class="card summary-card">
+                    <div class="summary-hero">
+                        <div class="summary-hero__top">
+                            <span class="summary-hero__eyebrow">
+                                <Ticket :size="13" aria-hidden="true" />
+                                <span>Appointment Summary</span>
                             </span>
-                            <span class="ticket-hero__group">
+                            <span class="summary-hero__pill">
                                 Group {{ selectedTokenGroupLabel }}
                             </span>
                         </div>
-                        <div class="ticket-hero__token">
+                        <div class="summary-hero__value">
                             {{ selectedTokenLabel }}
                         </div>
-                        <div class="ticket-hero__sub">
+                        <div class="summary-hero__sub">
                             {{
                                 selectedDate
                                     ? `${selectedDate.label} · ${selectedSession?.label ?? 'Select session'}`
@@ -1006,35 +1111,33 @@ const submit = async (): Promise<void> => {
                         </div>
                     </div>
 
-                    <div class="ticket-perforation" aria-hidden="true">
-                        <span class="ticket-notch ticket-notch--left"></span>
-                        <span class="ticket-notch ticket-notch--right"></span>
-                    </div>
-
-                    <div class="ticket-details-list">
-                        <div class="ticket-detail-row">
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-user" /> Member
+                    <div class="summary-rows">
+                        <div class="summary-row">
+                            <span class="summary-row__label">
+                                <User :size="14" aria-hidden="true" />
+                                Member
                             </span>
-                            <strong class="ticket-detail-row__value">
+                            <strong class="summary-row__value">
                                 {{ selectedPatientName }}
                             </strong>
                         </div>
 
-                        <div class="ticket-detail-row">
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-calendar" /> Appointment Date
+                        <div class="summary-row">
+                            <span class="summary-row__label">
+                                <Calendar :size="14" aria-hidden="true" />
+                                Date
                             </span>
-                            <strong class="ticket-detail-row__value">
+                            <strong class="summary-row__value">
                                 {{ selectedDate?.label ?? 'Not selected' }}
                             </strong>
                         </div>
 
-                        <div class="ticket-detail-row">
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-clock" /> Session
+                        <div class="summary-row">
+                            <span class="summary-row__label">
+                                <Clock :size="14" aria-hidden="true" />
+                                Session
                             </span>
-                            <strong class="ticket-detail-row__value">
+                            <strong class="summary-row__value">
                                 {{
                                     selectedSession
                                         ? `${selectedSession.label} (${selectedSession.remaining} open)`
@@ -1043,11 +1146,12 @@ const submit = async (): Promise<void> => {
                             </strong>
                         </div>
 
-                        <div class="ticket-detail-row">
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-hashtag" /> Token Group
+                        <div class="summary-row">
+                            <span class="summary-row__label">
+                                <Hash :size="14" aria-hidden="true" />
+                                Token Group
                             </span>
-                            <strong class="ticket-detail-row__value">
+                            <strong class="summary-row__value">
                                 {{
                                     form.appointment_number
                                         ? `Group ${selectedTokenGroupLabel} · ${selectedTokenShort}`
@@ -1058,52 +1162,67 @@ const submit = async (): Promise<void> => {
 
                         <div
                             v-if="form.reason_for_visit.trim()"
-                            class="ticket-detail-row"
+                            class="summary-row summary-row--top"
                         >
-                            <span class="ticket-detail-row__label">
-                                <i class="pi pi-comment" /> Note
+                            <span class="summary-row__label">
+                                <MessageSquare :size="14" aria-hidden="true" />
+                                Note
                             </span>
-                            <strong
-                                class="ticket-detail-row__value ticket-detail-row__note"
-                            >
+                            <strong class="summary-row__note">
                                 {{ form.reason_for_visit.trim() }}
                             </strong>
                         </div>
                     </div>
 
-                    <div class="ticket-actions">
-                        <Button
+                    <div class="summary-actions">
+                        <button
                             type="submit"
-                            label="Confirm Appointment"
-                            icon="pi pi-check-circle"
-                            class="confirm-visit-btn w-full"
-                            :loading="form.processing"
-                            :disabled="!canSubmit"
-                        />
+                            class="primary-btn"
+                            :disabled="!canSubmit || form.processing"
+                        >
+                            <Loader2
+                                v-if="form.processing"
+                                :size="15"
+                                class="icon-spin"
+                                aria-hidden="true"
+                            />
+                            <CheckCircle2
+                                v-else
+                                :size="15"
+                                aria-hidden="true"
+                            />
+                            <span>{{
+                                form.processing
+                                    ? 'Confirming...'
+                                    : 'Confirm Appointment'
+                            }}</span>
+                        </button>
 
-                        <Button
-                            type="button"
-                            label="Back to Home"
-                            icon="pi pi-arrow-left"
-                            severity="secondary"
-                            outlined
-                            class="w-full"
-                            @click="router.visit(dashboard().url)"
-                        />
+                        <p v-if="disabledReason" class="summary-hint">
+                            {{ disabledReason }}
+                        </p>
+                        <p v-else class="reassurance">
+                            <ShieldCheck :size="14" aria-hidden="true" />
+                            <span>
+                                Free to reschedule or cancel before OPD session
+                                starts.
+                            </span>
+                        </p>
                     </div>
                 </section>
             </aside>
         </form>
 
-        <!-- Mobile Branded Floating Confirm Bar (rich teal contrast + clean 15px gap above white bottom nav) -->
+        <!-- Mobile Floating Confirm Bar -->
         <div
+            v-if="!selectedPatientActiveAppointment"
             class="mobile-confirm-bar"
             :class="{ 'is-disabled': !canSubmit }"
             aria-label="Booking confirmation"
         >
             <div class="mobile-confirm-bar__info">
-                <span class="mobile-confirm-bar__token">
-                    <span class="mobile-confirm-bar__token-lbl">TKN</span>
+                <span class="mobile-confirm-bar__badge">
+                    <span class="mobile-confirm-bar__lbl">TKN</span>
                     <strong>{{ selectedTokenShort }}</strong>
                 </span>
                 <div class="mobile-confirm-bar__copy">
@@ -1125,14 +1244,13 @@ const submit = async (): Promise<void> => {
                 :disabled="!canSubmit || form.processing"
                 @click="submit"
             >
-                <i
-                    class="pi"
-                    :class="
-                        form.processing
-                            ? 'pi-spin pi-spinner'
-                            : 'pi-check-circle'
-                    "
-                ></i>
+                <Loader2
+                    v-if="form.processing"
+                    :size="15"
+                    class="icon-spin"
+                    aria-hidden="true"
+                />
+                <CheckCircle2 v-else :size="15" aria-hidden="true" />
                 <span>{{ form.processing ? 'Booking...' : 'Confirm' }}</span>
             </button>
         </div>
@@ -1143,1176 +1261,1172 @@ const submit = async (): Promise<void> => {
 .booking-page {
     display: flex;
     flex-direction: column;
-    gap: 1.05rem;
+    gap: 20px;
     width: 100%;
-    max-width: 100%;
     min-width: 0;
 }
 
-.care-page-header {
+/* Header */
+.page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.page-head__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.1rem 0.05rem 0;
+    gap: 3px;
+    min-width: 0;
 }
 
-.care-page-header__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.care-page-header__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.38rem;
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+.page-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    color: #0f766e;
+    letter-spacing: 0.08em;
+    color: var(--mc-brand, #0b6e5c);
 }
 
-.care-page-header__title {
+.page-title {
     margin: 0;
-    font-size: 1.72rem;
-    font-weight: 800;
-    color: #13221e;
-    letter-spacing: -0.025em;
-    line-height: 1.18;
+    font-size: clamp(1.48rem, 2.2vw, 1.85rem);
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
+    letter-spacing: -0.028em;
+    line-height: 1.15;
 }
 
-.care-page-header__sub {
-    margin: 0.12rem 0 0;
-    font-size: 0.94rem;
-    color: #435751;
+.page-sub {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    color: var(--mc-ink-2, #4c5b61);
+    line-height: 1.5;
 }
 
 .mobile-status-pill {
     display: none;
 }
 
-.booking-page :deep(.page-card) {
-    border-radius: 20px !important;
-    border: 1px solid #e2ece7 !important;
-    box-shadow: 0 4px 18px rgba(15, 45, 38, 0.04) !important;
+/* Alert Banners */
+.alert-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 12px;
+    flex-wrap: wrap;
 }
 
-.booking-split-layout {
+.alert-banner--danger {
+    background: var(--mc-danger-bg, #fef2f2);
+    border: 1px solid var(--mc-danger-border, #fecaca);
+    border-left: 3px solid var(--mc-danger-ink, #b91c1c);
+}
+
+.alert-banner--warn {
+    background: var(--mc-warn-bg, #fefaf0);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
+    border-left: 3px solid var(--mc-warn-ink, #92400e);
+}
+
+.alert-banner--brand {
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    border-left: 3px solid var(--mc-brand, #0b6e5c);
+}
+
+.alert-banner__icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 0.85fr);
-    gap: 1.25rem;
+    place-items: center;
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    flex-shrink: 0;
+}
+
+.alert-banner--danger .alert-banner__icon {
+    border-color: var(--mc-danger-border, #fecaca);
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+.alert-banner--warn .alert-banner__icon {
+    border-color: var(--mc-warn-border, #f3d79e);
+    color: var(--mc-warn-ink, #92400e);
+}
+
+.alert-banner--brand .alert-banner__icon {
+    border-color: var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.alert-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.alert-banner__eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.alert-banner--danger .alert-banner__eyebrow {
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+.alert-banner--warn .alert-banner__eyebrow {
+    color: var(--mc-warn-ink, #92400e);
+}
+
+.alert-banner--brand .alert-banner__eyebrow {
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.alert-banner__copy strong {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
+}
+
+.alert-banner__copy p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--mc-ink-2, #4c5b61);
+    line-height: 1.45;
+}
+
+/* Split Layout */
+.booking-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(290px, 0.85fr);
+    gap: 20px;
     align-items: start;
 }
 
-.booking-form-card {
+.booking-grid--single {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 48rem;
+}
+
+.steps-col {
     display: flex;
     flex-direction: column;
-    gap: 0;
-    padding: 0;
-    overflow: visible !important;
+    gap: 16px;
     min-width: 0;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
 }
 
-.booking-step {
+.card {
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
+    min-width: 0;
+}
+
+.step-card {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    padding: 1.15rem 1.3rem;
-    border-bottom: 1px solid #e7f0ec;
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
+    gap: 14px;
+    padding: 22px 24px;
+    overflow: visible;
 }
 
-.booking-step--last {
-    border-bottom: none;
-}
-
-.step-heading {
+.step-head {
     display: flex;
     align-items: center;
-    gap: 0.68rem;
+    gap: 10px;
 }
 
-.step-heading__copy {
-    flex: 1;
-    min-width: 0;
-}
-
-.step-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.85rem;
-    height: 1.85rem;
+.step-num {
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    border: none;
+    color: var(--mc-badge-mint-ink, #0b6e5c);
     flex-shrink: 0;
-    border-radius: 9999px;
-    background: #e2f1ea;
-    color: #0f766e;
-    font-size: 0.88rem;
-    font-weight: 800;
 }
 
 .step-title {
     margin: 0;
-    font-size: 1.06rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
+    letter-spacing: -0.015em;
+}
+
+.step-caption {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--mc-ink-3, #7b8a90);
+    white-space: nowrap;
+}
+
+.step-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.group-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mc-ink-3, #7b8a90);
+}
+
+.optional-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    color: var(--mc-ink-3, #7b8a90);
+}
+
+/* Status Chip */
+.status-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.status-chip--danger {
+    background: var(--mc-danger-bg, #fef2f2);
+    border: 1px solid var(--mc-danger-border, #fecaca);
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+/* Active Appointment Pass */
+.active-pass-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 22px 24px;
+    border-top: 3px solid var(--mc-brand, #0b6e5c);
+}
+
+.active-pass__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.active-pass__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.active-pass__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    align-self: flex-start;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.active-pass__title {
+    margin: 2px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
+    letter-spacing: -0.02em;
+}
+
+.active-pass__desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--mc-ink-2, #4c5b61);
+    line-height: 1.5;
+    max-width: 34rem;
+}
+
+.active-pass__token {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 72px;
+    height: 68px;
+    padding: 0 12px;
+    border-radius: 12px;
+    background: var(--mc-dark, #0e2420);
+    color: #ffffff;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.active-pass__token span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #7cefd9;
+}
+
+.active-pass__token strong {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.active-pass__meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
-.step-selected-chip {
-    margin-left: auto;
-    font-size: 0.8rem;
-    font-weight: 800;
-    padding: 0.2rem 0.65rem;
-    border-radius: 999px;
-    background: #f0fdfa;
-    border: 1px solid #b5e6d8;
-    color: #0f766e;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.optional-tag {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 0.12rem 0.5rem;
-    border-radius: 999px;
-    background: #eef4f1;
-    color: #475569;
-    white-space: nowrap;
-    flex-shrink: 0;
-    line-height: 1.2;
-}
-
-.step-sub {
-    margin: 0.12rem 0 0;
-    font-size: 0.85rem;
-    color: #435751;
-}
-
-/* Family Member Select */
-.patient-select {
-    position: relative;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    min-height: 3rem;
-    box-sizing: border-box;
-    border-radius: 14px !important;
-    border: 1.5px solid #d4e6de !important;
-    background: #ffffff !important;
+.pass-meta-pill {
+    display: inline-flex;
     align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    color: var(--mc-ink, #11181c);
+    font-size: 13px;
+    font-weight: 600;
 }
 
-.patient-select:hover {
-    border-color: #7cc9ba !important;
+.pass-meta-pill svg {
+    color: var(--mc-brand, #0b6e5c);
+    flex-shrink: 0;
 }
 
-.patient-select:focus-within {
-    border-color: #0f766e !important;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14) !important;
+.active-pass__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
-.patient-select :deep(.p-select-label) {
-    padding: 0.55rem 0.75rem;
+.active-pass__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: 1px solid var(--mc-sidebar-active-border, #08594a);
+    background: var(--mc-sidebar-active-bg, #0b6e5c);
+    color: var(--mc-sidebar-active-ink, #ffffff);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 26, 0.22);
+    transition: opacity 0.15s ease;
+}
+
+.active-pass__cta:hover {
+    opacity: 0.9;
+}
+
+.active-pass__switch {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding-top: 14px;
+    border-top: 1px solid color-mix(in srgb, var(--mc-line, rgba(15, 23, 26, 0.08)) 70%, transparent);
+}
+
+.active-pass__switch-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mc-ink-3, #7b8a90);
+}
+
+.active-pass__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.quick-member-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 12px 0 5px;
+    border-radius: 8px;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.quick-member-btn:hover {
+    border-color: var(--mc-brand, #0b6e5c);
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.quick-member-btn__avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 10.5px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+}
+
+/* Member Select */
+.member-select {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 10px !important;
+    border: 1px solid var(--mc-input-border, rgba(15, 23, 26, 0.16)) !important;
+    background: var(--mc-input-bg, rgba(255, 255, 255, 0.9)) !important;
+    align-items: center;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.member-select:hover {
+    border-color: var(--mc-input-border-hover, rgba(15, 23, 26, 0.28)) !important;
+}
+
+.member-select:focus-within {
+    border-color: var(--mc-brand, #0b6e5c) !important;
+    box-shadow: 0 0 0 3px rgba(11, 110, 92, 0.14) !important;
+}
+
+.member-select :deep(.p-select-label) {
+    padding: 8px 12px;
     display: flex;
     align-items: center;
     flex: 1;
     min-width: 0;
-    overflow: hidden;
 }
 
-.patient-select :deep(.p-select-overlay) {
+.member-select :deep(.p-select-overlay) {
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    box-sizing: border-box;
-    border-radius: 14px;
-    z-index: 1020 !important;
-    overflow: hidden;
-}
-
-.patient-select :deep(.p-select-list) {
-    padding: 0.35rem;
-    max-width: 100%;
-}
-
-.patient-select :deep(.p-select-option) {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 0.6rem 0.65rem;
     border-radius: 10px;
-    overflow: hidden;
+    z-index: 1020 !important;
 }
 
-.patient-select-item {
+.member-option {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 10px;
     width: 100%;
     min-width: 0;
 }
 
-.patient-select-item__avatar {
-    width: 2.15rem;
-    height: 2.15rem;
-    border-radius: 10px;
-    background: #e2f1ea;
-    color: #0f766e;
-    font-size: 0.88rem;
-    font-weight: 800;
+.member-option__avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 11.5px;
+    font-weight: 700;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
-.patient-select-item__name {
-    font-size: 0.9rem;
-    font-weight: 800;
-    color: #13221e;
+.member-option__name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     flex: 1;
-    min-width: 0;
 }
 
-.patient-select-item__status {
-    font-size: 0.72rem;
-    font-weight: 800;
-    padding: 0.16rem 0.52rem;
-    border-radius: 999px;
+.member-option__status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
     white-space: nowrap;
-    flex-shrink: 0;
 }
 
-.patient-select-item__status.is-open {
+.member-option__status.is-open {
     background: #dcfce7;
     color: #15803d;
 }
 
-.patient-select-item__status.is-booked {
+.member-option__status.is-booked {
     background: #fef3c7;
-    color: #b45309;
+    color: #92400e;
 }
 
-.patient-select-placeholder {
-    font-size: 0.88rem;
-    color: #435751;
+.member-option__status.is-blocked {
+    background: var(--mc-danger-bg, #fef2f2);
+    color: var(--mc-danger-ink, #b91c1c);
 }
 
-/* Date Cards */
-.date-cards-grid {
+:global(html.app-dark .member-option__status.is-open) {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+}
+
+:global(html.app-dark .member-option__status.is-booked) {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fcd34d;
+}
+
+.member-placeholder {
+    font-size: 13.5px;
+    color: var(--mc-ink-3, #7b8a90);
+}
+
+/* Tactile Date Card Grid */
+.date-rail {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6.8rem, 1fr));
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: 10px;
 }
 
-.date-card-btn {
-    position: relative;
+.date-tab {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 0.2rem;
-    padding: 0.72rem 0.55rem;
-    border-radius: 13px;
-    border: 1.5px solid #e2ece7;
-    background: #ffffff;
-    color: #172521;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 11px 13px;
+    border-radius: 14px;
+    border: 1.5px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.04);
     font-family: inherit;
+    text-align: left;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.14s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
-.date-card-btn:hover:not(:disabled) {
-    border-color: #7cc9ba;
+.date-tab:hover:not(:disabled):not(.is-active) {
+    border-color: var(--mc-brand-border, #bfe8db);
+    color: var(--mc-ink, #11181c);
     transform: translateY(-1px);
 }
 
-.date-card-btn:active:not(:disabled) {
-    transform: scale(0.97);
+.date-tab.is-active {
+    background: var(--mc-brand-soft, #e9f7f2);
+    border-color: var(--mc-brand, #0b6e5c);
+    color: var(--mc-ink, #11181c);
+    box-shadow:
+        0 4px 14px -6px color-mix(in srgb, var(--mc-brand, #0b6e5c) 28%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--mc-brand, #0b6e5c) 12%, transparent);
 }
 
-.date-card-btn--active {
-    border-color: #0f766e;
-    background: #f0fdfa;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
+:global(html.app-dark .date-tab) {
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.045));
+    border-color: var(--mc-line-strong, rgba(237, 244, 242, 0.14));
 }
 
-.date-card-btn--disabled {
-    opacity: 0.5;
+:global(html.app-dark .date-tab.is-active) {
+    background: var(--mc-brand-soft, rgba(30, 196, 165, 0.14));
+    border-color: var(--mc-brand, #1ec4a5);
+}
+
+.date-tab.is-disabled {
+    opacity: 0.56;
     cursor: not-allowed;
-    background: #f8fafc;
 }
 
-.date-card-btn__check {
-    position: absolute;
-    top: 0.35rem;
-    right: 0.35rem;
-    font-size: 0.72rem;
-    color: #0f766e;
+.date-tab__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
 }
 
-.date-card-btn__weekday {
-    font-size: 0.74rem;
-    font-weight: 800;
+.date-tab__weekday {
+    font-size: 10.5px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #435751;
+    letter-spacing: 0.05em;
+    color: var(--mc-ink-3, #7b8a90);
 }
 
-.date-card-btn--active .date-card-btn__weekday {
-    color: #0f766e;
+.date-tab.is-active .date-tab__weekday {
+    color: var(--mc-brand, #0b6e5c);
 }
 
-.date-card-btn__day {
-    font-size: 0.94rem;
-    font-weight: 800;
+.date-tab__day {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.015em;
 }
 
-.date-card-btn__status {
-    font-size: 0.72rem;
-    font-weight: 800;
-    padding: 0.1rem 0.48rem;
+.date-tab__dot {
+    width: 7px;
+    height: 7px;
     border-radius: 999px;
-    background: #dcfce7;
-    color: #15803d;
+    background: var(--mc-brand, #0b6e5c);
+    flex-shrink: 0;
 }
 
-.date-card-btn__status.is-closed {
-    background: #fee2e2;
-    color: #b91c1c;
+.select-check {
+    color: var(--mc-brand, #0b6e5c);
+    flex-shrink: 0;
 }
 
-/* Session Cards */
-.session-cards-grid {
+.select-ring {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    border: 1.5px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    flex-shrink: 0;
+}
+
+/* Horizontal Session Cards */
+.session-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
+    gap: 10px;
 }
 
-.session-card-btn {
-    padding: 0.8rem 0.9rem;
-    border-radius: 13px;
-    border: 1.5px solid #e2ece7;
-    background: #ffffff;
+.session-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    border-radius: 14px;
+    border: 1.5px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
     text-align: left;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
-.session-card-btn:hover:not(:disabled) {
-    border-color: #7cc9ba;
-    transform: translateY(-1px);
+.session-card:hover:not(:disabled):not(.is-active) {
+    border-color: var(--mc-brand-border, #bfe8db);
+    background: var(--mc-subtle, #f5f7f6);
 }
 
-.session-card-btn:active:not(:disabled) {
-    transform: scale(0.985);
+.session-card.is-active {
+    border-color: var(--mc-brand, #0b6e5c);
+    background: var(--mc-brand-soft, #e9f7f2);
 }
 
-.session-card-btn--active {
-    border-color: #0f766e;
-    background: #f0fdfa;
-    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.12);
-}
-
-.session-card-btn--disabled {
-    opacity: 0.55;
+.session-card.is-disabled {
+    opacity: 0.56;
     cursor: not-allowed;
-    background: #f8fafc;
+    background: var(--mc-subtle, #f5f7f6);
 }
 
-.session-card-btn__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-.session-card-btn__title {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    min-width: 0;
-}
-
-.session-card-btn__text {
-    min-width: 0;
-}
-
-.session-card-btn__name-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.avail-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
+.session-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
     flex-shrink: 0;
 }
 
-.avail-dot--open {
-    background: #10b981;
+.session-icon.morning {
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+    color: #b45309;
 }
 
-.avail-dot--low {
-    background: #f59e0b;
+.session-icon.evening {
+    background: #e0f2fe;
+    border: 1px solid #bae6fd;
+    color: #0369a1;
 }
 
-.avail-dot--closed {
-    background: #ef4444;
+:global(html.app-dark .session-icon.morning) {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.3);
+    color: #fcd34d;
 }
 
-.session-icon-box {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 10px;
-    font-size: 0.95rem;
-    flex-shrink: 0;
+:global(html.app-dark .session-icon.evening) {
+    background: rgba(14, 165, 233, 0.16);
+    border-color: rgba(56, 189, 248, 0.3);
+    color: #7dd3fc;
 }
 
-.session-icon-box.morning {
-    background: rgba(245, 158, 11, 0.14);
-    color: #d97706;
+.session-card__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
 }
 
-.session-icon-box.evening {
-    background: rgba(15, 118, 110, 0.12);
-    color: #0f766e;
+.session-card__copy strong {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
 }
 
-.session-card-btn__title strong {
-    display: block;
-    font-size: 0.95rem;
-    font-weight: 800;
-    color: #13221e;
-}
-
-.session-card-btn__sub {
-    margin: 0.1rem 0 0;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #435751;
+.session-card__copy span {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--mc-ink-2, #4c5b61);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.session-card-btn__tag {
-    font-size: 0.74rem !important;
-    padding: 0.18rem 0.55rem !important;
-}
-
-/* Token Groups with 5-slot availability dots */
-.token-pills-grid {
+/* Balanced 4-Column Token Window Grid */
+.token-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6.8rem, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
 }
 
-.token-group-pill {
+.token-card {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 0.22rem;
-    padding: 0.72rem 0.55rem;
-    border-radius: 13px;
-    border: 1.5px solid #dce8e2;
-    background: #ffffff;
-    color: #13221e;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
     font-family: inherit;
+    text-align: left;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease,
+        box-shadow 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
-.token-group-pill:hover {
-    border-color: #7cc9ba;
+.token-card:hover:not(.is-active) {
+    border-color: var(--mc-brand, #0b6e5c);
+    background: var(--mc-subtle, #f5f7f6);
 }
 
-.token-group-pill:active {
-    transform: scale(0.97);
+.token-card.is-active {
+    border-color: var(--mc-sidebar-active-border, #08594a);
+    background: var(--mc-sidebar-active-bg, #0b6e5c);
+    color: var(--mc-sidebar-active-ink, #ffffff);
+    box-shadow: 0 5px 14px -5px rgba(15, 23, 26, 0.34);
 }
 
-.token-group-pill--active {
-    border-color: #0f766e;
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-    color: #ffffff;
-    box-shadow: 0 8px 18px -10px rgba(15, 118, 110, 0.65);
+.token-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
 }
 
-.token-group-pill__range {
-    font-size: 0.94rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-}
-
-.token-group-pill__meta {
-    font-size: 0.76rem;
+.token-card__range {
+    font-size: 14px;
     font-weight: 700;
-    opacity: 0.92;
+    font-variant-numeric: tabular-nums;
 }
 
-.token-group-dots {
+.token-card__badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    color: var(--mc-ink-2, #4c5b61);
+    font-variant-numeric: tabular-nums;
+}
+
+.token-card.is-active .token-card__badge {
+    background: color-mix(in srgb, var(--mc-sidebar-active-ink, #ffffff) 14%, transparent);
+    border-color: color-mix(in srgb, var(--mc-sidebar-active-ink, #ffffff) 26%, transparent);
+    color: var(--mc-sidebar-active-ink, #ffffff);
+}
+
+.token-card__bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.token-ticks {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    margin-top: 0.14rem;
+    gap: 3px;
 }
 
-.token-group-dot {
-    width: 6px;
-    height: 6px;
+.token-tick {
+    width: 10px;
+    height: 4px;
     border-radius: 999px;
-    background: #dce7e2;
+    background: var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
-.token-group-dot.is-open {
-    background: #14b8a6;
+.token-tick.is-open {
+    background: color-mix(in srgb, var(--mc-brand, #0b6e5c) 45%, transparent);
 }
 
-.token-group-pill--active .token-group-dot {
-    background: rgba(255, 255, 255, 0.28);
+.token-card.is-active .token-tick {
+    background: color-mix(in srgb, var(--mc-sidebar-active-ink, #ffffff) 28%, transparent);
 }
 
-.token-group-pill--active .token-group-dot.is-open {
-    background: #ffffff;
+.token-card.is-active .token-tick.is-open {
+    background: var(--mc-sidebar-active-ink, #ffffff);
 }
 
-.token-empty-notice {
+.token-card__left {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mc-ink-3, #7b8a90);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.token-card__left.is-low {
+    color: var(--mc-warn-ink, #92400e);
+}
+
+.token-card.is-active .token-card__left {
+    color: color-mix(in srgb, var(--mc-sidebar-active-ink, #ffffff) 86%, transparent);
+}
+
+.token-empty {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.85rem 1rem;
-    border-radius: 12px;
-    border: 1px dashed #cbd5e1;
-    background: #f8fbfa;
-    color: #435751;
-    font-size: 0.86rem;
-    font-weight: 600;
+    gap: 8px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    border: 1px dashed var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4c5b61);
+    font-size: 13px;
 }
 
-/* Note Section */
-.note-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-/* Desktop Sticky Summary Ticket */
-.booking-summary-column {
+/* Clean Sticky Summary Card (Zero Broken Notches) */
+.summary-col {
     position: sticky;
-    top: 5.5rem;
+    top: 84px;
 }
 
-.summary-ticket-card {
-    padding: 0;
+.summary-card {
     overflow: hidden;
     display: flex;
     flex-direction: column;
 }
 
-.ticket-hero {
-    padding: 1.2rem 1.3rem;
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 60%, #14b8a6 100%);
+.summary-hero {
+    padding: 20px 22px;
+    background:
+        radial-gradient(
+            circle at 0% 0%,
+            rgba(36, 200, 168, 0.24),
+            transparent 60%
+        ),
+        linear-gradient(155deg, #0b6e5c 0%, #0e2420 100%);
     color: #ffffff;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 5px;
 }
 
-.ticket-hero__top {
+.summary-hero__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 8px;
 }
 
-.ticket-hero__eyebrow {
+.summary-hero__eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.76rem;
-    font-weight: 800;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    opacity: 0.92;
+    letter-spacing: 0.08em;
+    color: #7cefd9;
 }
 
-.ticket-hero__group {
-    font-size: 0.74rem;
-    font-weight: 800;
-    padding: 0.18rem 0.62rem;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.22);
-    white-space: nowrap;
-}
-
-.ticket-hero__token {
-    font-size: 2rem;
-    font-weight: 900;
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-}
-
-.ticket-hero__sub {
-    font-size: 0.86rem;
+.summary-hero__pill {
+    font-size: 11px;
     font-weight: 600;
-    opacity: 0.94;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-.ticket-perforation {
-    position: relative;
-    border-top: 2px dashed #d7e7e0;
+.summary-hero__value {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
 }
 
-.ticket-notch {
-    position: absolute;
-    top: -9px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #f5f9f6;
-    border: 1px solid #e2ece7;
+.summary-hero__sub {
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.88);
 }
 
-.ticket-notch--left {
-    left: -9px;
-}
-
-.ticket-notch--right {
-    right: -9px;
-}
-
-.ticket-details-list {
+.summary-rows {
     display: flex;
     flex-direction: column;
-    gap: 0.68rem;
-    padding: 1.1rem 1.25rem;
+    padding: 6px 22px;
 }
 
-.ticket-detail-row {
+.summary-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.65rem;
-    font-size: 0.9rem;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--mc-line, rgba(15, 23, 26, 0.08)) 65%, transparent);
+    font-size: 13px;
 }
 
-.ticket-detail-row__label {
+.summary-row:last-child {
+    border-bottom: none;
+}
+
+.summary-row--top {
+    align-items: flex-start;
+}
+
+.summary-row__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
-    color: #435751;
-    font-weight: 600;
+    gap: 7px;
+    color: var(--mc-ink-3, #7b8a90);
+    font-weight: 500;
     flex-shrink: 0;
 }
 
-.ticket-detail-row__label i {
-    font-size: 0.86rem;
-    color: #0f766e;
+.summary-row__label svg {
+    color: var(--mc-brand, #0b6e5c);
 }
 
-.ticket-detail-row__value {
-    color: #13221e;
+.summary-row__value {
+    color: var(--mc-ink, #11181c);
+    font-weight: 600;
     text-align: right;
 }
 
-.ticket-detail-row__note {
-    max-width: 12rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.summary-row__note {
+    color: var(--mc-ink, #11181c);
+    font-weight: 500;
+    font-size: 12.5px;
+    text-align: right;
+    max-width: 14rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-.ticket-actions {
+.summary-actions {
+    padding: 8px 22px 20px;
     display: flex;
     flex-direction: column;
-    gap: 0.58rem;
-    padding: 0 1.25rem 1.2rem;
+    gap: 8px;
 }
 
-.confirm-visit-btn {
-    padding-top: 0.82rem !important;
-    padding-bottom: 0.82rem !important;
-    font-size: 0.98rem !important;
-    font-weight: 800 !important;
-    border-radius: 13px !important;
-}
-
-.ticket-reassurance {
-    margin: 0;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #435751;
-    display: flex;
+.primary-btn {
+    width: 100%;
+    height: 40px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: 7px;
+    border-radius: 9px;
+    border: 1px solid var(--mc-sidebar-active-border, #08594a);
+    background: var(--mc-sidebar-active-bg, #0b6e5c);
+    color: var(--mc-sidebar-active-ink, #ffffff);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 26, 0.22);
+    transition: opacity 0.15s ease;
+}
+
+.primary-btn:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.primary-btn:disabled {
+    opacity: 0.56;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.summary-hint {
+    margin: 2px 0 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--mc-ink-3, #7b8a90);
+    text-align: center;
+    line-height: 1.4;
+}
+
+.reassurance {
+    margin: 2px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--mc-ink-3, #7b8a90);
     text-align: center;
 }
 
-.ticket-reassurance i {
-    color: #0f766e;
-    font-size: 0.75rem;
-}
-
-/* Polished Care Space Top Alert Banners */
-.care-alert-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.92rem 1.15rem;
-    border-radius: 16px;
-}
-
-.care-alert-banner--amber {
-    border: 1.5px solid #f6d58e;
-    border-left: 4px solid #d97706;
-    background: linear-gradient(135deg, #fffdf5 0%, #fff7e1 100%);
-    box-shadow: 0 6px 20px -10px rgba(180, 83, 9, 0.24);
-}
-
-.care-alert-banner--rose {
-    border: 1.5px solid #fecaca;
-    border-left: 4px solid #dc2626;
-    background: linear-gradient(135deg, #fffafa 0%, #fef2f2 100%);
-    box-shadow: 0 6px 20px -10px rgba(185, 28, 28, 0.22);
-}
-
-.care-alert-banner--rose .care-alert-banner__icon {
-    background: #fee2e2;
-    border: 1px solid #fca5a5;
-    color: #b91c1c;
-}
-
-.care-alert-banner--rose .care-alert-banner__eyebrow {
-    color: #b91c1c;
-}
-
-.care-alert-banner--rose .care-alert-banner__title {
-    color: #7f1d1d;
-}
-
-.care-alert-banner--rose .care-alert-banner__text {
-    color: #991b1b;
-}
-
-.patient-select-item__status.is-blocked {
-    background: #fee2e2;
-    color: #991b1b;
-}
-
-.care-alert-banner--teal {
-    border: 1.5px solid #b5e6d8;
-    border-left: 4px solid #0f766e;
-    background: linear-gradient(135deg, #f6fdfb 0%, #eaf8f3 100%);
-    box-shadow: 0 6px 20px -10px rgba(15, 118, 110, 0.18);
-}
-
-.care-alert-banner__lead {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.85rem;
-    flex: 1 1 20rem;
-    min-width: 0;
-}
-
-.care-alert-banner__icon {
-    width: 2.55rem;
-    height: 2.55rem;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    font-size: 1.05rem;
+.reassurance svg {
+    color: var(--mc-brand, #0b6e5c);
     flex-shrink: 0;
+    margin-top: 1px;
 }
 
-.care-alert-banner--amber .care-alert-banner__icon {
-    background: #fef0c7;
-    border: 1px solid #fbd38d;
-    color: #b45309;
+.icon-spin {
+    animation: booking-spin 0.85s linear infinite;
 }
 
-.care-alert-banner--teal .care-alert-banner__icon {
-    background: #d7f3ea;
-    border: 1px solid #99e2cf;
-    color: #0f766e;
-}
-
-.care-alert-banner__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.24rem;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.care-alert-banner__eyebrow-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.care-alert-banner__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.care-alert-banner--amber .care-alert-banner__eyebrow {
-    color: #b45309;
-}
-
-.care-alert-banner--teal .care-alert-banner__eyebrow {
-    color: #0f766e;
-}
-
-.care-alert-banner__dot {
-    width: 0.44rem;
-    height: 0.44rem;
-    border-radius: 999px;
-    background: #f59e0b;
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
-}
-
-.care-alert-banner__status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.55rem;
-    border-radius: 999px;
-    background: #ffffff;
-    border: 1px solid #f5d08c;
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #92400e;
-    white-space: nowrap;
-}
-
-.care-alert-banner__title {
-    font-size: 0.98rem;
-    font-weight: 800;
-    color: #451a03;
-    line-height: 1.32;
-}
-
-.care-alert-banner__text {
-    margin: 0;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: #1e3a34;
-    line-height: 1.45;
-}
-
-.care-alert-banner--amber .care-alert-banner__text {
-    color: #78350f;
-}
-
-.care-alert-banner__meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.75rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: #78350f;
-}
-
-.care-alert-banner__meta span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.care-alert-banner__meta i {
-    font-size: 0.74rem;
-    color: #b45309;
-}
-
-.care-alert-banner__cta {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    padding: 0.56rem 1.05rem;
-    border-radius: 11px;
-    background: #b45309;
-    color: #ffffff;
-    font-size: 0.84rem;
-    font-weight: 800;
-    text-decoration: none;
-    white-space: nowrap;
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px -4px rgba(180, 83, 9, 0.45);
-    transition:
-        background-color 0.15s ease,
-        transform 0.15s ease;
-}
-
-.care-alert-banner__cta:hover {
-    background: #92400e;
-    transform: translateY(-1px);
-}
-
-@media (max-width: 640px) {
-    .care-alert-banner {
-        padding: 0.85rem 0.95rem;
-    }
-
-    .care-alert-banner__cta {
-        width: 100%;
+@keyframes booking-spin {
+    to {
+        transform: rotate(360deg);
     }
 }
 
-/* Mobile Floating Confirm Bar — Hidden on Desktop (> 900px) */
+/* Mobile Floating Confirm Bar */
 .mobile-confirm-bar {
     display: none;
 }
 
-/* Mobile Zero-Scroll Compact Layout (matches PortalLayout's 900px bottom-nav breakpoint) */
-@media (max-width: 900px) {
-    .booking-page {
-        gap: 0.85rem;
-        padding-bottom: 6.2rem;
+@media (max-width: 960px) {
+    .booking-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .booking-summary-column,
-    .session-card-btn__tag {
+    .summary-col {
         display: none;
-    }
-
-    .care-page-header__row {
-        flex-wrap: wrap;
-        align-items: flex-end;
-        gap: 0.45rem 0.75rem;
     }
 
     .mobile-status-pill {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.26rem 0.68rem;
-        border-radius: 999px;
-        background: #f1f5f9;
-        color: #334155;
-        font-size: 0.76rem;
-        font-weight: 800;
-        flex-shrink: 0;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 7px;
+        background: var(--mc-subtle, #f5f7f6);
+        border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+        color: var(--mc-ink-2, #4c5b61);
+        font-size: 12px;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
     }
 
     .mobile-status-pill.is-ready {
-        background: #e2f1ea;
-        color: #0f766e;
+        background: var(--mc-brand-soft, #e9f7f2);
+        border-color: var(--mc-brand-border, #bfe8db);
+        color: var(--mc-brand, #0b6e5c);
     }
 
-    .booking-split-layout {
-        grid-template-columns: minmax(0, 1fr);
-        width: 100%;
-        max-width: 100%;
+    .booking-page.has-mobile-confirm-bar {
+        padding-bottom: 84px;
     }
 
-    .booking-step {
-        padding: 0.95rem;
-        gap: 0.7rem;
-    }
-
-    .step-heading {
-        gap: 0.62rem;
-    }
-
-    .step-selected-chip {
-        font-size: 0.76rem;
-        padding: 0.18rem 0.56rem;
-    }
-
-    /* Compact single-row date strip */
-    .date-cards-grid {
-        display: flex;
-        overflow-x: auto;
-        gap: 0.5rem;
-        padding: 0.25rem 0.15rem;
-        margin: -0.25rem 0;
-        max-width: 100%;
-        min-width: 0;
-        scrollbar-width: none;
-    }
-
-    .date-cards-grid::-webkit-scrollbar {
-        display: none;
-    }
-
-    .date-card-btn {
-        flex: 1 0 5.65rem;
-        padding: 0.56rem 0.45rem;
-        gap: 0.14rem;
-        border-radius: 12px;
-    }
-
-    .date-card-btn__check {
-        top: 0.3rem;
-        right: 0.3rem;
-        font-size: 0.7rem;
-    }
-
-    .date-card-btn__weekday {
-        font-size: 0.7rem;
-    }
-
-    .date-card-btn__day {
-        font-size: 0.88rem;
-    }
-
-    .date-card-btn__status {
-        font-size: 0.68rem;
-    }
-
-    /* Side-by-side Morning & Evening cards on phone */
-    .session-cards-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.52rem;
-        width: 100%;
-    }
-
-    .session-card-btn {
-        padding: 0.66rem 0.68rem;
-        border-radius: 12px;
-        min-width: 0;
-        overflow: hidden;
-    }
-
-    .session-card-btn__title {
-        gap: 0.5rem;
-    }
-
-    .session-icon-box {
-        width: 2rem;
-        height: 2rem;
-        font-size: 0.88rem;
-        border-radius: 10px;
-    }
-
-    .session-card-btn__title strong {
-        font-size: 0.88rem;
-    }
-
-    .session-card-btn__sub {
-        font-size: 0.74rem;
-    }
-
-    /* Senior-friendly 3-column token groups with 5-slot dots */
-    .token-pills-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.46rem;
-    }
-
-    .token-group-pill {
-        padding: 0.56rem 0.35rem;
-        border-radius: 12px;
-        gap: 0.14rem;
-    }
-
-    .token-group-pill__range {
-        font-size: 0.88rem;
-    }
-
-    .token-group-pill__meta {
-        font-size: 0.72rem;
-    }
-
-    .token-group-dot {
-        width: 5px;
-        height: 5px;
-    }
-
-    /* Reason for Visit always clearly visible on phone */
-    .booking-step--note {
-        padding: 0.95rem;
-    }
-
-    .note-body {
-        display: flex;
-    }
-
-    /* Branded Teal Floating Confirm Card — Clearly Distinct & Spaced Above White Bottom Nav */
     .mobile-confirm-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.7rem;
+        gap: 10px;
         position: fixed;
-        left: 0.85rem;
-        right: 0.85rem;
-        max-width: calc(100vw - 1.7rem);
-        box-sizing: border-box;
+        left: 12px;
+        right: 12px;
         bottom: calc(
-            var(--care-bottom-nav-height, 5.15rem) + 0.95rem +
+            var(--care-bottom-nav-height, 4.95rem) + 12px +
                 env(safe-area-inset-bottom, 0px)
         );
         z-index: 1005;
-        padding: 0.65rem 0.72rem;
-        border-radius: 17px;
-        background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #0e2420;
+        border: 1px solid #1b3b35;
         color: #ffffff;
-        box-shadow:
-            0 6px 16px -4px rgba(15, 118, 110, 0.34),
-            0 2px 6px rgba(15, 45, 38, 0.1);
+        box-shadow: 0 10px 24px -10px rgba(15, 23, 26, 0.35);
     }
 
     .mobile-confirm-bar.is-disabled {
         background: #475569;
-        box-shadow:
-            0 6px 16px -4px rgba(15, 23, 42, 0.25),
-            0 2px 6px rgba(15, 23, 42, 0.08);
+        border-color: #334155;
     }
 
     .mobile-confirm-bar__info {
         display: flex;
         align-items: center;
-        gap: 0.6rem;
+        gap: 10px;
         min-width: 0;
         flex: 1;
     }
 
-    .mobile-confirm-bar__token {
-        min-width: 2.7rem;
-        height: 2.65rem;
-        padding: 0 0.35rem;
-        border-radius: 11px;
-        background: rgba(255, 255, 255, 0.18);
-        border: 1px solid rgba(255, 255, 255, 0.24);
-        color: #ffffff;
+    .mobile-confirm-bar__badge {
+        min-width: 42px;
+        height: 40px;
+        padding: 0 6px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.16);
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2322,16 +2436,16 @@ const submit = async (): Promise<void> => {
         font-variant-numeric: tabular-nums;
     }
 
-    .mobile-confirm-bar__token-lbl {
-        font-size: 0.62rem;
-        font-weight: 800;
+    .mobile-confirm-bar__lbl {
+        font-size: 9px;
+        font-weight: 700;
         letter-spacing: 0.06em;
-        opacity: 0.92;
+        opacity: 0.9;
     }
 
-    .mobile-confirm-bar__token strong {
-        font-size: 0.88rem;
-        font-weight: 800;
+    .mobile-confirm-bar__badge strong {
+        font-size: 13px;
+        font-weight: 700;
     }
 
     .mobile-confirm-bar__copy {
@@ -2341,18 +2455,16 @@ const submit = async (): Promise<void> => {
     }
 
     .mobile-confirm-bar__copy strong {
-        font-size: 0.9rem;
-        font-weight: 800;
-        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
     .mobile-confirm-bar__copy small {
-        font-size: 0.76rem;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.9);
+        font-size: 11.5px;
+        opacity: 0.88;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -2361,41 +2473,59 @@ const submit = async (): Promise<void> => {
     .mobile-confirm-bar__cta {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        min-height: 2.55rem;
-        padding: 0.65rem 1rem;
-        border-radius: 12px;
+        gap: 6px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 9px;
         border: none;
         background: #ffffff;
-        color: #0f766e;
+        color: #0e2420;
         font-family: inherit;
-        font-size: 0.9rem;
-        font-weight: 800;
+        font-size: 13px;
+        font-weight: 700;
         cursor: pointer;
-        white-space: nowrap;
         flex-shrink: 0;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-        transition:
-            transform 0.12s ease,
-            opacity 0.15s ease;
-        -webkit-tap-highlight-color: transparent;
-    }
-
-    .mobile-confirm-bar__cta:active:not(:disabled) {
-        transform: scale(0.96);
     }
 
     .mobile-confirm-bar__cta:disabled {
         opacity: 0.6;
         cursor: not-allowed;
-        color: #475569;
+    }
+}
+
+@media (max-width: 720px) {
+    .token-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 640px) {
-    .care-page-header__title {
-        font-size: 1.46rem;
+    .step-card {
+        padding: 16px;
+    }
+
+    .active-pass-card {
+        padding: 18px;
+    }
+
+    .active-pass__top {
+        flex-direction: column-reverse;
+        align-items: flex-start;
+    }
+
+    .date-rail {
+        grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+        gap: 8px;
+    }
+
+    .session-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 420px) {
+    .token-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoWordmark from '@/components/AppLogoWordmark.vue';
 
 withDefaults(
     defineProps<{
@@ -15,18 +15,17 @@ withDefaults(
     <div
         class="cc-credit"
         :class="`cc-credit--${variant}`"
-        aria-label="Designed and built with care by ClinicConnect"
+        aria-label="Powered by ClinicConnect"
     >
-        <AppLogoIcon class="cc-credit__logo" aria-hidden="true" />
         <span class="cc-credit__text">
-            Designed &amp; built with care by
+            Powered by
             <a
                 href="https://clinicconnect.in"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="cc-credit__brand"
             >
-                Clinic<span>Connect</span>
+                <AppLogoWordmark size="xs" />
             </a>
         </span>
     </div>
@@ -37,10 +36,10 @@ withDefaults(
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
+    gap: 0.35rem;
     font-size: 0.78rem;
     line-height: 1.4;
-    color: #5b7069;
+    color: var(--mc-ink-2, #4c5b61);
     user-select: none;
 }
 
@@ -57,55 +56,26 @@ withDefaults(
     width: 100%;
     justify-content: flex-start;
     padding: 0.72rem 0.85rem;
-    border-top: 1px solid var(--surface-border);
+    border-top: 1px solid var(--mc-line);
     font-size: 0.73rem;
-    color: var(--text-secondary-color);
-    flex-shrink: 0;
-}
-
-.cc-credit__logo {
-    width: 1.35rem;
-    height: 1.35rem;
+    color: var(--mc-ink-3);
     flex-shrink: 0;
 }
 
 .cc-credit__text {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.36rem;
     font-weight: 500;
     letter-spacing: 0.005em;
 }
 
 .cc-credit__brand {
-    font-weight: 800;
-    letter-spacing: -0.015em;
-    color: #13221e;
     text-decoration: none;
-    white-space: nowrap;
     transition: opacity 0.15s ease;
 }
 
 .cc-credit__brand:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    opacity: 0.9;
-}
-
-.cc-credit--sidebar .cc-credit__brand {
-    color: var(--text-color);
-}
-
-.cc-credit__brand span {
-    color: #0b6e5c;
-}
-
-:global(.app-dark) .cc-credit {
-    color: #94a3b8;
-}
-
-:global(.app-dark) .cc-credit__brand {
-    color: #f1f5f9;
-}
-
-:global(.app-dark) .cc-credit__brand span {
-    color: #2dd4bf;
+    opacity: 0.84;
 }
 </style>

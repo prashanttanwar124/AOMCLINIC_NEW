@@ -1275,7 +1275,7 @@ function submitSettings(): void {
                 responsive-layout="scroll"
                 class="closure-history-datatable"
             >
-                <Column header="Closure Date" style="min-width: 10rem">
+                <Column header="Closure Date" style="min-width: 8.5rem">
                     <template #body="{ data }">
                         <div class="closure-cell-date">
                             <strong>{{ data.date_label }}</strong>
@@ -1284,7 +1284,7 @@ function submitSettings(): void {
                     </template>
                 </Column>
 
-                <Column header="Sessions Closed" style="min-width: 9rem">
+                <Column header="Sessions Closed" style="min-width: 7.5rem">
                     <template #body="{ data }">
                         <div class="flex flex-wrap gap-1">
                             <Tag
@@ -1308,7 +1308,7 @@ function submitSettings(): void {
                     </template>
                 </Column>
 
-                <Column header="Reason & Type" style="min-width: 14rem">
+                <Column header="Reason & Type" style="min-width: 10.5rem">
                     <template #body="{ data }">
                         <div class="closure-cell-reason">
                             <span class="closure-type-label">
@@ -1324,7 +1324,7 @@ function submitSettings(): void {
                     </template>
                 </Column>
 
-                <Column header="Status" style="min-width: 8.5rem">
+                <Column header="Status" style="min-width: 7rem">
                     <template #body="{ data }">
                         <Tag
                             :value="historyStatusLabel(data.effective_status)"
@@ -1335,7 +1335,7 @@ function submitSettings(): void {
                     </template>
                 </Column>
 
-                <Column header="Recorded" style="min-width: 11rem">
+                <Column header="Recorded" style="min-width: 8.5rem">
                     <template #body="{ data }">
                         <div class="closure-cell-audit">
                             <span>{{ data.recorded_by || 'System' }}</span>
@@ -1346,7 +1346,7 @@ function submitSettings(): void {
                     </template>
                 </Column>
 
-                <Column header="Action" style="width: 7.5rem; text-align: right">
+                <Column header="Action" style="width: 7rem; text-align: right">
                     <template #body="{ data }">
                         <div
                             v-if="confirmingHistoryDeleteId === data.id"
@@ -1403,37 +1403,48 @@ function submitSettings(): void {
 
 <style scoped>
 .booking-settings-page {
-    gap: 1.5rem;
+    gap: 1.25rem;
+}
+
+.booking-settings-page :deep(.page-card) {
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .settings-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 1.5rem;
+    gap: 1.25rem;
 }
 
 @media (min-width: 1024px) {
     .settings-grid {
-        grid-template-columns: 1.25fr 1fr;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     }
 }
 
 .settings-column {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.25rem;
+    min-width: 0;
 }
 
 .card-title {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 700;
-    color: var(--text-color);
+    letter-spacing: -0.015em;
+    color: var(--mc-ink, var(--text-color));
 }
 
 .card-subtitle {
-    font-size: 0.825rem;
-    color: var(--text-secondary-color);
-    margin-top: 0.25rem;
+    font-size: 0.82rem;
+    color: var(--mc-ink-2, var(--text-secondary-color));
+    margin-top: 0.22rem;
+    line-height: 1.42;
 }
 
 /* Premium Settings Toggle Cards */
@@ -1441,34 +1452,34 @@ function submitSettings(): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1.15rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    background: var(--surface-card);
+    padding: 1.05rem 1.15rem;
+    border: 1px solid var(--mc-line, var(--surface-border));
+    border-radius: 14px;
+    background: var(--mc-glass-bg-subtle, var(--surface-card));
     cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .premium-toggle-card:hover {
-    border-color: var(--primary-color);
-    background: var(--surface-hover);
+    border-color: var(--mc-brand, var(--primary-color));
+    background: var(--mc-subtle, var(--surface-hover));
 }
 
 .premium-toggle-card--active {
-    border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 4%, var(--surface-card));
+    border-color: var(--mc-brand-border, var(--primary-color));
+    background: color-mix(in srgb, var(--mc-brand) 6%, var(--mc-surface));
 }
 
 .toggle-card-label {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink, var(--text-color));
 }
 
 .toggle-card-description {
-    font-size: 0.775rem;
-    color: var(--text-secondary-color);
-    line-height: 1.4;
+    font-size: 0.78rem;
+    color: var(--mc-ink-2, var(--text-secondary-color));
+    line-height: 1.42;
     margin-top: 0.15rem;
 }
 
@@ -1505,15 +1516,16 @@ function submitSettings(): void {
 
 /* Custom Session Cards */
 .session-card {
-    border-radius: 12px;
+    border-radius: 14px;
     overflow: hidden;
-    background: var(--surface-card);
+    border-color: var(--mc-line, var(--surface-border));
+    background: var(--mc-glass-bg-subtle, var(--surface-card));
 }
 
 .session-card-header {
     padding: 0.85rem 1rem;
-    background: var(--surface-hover);
-    border-bottom: 1px solid var(--surface-border);
+    background: var(--mc-subtle, var(--surface-hover));
+    border-bottom: 1px solid var(--mc-line, var(--surface-border));
 }
 
 .session-card--morning {
@@ -1532,21 +1544,22 @@ function submitSettings(): void {
 .custom-time-input,
 .custom-date-input {
     width: 100%;
-    padding: 0.55rem 0.85rem;
+    padding: 0.58rem 0.88rem;
     font-size: 0.875rem;
     font-weight: 500;
-    background: var(--surface-input);
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    color: var(--text-color);
+    background: var(--mc-input-bg, var(--surface-input));
+    border: 1px solid var(--mc-input-border, var(--surface-border));
+    border-radius: 12px;
+    color: var(--mc-ink, var(--text-color));
     outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.04);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .custom-time-input:focus,
 .custom-date-input:focus {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 20%, transparent);
+    border-color: var(--mc-brand, var(--primary-color));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 16%, transparent);
 }
 
 /* Custom Session Toggle Buttons in closures */
@@ -1554,15 +1567,15 @@ function submitSettings(): void {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.55rem 1.15rem;
-    border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    background: var(--surface-card);
-    font-size: 0.85rem;
+    padding: 0.52rem 1.1rem;
+    border: 1px solid var(--mc-input-border, var(--surface-border));
+    border-radius: 999px;
+    background: var(--mc-input-bg, var(--surface-card));
+    font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
-    color: var(--text-color) !important;
-    transition: all 0.2s ease;
+    color: var(--mc-ink, var(--text-color)) !important;
+    transition: all 0.18s ease;
 }
 
 .session-toggle-btn i,
@@ -1624,15 +1637,15 @@ function submitSettings(): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 1rem;
-    background: var(--surface-hover);
-    border: 1px solid var(--surface-border);
-    border-radius: 10px;
+    padding: 0.8rem 1rem;
+    background: var(--mc-glass-bg-subtle, var(--surface-hover));
+    border: 1px solid var(--mc-line, var(--surface-border));
+    border-radius: 14px;
     transition: background-color 0.15s;
 }
 
 .closure-item:hover {
-    background: color-mix(in srgb, var(--primary-color) 2%, var(--surface-hover));
+    background: color-mix(in srgb, var(--mc-brand) 4%, var(--mc-subtle));
 }
 
 .closures-empty {
@@ -1641,8 +1654,8 @@ function submitSettings(): void {
     align-items: center;
     justify-content: center;
     padding: 3rem 1.5rem;
-    border: 2px dashed var(--surface-border);
-    border-radius: 12px;
+    border: 1.5px dashed var(--mc-line-strong, var(--surface-border));
+    border-radius: 14px;
     text-align: center;
 }
 

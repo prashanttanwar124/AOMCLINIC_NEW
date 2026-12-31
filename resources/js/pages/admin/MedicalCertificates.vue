@@ -1864,7 +1864,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     row-hover
                     class="admin-table"
                 >
-                    <Column header="Certificate Type" style="min-width: 14rem">
+                    <Column header="Certificate Type" style="min-width: 11rem">
                         <template #body="{ data }">
                             <div class="type-title-cell">
                                 <span class="type-row-icon">
@@ -1877,7 +1877,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
                     <Column
                         header="Clinical Usage Description"
-                        style="min-width: 20rem"
+                        style="min-width: 14rem"
                     >
                         <template #body="{ data }">
                             <span class="text-secondary">{{
@@ -1888,7 +1888,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
                     <Column
                         header="Default Fee"
-                        style="min-width: 9rem; width: 10rem"
+                        style="min-width: 7.5rem; width: 7.5rem"
                     >
                         <template #body="{ data }">
                             <span class="fee-amount">{{
@@ -1899,7 +1899,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 
                     <Column
                         header="Issued Count"
-                        style="min-width: 8rem; width: 9rem"
+                        style="min-width: 7.5rem; width: 7.5rem"
                     >
                         <template #body="{ data }">
                             <Tag
@@ -1913,7 +1913,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
                     <Column
                         header="Actions"
                         class="text-right"
-                        style="width: 14rem; min-width: 14rem"
+                        style="width: 11rem; min-width: 11rem"
                     >
                         <template #body="{ data }">
                             <div class="actions-cell">
@@ -2595,7 +2595,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .certificates-page :deep(.p-inputtext),
 .certificates-page :deep(.p-select),
 .certificates-page :deep(.p-inputnumber-input) {
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 /* Header Teleported CTA Buttons */
@@ -2623,8 +2623,13 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .cert-kpi-card {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
-    padding: 1.05rem 1.2rem;
+    gap: 0.95rem;
+    padding: 1.2rem 1.3rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
     width: 100%;
     text-align: left;
     font-family: inherit;
@@ -2639,49 +2644,44 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .cert-kpi-card--interactive:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 45%,
-        var(--surface-border)
-    );
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .cert-kpi-card.is-kpi-selected {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px
-        color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-brand) 18%, transparent);
 }
 
 .cert-kpi-icon {
-    width: 2.8rem;
-    height: 2.8rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
 }
 
 .cert-kpi-icon--teal {
-    background: color-mix(in srgb, #0d9488 12%, transparent);
-    color: #0d9488;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .cert-kpi-icon--green {
-    background: color-mix(in srgb, #16a34a 12%, transparent);
-    color: #16a34a;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .cert-kpi-icon--blue {
-    background: color-mix(in srgb, #2563eb 12%, transparent);
-    color: #2563eb;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .cert-kpi-icon--amber {
-    background: color-mix(in srgb, #d97706 14%, transparent);
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .cert-kpi-copy {
@@ -2730,11 +2730,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .workspace-tab-group {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.28rem;
     padding: 0.28rem;
-    border-radius: 10px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    border-radius: 999px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
     flex-wrap: wrap;
 }
 
@@ -2742,11 +2742,11 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.45rem 0.9rem;
-    border-radius: 7px;
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text-color-secondary);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.84rem;
     font-weight: 700;
@@ -2756,18 +2756,14 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 }
 
 .workspace-tab-btn:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .workspace-tab-btn.is-active {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    border-color: var(--mc-pill-dark, #141c1f);
+    box-shadow: 0 2px 8px -4px rgba(15, 23, 26, 0.25);
 }
 
 .tab-count-pill {
@@ -2837,50 +2833,10 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     gap: 0.5rem;
 }
 
-.search-box-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 100%;
-}
-
-.search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-color-secondary);
-    font-size: 0.85rem;
-    z-index: 1;
-    pointer-events: none;
-}
-
 :deep(.search-input) {
     padding-left: 2.35rem !important;
     padding-right: 2.2rem !important;
     width: 100%;
-}
-
-.search-clear-btn {
-    position: absolute;
-    right: 0.55rem;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    color: var(--text-color-secondary);
-    cursor: pointer;
-    width: 1.55rem;
-    height: 1.55rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-}
-
-.search-clear-btn:hover {
-    color: var(--text-color);
-    background: var(--surface-hover);
 }
 
 .catalog-select-row {
@@ -3597,7 +3553,7 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.38rem;
 }
 
 .field-header-inline {
@@ -3751,9 +3707,9 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
 .duration-inline-tag {
     font-size: 0.7rem;
     font-weight: 800;
-    background: color-mix(in srgb, #0d9488 12%, var(--surface-card));
-    color: #0d9488;
-    border: 1px solid color-mix(in srgb, #0d9488 30%, transparent);
+    background: color-mix(in srgb, #0b6e5c 12%, var(--surface-card));
+    color: #0b6e5c;
+    border: 1px solid color-mix(in srgb, #0b6e5c 30%, transparent);
     padding: 0.12rem 0.5rem;
     border-radius: 999px;
 }
@@ -3845,11 +3801,8 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-end !important;
-    gap: 0.55rem !important;
+    gap: 0.65rem !important;
     flex-wrap: wrap;
-    border-top: 1px solid var(--surface-border);
-    margin-top: 1.15rem;
-    padding-top: 1rem;
 }
 
 .dialog-footer :deep(.p-button),
@@ -3864,22 +3817,55 @@ function getStatusSeverity(status: string): 'success' | 'danger' | 'secondary' {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .cert-filter-bar__inputs {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    
 }
 
 @media (max-width: 640px) {
-    .cert-kpi-grid,
-    .cert-filter-bar__inputs,
-    .dialog-grid-2,
-    .dialog-grid-3 {
-        grid-template-columns: 1fr;
+    .cert-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
     }
 
-    .workspace-toolbar {
-        flex-direction: column;
-        align-items: stretch;
+    .cert-kpi-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .cert-kpi-icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+
+    .cert-kpi-value {
+        font-size: 1.2rem;
+    }
+
+    .cert-kpi-hint {
+        display: none;
+    }
+
+    .workspace-tab-group,
+    .queue-filter-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .workspace-tab-group::-webkit-scrollbar,
+    .queue-filter-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+.dialog-grid-2,
+.dialog-grid-3 {
+        grid-template-columns: 1fr;
     }
 }
 </style>

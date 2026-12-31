@@ -293,9 +293,9 @@ function handleRemove(index: number): void {
 }
 
 .med-sel--field {
-    border-radius: 12px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
     overflow: hidden;
     transition: border-color 0.15s ease;
 }
@@ -348,18 +348,11 @@ function handleRemove(index: number): void {
     gap: 0.75rem;
 }
 
-.med-sel__option-main {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    min-width: 0;
-    flex: 1;
-}
-
 .med-sel__option-label {
     font-weight: 700;
     font-size: 0.85rem;
+    min-width: 0;
+    flex: 1;
     word-break: break-word;
 }
 
@@ -381,14 +374,10 @@ function handleRemove(index: number): void {
     align-items: center;
     justify-content: space-between;
     gap: 0.85rem;
-    padding: 0.78rem 0.95rem;
-    border-radius: 12px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 35%,
-        var(--surface-card)
-    );
+    padding: 0.82rem 1rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
     transition:
         border-color 0.15s ease,
         background-color 0.15s ease;
@@ -396,7 +385,7 @@ function handleRemove(index: number): void {
 
 .med-sel--field .med-sel__card {
     padding: 0.62rem 0.8rem;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 .med-sel__card:hover {
@@ -419,7 +408,7 @@ function handleRemove(index: number): void {
 .med-sel__index {
     width: 1.9rem;
     height: 1.9rem;
-    border-radius: 9px;
+    border-radius: 8px;
     background: color-mix(
         in srgb,
         var(--primary-color) 12%,
@@ -437,7 +426,7 @@ function handleRemove(index: number): void {
 .med-sel--field .med-sel__index {
     width: 1.75rem;
     height: 1.75rem;
-    border-radius: 8px;
+    border-radius: 7px;
     font-size: 0.72rem;
 }
 
@@ -464,24 +453,19 @@ function handleRemove(index: number): void {
 .med-sel__potency {
     display: inline-flex;
     align-items: center;
-    padding: 0.14rem 0.55rem;
+    padding: 0.16rem 0.6rem;
     border-radius: 999px;
     font-size: 0.72rem;
     font-weight: 700;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
-    color: var(--primary-color);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-brand);
 }
 
 .med-sel__remove {
     width: 2.1rem;
     height: 2.1rem;
-    border-radius: 9px;
+    border-radius: 8px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-secondary-color);
@@ -527,5 +511,14 @@ function handleRemove(index: number): void {
     font-size: 0.8rem;
     max-width: none;
     text-align: left;
+}
+
+.med-sel__option-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1;
 }
 </style>

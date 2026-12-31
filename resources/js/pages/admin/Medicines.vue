@@ -2634,7 +2634,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .medicines-page :deep(.p-inputtext),
 .medicines-page :deep(.p-select),
 .medicines-page :deep(.p-inputnumber-input) {
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 .header-cta-group {
@@ -2674,11 +2674,13 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .inventory-stat-card {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
-    padding: 1.05rem 1.2rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    box-shadow: var(--card-shadow);
+    gap: 0.95rem;
+    padding: 1.2rem 1.3rem;
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow);
     cursor: pointer;
     text-align: left;
     font-family: inherit;
@@ -2690,52 +2692,43 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .inventory-stat-card:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 45%,
-        var(--surface-border)
-    );
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .inventory-stat-card.is-active {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px
-        color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-brand) 18%, transparent);
 }
 
 .inventory-stat-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.9rem;
-    height: 2.9rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     flex-shrink: 0;
 }
 
 .inventory-stat-icon.icon-all {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .inventory-stat-icon.icon-available {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .inventory-stat-icon.icon-low {
-    background: color-mix(in srgb, #f59e0b 16%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .inventory-stat-icon.icon-out {
-    background: color-mix(in srgb, #ef4444 14%, var(--surface-card));
-    color: #dc2626;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
 }
 
 .inventory-stat-meta {
@@ -2788,11 +2781,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .workspace-tab-group {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.28rem;
     padding: 0.28rem;
-    border-radius: 10px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    border-radius: 999px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
     flex-wrap: wrap;
 }
 
@@ -2800,11 +2793,11 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.45rem 0.9rem;
-    border-radius: 7px;
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text-color-secondary);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.84rem;
     font-weight: 700;
@@ -2818,18 +2811,14 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .workspace-tab-btn:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .workspace-tab-btn.is-active {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    border-color: var(--mc-pill-dark, #141c1f);
+    box-shadow: 0 2px 8px -4px rgba(15, 23, 26, 0.25);
 }
 
 .tab-count-pill {
@@ -2843,44 +2832,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     font-size: 0.7rem;
     font-weight: 800;
     background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.stock-segment-pills {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}
-
-.segment-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.36rem 0.78rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color-secondary);
-    font-family: inherit;
-    font-size: 0.76rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.segment-pill:hover {
-    border-color: var(--primary-color);
-    color: var(--text-color);
-}
-
-.segment-pill.is-active {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    border-color: var(--primary-color);
-    color: var(--primary-color);
 }
 
 .dot {
@@ -2903,69 +2854,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     background: #ef4444;
 }
 
-.ledger-filter-row {
-    display: grid;
-    grid-template-columns: 1.8fr 1fr 1fr auto;
-    gap: 0.75rem;
-    align-items: center;
-    padding: 0.85rem 1.25rem;
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 55%,
-        var(--surface-card)
-    );
-}
-
-.medicine-search-input-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 100%;
-}
-
-.medicine-search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-color-secondary);
-    font-size: 0.88rem;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.medicine-search-input-wrap :deep(.p-inputtext),
-.medicine-search-input {
-    width: 100% !important;
-    padding-left: 2.45rem !important;
-    padding-right: 2.2rem !important;
-}
-
-.search-clear-icon-btn {
-    position: absolute;
-    right: 0.55rem;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    padding: 0;
-    line-height: 1;
-    color: var(--text-color-secondary);
-    cursor: pointer;
-    width: 1.65rem;
-    height: 1.65rem;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.14s ease;
-}
-
-.search-clear-icon-btn:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
-}
-
 /* Split View Layout matching MedicineTracking, VitalsTracking & Patients */
 .medicines-split-view {
     display: grid;
@@ -2985,8 +2873,8 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .queue-toolbar__top {
@@ -3370,9 +3258,9 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 }
 
 .badge-tag--teal {
-    color: #0d9488;
-    border-color: color-mix(in srgb, #0d9488 30%, var(--surface-border));
-    background: color-mix(in srgb, #0d9488 8%, var(--surface-card));
+    color: #0b6e5c;
+    border-color: color-mix(in srgb, #0b6e5c 30%, var(--surface-border));
+    background: color-mix(in srgb, #0b6e5c 8%, var(--surface-card));
 }
 
 .badge-tag--blue {
@@ -4047,7 +3935,7 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.9rem;
+    gap: 1rem;
 }
 
 .field-header-inline {
@@ -4304,8 +4192,6 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
     align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--surface-border);
 }
 
 @media (max-width: 1100px) {
@@ -4316,33 +4202,66 @@ function getLowOrOutSummary(grouped: GroupedMedicine): {
 
 @media (max-width: 1080px) {
     .medicines-split-view,
-    .content-split {
+.content-split {
         grid-template-columns: 1fr;
     }
 
-    .ledger-filter-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    
 
-    .ledger-filter-row .medicine-search-input-wrap {
-        grid-column: 1 / -1;
-    }
+    
 }
 
 @media (max-width: 640px) {
-    .inventory-stats-grid,
-    .ledger-filter-row,
-    .config-grid,
-    .form-row {
+    .inventory-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .inventory-stat-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .inventory-stat-icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+    }
+
+    .inventory-stat-value {
+        font-size: 1.2rem;
+    }
+
+    .inventory-stat-hint {
+        display: none;
+    }
+
+    .workspace-tab-group,
+    .queue-filter-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .workspace-tab-group::-webkit-scrollbar,
+    .queue-filter-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+.config-grid,
+.form-row {
         grid-template-columns: 1fr;
     }
 
-    .ledger-filter-row {
-        padding: 0.85rem;
-    }
+    
 
     .config-search-wrap,
-    .config-search-wrap :deep(.p-inputtext) {
+.config-search-wrap :deep(.p-inputtext) {
         width: 100%;
     }
 

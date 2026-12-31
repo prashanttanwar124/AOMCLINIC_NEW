@@ -14,6 +14,7 @@ import PatientAuthLayout from '@/layouts/patient/AuthLayout.vue';
 import LiveLayout from '@/layouts/patient/LiveLayout.vue';
 import PatientPortalLayout from '@/layouts/patient/PortalLayout.vue';
 import http from '@/lib/http';
+import { installTooltipAutoDismiss } from '@/lib/tooltipGuard';
 
 const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
 
@@ -130,35 +131,171 @@ function resolvePageBrand(): string {
     return currentClinicName || platformBrand;
 }
 
-const MediCare = definePreset(Aura, {
+const ClinicConnectPreset = definePreset(Aura, {
     primitive: {
-        teal: {
-            50: '#eafafa',
-            100: '#d6f3f4',
-            200: '#aee7e9',
-            300: '#6fdcdf',
-            400: '#38cfd3',
-            500: '#0fb5ba',
-            600: '#0e8e92',
-            700: '#0c6e72',
-            800: '#0b585b',
-            900: '#0a4749',
-            950: '#062c2e',
+        emerald: {
+            50: '#e9f7f2',
+            100: '#d0efe4',
+            200: '#bfe8db',
+            300: '#76e0c8',
+            400: '#1ec4a5',
+            500: '#0b6e5c',
+            600: '#08594a',
+            700: '#07483c',
+            800: '#063a31',
+            900: '#141c1f',
+            950: '#0b1113',
         },
     },
     semantic: {
         primary: {
-            50: '{teal.50}',
-            100: '{teal.100}',
-            200: '{teal.200}',
-            300: '{teal.300}',
-            400: '{teal.400}',
-            500: '{teal.500}',
-            600: '{teal.600}',
-            700: '{teal.700}',
-            800: '{teal.800}',
-            900: '{teal.900}',
-            950: '{teal.950}',
+            50: '{emerald.50}',
+            100: '{emerald.100}',
+            200: '{emerald.200}',
+            300: '{emerald.300}',
+            400: '{emerald.400}',
+            500: '{emerald.500}',
+            600: '{emerald.600}',
+            700: '{emerald.700}',
+            800: '{emerald.800}',
+            900: '{emerald.900}',
+            950: '{emerald.950}',
+        },
+        colorScheme: {
+            light: {
+                surface: {
+                    0: '#ffffff',
+                    50: '#fafcfb',
+                    100: '#f5f7f6',
+                    200: '#e8eeec',
+                    300: '#d2dcda',
+                    400: '#9eabaf',
+                    500: '#7b8a90',
+                    600: '#4c5b61',
+                    700: '#2a363b',
+                    800: '#1a2428',
+                    900: '#11181c',
+                    950: '#0b1113',
+                },
+                primary: {
+                    color: '{primary.500}',
+                    contrastColor: '#ffffff',
+                    hoverColor: '{primary.600}',
+                    activeColor: '{primary.700}',
+                },
+                highlight: {
+                    background: '{primary.50}',
+                    focusBackground: '{primary.100}',
+                    color: '{primary.600}',
+                    focusColor: '{primary.700}',
+                },
+                formField: {
+                    background: 'rgba(255, 255, 255, 0.92)',
+                    borderColor: 'rgba(15, 23, 26, 0.13)',
+                    hoverBorderColor: 'rgba(15, 23, 26, 0.24)',
+                    focusBorderColor: '{primary.500}',
+                    color: '#11181c',
+                    placeholderColor: '#7b8a90',
+                    borderRadius: '12px',
+                },
+                overlay: {
+                    select: {
+                        background: 'rgba(255, 255, 255, 0.98)',
+                        borderColor: 'rgba(15, 23, 26, 0.11)',
+                        color: '#11181c',
+                    },
+                    popover: {
+                        background: 'rgba(255, 255, 255, 0.98)',
+                        borderColor: 'rgba(15, 23, 26, 0.11)',
+                        color: '#11181c',
+                    },
+                    modal: {
+                        background: '#ffffff',
+                        borderColor: 'rgba(15, 23, 26, 0.1)',
+                        color: '#11181c',
+                    },
+                },
+                content: {
+                    background: '#ffffff',
+                    hoverBackground: '#f5f7f6',
+                    borderColor: 'rgba(15, 23, 26, 0.08)',
+                    color: '#11181c',
+                    hoverColor: '#11181c',
+                },
+                text: {
+                    color: '#11181c',
+                    hoverColor: '#11181c',
+                    mutedColor: '#4c5b61',
+                    hoverMutedColor: '#11181c',
+                },
+            },
+            dark: {
+                surface: {
+                    0: '#ffffff',
+                    50: '#edf4f2',
+                    100: '#d7e3e0',
+                    200: '#9ab0ab',
+                    300: '#6b817c',
+                    400: '#495e59',
+                    500: '#2d3f3c',
+                    600: '#243538',
+                    700: '#1c292c',
+                    800: '#172226',
+                    900: '#11191c',
+                    950: '#0b1113',
+                },
+                primary: {
+                    color: '#1ec4a5',
+                    contrastColor: '#0b1113',
+                    hoverColor: '#3bd3b6',
+                    activeColor: '#76e0c8',
+                },
+                highlight: {
+                    background: 'rgba(30, 196, 165, 0.16)',
+                    focusBackground: 'rgba(30, 196, 165, 0.24)',
+                    color: '#76e0c8',
+                    focusColor: '#edf4f2',
+                },
+                formField: {
+                    background: '#11191c',
+                    borderColor: 'rgba(237, 244, 242, 0.14)',
+                    hoverBorderColor: 'rgba(237, 244, 242, 0.24)',
+                    focusBorderColor: '#1ec4a5',
+                    color: '#edf4f2',
+                    placeholderColor: '#6b817c',
+                    borderRadius: '12px',
+                },
+                overlay: {
+                    select: {
+                        background: '#11191c',
+                        borderColor: 'rgba(237, 244, 242, 0.14)',
+                        color: '#edf4f2',
+                    },
+                    popover: {
+                        background: '#11191c',
+                        borderColor: 'rgba(237, 244, 242, 0.14)',
+                        color: '#edf4f2',
+                    },
+                    modal: {
+                        background: '#11191c',
+                        borderColor: 'rgba(237, 244, 242, 0.14)',
+                        color: '#edf4f2',
+                    },
+                },
+                content: {
+                    background: '#11191c',
+                    hoverBackground: '#172226',
+                    borderColor: 'rgba(237, 244, 242, 0.09)',
+                    color: '#edf4f2',
+                    hoverColor: '#ffffff',
+                },
+                text: {
+                    color: '#edf4f2',
+                    hoverColor: '#ffffff',
+                    mutedColor: '#9ab0ab',
+                    hoverMutedColor: '#edf4f2',
+                },
+            },
         },
     },
 });
@@ -215,15 +352,15 @@ createInertiaApp({
         }
     },
     progress: {
-        delay: 60,
-        color: '#0d9488',
-        includeCSS: true,
-        showSpinner: true,
+        delay: 0,
+        color: '#0b6e5c',
+        includeCSS: false,
+        showSpinner: false,
     },
     withApp(app) {
         app.use(PrimeVue, {
             theme: {
-                preset: MediCare,
+                preset: ClinicConnectPreset,
                 options: {
                     darkModeSelector: '.app-dark',
                 },
@@ -238,3 +375,4 @@ createInertiaApp({
 
 // This will set light / dark mode on page load...
 initializeTheme();
+installTooltipAutoDismiss();

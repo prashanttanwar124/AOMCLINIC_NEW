@@ -243,12 +243,17 @@ function handlePhoneNativeInput(event: Event): void {
     display: flex;
     align-items: stretch;
     width: 100%;
-    border-radius: var(--p-form-field-border-radius, 6px);
-    transition: box-shadow 0.15s ease;
+    min-height: 2.6rem;
+    border-radius: 12px;
+    background: var(--mc-input-bg, #ffffff);
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.04);
+    transition:
+        box-shadow 0.16s ease,
+        border-color 0.16s ease;
 }
 
 .phone-number-input:focus-within {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 16%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 15%, transparent);
 }
 
 .phone-number-input__country {
@@ -257,13 +262,15 @@ function handlePhoneNativeInput(event: Event): void {
 }
 
 .phone-number-input :deep(.phone-number-input__country.p-select) {
-    border-start-start-radius: var(--p-form-field-border-radius, 6px);
-    border-end-start-radius: var(--p-form-field-border-radius, 6px);
+    min-height: 2.6rem;
+    border-start-start-radius: 12px;
+    border-end-start-radius: 12px;
     border-start-end-radius: 0;
     border-end-end-radius: 0;
-    border-right: 1px solid var(--p-surface-200, var(--surface-border));
-    background: var(--surface-50, var(--surface-card));
-    box-shadow: none;
+    border-color: var(--mc-input-border, rgba(15, 23, 26, 0.17));
+    border-right: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    box-shadow: none !important;
 }
 
 .phone-number-input__country :deep(.p-select-label) {
@@ -282,31 +289,36 @@ function handlePhoneNativeInput(event: Event): void {
 }
 
 .phone-number-input :deep(.phone-number-input__field.p-inputtext) {
+    min-height: 2.6rem;
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--p-form-field-border-radius, 6px);
-    border-end-end-radius: var(--p-form-field-border-radius, 6px);
+    border-start-end-radius: 12px;
+    border-end-end-radius: 12px;
+    border-color: var(--mc-input-border, rgba(15, 23, 26, 0.17));
     border-left: 0;
-    box-shadow: none;
+    background: var(--mc-input-bg, #ffffff);
+    box-shadow: none !important;
 }
 
 .phone-number-input:not(.is-disabled):hover :deep(.phone-number-input__country.p-select),
 .phone-number-input:not(.is-disabled):hover :deep(.phone-number-input__field.p-inputtext) {
-    border-color: var(--p-form-field-hover-border-color, #94a3b8);
+    border-color: var(--mc-input-border-hover, rgba(15, 23, 26, 0.3));
 }
 
 .phone-number-input:focus-within :deep(.phone-number-input__country.p-select),
 .phone-number-input:focus-within :deep(.phone-number-input__field.p-inputtext) {
-    border-color: var(--p-form-field-focus-border-color, var(--primary-color));
+    border-color: var(--mc-brand);
+    box-shadow: none !important;
+    outline: none;
 }
 
 .phone-number-input:focus-within :deep(.phone-number-input__country.p-select) {
-    border-right-color: var(--p-surface-200, var(--surface-border));
+    border-right-color: var(--mc-line);
 }
 
 .phone-number-input.is-invalid :deep(.phone-number-input__country.p-select),
 .phone-number-input.is-invalid :deep(.phone-number-input__field.p-inputtext) {
-    border-color: var(--p-form-field-invalid-border-color, #ef4444);
+    border-color: var(--p-form-field-invalid-border-color, #dc2626);
 }
 
 .phone-country-value {

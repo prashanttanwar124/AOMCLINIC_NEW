@@ -1002,7 +1002,7 @@ function handleClose(): void {
 <style scoped>
 .earnings-print-page {
     min-height: 100vh;
-    background-color: #f1f5f9;
+    background: transparent;
     font-family:
         'Plus Jakarta Sans',
         system-ui,
@@ -1010,17 +1010,20 @@ function handleClose(): void {
         BlinkMacSystemFont,
         'Segoe UI',
         sans-serif;
-    color: #0f172a;
+    color: #11181c;
 }
 
 /* Sticky Screen-Only Control Bar */
 .print-control-bar {
-    background: #ffffff;
-    border-bottom: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid rgba(15, 23, 26, 0.1);
     position: sticky;
     top: 0;
     z-index: 30;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .print-control-bar__inner {
@@ -1051,7 +1054,7 @@ function handleClose(): void {
 }
 
 .print-control-bar__title i {
-    color: #0d9488;
+    color: #0b6e5c;
 }
 
 .print-filter-controls {
@@ -1105,7 +1108,7 @@ function handleClose(): void {
 }
 
 .print-control-bar__hint i {
-    color: #0d9488;
+    color: #0b6e5c;
 }
 
 /* Report Sheet */
@@ -1117,10 +1120,12 @@ function handleClose(): void {
 
 .report-sheet {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 2rem 2.25rem;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    border: 1px solid rgba(15, 23, 26, 0.08);
+    border-radius: 20px;
+    padding: 2.2rem 2.4rem;
+    box-shadow:
+        0 2px 12px -4px rgba(15, 23, 26, 0.04),
+        0 16px 40px -20px rgba(15, 23, 26, 0.12);
     display: flex;
     flex-direction: column;
     gap: 1.35rem;
@@ -1133,7 +1138,7 @@ function handleClose(): void {
     align-items: flex-start;
     gap: 1.5rem;
     padding-bottom: 1.15rem;
-    border-bottom: 2px solid #0d9488;
+    border-bottom: 2px solid #0b6e5c;
 }
 
 .report-header__left {
@@ -1168,7 +1173,7 @@ function handleClose(): void {
     border-radius: 8px;
     background: #f0fdfa;
     border: 1px solid #99f6e4;
-    color: #0d9488;
+    color: #0b6e5c;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1187,7 +1192,7 @@ function handleClose(): void {
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.14em;
-    color: #0d9488;
+    color: #0b6e5c;
 }
 
 .doctor-details {
@@ -1226,7 +1231,7 @@ function handleClose(): void {
     border-radius: 6px;
     background: #f0fdfa;
     border: 1px solid #99f6e4;
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.07em;
@@ -1325,7 +1330,7 @@ function handleClose(): void {
 }
 
 .kpi-card--earned .kpi-card__label {
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .kpi-card--due .kpi-card__label {
@@ -1347,7 +1352,7 @@ function handleClose(): void {
 }
 
 .kpi-card--earned .kpi-card__value {
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .kpi-card--due .kpi-card__value {
@@ -1444,7 +1449,7 @@ function handleClose(): void {
 .ledger-count {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #0f766e;
+    color: #0b6e5c;
     background: #f0fdfa;
     border: 1px solid #ccfbf1;
     border-radius: 9999px;
@@ -1512,8 +1517,8 @@ function handleClose(): void {
     font-weight: 800;
     font-size: 0.84rem;
     background: #f0fdfa !important;
-    border-top: 2px solid #0d9488;
-    border-bottom: 2px solid #0d9488;
+    border-top: 2px solid #0b6e5c;
+    border-bottom: 2px solid #0b6e5c;
     color: #0f172a;
 }
 
@@ -1539,7 +1544,7 @@ function handleClose(): void {
 }
 
 .text-earned {
-    color: #0f766e !important;
+    color: #0b6e5c !important;
     font-weight: 700;
 }
 
@@ -1602,7 +1607,7 @@ function handleClose(): void {
 
 .group-pill--pickup {
     background: #ccfbf1;
-    color: #115e59;
+    color: #08594a;
 }
 
 .group-pill--courier {
@@ -1724,7 +1729,7 @@ function handleClose(): void {
     }
 
     .report-header__left,
-    .report-header__right {
+.report-header__right {
         max-width: 100%;
         width: 100%;
         align-items: flex-start;
@@ -1762,7 +1767,7 @@ function handleClose(): void {
     }
 
     .earnings-print-page,
-    .report-outer {
+.report-outer {
         background: #ffffff !important;
         margin: 0 !important;
         padding: 0 !important;
@@ -1771,6 +1776,10 @@ function handleClose(): void {
     }
 
     .report-sheet {
+        background: #ffffff !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: none !important;
         border-radius: 0 !important;
         box-shadow: none !important;

@@ -304,60 +304,57 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 .quick-visit-reasons {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 10px;
 }
 
 .quick-visit-reasons__bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
 .quick-visit-reasons__hint {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.78rem;
+    gap: 6px;
+    font-size: 11.5px;
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--text-color-secondary, #435751);
+    color: var(--mc-ink-3);
 }
 
-.quick-visit-reasons__hint i {
-    font-size: 0.75rem;
-    color: var(--p-primary-600, #0f766e);
+.quick-visit-reasons__hint svg {
+    color: var(--mc-brand);
+    flex-shrink: 0;
 }
 
 .quick-visit-reasons__meta {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 10px;
 }
 
 .quick-visit-reasons__count {
-    font-size: 0.76rem;
-    font-weight: 700;
-    padding: 0.16rem 0.55rem;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 9px;
     border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 12%,
-        transparent
-    );
-    color: var(--p-primary-700, #0f766e);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-brand);
 }
 
 .quick-visit-reasons__clear {
     border: none;
     background: transparent;
-    padding: 0.12rem 0.2rem;
+    padding: 2px;
     font-family: inherit;
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--text-color-secondary, #64748b);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mc-ink-3);
     cursor: pointer;
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -365,7 +362,7 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 }
 
 .quick-visit-reasons__clear:hover:not(:disabled) {
-    color: #dc2626;
+    color: var(--mc-danger-ink);
 }
 
 .quick-visit-reasons__clear:disabled {
@@ -376,27 +373,26 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 .quick-visit-reasons__grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.55rem;
+    gap: 8px;
 }
 
 .quick-reason-card {
     display: flex;
     align-items: flex-start;
-    gap: 0.65rem;
+    gap: 10px;
     width: 100%;
-    padding: 0.68rem 0.78rem;
-    border-radius: 12px;
-    border: 1.5px solid var(--surface-border, #d4e6de);
-    background: var(--surface-card, #ffffff);
-    color: var(--text-color, #13221e);
+    padding: 12px 14px;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
+    color: var(--mc-ink);
     font-family: inherit;
     text-align: left;
     cursor: pointer;
     transition:
         border-color 0.15s ease,
         background-color 0.15s ease,
-        box-shadow 0.15s ease,
-        transform 0.12s ease;
+        color 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -406,16 +402,8 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 }
 
 .quick-reason-card:hover:not(:disabled):not(.is-active) {
-    border-color: var(--p-primary-400, #14b8a6);
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 5%,
-        var(--surface-card, #ffffff)
-    );
-}
-
-.quick-reason-card:active:not(:disabled) {
-    transform: scale(0.99);
+    border-color: var(--mc-brand-border);
+    background: var(--mc-subtle);
 }
 
 .quick-reason-card:disabled {
@@ -424,157 +412,100 @@ const handleTextareaUpdate = (value: string | undefined): void => {
 }
 
 .quick-reason-card.is-active {
-    border-color: var(--p-primary-500, #0f766e);
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 11%,
-        var(--surface-card, #ffffff)
-    );
-    box-shadow: 0 4px 12px -8px
-        color-mix(in srgb, var(--p-primary-600, #0f766e) 65%, transparent);
+    border-color: var(--mc-brand);
+    background: var(--mc-brand-soft);
 }
 
-.quick-reason-card__badge {
+.quick-reason-card__check {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.55rem;
-    height: 1.55rem;
-    border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 12%,
-        var(--surface-ground, #f2f8f5)
-    );
-    color: var(--p-primary-700, #0f766e);
-    font-size: 0.78rem;
-    font-weight: 800;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    border: 1.5px solid var(--mc-line-strong);
+    background: var(--mc-surface);
+    color: #ffffff;
     flex-shrink: 0;
-    margin-top: 0.06rem;
+    margin-top: 2px;
     transition:
         background-color 0.15s ease,
-        color 0.15s ease;
+        border-color 0.15s ease;
 }
 
-.quick-reason-card--other .quick-reason-card__badge {
+.quick-reason-card--other .quick-reason-card__check {
     margin-top: 0;
 }
 
-.quick-reason-card.is-active .quick-reason-card__badge {
-    background: var(--p-primary-500, #0f766e);
-    color: #ffffff;
-}
-
-.quick-reason-card__badge i {
-    font-size: 0.72rem;
-    font-weight: 900;
+.quick-reason-card.is-active .quick-reason-card__check {
+    background: var(--mc-brand);
+    border-color: var(--mc-brand);
 }
 
 .quick-reason-card__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.16rem;
+    gap: 2px;
     min-width: 0;
 }
 
 .quick-reason-card__title {
-    font-size: 0.88rem;
-    font-weight: 700;
-    line-height: 1.25;
-    color: var(--text-color, #13221e);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--mc-ink);
 }
 
 .quick-reason-card.is-active .quick-reason-card__title {
-    color: var(--p-primary-700, #0f766e);
+    color: var(--mc-brand);
 }
 
 .quick-reason-card__sub {
-    font-size: 0.78rem;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     line-height: 1.35;
-    color: var(--text-color-secondary, #475569);
+    color: var(--mc-ink-2);
 }
 
-/* Patient portal variant: crisp contrast matching the unified patient Care Space scale */
-.quick-visit-reasons--patient .quick-visit-reasons__hint {
-    font-size: 0.78rem;
-    color: #3f5750;
-}
-
-.quick-visit-reasons--patient .quick-reason-card {
-    border-color: #d4e6de;
-    background: #f8fbf9;
-    padding: 0.68rem 0.78rem;
-}
-
-.quick-visit-reasons--patient .quick-reason-card:hover:not(:disabled):not(.is-active) {
-    border-color: #0f766e;
-    background: #eff7f4;
-}
-
-.quick-visit-reasons--patient .quick-reason-card.is-active {
-    border-color: #0f766e;
-    background: #e5f5f0;
-}
-
-.quick-visit-reasons--patient .quick-reason-card__badge {
-    background: #e2f1ea;
-    color: #0f766e;
-}
-
-.quick-visit-reasons--patient .quick-reason-card.is-active .quick-reason-card__badge {
-    background: #0f766e;
-    color: #ffffff;
-}
-
-.quick-visit-reasons--patient .quick-reason-card__title {
-    font-size: 0.88rem;
-    color: #13221e;
-}
-
-.quick-visit-reasons--patient .quick-reason-card.is-active .quick-reason-card__title {
-    color: #0f766e;
-}
-
-.quick-visit-reasons--patient .quick-reason-card__sub {
-    font-size: 0.78rem;
-    color: #435751;
-}
-
-/* Compact variant (for edit modal) */
 .quick-visit-reasons--compact .quick-reason-card {
-    padding: 0.55rem 0.68rem;
-    border-radius: 10px;
+    padding: 9px 11px;
 }
 
 .quick-visit-reasons--compact .quick-reason-card__title {
-    font-size: 0.84rem;
+    font-size: 12.5px;
 }
 
 .quick-visit-reasons--compact .quick-reason-card__sub {
-    font-size: 0.76rem;
+    font-size: 11.5px;
 }
 
 @media (max-width: 640px) {
     .quick-visit-reasons__grid {
         grid-template-columns: minmax(0, 1fr);
-        gap: 0.45rem;
+        gap: 7px;
     }
 
     .quick-reason-card {
-        padding: 0.62rem 0.72rem;
+        padding: 10px 11px;
     }
+}
 
-    .quick-visit-reasons--patient .quick-reason-card {
-        padding: 0.64rem 0.74rem;
-    }
+.quick-reason-card__badge {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 8px;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
 
-    .quick-visit-reasons--patient .quick-reason-card__title {
-        font-size: 0.86rem;
-    }
-
-    .quick-visit-reasons--patient .quick-reason-card__sub {
-        font-size: 0.75rem;
-    }
+.quick-reason-card.is-selected .quick-reason-card__badge {
+    background: var(--mc-brand);
+    color: #ffffff;
 }
 </style>

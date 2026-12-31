@@ -770,13 +770,15 @@ function confirmDelete(): void {
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
-    padding: 1.15rem 1.25rem;
-    border-left: 4px solid var(--p-primary-500);
+    padding: 1.25rem 1.35rem;
+    border-radius: var(--mc-radius-card, 20px);
+    border: 1px solid var(--mc-brand-border);
     background: linear-gradient(
         135deg,
-        color-mix(in srgb, var(--p-primary-500) 7%, var(--surface-card)) 0%,
-        var(--surface-card) 60%
+        var(--mc-brand-soft) 0%,
+        var(--mc-glass-bg) 58%
     );
+    box-shadow: var(--mc-glass-shadow);
     cursor: pointer;
     transition:
         border-color 0.16s ease,
@@ -784,11 +786,11 @@ function confirmDelete(): void {
 }
 
 .mb-spotlight--courier {
-    border-left-color: var(--p-sky-500);
+    border-color: color-mix(in srgb, var(--mc-badge-sky-ink, #0284c7) 28%, var(--mc-line));
     background: linear-gradient(
         135deg,
-        color-mix(in srgb, var(--p-sky-500) 7%, var(--surface-card)) 0%,
-        var(--surface-card) 60%
+        var(--mc-badge-sky-bg, #e8f4fd) 0%,
+        var(--mc-glass-bg) 58%
     );
 }
 
@@ -880,14 +882,13 @@ function confirmDelete(): void {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 3.8rem;
-    height: 3.8rem;
+    width: 3.9rem;
+    height: 3.9rem;
     flex-shrink: 0;
-    border-radius: 12px;
-    background: var(--p-primary-500);
-    color: #ffffff;
-    box-shadow: 0 6px 14px -8px
-        color-mix(in srgb, var(--p-primary-500) 70%, transparent);
+    border-radius: 14px;
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    box-shadow: 0 8px 20px -10px rgba(15, 23, 26, 0.45);
 }
 
 .mb-spotlight__token--courier {
@@ -1054,34 +1055,6 @@ function confirmDelete(): void {
     pointer-events: none;
 }
 
-.mb-search__input {
-    width: 100% !important;
-    padding-left: 2.1rem !important;
-    padding-right: 1.9rem !important;
-    border-radius: 8px !important;
-    font-size: 0.84rem !important;
-}
-
-.mb-search__clear {
-    position: absolute;
-    right: 0.45rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.35rem;
-    height: 1.35rem;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-color-secondary);
-    cursor: pointer;
-}
-
-.mb-search__clear:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
-}
-
 /* Queue Rows (mirroring Booking.vue .queue-row) */
 .mb-list {
     display: flex;
@@ -1243,42 +1216,6 @@ function confirmDelete(): void {
 }
 
 /* Empty States */
-.mb-empty-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.55rem;
-    padding: 3rem 1.5rem;
-    text-align: center;
-}
-
-.mb-empty-card h3 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-.mb-empty-card p {
-    margin: 0 0 0.35rem;
-    max-width: 28rem;
-    font-size: 0.86rem;
-    color: var(--text-color-secondary);
-    line-height: 1.5;
-}
-
-.mb-empty__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 3.1rem;
-    height: 3.1rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
-    color: var(--p-primary-600);
-    font-size: 1.35rem;
-}
 
 .mb-empty-inline {
     display: flex;
@@ -1363,8 +1300,7 @@ function confirmDelete(): void {
     font-size: 0.7rem;
 }
 
-:global(.app-dark) .mb-due-chip,
-:global(.dark) .mb-due-chip {
+:global(html.app-dark .mb-due-chip) {
     color: var(--p-amber-300);
 }
 

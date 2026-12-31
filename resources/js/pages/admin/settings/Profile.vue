@@ -499,8 +499,13 @@ const submit = async (): Promise<void> => {
 .account-card {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    padding: 1.35rem;
+    gap: 0.25rem;
+    padding: 1.5rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .account-card__header {
@@ -519,21 +524,22 @@ const submit = async (): Promise<void> => {
 }
 
 .account-card__icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 10px;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
 .account-card__icon.is-teal {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
+}
+
+:global(html.app-dark .account-card__icon.is-teal) {
+    background: color-mix(in srgb, #1ec4a5 16%, var(--mc-surface));
+    color: #5eead4;
 }
 
 .account-card__title {
@@ -678,17 +684,12 @@ const submit = async (): Promise<void> => {
 }
 
 .identity-avatar {
-    width: 3.2rem;
-    height: 3.2rem;
-    border-radius: 12px;
-    background: linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--primary-color) 18%, var(--surface-card)),
-        color-mix(in srgb, var(--primary-color) 8%, var(--surface-ground))
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
-    color: var(--primary-color);
+    width: 3.3rem;
+    height: 3.3rem;
+    border-radius: 14px;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-brand);
     display: grid;
     place-items: center;
     font-size: 1.05rem;
@@ -772,11 +773,11 @@ const submit = async (): Promise<void> => {
 }
 
 .identity-meta-icon {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    background: var(--surface-ground);
-    color: var(--text-secondary-color);
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 10px;
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
     display: grid;
     place-items: center;
     flex-shrink: 0;
@@ -809,11 +810,11 @@ const submit = async (): Promise<void> => {
     justify-content: space-between;
     gap: 0.5rem;
     margin-top: 1rem;
-    padding: 0.72rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color);
+    padding: 0.72rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
     font-size: 0.8rem;
     font-weight: 700;
     text-decoration: none;

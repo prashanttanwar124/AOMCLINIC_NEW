@@ -1628,7 +1628,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* =========================================================================
-   WAITING-ROOM TV KIOSK SHELL (AOM CLINIC DESIGN FLOW)
+   WAITING-ROOM TV KIOSK SHELL (CLINIC DESIGN FLOW)
    ========================================================================= */
 .tv-shell {
     height: 100vh;
@@ -1637,8 +1637,8 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #f2f7f6;
-    color: #0f1f1d;
+    background: transparent;
+    color: #11181c;
     font-family:
         'Plus Jakarta Sans',
         system-ui,
@@ -1712,13 +1712,21 @@ onBeforeUnmount(() => {
 .tv-topbar {
     height: 4.55rem;
     padding: 0 1.5rem;
-    background: #ffffff;
-    border-bottom: 1px solid #dfece9;
+    background-color: var(--mc-surface, #ffffff);
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    box-shadow: 0 4px 24px -10px rgba(15, 23, 26, 0.08);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1.15rem;
     flex-shrink: 0;
+}
+
+:global(html.app-dark .tv-topbar) {
+    background-color: var(--mc-surface, #11191c);
 }
 
 .tv-brand {
@@ -1733,9 +1741,9 @@ onBeforeUnmount(() => {
     width: 3rem;
     object-fit: contain;
     border-radius: 12px;
-    background: #f0f9f8;
+    background: #e9f7f2;
     padding: 0.2rem;
-    border: 1px solid #d5ebe7;
+    border: 1px solid #bfe8db;
     flex-shrink: 0;
 }
 
@@ -1748,12 +1756,6 @@ onBeforeUnmount(() => {
 .tv-brand__mark {
     width: 3rem;
     height: 3rem;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #0d9488, #0f766e);
-    color: #ffffff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     flex-shrink: 0;
 }
 
@@ -1851,7 +1853,7 @@ onBeforeUnmount(() => {
 
 .tv-session-btn.is-active {
     background: #ffffff;
-    color: #0d9488;
+    color: #0b6e5c;
     box-shadow: 0 2px 6px rgba(15, 31, 29, 0.08);
 }
 
@@ -1911,8 +1913,8 @@ onBeforeUnmount(() => {
     gap: 0.22rem;
     padding: 0.24rem;
     border-radius: 12px;
-    background: #f2f7f6;
-    border: 1px solid #dfece9;
+    background: #f5f7f6;
+    border: 1px solid rgba(15, 23, 26, 0.08);
     transition: opacity 0.35s ease;
 }
 
@@ -1945,14 +1947,14 @@ onBeforeUnmount(() => {
 
 .tv-ctrl-btn:hover:not(:disabled) {
     background: #ffffff;
-    color: #0d9488;
+    color: #0b6e5c;
     box-shadow: 0 1px 3px rgba(15, 31, 29, 0.08);
 }
 
 .tv-ctrl-btn--audio {
     padding: 0 0.72rem;
     background: #ffffff;
-    color: #0d9488;
+    color: #0b6e5c;
     box-shadow: 0 1px 2px rgba(15, 31, 29, 0.06);
 }
 
@@ -1962,7 +1964,7 @@ onBeforeUnmount(() => {
 }
 
 .tv-ctrl-btn--audio.is-speaking {
-    background: #0d9488;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -1992,7 +1994,7 @@ onBeforeUnmount(() => {
     overflow: hidden;
     border-radius: 24px;
     padding: 1.55rem 1.85rem;
-    background: linear-gradient(135deg, #0b5d56 0%, #0d9488 56%, #14b8a6 100%);
+    background: #0e2420;
     color: #ffffff;
     display: flex;
     flex-direction: column;
@@ -2012,8 +2014,7 @@ onBeforeUnmount(() => {
 
 .tv-hero-card__glow {
     position: absolute;
-    top: -20%;
-    right: -10%;
+    inset: -20% -10% auto auto;
     width: 34rem;
     height: 34rem;
     border-radius: 999px;
@@ -2040,8 +2041,8 @@ onBeforeUnmount(() => {
     gap: 0.55rem;
     padding: 0.45rem 1rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.24);
     font-size: 0.85rem;
     font-weight: 800;
     letter-spacing: 0.09em;
@@ -2105,8 +2106,8 @@ onBeforeUnmount(() => {
     gap: 0.6rem;
     padding: 0.68rem 1.25rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.22);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.26);
     font-size: clamp(0.92rem, 1.2vw, 1.2rem);
     font-weight: 700;
     color: #ffffff;
@@ -2215,11 +2216,12 @@ onBeforeUnmount(() => {
 }
 
 .tv-panel {
-    background: #ffffff;
-    border: 1px solid #dfece9;
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.8));
     border-radius: 22px;
     padding: 1.2rem 1.3rem;
-    box-shadow: 0 8px 24px rgba(15, 31, 29, 0.045);
+    box-shadow: var(--mc-glass-shadow, 0 8px 32px -12px rgba(15, 23, 26, 0.08));
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
@@ -2232,8 +2234,8 @@ onBeforeUnmount(() => {
 }
 
 .tv-panel--hold {
-    background: #fffbeb;
-    border-color: #fde68a;
+    background: rgba(255, 251, 235, 0.78);
+    border-color: rgba(253, 230, 138, 0.85);
     flex-shrink: 0;
 }
 
@@ -2270,7 +2272,7 @@ onBeforeUnmount(() => {
     padding: 0.22rem 0.65rem;
     border-radius: 999px;
     background: #eef6f5;
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.78rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -2318,7 +2320,7 @@ onBeforeUnmount(() => {
     width: 2.85rem;
     height: 2.85rem;
     border-radius: 12px;
-    background: #0d9488;
+    background: #0b6e5c;
     color: #ffffff;
     font-size: 1.25rem;
     font-weight: 800;
@@ -2338,7 +2340,7 @@ onBeforeUnmount(() => {
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.09em;
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .tv-next-spotlight__token {
@@ -2360,7 +2362,7 @@ onBeforeUnmount(() => {
 .tv-next-spotlight__badge {
     padding: 0.24rem 0.68rem;
     border-radius: 999px;
-    background: #0d9488;
+    background: #0b6e5c;
     color: #ffffff;
     font-size: 0.75rem;
     font-weight: 700;
@@ -2369,7 +2371,7 @@ onBeforeUnmount(() => {
 .tv-next-spotlight__eta {
     font-size: 0.85rem;
     font-weight: 700;
-    color: #0f766e;
+    color: #0b6e5c;
     font-variant-numeric: tabular-nums;
 }
 
@@ -2395,7 +2397,7 @@ onBeforeUnmount(() => {
     height: 2rem;
     border-radius: 9px;
     background: #e2f2ef;
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.88rem;
     font-weight: 800;
     display: inline-flex;
@@ -2429,8 +2431,8 @@ onBeforeUnmount(() => {
     margin-top: auto;
     text-align: center;
     padding: 0.5rem 0.8rem;
-    border-radius: 10px;
-    background: #f2f7f6;
+    border-radius: 12px;
+    background: #f5f7f6;
     color: #46605c;
     font-size: 0.84rem;
     font-weight: 700;
@@ -2477,7 +2479,7 @@ onBeforeUnmount(() => {
 .tv-status-chip.is-teal {
     background: #eef6f5;
     border: 1px solid #d2e9e4;
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.95rem;
 }
 
@@ -2493,8 +2495,10 @@ onBeforeUnmount(() => {
 .tv-qr-tower {
     padding: 1.35rem 1.4rem;
     border-radius: 24px;
-    background: linear-gradient(180deg, #ffffff 0%, #f1faf7 100%);
-    border: 1px solid #cbe6df;
+    background-color: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.68));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.8));
+    box-shadow: var(--mc-glass-shadow, 0 8px 32px -12px rgba(15, 23, 26, 0.08));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2508,11 +2512,9 @@ onBeforeUnmount(() => {
 .tv-qr-tower::before {
     content: '';
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
+    inset: 0 0 auto 0;
     height: 4px;
-    background: linear-gradient(90deg, #0b5d56 0%, #0d9488 55%, #14b8a6 100%);
+    background: #0e2420;
 }
 
 .tv-qr-tower__head {
@@ -2533,7 +2535,7 @@ onBeforeUnmount(() => {
     border-radius: 999px;
     background: #e4f6f0;
     border: 1px solid #bfe6da;
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -2580,14 +2582,14 @@ onBeforeUnmount(() => {
 
 .tv-qr-hero-frame:hover {
     transform: translateY(-2px);
-    border-color: #0d9488;
+    border-color: #0b6e5c;
     box-shadow: 0 16px 34px rgba(15, 118, 110, 0.16);
 }
 
 .tv-qr-hero-box {
-    width: 15rem;
-    height: 15rem;
-    max-width: 100%;
+    width: min(100%, clamp(11rem, min(16.5vw, 30vh), 18rem));
+    aspect-ratio: 1 / 1;
+    height: auto;
     flex-shrink: 0;
     border-radius: 12px;
     overflow: hidden;
@@ -2611,7 +2613,7 @@ onBeforeUnmount(() => {
     gap: 0.55rem;
     padding: 0.55rem 0.8rem;
     border-radius: 14px;
-    background: linear-gradient(135deg, #0b5d56 0%, #0f766e 100%);
+    background: linear-gradient(135deg, #0b5d56 0%, #0b6e5c 100%);
     color: #ffffff;
     flex-shrink: 0;
     transition:
@@ -2690,7 +2692,7 @@ onBeforeUnmount(() => {
     width: 1.45rem;
     height: 1.45rem;
     border-radius: 999px;
-    background: #0d9488;
+    background: #0b6e5c;
     color: #ffffff;
     font-size: 0.74rem;
     font-weight: 800;
@@ -2703,12 +2705,10 @@ onBeforeUnmount(() => {
 /* Enlarged QR Modal */
 .tv-qr-overlay {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    inset: 0;
     z-index: 60;
-    background: rgba(15, 31, 29, 0.72);
+    background: rgba(15, 31, 29, 0.62);
+    backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2720,14 +2720,21 @@ onBeforeUnmount(() => {
     width: min(100%, 28rem);
     padding: 2rem 1.85rem;
     border-radius: 24px;
-    background: #ffffff;
-    border: 1px solid #d5ebe5;
-    box-shadow: 0 28px 60px rgba(15, 31, 29, 0.28);
+    background-color: var(--mc-popup-bg, #ffffff);
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 1px solid var(--mc-popup-border, rgba(15, 23, 26, 0.12));
+    box-shadow: 0 28px 60px rgba(15, 31, 29, 0.24);
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     gap: 0.65rem;
+}
+
+:global(html.app-dark .tv-qr-modal) {
+    background-color: var(--mc-popup-bg, #10191e);
 }
 
 .tv-qr-modal__close {
@@ -2810,8 +2817,8 @@ onBeforeUnmount(() => {
 .tv-footer {
     height: 3.25rem;
     padding: 0 1.75rem;
-    background: #ffffff;
-    border-top: 1px solid #dfece9;
+    background: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.74));
+    border-top: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.8));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2862,7 +2869,7 @@ onBeforeUnmount(() => {
     color: #5c7470;
 }
 
-/* Autoplay Unlock Prompt & TV Remote D-Pad Focus */
+/* Autoplay Unlock Prompt */
 .tv-audio-unlock {
     position: fixed;
     left: 50%;
@@ -2871,195 +2878,34 @@ onBeforeUnmount(() => {
     z-index: 40;
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.78rem 1.45rem;
+    gap: 0.55rem;
+    padding: 0.65rem 1.25rem;
     border-radius: 999px;
-    border: 2px solid #2dd4bf;
+    border: 1px solid #0b6e5c;
     background: #0f1f1d;
     color: #ffffff;
-    font-size: 0.92rem;
+    font-size: 0.86rem;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 14px 34px rgba(15, 31, 29, 0.36);
+    box-shadow: 0 12px 30px rgba(15, 31, 29, 0.28);
     transition: transform 0.16s ease;
 }
 
-.tv-audio-unlock:hover,
-.tv-audio-unlock:focus-visible {
+.tv-audio-unlock:hover {
     transform: translateX(-50%) translateY(-2px);
-    outline: 3px solid #2dd4bf;
-    outline-offset: 3px;
-}
-
-.tv-session-btn:focus-visible,
-.tv-ctrl-btn:focus-visible,
-.tv-qr-hero-frame:focus-visible,
-.tv-qr-modal__close:focus-visible {
-    outline: 3px solid #0d9488;
-    outline-offset: 2px;
 }
 
 /* =========================================================================
-   UNIVERSAL SMART TV BREAKPOINTS (1280x720 HD TV, 960x540 SCALED ANDROID TV)
+   RESPONSIVE FALLBACK (TABLETS / SMALLER SCREENS)
    ========================================================================= */
-@media (max-height: 760px) and (min-width: 821px) {
-    .tv-topbar {
-        height: 3.65rem;
-        padding: 0 1.1rem;
-        gap: 0.75rem;
-    }
-
-    .tv-brand__logo,
-    .tv-brand__mark {
-        width: 2.35rem;
-        height: 2.35rem;
-    }
-
-    .tv-brand__name {
-        font-size: 1.08rem;
-    }
-
-    .tv-brand__sub {
-        font-size: 0.74rem;
-    }
-
-    .tv-clock-block__time {
-        font-size: 1.18rem;
-    }
-
-    .tv-stage {
-        padding: 0.78rem 1.1rem;
-        gap: 0.85rem;
-    }
-
-    .tv-hero-card {
-        border-radius: 18px;
-        padding: 1.05rem 1.35rem;
-    }
-
-    .tv-hero-center {
-        gap: 0.45rem;
-        padding: 0.35rem 0;
-    }
-
-    .tv-hero-token {
-        font-size: clamp(4rem, 8.2vw, 7.2rem);
-    }
-
-    .tv-hero-callout-pill {
-        padding: 0.48rem 0.95rem;
-        font-size: 0.9rem;
-    }
-
-    .tv-hero-bottom {
-        gap: 0.48rem;
-    }
-
-    .tv-hero-metric {
-        padding: 0.56rem 0.82rem;
-        border-radius: 12px;
-    }
-
-    .tv-hero-metric strong {
-        font-size: 1.45rem;
-    }
-
-    .tv-panel {
-        border-radius: 18px;
-        padding: 0.85rem 1rem;
-        gap: 0.62rem;
-    }
-
-    .tv-panel__title {
-        font-size: 1.06rem;
-    }
-
-    .tv-next-spotlight {
-        padding: 0.72rem 0.92rem;
-    }
-
-    .tv-next-rank {
-        width: 2.25rem;
-        height: 2.25rem;
-        font-size: 1.02rem;
-    }
-
-    .tv-next-spotlight__token {
-        font-size: 1.55rem;
-    }
-
-    .tv-upcoming-grid {
-        gap: 0.48rem;
-    }
-
-    .tv-token-tile {
-        padding: 0.52rem 0.68rem;
-        border-radius: 11px;
-    }
-
-    .tv-token-tile__num {
-        font-size: 1.2rem;
-    }
-
-    .tv-qr-tower {
-        padding: 0.85rem 0.95rem;
-        gap: 0.55rem;
-    }
-
-    .tv-qr-tower__sub {
-        display: none;
-    }
-
-    .tv-qr-hero-frame {
-        padding: 0.6rem;
-        gap: 0.5rem;
-    }
-
-    .tv-qr-hero-box {
-        width: 10.25rem;
-        height: 10.25rem;
-    }
-
-    .tv-qr-pin-dock--tower {
-        padding: 0.45rem 0.65rem;
-        gap: 0.25rem;
-    }
-
-    .tv-qr-pin-dock__digit {
-        min-width: 1.85rem;
-        height: 2.05rem;
-        font-size: 1.25rem;
-    }
-
-    .tv-qr-tower__steps {
-        gap: 0.3rem;
-    }
-
-    .tv-qr-tower__steps li {
-        padding: 0.3rem 0.55rem;
-        font-size: 0.74rem;
-    }
-
-    .tv-footer {
-        height: 2.55rem;
-        padding: 0 1.1rem;
-    }
-
-    .tv-audio-unlock {
-        bottom: 3.15rem;
-        padding: 0.62rem 1.2rem;
-        font-size: 0.84rem;
-    }
-}
-
-@media (max-width: 1220px) and (min-width: 821px) {
+@media (max-width: 1220px) {
     .tv-session-hours,
-    .tv-ctrl-btn__label {
+.tv-ctrl-btn__label {
         display: none;
     }
 
     .tv-stage {
-        grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr);
     }
 
@@ -3073,7 +2919,7 @@ onBeforeUnmount(() => {
         grid-row: 1;
         flex-direction: row;
         justify-content: flex-start;
-        padding: 0.75rem 0.95rem;
+        padding: 1rem 1.2rem;
     }
 
     .tv-qr-tower__head {
@@ -3085,13 +2931,12 @@ onBeforeUnmount(() => {
         order: -1;
         width: auto;
         flex: 0 0 auto;
-        padding: 0.5rem;
-        gap: 0.42rem;
+        padding: 0.65rem;
+        gap: 0.55rem;
     }
 
     .tv-qr-hero-box {
-        width: 8.2rem;
-        height: 8.2rem;
+        width: 10.5rem;
     }
 
     .tv-qr-tower__steps {
@@ -3104,44 +2949,9 @@ onBeforeUnmount(() => {
     }
 }
 
-@media (max-height: 600px) and (min-width: 821px) {
-    .tv-topbar {
-        height: 3.15rem;
-    }
-
-    .tv-brand__sub,
-    .tv-clock-block__date,
-    .tv-progress-head,
-    .tv-progress-track {
-        display: none;
-    }
-
-    .tv-hero-token {
-        font-size: clamp(3.3rem, 7vw, 5.2rem);
-    }
-
-    .tv-qr-hero-box {
-        width: 6.8rem;
-        height: 6.8rem;
-    }
-
-    .tv-qr-pin-dock__digit {
-        min-width: 1.55rem;
-        height: 1.75rem;
-        font-size: 1.05rem;
-    }
-
-    .tv-footer {
-        height: 2.25rem;
-    }
-}
-
-/* Portrait Tablets & Mobile Phones Only (keeps 960x540 & 1280x720 Smart TVs in full kiosk mode) */
-@media (max-width: 820px),
-    (max-width: 960px) and (orientation: portrait) {
+@media (max-width: 960px) {
     .tv-shell {
         height: auto;
-        min-height: 100vh;
         min-height: 100dvh;
         overflow-y: auto;
     }
@@ -3152,11 +2962,6 @@ onBeforeUnmount(() => {
         flex-wrap: wrap;
     }
 
-    .tv-session-hours,
-    .tv-ctrl-btn__label {
-        display: none;
-    }
-
     .tv-stage {
         grid-template-columns: 1fr;
         grid-template-rows: auto;
@@ -3164,8 +2969,8 @@ onBeforeUnmount(() => {
     }
 
     .tv-hero-card,
-    .tv-qr-tower,
-    .tv-queue-col {
+.tv-qr-tower,
+.tv-queue-col {
         grid-column: auto;
         grid-row: auto;
     }
@@ -3186,7 +2991,6 @@ onBeforeUnmount(() => {
 
     .tv-qr-hero-box {
         width: 13.5rem;
-        height: 13.5rem;
     }
 
     .tv-qr-tower__steps {
@@ -3207,8 +3011,8 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
     .tv-live-pill__dot,
-    .tv-hero-card.is-calling,
-    .tv-hero-token {
+.tv-hero-card.is-calling,
+.tv-hero-token {
         animation: none;
     }
 }

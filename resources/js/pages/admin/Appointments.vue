@@ -1253,7 +1253,7 @@ function queueStatusSeverity(
                 </template>
                 <Column
                     header="Token / Ref"
-                    style="width: 9rem; min-width: 9rem"
+                    style="min-width: 5.5rem"
                 >
                     <template #body="{ data }">
                         <div class="token-cell">
@@ -1274,7 +1274,7 @@ function queueStatusSeverity(
                     field="appointmentDate"
                     header="Date & Session"
                     sortable
-                    style="width: 11.5rem; min-width: 11.5rem"
+                    style="min-width: 7.25rem"
                 >
                     <template #body="{ data }">
                         <div class="date-session-cell">
@@ -1311,7 +1311,7 @@ function queueStatusSeverity(
                     field="patientName"
                     header="Patient"
                     sortable
-                    style="min-width: 15.5rem"
+                    style="min-width: 9.5rem"
                 >
                     <template #body="{ data }">
                         <div class="admin-person-cell">
@@ -1370,7 +1370,7 @@ function queueStatusSeverity(
 
                 <Column
                     header="Clinical Notes"
-                    style="min-width: 13rem"
+                    style="min-width: 8.5rem"
                 >
                     <template #body="{ data }">
                         <div
@@ -1414,7 +1414,7 @@ function queueStatusSeverity(
                     field="appointmentType"
                     header="Type & Billing"
                     sortable
-                    style="width: 10.5rem; min-width: 10.5rem"
+                    style="min-width: 7rem"
                 >
                     <template #body="{ data }">
                         <div class="visit-fee-cell">
@@ -1457,7 +1457,7 @@ function queueStatusSeverity(
                     field="queueStatus"
                     header="Status"
                     sortable
-                    style="width: 9.5rem; min-width: 9.5rem"
+                    style="min-width: 6rem"
                 >
                     <template #body="{ data }">
                         <div class="status-pharmacy-cell">
@@ -1487,7 +1487,7 @@ function queueStatusSeverity(
                     header="Actions"
                     class="text-right"
                     header-class="text-right"
-                    style="width: 13.5rem; min-width: 13.5rem"
+                    style="min-width: 8rem"
                 >
                     <template #body="{ data }">
                         <div class="row-actions" @click.stop>
@@ -1717,9 +1717,47 @@ function queueStatusSeverity(
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .summary-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .summary-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .summary-card__icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+
+    .summary-card__value {
+        font-size: 1.2rem;
+    }
+
+    .summary-card__sub {
+        display: none;
+    }
+
+    .date-preset-segments,
+    .status-segments {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .date-preset-segments::-webkit-scrollbar,
+    .status-segments::-webkit-scrollbar {
+        display: none;
     }
 }
 
@@ -1727,11 +1765,12 @@ function queueStatusSeverity(
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    padding: 1.15rem 1.25rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow);
+    padding: 1.25rem 1.35rem;
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow);
     text-align: left;
     cursor: pointer;
     transition:
@@ -1742,44 +1781,44 @@ function queueStatusSeverity(
 }
 
 .summary-card:hover {
-    border-color: color-mix(in srgb, var(--primary-color) 50%, var(--surface-border));
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .summary-card.is-active {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-brand) 18%, transparent);
 }
 
 .summary-card__icon {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
 }
 
 .summary-card__icon--blue {
-    background: color-mix(in srgb, #3b82f6 14%, var(--surface-card));
-    color: #2563eb;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .summary-card__icon--amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .summary-card__icon--rose {
-    background: color-mix(in srgb, #f43f5e 14%, var(--surface-card));
-    color: #e11d48;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
 }
 
 .summary-card__icon--green {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .summary-card__content {
@@ -1816,9 +1855,9 @@ function queueStatusSeverity(
     align-items: center;
     justify-content: space-between;
     gap: 0.85rem;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-50) 65%, var(--surface-card));
+    padding: 0.95rem 1.3rem;
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
     flex-wrap: wrap;
 }
 
@@ -1864,9 +1903,9 @@ function queueStatusSeverity(
 }
 
 .segment-pill.is-selected {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: var(--primary-contrast-color);
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .segment-pill--warn.is-selected {
@@ -1880,8 +1919,8 @@ function queueStatusSeverity(
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .filter-bar__primary-row {
@@ -1898,41 +1937,6 @@ function queueStatusSeverity(
     min-width: 15rem;
     display: flex;
     align-items: center;
-}
-
-.filter-bar__search-icon {
-    position: absolute;
-    left: 0.85rem;
-    color: var(--text-secondary-color);
-    font-size: 0.88rem;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.filter-bar__search-input {
-    width: 100%;
-    padding-left: 2.35rem !important;
-    padding-right: 2.2rem !important;
-}
-
-.filter-bar__clear-input {
-    position: absolute;
-    right: 0.6rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary-color);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.filter-bar__clear-input:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
 }
 
 .filter-bar__date-range {
@@ -1996,9 +2000,25 @@ function queueStatusSeverity(
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .filter-bar__dropdowns {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .filter-bar__date-range {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .date-range-picker {
+        width: 100%;
+    }
+
+    .date-range-sep {
+        display: none;
     }
 }
 
@@ -2305,7 +2325,9 @@ function queueStatusSeverity(
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
+    max-width: 100%;
+    white-space: normal;
     padding: 0.6rem 0.85rem;
     background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-card));
     border-left: 4px solid var(--primary-color);
@@ -2387,17 +2409,6 @@ function queueStatusSeverity(
     color: #ffffff;
 }
 
-.delete-confirm-copy {
-    margin: 0;
-    font-size: 0.88rem;
-    line-height: 1.55;
-    color: var(--text-color-secondary);
-}
-
-.delete-confirm-copy strong {
-    color: var(--text-color);
-}
-
 .appointment-patient-name-row {
     display: flex;
     align-items: center;
@@ -2446,5 +2457,99 @@ function queueStatusSeverity(
     border-color: color-mix(in srgb, #f59e0b 38%, transparent) !important;
     color: #b45309 !important;
     font-weight: 700 !important;
+}
+@media (min-width: 1025px) and (max-width: 1360px) {
+    .all-appointments-workspace :deep(.p-datatable-thead > tr > th),
+    .all-appointments-workspace :deep(.p-datatable-tbody > tr > td) {
+        padding: 0.65rem 0.48rem !important;
+    }
+
+    .all-appointments-workspace :deep(.p-datatable-tbody > tr > td:first-child),
+    .all-appointments-workspace :deep(.p-datatable-thead > tr > th:first-child) {
+        padding-left: 0.9rem !important;
+    }
+
+    .all-appointments-workspace :deep(.p-datatable-tbody > tr > td:last-child),
+    .all-appointments-workspace :deep(.p-datatable-thead > tr > th:last-child) {
+        padding-right: 0.9rem !important;
+    }
+
+    .all-appointments-workspace :deep(.p-datatable-thead > tr > th) {
+        white-space: normal;
+        line-height: 1.25;
+    }
+}
+
+@media (max-width: 640px) {
+    .date-preset-segments,
+    .status-segments {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .date-preset-segments > *,
+    .status-segments > * {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .date-preset-segments::-webkit-scrollbar,
+    .status-segments::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+
+/* AOM Clinic preserved selectors */
+.delete-confirm-copy {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--mc-ink-2, var(--text-color-secondary));
+}
+
+.delete-confirm-copy strong {
+    color: var(--mc-ink, var(--text-color));
+}
+
+.filter-bar__search-icon {
+    position: absolute;
+    left: 0.85rem;
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    font-size: 0.88rem;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.filter-bar__search-input {
+    width: 100%;
+    padding-left: 2.35rem !important;
+    padding-right: 2.2rem !important;
+    border-radius: 12px !important;
+}
+
+.filter-bar__clear-input {
+    position: absolute;
+    right: 0.6rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+
+.filter-bar__clear-input:hover {
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
 }
 </style>

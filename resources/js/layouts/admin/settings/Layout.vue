@@ -46,7 +46,7 @@ const navItems: SettingsNavItem[] = [
             </Link>
         </nav>
 
-        <div class="account-settings-body">
+        <div class="account-settings-card">
             <slot />
         </div>
     </div>
@@ -56,17 +56,33 @@ const navItems: SettingsNavItem[] = [
 .account-settings-shell {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 1.25rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .account-settings-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.86));
+    background-image: var(
+        --mc-glass-sheen,
+        linear-gradient(
+            140deg,
+            rgba(255, 255, 255, 0.44) 0%,
+            rgba(255, 255, 255, 0.06) 52%,
+            rgba(255, 255, 255, 0.24) 100%
+        )
+    );
+    box-shadow: var(
+        --mc-glass-shadow,
+        0 10px 36px -12px rgba(15, 23, 26, 0.09),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96)
+    );
     align-self: flex-start;
     flex-wrap: wrap;
 }
@@ -74,38 +90,35 @@ const navItems: SettingsNavItem[] = [
 .account-settings-tab {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    height: 2.25rem;
-    padding: 0 0.95rem;
-    border-radius: 9px;
+    gap: 7px;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
     font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--text-secondary-color);
+    font-weight: 500;
+    color: var(--mc-ink-2, #4c5b61);
     text-decoration: none;
     border: 1px solid transparent;
     transition:
         background-color 0.16s ease,
         color 0.16s ease,
-        border-color 0.16s ease;
+        box-shadow 0.16s ease;
 }
 
 .account-settings-tab:hover {
-    color: var(--text-color);
-    background: var(--surface-ground);
+    color: var(--mc-ink, #11181c);
+    background: rgba(15, 23, 26, 0.04);
+}
+
+:global(html.app-dark .account-settings-tab:hover) {
+    background: rgba(237, 244, 242, 0.08);
 }
 
 .account-settings-tab.is-active {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 28%,
-        var(--surface-border)
-    );
-    color: var(--primary-color);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    font-weight: 600;
+    box-shadow: 0 6px 14px -8px rgba(15, 23, 26, 0.35);
 }
 
 .account-settings-tab__icon {
@@ -116,18 +129,48 @@ const navItems: SettingsNavItem[] = [
     flex-shrink: 0;
 }
 
-.account-settings-body {
+.account-settings-card {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    padding: 24px;
+    border-radius: var(--mc-radius-card, 20px);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.86));
+    background-image: var(
+        --mc-glass-sheen,
+        linear-gradient(
+            140deg,
+            rgba(255, 255, 255, 0.44) 0%,
+            rgba(255, 255, 255, 0.06) 52%,
+            rgba(255, 255, 255, 0.24) 100%
+        )
+    );
+    box-shadow: var(
+        --mc-glass-shadow,
+        0 10px 36px -12px rgba(15, 23, 26, 0.09),
+        0 2px 10px -4px rgba(15, 23, 26, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.38)
+    );
 }
 
 @media (max-width: 640px) {
     .account-settings-tabs {
         width: 100%;
+        justify-content: space-between;
     }
 
     .account-settings-tab {
         flex: 1 1 auto;
         justify-content: center;
+        padding: 0 10px;
+    }
+
+    .account-settings-card {
+        padding: 18px;
+        border-radius: 18px;
     }
 }
 </style>

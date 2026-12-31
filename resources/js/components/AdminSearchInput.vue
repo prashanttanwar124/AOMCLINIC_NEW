@@ -109,15 +109,14 @@ function handleKeydown(event: KeyboardEvent): void {
     gap: 0.5rem;
     width: 100%;
     min-width: 0;
-    height: 2.4rem;
-    padding: 0 0.55rem 0 0.78rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 58%,
-        var(--surface-card)
-    );
+    height: 2.45rem;
+    padding: 0 0.55rem 0 0.85rem;
+    border-radius: var(--mc-radius-pill, 999px);
+    border: 1px solid var(--mc-input-border, rgba(15, 23, 26, 0.16));
+    background: var(--mc-input-bg, rgba(255, 255, 255, 0.9));
+    box-shadow:
+        0 1px 2px rgba(15, 23, 26, 0.04),
+        inset 0 1px 2px rgba(15, 23, 26, 0.03);
     cursor: text;
     transition:
         border-color 0.16s ease,
@@ -126,26 +125,21 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 .admin-search-field--sm {
-    height: 2.1rem;
-    padding: 0 0.42rem 0 0.68rem;
+    height: 2.15rem;
+    padding: 0 0.44rem 0 0.72rem;
     gap: 0.42rem;
-    border-radius: 9px;
+    border-radius: var(--mc-radius-pill, 999px);
 }
 
 .admin-search-field:hover:not(.is-disabled):not(.is-focused) {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 42%,
-        var(--surface-border)
-    );
-    background: var(--surface-card);
+    border-color: var(--mc-input-border-hover, rgba(15, 23, 26, 0.28));
+    background: var(--mc-surface);
 }
 
 .admin-search-field.is-focused {
-    border-color: var(--primary-color);
-    background: var(--surface-card);
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, var(--primary-color) 14%, transparent);
+    border-color: var(--mc-brand);
+    background: var(--mc-surface);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 16%, transparent);
 }
 
 .admin-search-field.is-disabled {
@@ -158,14 +152,14 @@ function handleKeydown(event: KeyboardEvent): void {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     pointer-events: none;
     transition: color 0.16s ease;
 }
 
 .admin-search-field.is-focused .admin-search-field__icon,
 .admin-search-field.has-value .admin-search-field__icon {
-    color: var(--primary-color);
+    color: var(--mc-brand);
 }
 
 .admin-search-field__input {
@@ -192,8 +186,8 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 .admin-search-field__input::placeholder {
-    color: var(--text-secondary-color);
-    opacity: 0.78;
+    color: var(--mc-ink-3);
+    opacity: 0.92;
     font-weight: 400;
 }
 
@@ -243,24 +237,25 @@ function handleKeydown(event: KeyboardEvent): void {
     transform: scale(0.72);
 }
 
-:global(.app-dark) .admin-search-field {
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 72%,
-        var(--surface-card)
-    );
+:global(html.app-dark .admin-search-field) {
+    border-color: var(--mc-input-border, rgba(237, 244, 242, 0.2));
+    background: var(--mc-input-bg, rgba(12, 20, 24, 0.8));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
-:global(.app-dark) .admin-search-field:hover:not(.is-disabled):not(.is-focused),
-:global(.app-dark) .admin-search-field.is-focused {
-    background: color-mix(
-        in srgb,
-        var(--surface-card) 92%,
-        var(--surface-ground)
-    );
+:global(
+    html.app-dark .admin-search-field:hover:not(.is-disabled):not(.is-focused)
+) {
+    border-color: var(--mc-input-border-hover, rgba(237, 244, 242, 0.34));
+    background: var(--mc-surface);
 }
 
-:global(.app-dark) .admin-search-field__clear {
-    background: color-mix(in srgb, var(--surface-border) 70%, transparent);
+:global(html.app-dark .admin-search-field.is-focused) {
+    border-color: var(--mc-brand);
+    background: var(--mc-surface);
+}
+
+:global(html.app-dark .admin-search-field__clear) {
+    background: var(--mc-line-strong);
 }
 </style>

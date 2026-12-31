@@ -1076,13 +1076,13 @@ function submitRegistration(): void {
     align-items: center;
     align-self: flex-start;
     gap: 0.45rem;
-    padding: 0.4rem 0.85rem;
+    padding: 0.36rem 0.85rem;
     border-radius: 999px;
-    background: #eef7f3;
-    border: 1px solid #cce3d8;
-    color: #0f766e;
-    font-size: 0.88rem;
-    font-weight: 700;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.82rem;
+    font-weight: 600;
 }
 
 /* 4-Step Stepper */
@@ -1098,63 +1098,63 @@ function submitRegistration(): void {
     align-items: center;
     gap: 0.32rem;
     font-size: 0.8rem;
-    font-weight: 700;
-    color: #64748b;
+    font-weight: 600;
+    color: var(--mc-ink-3, #7b8a90);
     white-space: nowrap;
 }
 
 .walkin-step__num {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.55rem;
+    height: 1.55rem;
     border-radius: 999px;
-    border: 1.5px solid #cbd5e1;
-    background: #ffffff;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-subtle, #f5f7f6);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 0.76rem;
-    font-weight: 800;
+    font-weight: 700;
     flex-shrink: 0;
 }
 
 .walkin-step.is-active {
-    color: #0f766e;
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-step.is-active .walkin-step__num {
-    border-color: #0f766e;
-    background: #0f766e;
-    color: #ffffff;
+    border-color: var(--mc-pill-dark, #141c1f);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .walkin-step.is-done {
-    color: #059669;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .walkin-step.is-done .walkin-step__num {
-    border-color: #10b981;
-    background: #ecfdf5;
-    color: #059669;
+    border-color: var(--mc-brand-border, #bfe8db);
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .walkin-step__line {
     flex: 1;
-    height: 2px;
-    background: #e2e8f0;
+    height: 1px;
+    background: var(--mc-line, rgba(15, 23, 26, 0.08));
     min-width: 0.5rem;
 }
 
-/* Form Field Polish matching Care Space */
+/* Form Field Polish */
 .walkin-flow :deep(.field label) {
-    font-size: 0.96rem;
-    font-weight: 700;
-    color: #13221e;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-label-hint {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 500;
-    color: #64748b;
+    color: var(--mc-ink-3, #7b8a90);
     margin-left: 0.2rem;
 }
 
@@ -1162,34 +1162,34 @@ function submitRegistration(): void {
 .walkin-flow :deep(.p-password-input),
 .walkin-flow :deep(.p-select),
 .walkin-flow :deep(.p-textarea) {
-    min-height: 3.15rem;
-    font-size: 1.02rem;
-    border-radius: 12px;
+    min-height: 2.95rem;
+    font-size: 0.96rem;
+    border-radius: var(--mc-radius-control, 12px);
 }
 
 .walkin-flow :deep(.p-select-label) {
     display: flex;
     align-items: center;
-    min-height: 3.05rem;
+    min-height: 2.85rem;
 }
 
 .walkin-native-date {
     width: 100%;
-    min-height: 3.15rem;
+    min-height: 2.95rem;
     padding: 0 0.85rem;
-    border-radius: 12px;
-    border: 1px solid var(--p-inputtext-border-color, #cbd5e1);
-    background: #ffffff;
-    color: #13221e;
+    border-radius: var(--mc-radius-control, 12px);
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
     font-family: inherit;
-    font-size: 0.98rem;
+    font-size: 0.95rem;
     font-weight: 500;
     outline: none;
     transition: border-color 0.15s ease;
 }
 
 .walkin-native-date:focus {
-    border-color: #0f766e;
+    border-color: var(--mc-brand, #0b6e5c);
 }
 
 /* Step 1: PIN Box */
@@ -1197,12 +1197,12 @@ function submitRegistration(): void {
     display: flex;
     align-items: flex-start;
     gap: 0.55rem;
-    padding: 0.72rem 0.9rem;
-    border-radius: 12px;
-    background: #f2faf7;
-    border: 1px solid #d5ebe3;
-    color: #1f5c55;
-    font-size: 0.86rem;
+    padding: 0.78rem 0.95rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.84rem;
     font-weight: 600;
     line-height: 1.45;
 }
@@ -1210,7 +1210,7 @@ function submitRegistration(): void {
 .walkin-pin-hint svg {
     flex-shrink: 0;
     margin-top: 0.12rem;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .walkin-otp-wrap {
@@ -1224,10 +1224,10 @@ function submitRegistration(): void {
 }
 
 .walkin-otp-wrap :deep(.p-inputotp-input) {
-    width: 3.6rem;
-    height: 3.85rem;
-    font-size: 1.65rem;
-    font-weight: 800;
+    width: 3.5rem;
+    height: 3.75rem;
+    font-size: 1.6rem;
+    font-weight: 700;
     text-align: center;
     border-radius: 14px;
     font-variant-numeric: tabular-nums;
@@ -1245,12 +1245,12 @@ function submitRegistration(): void {
     align-items: center;
     justify-content: center;
     padding: 0 0.9rem;
-    border-radius: 12px;
-    background: #eef7f3;
-    border: 1px solid #cce3d8;
-    color: #0f766e;
-    font-size: 1rem;
-    font-weight: 800;
+    border-radius: var(--mc-radius-control, 12px);
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.96rem;
+    font-weight: 700;
     flex-shrink: 0;
 }
 
@@ -1261,32 +1261,32 @@ function submitRegistration(): void {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.7rem 0.9rem;
-    border-radius: 12px;
-    background: #f2faf7;
-    border: 1px solid #cfe7df;
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
 .walkin-verified-chip__left {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: #13221e;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-verified-chip__left svg {
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .walkin-verified-tag {
-    padding: 0.15rem 0.5rem;
+    padding: 0.16rem 0.55rem;
     border-radius: 999px;
-    background: #dcfce7;
-    color: #047857;
-    font-size: 0.72rem;
-    font-weight: 800;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
+    font-size: 0.7rem;
+    font-weight: 700;
 }
 
 .walkin-summary-card__copy {
@@ -1297,24 +1297,24 @@ function submitRegistration(): void {
 }
 
 .walkin-summary-card__copy strong {
-    font-size: 0.98rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-summary-card__copy span {
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: #46615b;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
 .walkin-chip-edit {
     border: none;
     background: transparent;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     font-family: inherit;
-    font-size: 0.84rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    font-weight: 600;
     cursor: pointer;
     padding: 0.2rem 0.35rem;
 }
@@ -1331,14 +1331,14 @@ function submitRegistration(): void {
 }
 
 .walkin-gender-pill {
-    min-height: 2.85rem;
-    border-radius: 11px;
-    border: 1.5px solid #d4e3de;
-    background: #ffffff;
-    color: #36504b;
+    min-height: 2.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.92rem;
-    font-weight: 700;
+    font-size: 0.88rem;
+    font-weight: 600;
     cursor: pointer;
     transition:
         background-color 0.15s ease,
@@ -1347,13 +1347,14 @@ function submitRegistration(): void {
 }
 
 .walkin-gender-pill:hover {
-    border-color: #0f766e;
+    border-color: var(--mc-brand-border, #bfe8db);
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-gender-pill.is-selected {
-    background: #0f766e;
-    border-color: #0f766e;
-    color: #ffffff;
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .walkin-two-col {
@@ -1379,48 +1380,49 @@ function submitRegistration(): void {
     align-items: center;
     text-align: center;
     gap: 0.75rem;
-    padding: 1.35rem 1.15rem;
-    border-radius: 16px;
+    padding: 1.4rem 1.2rem;
+    border-radius: var(--mc-radius-inner, 14px);
 }
 
 .walkin-notice--teal {
-    background: #f3fbf8;
-    border: 1px solid #cce6de;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
 }
 
 .walkin-notice--amber {
-    background: #fffcf2;
-    border: 1px solid #fde68a;
+    background: var(--mc-warn-bg, #fefaf0);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
 }
 
 .walkin-notice__icon {
     width: 3.1rem;
     height: 3.1rem;
     border-radius: 14px;
-    background: #e2f5ef;
-    color: #0f766e;
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-brand, #0b6e5c);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-shadow: var(--card-shadow);
 }
 
 .walkin-notice__icon.is-amber {
-    background: #fef3c7;
-    color: #b45309;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .walkin-notice__title {
     margin: 0;
-    font-size: 1.18rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
 }
 
 .walkin-notice__body {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     line-height: 1.55;
-    color: #3f5550;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
 .walkin-reception-box {
@@ -1429,12 +1431,12 @@ function submitRegistration(): void {
     align-items: flex-start;
     gap: 0.55rem;
     text-align: left;
-    padding: 0.7rem 0.85rem;
-    border-radius: 12px;
-    background: #ffffff;
-    border: 1px solid #f5dfa2;
-    color: #78350f;
-    font-size: 0.83rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--mc-radius-control, 12px);
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
+    color: var(--mc-warn-ink, #92400e);
+    font-size: 0.82rem;
     font-weight: 600;
     line-height: 1.45;
 }
@@ -1442,7 +1444,7 @@ function submitRegistration(): void {
 .walkin-reception-box svg {
     flex-shrink: 0;
     margin-top: 0.1rem;
-    color: #b45309;
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .walkin-notice__actions {
@@ -1455,11 +1457,11 @@ function submitRegistration(): void {
 
 .walkin-cta {
     width: 100%;
-    min-height: 3.1rem;
-    padding: 0.65rem 1rem;
-    border-radius: 12px;
-    font-size: 0.98rem;
-    font-weight: 700;
+    min-height: 3rem;
+    padding: 0.65rem 1.1rem;
+    border-radius: 999px;
+    font-size: 0.94rem;
+    font-weight: 600;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
@@ -1467,28 +1469,28 @@ function submitRegistration(): void {
     gap: 0.5rem;
     transition:
         background-color 0.15s ease,
-        border-color 0.15s ease;
+        border-color 0.15s ease,
+        opacity 0.15s ease;
 }
 
 .walkin-cta--primary {
-    background: #0f766e;
-    color: #ffffff;
-    border: 1px solid #0f766e;
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    border: 1px solid var(--mc-pill-dark, #141c1f);
 }
 
 .walkin-cta--primary:hover {
-    background: #115e59;
-    border-color: #115e59;
+    opacity: 0.9;
 }
 
 .walkin-cta--secondary {
-    background: #ffffff;
-    color: #0f766e;
-    border: 1px solid #c5dfd8;
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
 }
 
 .walkin-cta--secondary:hover {
-    background: #eef8f5;
+    background: var(--mc-subtle, #f5f7f6);
 }
 
 .walkin-secondary-links {
@@ -1498,7 +1500,7 @@ function submitRegistration(): void {
     justify-content: space-between;
     gap: 0.75rem;
     padding-top: 0.25rem;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
 }
 
 .walkin-back-link {
@@ -1507,46 +1509,49 @@ function submitRegistration(): void {
     gap: 0.35rem;
     border: none;
     background: transparent;
-    color: #46615b;
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.88rem;
-    font-weight: 700;
+    font-size: 0.86rem;
+    font-weight: 600;
     cursor: pointer;
     padding: 0.2rem 0;
 }
 
 .walkin-back-link:hover {
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 /* Primary Submit + Legal + Footer */
 .walkin-submit {
-    min-height: 3.3rem;
-    border-radius: 12px !important;
-    font-size: 1.05rem !important;
-    font-weight: 700 !important;
+    min-height: 3.1rem;
+    border-radius: 999px !important;
+    font-size: 0.98rem !important;
+    font-weight: 600 !important;
+    background: var(--mc-pill-dark, #141c1f) !important;
+    border-color: var(--mc-pill-dark, #141c1f) !important;
+    color: var(--mc-pill-dark-ink, #ffffff) !important;
 }
 
 .walkin-legal {
-    margin: 0.15rem 0 0;
-    padding-top: 0.7rem;
-    border-top: 1px solid #e7f0ec;
-    font-size: 0.84rem;
+    margin: 0.2rem 0 0;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    font-size: 0.8rem;
     line-height: 1.5;
-    color: #4b615a;
+    color: var(--mc-ink-2, #4c5b61);
     text-align: center;
 }
 
 .walkin-legal-link {
-    color: #0f766e;
-    font-weight: 700;
+    color: var(--mc-brand, #0b6e5c);
+    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
 .walkin-footer {
     text-align: center;
-    font-size: 0.92rem;
-    color: #475569;
+    font-size: 0.88rem;
+    color: var(--mc-ink-2, #4c5b61);
 }
 </style>

@@ -1015,8 +1015,8 @@ function submitForm(): void {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .queue-toolbar__top {
@@ -1045,29 +1045,10 @@ function submitForm(): void {
     gap: 0.5rem;
 }
 
-.queue-search-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.queue-search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    z-index: 1;
-    pointer-events: none;
-}
-
 :deep(.queue-search-input) {
     padding-left: 2.35rem !important;
     width: 100%;
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 .queue-filter-pills {
@@ -1080,11 +1061,11 @@ function submitForm(): void {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.35rem 0.75rem;
+    padding: 0.36rem 0.85rem;
     border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 65%, var(--surface-card));
-    color: var(--text-secondary-color);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.78rem;
     font-weight: 600;
@@ -1093,19 +1074,19 @@ function submitForm(): void {
 }
 
 .queue-filter-pill:hover {
-    border-color: var(--primary-color);
-    color: var(--text-color);
+    border-color: var(--mc-line-strong);
+    color: var(--mc-ink);
 }
 
 .queue-filter-pill.is-active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: var(--primary-contrast-color);
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .queue-directory-list {
     max-height: calc(100vh - 18rem);
-    background: var(--surface-card);
+    background: transparent;
 }
 
 .queue-directory-item {
@@ -1303,17 +1284,17 @@ function submitForm(): void {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.12rem;
-    padding: 0.65rem 0.95rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 60%, var(--surface-card));
+    gap: 0.14rem;
+    padding: 0.72rem 1.05rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-badge-amber-bg, #fef6df);
     flex-shrink: 0;
 }
 
 .patient-summary-status.is-recorded {
-    border-color: color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 7%, var(--surface-card));
+    border-color: var(--mc-brand-border);
+    background: var(--mc-brand-soft);
 }
 
 .patient-summary-status__label {
@@ -1455,7 +1436,7 @@ function submitForm(): void {
 }
 
 .vital-icon--spo2 {
-    color: #14b8a6;
+    color: var(--mc-brand, #0b6e5c);
     background: rgba(20, 184, 166, 0.12);
 }
 
@@ -1514,17 +1495,18 @@ function submitForm(): void {
 .medical-history-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.58rem 0.75rem;
-    border-radius: 9px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-ground) 55%, var(--surface-card));
-    color: var(--text-color);
+    gap: 0.58rem;
+    padding: 0.62rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--mc-input-border);
+    background: var(--mc-input-bg);
+    color: var(--mc-ink);
     font-family: inherit;
     font-size: 0.82rem;
     font-weight: 600;
     text-align: left;
     cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.03);
     transition:
         border-color 0.15s ease,
         background-color 0.15s ease,
@@ -1533,26 +1515,26 @@ function submitForm(): void {
 }
 
 .medical-history-chip:hover {
-    border-color: color-mix(in srgb, var(--primary-color) 50%, var(--surface-border));
-    background: var(--surface-card);
+    border-color: var(--mc-input-border-hover);
+    background: var(--mc-surface);
 }
 
 .medical-history-chip.is-selected {
-    border-color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 11%, var(--surface-card));
-    color: var(--primary-color);
-    box-shadow: 0 1px 4px color-mix(in srgb, var(--primary-color) 14%, transparent);
+    border-color: var(--mc-brand);
+    background: var(--mc-brand-soft);
+    color: var(--mc-brand);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--mc-brand) 14%, transparent);
 }
 
 .medical-history-chip__box {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.1rem;
-    height: 1.1rem;
-    border-radius: 4px;
-    border: 1.5px solid var(--surface-border);
-    background: var(--surface-card);
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 5px;
+    border: 1.5px solid var(--mc-input-border-hover);
+    background: var(--mc-surface);
     color: #ffffff;
     font-size: 0.65rem;
     flex-shrink: 0;
@@ -1560,8 +1542,8 @@ function submitForm(): void {
 }
 
 .medical-history-chip.is-selected .medical-history-chip__box {
-    border-color: var(--primary-color);
-    background: var(--primary-color);
+    border-color: var(--mc-brand);
+    background: var(--mc-brand);
 }
 
 .medical-history-chip__label {
@@ -1586,20 +1568,21 @@ function submitForm(): void {
     display: flex;
     align-items: center;
     width: 100%;
-    border: 1px solid var(--surface-border);
-    border-radius: 6px;
-    background: var(--surface-card);
+    border: 1px solid var(--mc-input-border);
+    border-radius: 12px;
+    background: var(--mc-input-bg);
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.04);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
     overflow: hidden;
 }
 
 .vital-input-shell:hover {
-    border-color: var(--p-form-field-hover-border-color, #94a3b8);
+    border-color: var(--mc-input-border-hover);
 }
 
 .vital-input-shell:focus-within {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 14%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 15%, transparent);
 }
 
 .vital-input-shell :deep(.vital-input-shell__input),
@@ -1611,18 +1594,22 @@ function submitForm(): void {
     box-shadow: none !important;
     background: transparent !important;
     border-radius: 0 !important;
-    padding: 0.58rem 0.75rem !important;
+    padding: 0.62rem 0.85rem !important;
     font-size: 0.92rem;
 }
 
 .vital-input-shell__unit {
-    padding: 0 0.8rem 0 0.65rem;
-    color: var(--text-secondary-color);
-    font-size: 0.8rem;
-    font-weight: 700;
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.85rem;
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
+    font-size: 0.79rem;
+    font-weight: 600;
     white-space: nowrap;
     user-select: none;
-    border-left: 1px solid var(--surface-border);
+    border-left: 1px solid var(--mc-line);
     line-height: 1.4;
 }
 
@@ -1635,30 +1622,6 @@ function submitForm(): void {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
-}
-
-.notes-textarea {
-    width: 100%;
-    resize: vertical;
-    padding: 0.65rem 0.8rem;
-    font-family: inherit;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: var(--text-color);
-    border: 1px solid var(--surface-border);
-    border-radius: 6px;
-    background: var(--surface-card);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.notes-textarea:hover {
-    border-color: var(--p-form-field-hover-border-color, #94a3b8);
-}
-
-.notes-textarea:focus {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 14%, transparent);
 }
 
 .vitals-footer {
@@ -1707,5 +1670,50 @@ function submitForm(): void {
     .vitals-tracking-workspace :deep(.submit-btn) {
         width: 100%;
     }
+}
+
+/* AOM Clinic preserved selectors */
+.queue-search-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.queue-search-icon {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    font-size: 0.85rem;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.notes-textarea {
+    width: 100%;
+    resize: vertical;
+    padding: 0.68rem 0.88rem;
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--mc-ink, var(--text-color));
+    background: var(--mc-input-bg, var(--mc-surface));
+    border: 1px solid var(--mc-input-border, var(--mc-line));
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 26, 0.04);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.notes-textarea:hover {
+    border-color: var(--mc-input-border-hover, var(--mc-line-strong));
+}
+
+.notes-textarea:focus {
+    outline: none;
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-brand) 15%, transparent);
 }
 </style>

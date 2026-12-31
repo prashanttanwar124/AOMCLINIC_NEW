@@ -2,7 +2,6 @@ import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
-import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 
@@ -59,11 +58,6 @@ export default defineConfig({
         laravel({
             input: ['resources/css/app.scss', 'resources/js/app.ts'],
             refresh: true,
-            fonts: [
-                bunny('Plus Jakarta Sans', {
-                    weights: [400, 500, 600, 700, 800],
-                }),
-            ],
         }),
         inertia(),
         vue({

@@ -1074,7 +1074,7 @@ const activePagination = computed(() =>
                         </div>
                     </template>
 
-                    <Column header="Token & Session" style="min-width: 9.5rem">
+                    <Column header="Token & Session" style="min-width: 7.5rem">
                         <template #body="{ data }">
                             <div class="token-cell">
                                 <div class="token-top-row">
@@ -1107,7 +1107,7 @@ const activePagination = computed(() =>
                         field="appointmentDate"
                         header="Date"
                         sortable
-                        style="width: 10rem; min-width: 10rem"
+                        style="width: 7.5rem; min-width: 7.5rem"
                     >
                         <template #body="{ data }">
                             <div class="appointment-date-cell">
@@ -1123,7 +1123,7 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Patient" style="min-width: 17rem">
+                    <Column header="Patient" style="min-width: 12.5rem">
                         <template #body="{ data }">
                             <div class="admin-person-cell">
                                 <Avatar
@@ -1189,7 +1189,7 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Status & Source" style="min-width: 14rem">
+                    <Column header="Status & Source" style="min-width: 10.5rem">
                         <template #body="{ data }">
                             <div class="status-pharmacy-cell">
                                 <div class="status-tag-row">
@@ -1227,7 +1227,7 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Controls" style="min-width: 13.75rem">
+                    <Column header="Controls" style="min-width: 11rem">
                         <template #body="{ data }">
                             <div
                                 v-if="data.patientId"
@@ -1293,7 +1293,7 @@ const activePagination = computed(() =>
                     <Column
                         header="Actions"
                         header-class="text-right"
-                        style="min-width: 7.5rem"
+                        style="min-width: 6.5rem"
                     >
                         <template #body="{ data }">
                             <div class="row-actions" @click.stop>
@@ -1356,7 +1356,7 @@ const activePagination = computed(() =>
                     row-hover
                     data-key="id"
                 >
-                    <Column header="Patient" style="min-width: 17.5rem">
+                    <Column header="Patient" style="min-width: 12.5rem">
                         <template #body="{ data }">
                             <div class="admin-person-cell">
                                 <Avatar
@@ -1408,7 +1408,7 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Missed Visits" style="min-width: 11rem">
+                    <Column header="Missed Visits" style="min-width: 9rem">
                         <template #body="{ data }">
                             <div class="visit-fee-cell">
                                 <div class="billing-meta-row">
@@ -1429,7 +1429,7 @@ const activePagination = computed(() =>
                         </template>
                     </Column>
 
-                    <Column header="Red Badge" style="min-width: 11.5rem">
+                    <Column header="Red Badge" style="min-width: 9rem">
                         <template #body="{ data }">
                             <div class="control-cell" @click.stop>
                                 <label
@@ -1476,7 +1476,7 @@ const activePagination = computed(() =>
 
                     <Column
                         header="Block Full Account"
-                        style="min-width: 13.5rem"
+                        style="min-width: 10.5rem"
                     >
                         <template #body="{ data }">
                             <div class="control-cell" @click.stop>
@@ -1527,7 +1527,7 @@ const activePagination = computed(() =>
                     <Column
                         header="Actions"
                         header-class="text-right"
-                        style="min-width: 6.5rem"
+                        style="min-width: 6rem"
                     >
                         <template #body="{ data }">
                             <div class="row-actions" @click.stop>
@@ -1693,9 +1693,47 @@ const activePagination = computed(() =>
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .summary-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .summary-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .summary-card__icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+
+    .summary-card__value {
+        font-size: 1.2rem;
+    }
+
+    .summary-card__sub {
+        display: none;
+    }
+
+    .date-preset-segments,
+    .status-segments {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .date-preset-segments::-webkit-scrollbar,
+    .status-segments::-webkit-scrollbar {
+        display: none;
     }
 }
 
@@ -1703,11 +1741,12 @@ const activePagination = computed(() =>
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    padding: 1.15rem 1.25rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow);
+    padding: 1.25rem 1.35rem;
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow);
     text-align: left;
     cursor: pointer;
     transition:
@@ -1718,49 +1757,44 @@ const activePagination = computed(() =>
 }
 
 .summary-card:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 50%,
-        var(--surface-border)
-    );
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .summary-card.is-active {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px
-        color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-brand) 18%, transparent);
 }
 
 .summary-card__icon {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
 }
 
 .summary-card__icon--blue {
-    background: color-mix(in srgb, #3b82f6 14%, var(--surface-card));
-    color: #2563eb;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .summary-card__icon--amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .summary-card__icon--rose {
-    background: color-mix(in srgb, #f43f5e 14%, var(--surface-card));
-    color: #e11d48;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
 }
 
 .summary-card__icon--green {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .summary-card__content {
@@ -1798,9 +1832,9 @@ const activePagination = computed(() =>
     align-items: center;
     justify-content: space-between;
     gap: 0.85rem;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-50) 65%, var(--surface-card));
+    padding: 0.95rem 1.3rem;
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
     flex-wrap: wrap;
 }
 
@@ -1850,9 +1884,9 @@ const activePagination = computed(() =>
 }
 
 .segment-pill.is-selected {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
-    color: var(--primary-contrast-color);
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .segment-pill--warn.is-selected {
@@ -1866,8 +1900,8 @@ const activePagination = computed(() =>
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .filter-bar__primary-row {
@@ -1884,41 +1918,6 @@ const activePagination = computed(() =>
     min-width: 15rem;
     display: flex;
     align-items: center;
-}
-
-.filter-bar__search-icon {
-    position: absolute;
-    left: 0.85rem;
-    color: var(--text-secondary-color);
-    font-size: 0.88rem;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.filter-bar__search-input {
-    width: 100%;
-    padding-left: 2.35rem !important;
-    padding-right: 2.2rem !important;
-}
-
-.filter-bar__clear-input {
-    position: absolute;
-    right: 0.6rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary-color);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.filter-bar__clear-input:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
 }
 
 .filter-bar__date-range {
@@ -1982,9 +1981,25 @@ const activePagination = computed(() =>
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .filter-bar__dropdowns {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .filter-bar__date-range {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .date-range-picker {
+        width: 100%;
+    }
+
+    .date-range-sep {
+        display: none;
     }
 }
 
@@ -2045,7 +2060,6 @@ const activePagination = computed(() =>
 
 /* Table Cells */
 .token-cell,
-.date-session-cell,
 .visit-fee-cell,
 .status-pharmacy-cell,
 .control-cell {
@@ -2375,11 +2389,13 @@ const activePagination = computed(() =>
 
 .date-group-subheader {
     width: 100%;
+    max-width: 100%;
+    white-space: normal;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
     padding: 0.6rem 0.85rem;
     background: color-mix(in srgb, var(--primary-color) 6%, var(--surface-card));
     border-left: 4px solid var(--primary-color);
@@ -2495,5 +2511,73 @@ const activePagination = computed(() =>
 
 .delete-confirm-copy strong {
     color: var(--text-color);
+}
+@media (max-width: 640px) {
+    .date-preset-segments,
+    .status-segments {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .date-preset-segments > *,
+    .status-segments > * {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .date-preset-segments::-webkit-scrollbar,
+    .status-segments::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+
+/* AOM Clinic preserved selectors */
+.date-session-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+}
+
+.filter-bar__search-icon {
+    position: absolute;
+    left: 0.85rem;
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    font-size: 0.88rem;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.filter-bar__search-input {
+    width: 100%;
+    padding-left: 2.35rem !important;
+    padding-right: 2.2rem !important;
+    border-radius: 12px !important;
+}
+
+.filter-bar__clear-input {
+    position: absolute;
+    right: 0.6rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+
+.filter-bar__clear-input:hover {
+    background: var(--mc-subtle);
+    color: var(--mc-ink);
 }
 </style>

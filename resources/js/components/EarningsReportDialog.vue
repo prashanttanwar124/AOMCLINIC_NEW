@@ -393,11 +393,11 @@ function handleSubmit(): void {
 }
 
 .report-preset-pill {
-    padding: 0.34rem 0.72rem;
+    padding: 0.38rem 0.88rem;
     border-radius: 9999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    color: var(--text-color-secondary);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.78rem;
     font-weight: 600;
@@ -406,14 +406,14 @@ function handleSubmit(): void {
 }
 
 .report-preset-pill:hover {
-    border-color: var(--p-primary-400);
-    color: var(--p-primary-700);
+    border-color: var(--mc-line-strong);
+    color: var(--mc-ink);
 }
 
 .report-preset-pill.is-active {
-    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
-    border-color: var(--p-primary-500);
-    color: var(--p-primary-700);
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .report-date-grid {
@@ -431,11 +431,11 @@ function handleSubmit(): void {
 .report-filter-box {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.75rem 0.85rem;
-    border-radius: 8px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    gap: 0.55rem;
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    background: var(--mc-surface);
+    border: 1px solid var(--mc-line);
 }
 
 .report-checkbox-row {
@@ -468,13 +468,13 @@ function handleSubmit(): void {
     display: flex;
     align-items: flex-start;
     gap: 0.55rem;
-    padding: 0.7rem 0.85rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--p-primary-500) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--p-primary-500) 20%, transparent);
+    padding: 0.8rem 1rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
     font-size: 0.8rem;
     line-height: 1.45;
-    color: var(--p-primary-800);
+    color: var(--mc-ink);
 }
 
 .report-tip i {
@@ -487,7 +487,7 @@ function handleSubmit(): void {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.65rem;
 }
 
 @media (max-width: 520px) {

@@ -347,13 +347,13 @@ function handleStartOver(): void {
     align-items: center;
     align-self: flex-start;
     gap: 0.45rem;
-    padding: 0.4rem 0.85rem;
+    padding: 0.36rem 0.85rem;
     border-radius: 999px;
-    background: #eef7f3;
-    border: 1px solid #cce3d8;
-    color: #0f766e;
-    font-size: 0.9rem;
-    font-weight: 700;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.8rem;
+    font-weight: 600;
 }
 
 .care-stepper {
@@ -367,61 +367,61 @@ function handleStartOver(): void {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: #64748b;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--mc-ink-3, #7b8a90);
 }
 
 .care-step__num {
-    width: 1.65rem;
-    height: 1.65rem;
+    width: 1.6rem;
+    height: 1.6rem;
     border-radius: 999px;
-    border: 1.5px solid #cbd5e1;
-    background: #ffffff;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-subtle, #f5f7f6);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.82rem;
-    font-weight: 800;
+    font-size: 0.78rem;
+    font-weight: 700;
 }
 
 .care-step.is-active {
-    color: #0f766e;
+    color: var(--mc-ink, #11181c);
 }
 
 .care-step.is-active .care-step__num {
-    border-color: #0f766e;
-    background: #0f766e;
-    color: #ffffff;
+    border-color: var(--mc-pill-dark, #141c1f);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .care-step.is-done {
-    color: #059669;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .care-step.is-done .care-step__num {
-    border-color: #10b981;
-    background: #ecfdf5;
-    color: #059669;
+    border-color: var(--mc-brand-border, #bfe8db);
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .care-step__line {
     flex: 1;
-    height: 2px;
-    background: #e2e8f0;
+    height: 1px;
+    background: var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
 .care-reset :deep(.field label) {
-    font-size: 1rem;
-    font-weight: 700;
-    color: #13221e;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
 .care-reset :deep(.p-inputtext),
 .care-reset :deep(.p-password-input) {
-    min-height: 3.25rem;
-    font-size: 1.08rem;
-    border-radius: 12px;
+    min-height: 2.95rem;
+    font-size: 0.98rem;
+    border-radius: var(--mc-radius-control, 12px);
 }
 
 .care-otp-wrap {
@@ -429,10 +429,13 @@ function handleStartOver(): void {
 }
 
 .care-reset__submit {
-    min-height: 3.3rem;
-    border-radius: 12px !important;
-    font-size: 1.08rem !important;
-    font-weight: 700 !important;
+    min-height: 3rem;
+    border-radius: 999px !important;
+    font-size: 0.96rem !important;
+    font-weight: 600 !important;
+    background: var(--mc-pill-dark, #141c1f) !important;
+    border-color: var(--mc-pill-dark, #141c1f) !important;
+    color: var(--mc-pill-dark-ink, #ffffff) !important;
 }
 
 .care-secondary-actions {
@@ -447,7 +450,7 @@ function handleStartOver(): void {
     border: none;
     background: transparent;
     padding: 0.25rem 0;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     font-size: 0.95rem;
     font-weight: 700;
     cursor: pointer;
@@ -458,7 +461,7 @@ function handleStartOver(): void {
 }
 
 .care-link-btn:disabled {
-    color: #64748b;
+    color: var(--mc-ink-2, #4b5c62);
     cursor: not-allowed;
     opacity: 0.75;
 }
@@ -466,6 +469,6 @@ function handleStartOver(): void {
 .care-reset__footer {
     text-align: center;
     font-size: 0.95rem;
-    color: #475569;
+    color: var(--mc-ink-2, #4b5c62);
 }
 </style>

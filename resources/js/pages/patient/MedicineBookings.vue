@@ -1,16 +1,35 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useEcho } from '@laravel/echo-vue';
+import {
+    Building2,
+    Calendar,
+    Check,
+    CheckCircle2,
+    Clock,
+    History,
+    Inbox,
+    ListFilter,
+    MapPin,
+    MessageSquare,
+    Package,
+    Pill,
+    Plus,
+    RotateCcw,
+    Send,
+    TrendingUp,
+    Truck,
+    Users,
+    X,
+} from '@lucide/vue';
+import type { LucideIcon } from '@lucide/vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast';
 import { computed, onUnmounted, ref } from 'vue';
 import http, { pushToast } from '@/lib/http';
 import { getImprovementMeta } from '@/lib/improvement';
-import { formatMedicineDisplayLabel } from '@/lib/medicineFormat';
 import {
-    bookings as myMedicineBookings,
     destroy as destroyMedicineBooking,
     index as bookMedicine,
 } from '@/routes/patient/medicines';
@@ -67,6 +86,7 @@ type MedicineBookingItem = {
     canCancel: boolean;
     createdAtLabel: string | null;
 };
+
 
 const props = defineProps<{
     bookablePatients: BookablePatient[];
@@ -260,15 +280,15 @@ useEcho(
     },
 );
 
-const statusSeverity = (
+const statusTone = (
     status: string,
-): 'warn' | 'success' | 'info' | 'secondary' | 'danger' => {
+): 'brand' | 'info' | 'warn' | 'danger' => {
     switch (status) {
         case 'ready':
         case 'dispatched':
             return 'info';
         case 'completed':
-            return 'success';
+            return 'brand';
         case 'cancelled':
             return 'danger';
         default:
@@ -278,10 +298,10 @@ const statusSeverity = (
 
 const statusGuidance = (
     booking: MedicineBookingItem,
-): { icon: string; tone: string; text: string } | null => {
+): { icon: LucideIcon; tone: string; text: string } | null => {
     if (booking.status === 'pending') {
         return {
-            icon: 'pi pi-clock',
+            icon: Clock,
             tone: 'amber',
             text: 'Request received — the doctor is reviewing your progress and prescribing your medicines.',
         };
@@ -290,14 +310,14 @@ const statusGuidance = (
     if (booking.status === 'ready') {
         if (booking.fulfillmentType === 'courier') {
             return {
-                icon: 'pi pi-box',
+                icon: Package,
                 tone: 'sky',
                 text: 'Doctor has prescribed your medicines — clinic staff is packing them for courier dispatch.',
             };
         }
 
         return {
-            icon: 'pi pi-check-circle',
+            icon: CheckCircle2,
             tone: 'emerald',
             text: 'Doctor has prescribed your medicines — they are at the clinic counter for packing & pickup.',
         };
@@ -305,7 +325,7 @@ const statusGuidance = (
 
     if (booking.status === 'dispatched') {
         return {
-            icon: 'pi pi-send',
+            icon: Send,
             tone: 'sky',
             text: 'Your medicine parcel has been dispatched to your delivery address.',
         };
@@ -394,42 +414,16 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     <div class="medicine-orders-page">
         <Head title="My Medicine Bookings" />
 
-        <!-- Page Header + Real 2-Page Care Space Switcher -->
+        <!-- Borderless Clean Header -->
         <header class="medicine-hero-bar">
-            <h1 class="care-page-header__title">My Medicine Bookings</h1>
-
-            <nav
-                class="medicine-segmented-switcher"
-                aria-label="Medicine pages"
-            >
-                <Link :href="bookMedicine()" class="segmented-tab">
-                    <i class="pi pi-plus-circle"></i>
-                    <span>Book Medicine</span>
-                </Link>
-
-                <Link
-                    :href="myMedicineBookings()"
-                    class="segmented-tab is-active"
-                    aria-current="page"
-                >
-                    <i class="pi pi-list-check"></i>
-                    <span>My Bookings</span>
-                    <span
-                        class="segmented-tab__badge"
-                        :class="{ 'is-live': activeBookings.length > 0 }"
-                    >
-                        <span
-                            v-if="activeBookings.length > 0"
-                            class="segmented-tab__dot"
-                        ></span>
-                        {{
-                            activeBookings.length > 0
-                                ? `${activeBookings.length} active`
-                                : bookings.length
-                        }}
-                    </span>
-                </Link>
-            </nav>
+            <div class="care-page-header__copy">
+                <span class="care-page-header__eyebrow">Pharmacy</span>
+                <h1 class="care-page-header__title">My Medicine Bookings</h1>
+                <p class="care-page-header__sub">
+                    Track refill preparation, counter pickup status, and courier
+                    dispatch.
+                </p>
+            </div>
         </header>
 
         <!-- Orders Filter Toolbar -->
@@ -444,7 +438,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         :class="{ 'is-active': bookingFilter === 'active' }"
                         @click="bookingFilter = 'active'"
                     >
-                        <i class="pi pi-clock"></i>
+                        <Clock :size="14" aria-hidden="true" />
                         <span>Active</span>
                         <span class="subfilter-pill__count">
                             {{ memberActiveCount }}
@@ -459,7 +453,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         :class="{ 'is-active': bookingFilter === 'past' }"
                         @click="bookingFilter = 'past'"
                     >
-                        <i class="pi pi-history"></i>
+                        <History :size="14" aria-hidden="true" />
                         <span>Past</span>
                         <span class="subfilter-pill__count">
                             {{ memberPastCount }}
@@ -474,7 +468,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         :class="{ 'is-active': bookingFilter === 'all' }"
                         @click="bookingFilter = 'all'"
                     >
-                        <i class="pi pi-list"></i>
+                        <ListFilter :size="14" aria-hidden="true" />
                         <span>All</span>
                         <span class="subfilter-pill__count">
                             {{ memberScopedBookings.length }}
@@ -497,8 +491,8 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                 aria-label="Filter medicine bookings by family member"
             >
                 <span class="family-filter-label">
-                    <i class="pi pi-users"></i>
-                    Family:
+                    <Users :size="13" aria-hidden="true" />
+                    Member
                 </span>
                 <div class="family-filter-chips">
                     <button
@@ -545,21 +539,20 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
         <!-- Empty State: No bookings at all -->
         <div v-if="bookings.length === 0" class="care-card orders-empty">
             <span class="orders-empty__icon">
-                <i class="pi pi-box"></i>
+                <Package :size="22" aria-hidden="true" />
             </span>
             <strong>No medicine bookings yet</strong>
             <p>
                 Order a medicine refill or share new complaints — for clinic
                 pickup or courier delivery.
             </p>
-            <Button
-                type="button"
-                label="Book Medicine Now"
-                icon="pi pi-plus-circle"
-                size="small"
-                class="empty-cta-btn"
-                @click="router.visit(bookMedicine().url)"
-            />
+            <Link
+                :href="bookMedicine()"
+                class="order-action-btn order-action-btn--primary"
+            >
+                <Plus :size="15" aria-hidden="true" />
+                <span>Book Medicine Now</span>
+            </Link>
         </div>
 
         <!-- Empty State: None matching current filter -->
@@ -568,7 +561,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
             class="care-card orders-empty"
         >
             <span class="orders-empty__icon">
-                <i class="pi pi-inbox"></i>
+                <Inbox :size="22" aria-hidden="true" />
             </span>
             <strong>
                 No
@@ -589,25 +582,24 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                 }}
             </p>
             <div class="orders-empty__actions">
-                <Button
+                <button
                     v-if="bookingFilter !== 'all'"
                     type="button"
-                    label="Show All Orders"
-                    severity="secondary"
-                    outlined
-                    size="small"
+                    class="order-action-btn order-action-btn--outline"
                     @click="
                         bookingFilter = 'all';
                         selectedMemberFilterId = null;
                     "
-                />
-                <Button
-                    type="button"
-                    label="Book Medicine"
-                    icon="pi pi-plus"
-                    size="small"
-                    @click="router.visit(bookMedicine().url)"
-                />
+                >
+                    <span>Show All Orders</span>
+                </button>
+                <Link
+                    :href="bookMedicine()"
+                    class="order-action-btn order-action-btn--primary"
+                >
+                    <Plus :size="15" aria-hidden="true" />
+                    <span>Book Medicine</span>
+                </Link>
             </div>
         </div>
 
@@ -644,11 +636,12 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             </span>
                         </div>
                     </div>
-                    <Tag
-                        :value="item.statusLabel"
-                        :severity="statusSeverity(item.status)"
-                        rounded
-                    />
+                    <span
+                        class="order-status-chip"
+                        :class="`is-${statusTone(item.status)}`"
+                    >
+                        {{ item.statusLabel }}
+                    </span>
                 </div>
 
                 <!-- Connected Visual Progress Tracker -->
@@ -677,10 +670,12 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             :class="`is-${step.state}`"
                         >
                             <span class="order-step__dot">
-                                <i
+                                <Check
                                     v-if="step.state === 'done'"
-                                    class="pi pi-check"
-                                ></i>
+                                    :size="12"
+                                    :stroke-width="2.5"
+                                    aria-hidden="true"
+                                />
                                 <span v-else>{{ idx + 1 }}</span>
                             </span>
                             <span class="order-step__label">
@@ -696,20 +691,24 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                     class="order-guidance"
                     :class="`order-guidance--${statusGuidance(item)?.tone}`"
                 >
-                    <i :class="statusGuidance(item)?.icon"></i>
+                    <component
+                        :is="statusGuidance(item)!.icon"
+                        :size="16"
+                        class="order-guidance__icon"
+                        aria-hidden="true"
+                    />
                     <span>{{ statusGuidance(item)?.text }}</span>
                 </div>
 
                 <!-- Quick Metadata Badges -->
                 <div class="order-card__badges">
                     <span class="order-pill">
-                        <i
-                            :class="
-                                item.fulfillmentType === 'courier'
-                                    ? 'pi pi-send'
-                                    : 'pi pi-building'
-                            "
-                        ></i>
+                        <Truck
+                            v-if="item.fulfillmentType === 'courier'"
+                            :size="12"
+                            aria-hidden="true"
+                        />
+                        <Building2 v-else :size="12" aria-hidden="true" />
                         {{ item.fulfillmentLabel }}
                     </span>
                     <span
@@ -727,14 +726,14 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             )?.text,
                         }"
                     >
-                        <i class="pi pi-chart-line"></i>
+                        <TrendingUp :size="12" aria-hidden="true" />
                         {{ item.improvementPercentage }}% better
                     </span>
                     <span
                         v-if="item.daysPrescription || item.requestedDays"
                         class="order-pill"
                     >
-                        <i class="pi pi-clock"></i>
+                        <Clock :size="12" aria-hidden="true" />
                         {{ item.daysPrescription || item.requestedDays }}
                         days
                     </span>
@@ -742,7 +741,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         v-if="item.followUpDate"
                         class="order-pill order-pill--teal"
                     >
-                        <i class="pi pi-calendar"></i>
+                        <Calendar :size="12" aria-hidden="true" />
                         Follow-up: {{ item.followUpDate }}
                     </span>
                 </div>
@@ -753,11 +752,17 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                     class="order-card__details"
                 >
                     <p v-if="item.deliveryAddress" class="order-card__line">
-                        <span><i class="pi pi-map-marker"></i> Address:</span>
+                        <span
+                            ><MapPin :size="12" aria-hidden="true" />
+                            Address:</span
+                        >
                         {{ item.deliveryAddress }}
                     </p>
                     <p v-if="item.complaints" class="order-card__line">
-                        <span><i class="pi pi-comment"></i> Complaints:</span>
+                        <span
+                            ><MessageSquare :size="12" aria-hidden="true" />
+                            Complaints:</span
+                        >
                         {{ item.complaints }}
                     </p>
                 </div>
@@ -773,7 +778,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                 >
                     <div class="order-dispensed-box__header">
                         <span class="order-dispensed-box__title">
-                            <i class="pi pi-check-circle"></i>
+                            <CheckCircle2 :size="14" aria-hidden="true" />
                             Dispensed Medicines
                         </span>
                         <span
@@ -798,8 +803,8 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             :key="med.id"
                             class="order-med-chip"
                         >
-                            <i class="pi pi-box"></i>
-                            {{ formatMedicineDisplayLabel(med) }}
+                            <Pill :size="12" aria-hidden="true" />
+                            {{ med.label }}
                             <small v-if="med.quantity > 1">
                                 ×{{ med.quantity }}
                             </small>
@@ -819,21 +824,22 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             Total Fee:
                             <b>{{ formatCurrency(item.amount) }}</b>
                         </span>
-                        <Tag
-                            :value="
+                        <span
+                            class="order-status-chip"
+                            :class="
+                                item.paymentStatus === 'paid'
+                                    ? 'is-brand'
+                                    : 'is-warn'
+                            "
+                        >
+                            {{
                                 item.paymentStatus === 'paid'
                                     ? `Paid (${item.paymentType || 'Clinic'})`
                                     : item.paymentStatus === 'partial'
                                       ? `Paid ${formatCurrency(item.paidAmount ?? 0)} · ${formatCurrency(item.balanceDue ?? 0)} Due`
                                       : `Balance Due (${formatCurrency(item.balanceDue ?? item.amount)})`
-                            "
-                            :severity="
-                                item.paymentStatus === 'paid'
-                                    ? 'success'
-                                    : 'warn'
-                            "
-                            rounded
-                        />
+                            }}
+                        </span>
                     </div>
                 </div>
 
@@ -846,29 +852,27 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                     "
                     class="order-card__actions"
                 >
-                    <Button
+                    <button
                         v-if="item.canCancel"
                         type="button"
-                        label="Cancel Request"
-                        icon="pi pi-times"
-                        severity="danger"
-                        outlined
-                        size="small"
+                        class="order-row-btn order-row-btn--danger"
                         @click="openCancelDialog(item)"
-                    />
-                    <Button
+                    >
+                        <X :size="13" aria-hidden="true" />
+                        <span>Cancel Request</span>
+                    </button>
+                    <button
                         v-if="
                             item.status === 'completed' &&
                             !memberHasActiveBooking(item.patientId)
                         "
                         type="button"
-                        label="Order Refill Again"
-                        icon="pi pi-replay"
-                        severity="primary"
-                        outlined
-                        size="small"
+                        class="order-row-btn order-row-btn--brand"
                         @click="reorderFromPastBooking(item)"
-                    />
+                    >
+                        <RotateCcw :size="13" aria-hidden="true" />
+                        <span>Order Refill Again</span>
+                    </button>
                 </div>
             </article>
         </div>
@@ -933,133 +937,56 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     border-radius: 12px !important;
 }
 
-/* Hero Bar & 2-Page Switcher */
+/* Hero Bar */
 .medicine-hero-bar {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
 }
 
-.medicine-hero-bar__copy {
+.care-page-header__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.12rem;
+    gap: 0.22rem;
 }
 
 .care-page-header__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.38rem;
-    font-size: 0.8rem;
-    font-weight: 800;
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #0f766e;
+    letter-spacing: 0.08em;
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.care-page-header__sub {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--mc-ink-2, #4c5b61);
+    line-height: 1.5;
 }
 
 .care-page-header__title {
     margin: 0;
-    font-size: 1.72rem;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    color: #13221e;
-    line-height: 1.18;
-}
-
-.care-page-header__sub {
-    margin: 0.12rem 0 0;
-    font-size: 0.94rem;
-    color: #435751;
-}
-
-.medicine-segmented-switcher {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.28rem;
-    padding: 0.3rem;
-    border-radius: 14px;
-    background: #ffffff;
-    border: 1.5px solid #d5e6df;
-    box-shadow: 0 3px 12px rgba(15, 45, 38, 0.05);
-}
-
-.segmented-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 2.65rem;
-    padding: 0.45rem 1.05rem;
-    border: none;
-    border-radius: 10px;
-    background: transparent;
-    color: #435751;
-    font-family: inherit;
-    font-size: 0.92rem;
-    font-weight: 800;
-    text-decoration: none;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition: all 0.16s ease;
-}
-
-.segmented-tab:hover {
-    color: #0f766e;
-}
-
-.segmented-tab.is-active {
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-    color: #ffffff;
-    box-shadow: 0 4px 12px -4px rgba(15, 118, 110, 0.48);
-}
-
-.segmented-tab__badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.28rem;
-    padding: 0.12rem 0.5rem;
-    border-radius: 999px;
-    background: #eaf4ef;
-    color: #0f766e;
-    font-size: 0.74rem;
-    font-weight: 800;
-    white-space: nowrap;
-}
-
-.segmented-tab__badge.is-live {
-    background: #dcfce7;
-    color: #047857;
-}
-
-.segmented-tab.is-active .segmented-tab__badge {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-}
-
-.segmented-tab__dot {
-    width: 0.42rem;
-    height: 0.42rem;
-    border-radius: 999px;
-    background: #10b981;
-}
-
-.segmented-tab.is-active .segmented-tab__dot {
-    background: #a7f3d0;
+    font-size: clamp(1.48rem, 2.2vw, 1.85rem);
+    font-weight: 700;
+    letter-spacing: -0.028em;
+    color: var(--mc-ink, #11181c);
+    line-height: 1.15;
 }
 
 .care-card {
-    background: var(--surface-card, #ffffff);
-    border: 1px solid var(--surface-border, #dce8e2);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow, 0 4px 16px rgba(15, 45, 38, 0.04));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
 }
 
 /* Toolbar */
 .orders-toolbar {
-    padding: 0.85rem 1.05rem;
+    padding: 0.95rem 1.2rem;
     display: flex;
     flex-direction: column;
     gap: 0.72rem;
@@ -1074,53 +1001,56 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 }
 
 .subfilter-pills {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     flex-wrap: wrap;
 }
 
 .subfilter-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.44rem 0.88rem;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
     border-radius: 999px;
-    border: 1.5px solid #dce8e2;
-    background: #f8fbf9;
-    color: #435751;
+    border: none;
+    background: transparent;
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.86rem;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .subfilter-pill:hover {
-    border-color: #0f766e;
-    color: #0f766e;
+    color: var(--mc-ink, #11181c);
 }
 
 .subfilter-pill.is-active {
-    border-color: #0f766e;
-    background: #0f766e;
-    color: #ffffff;
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .subfilter-pill__count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.32rem;
-    height: 1.32rem;
-    padding: 0 0.34rem;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
     border-radius: 999px;
-    background: #e2eee8;
-    color: #214038;
-    font-size: 0.74rem;
-    font-weight: 800;
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
+    font-size: 11px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
@@ -1142,11 +1072,11 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     gap: 0.38rem;
     padding: 0.28rem 0.68rem;
     border-radius: 999px;
-    background: #eefaf6;
-    border: 1px solid #c6ece0;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
     font-size: 0.76rem;
     font-weight: 800;
-    color: #047857;
+    color: var(--mc-brand, #0b6e5c);
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -1159,18 +1089,13 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
-.nav-cta-btn {
-    border-radius: 10px !important;
-    font-weight: 700 !important;
-}
-
 .orders-toolbar__family {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     flex-wrap: wrap;
     padding-top: 0.65rem;
-    border-top: 1px solid #e7f0ec;
+    border-top: 1px solid var(--mc-line, #e4ebe8);
 }
 
 .family-filter-label {
@@ -1179,7 +1104,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     gap: 0.3rem;
     font-size: 0.8rem;
     font-weight: 800;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .family-filter-chips {
@@ -1191,17 +1116,18 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 .family-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
+    gap: 6px;
     max-width: 100%;
     overflow: hidden;
-    padding: 0.3rem 0.72rem;
-    border-radius: 999px;
-    border: 1.5px solid #dce8e2;
-    background: #f8fbf9;
-    color: #13221e;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
     font-family: inherit;
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 12.5px;
+    font-weight: 600;
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
@@ -1209,7 +1135,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 }
 
 .family-chip--member {
-    padding-left: 0.36rem;
+    padding-left: 5px;
 }
 
 .family-chip__name {
@@ -1220,21 +1146,21 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 }
 
 .family-chip:hover {
-    border-color: #0f766e;
+    border-color: var(--mc-brand, #0b6e5c);
 }
 
 .family-chip.is-active {
-    border-color: #0f766e;
-    background: #e5f5f0;
-    color: #0f766e;
+    border-color: var(--mc-brand, #0b6e5c);
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .family-chip__avatar {
     width: 1.45rem;
     height: 1.45rem;
     border-radius: 999px;
-    background: #e2f1ea;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
     font-size: 0.72rem;
     font-weight: 800;
     display: grid;
@@ -1243,7 +1169,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 }
 
 .family-chip.is-active .family-chip__avatar {
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -1252,13 +1178,13 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     font-weight: 800;
     padding: 0.06rem 0.38rem;
     border-radius: 999px;
-    background: #ffffff;
-    color: #435751;
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
     flex-shrink: 0;
 }
 
 .family-chip.is-active .family-chip__count {
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -1270,15 +1196,15 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     flex-direction: column;
     align-items: center;
     gap: 0.55rem;
-    color: #435751;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 .orders-empty__icon {
     width: 3.5rem;
     height: 3.5rem;
     border-radius: 16px;
-    background: #e5f5f0;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
     display: grid;
     place-items: center;
     font-size: 1.5rem;
@@ -1286,7 +1212,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 
 .orders-empty strong {
     font-size: 1.1rem;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .orders-empty p {
@@ -1302,11 +1228,6 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     gap: 0.55rem;
     margin-top: 0.4rem;
     flex-wrap: wrap;
-}
-
-.empty-cta-btn {
-    margin-top: 0.4rem;
-    border-radius: 10px !important;
 }
 
 /* Orders Grid */
@@ -1326,11 +1247,146 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     display: flex;
     flex-direction: column;
     gap: 0.82rem;
+    transition: border-color 0.15s ease;
+}
+
+.order-card:hover {
+    border-color: var(--mc-brand-border, #bfe8db);
 }
 
 .order-card--active {
-    border-color: #99f6e4;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fdfb 100%);
+    border-color: var(--mc-brand-border, #bfe8db);
+    border-top: 3px solid var(--mc-brand, #0b6e5c);
+    background: var(--mc-surface, #ffffff);
+}
+
+.order-status-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.order-status-chip.is-brand {
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.order-status-chip.is-warn {
+    background: var(--mc-warn-bg, #fefaf0);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
+    color: var(--mc-warn-ink, #92400e);
+}
+
+.order-status-chip.is-danger {
+    background: var(--mc-danger-bg, #fef2f2);
+    border: 1px solid var(--mc-danger-border, #fecaca);
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+.order-status-chip.is-info {
+    background: #e0f2fe;
+    border: 1px solid #bae6fd;
+    color: #075985;
+}
+
+:global(html.app-dark .order-status-chip.is-info) {
+    background: rgba(14, 165, 233, 0.18);
+    border-color: rgba(56, 189, 248, 0.32);
+    color: #7dd3fc;
+}
+
+.order-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.order-action-btn--primary {
+    background: var(--mc-sidebar-active-bg, #0b6e5c);
+    border-color: var(--mc-sidebar-active-border, #08594a);
+    color: var(--mc-sidebar-active-ink, #ffffff);
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 26, 0.22);
+}
+
+.order-action-btn--primary:hover {
+    opacity: 0.9;
+}
+
+.order-action-btn--outline {
+    background: var(--mc-surface, #ffffff);
+    border-color: var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    color: var(--mc-ink, #11181c);
+}
+
+.order-action-btn--outline:hover {
+    background: var(--mc-subtle, #f5f7f6);
+    border-color: var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+}
+
+.order-row-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.order-row-btn--brand {
+    color: var(--mc-brand, #0b6e5c);
+    border-color: var(--mc-brand-border, #bfe8db);
+    background: var(--mc-brand-soft, #e9f7f2);
+}
+
+.order-row-btn--brand:hover {
+    background: var(--mc-brand, #0b6e5c);
+    border-color: var(--mc-brand, #0b6e5c);
+    color: #ffffff;
+}
+
+.order-row-btn--danger {
+    color: var(--mc-danger-ink, #b91c1c);
+    border-color: var(--mc-danger-border, #fecaca);
+}
+
+.order-row-btn--danger:hover {
+    background: var(--mc-danger-bg, #fef2f2);
+    border-color: var(--mc-danger-ink, #b91c1c);
+    color: var(--mc-danger-ink, #b91c1c);
+}
+
+.order-guidance__icon {
+    margin-top: 2px;
+    flex-shrink: 0;
 }
 
 .order-card--cancelled {
@@ -1354,20 +1410,22 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 }
 
 .order-card__avatar {
-    width: 2.45rem;
-    height: 2.45rem;
-    border-radius: 12px;
-    background: #edf5f1;
-    color: #214038;
-    font-size: 0.98rem;
-    font-weight: 800;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 9px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, #e4ebe8);
+    color: var(--mc-ink, #11181c);
+    font-size: 0.92rem;
+    font-weight: 700;
     display: grid;
     place-items: center;
     flex-shrink: 0;
 }
 
 .order-card__avatar.is-active {
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+    background: #0e2420;
+    border-color: #0e2420;
     color: #ffffff;
 }
 
@@ -1382,14 +1440,14 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 .order-card__who strong {
     font-size: 1.04rem;
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     overflow-wrap: anywhere;
     word-break: break-word;
 }
 
 .order-card__meta {
     font-size: 0.8rem;
-    color: #5b716a;
+    color: var(--mc-ink-2, #4b5c62);
 }
 
 /* Progress Tracker */
@@ -1398,23 +1456,23 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     flex-direction: column;
     gap: 0.52rem;
     padding: 0.72rem 0.82rem;
-    border-radius: 13px;
-    background: #f5faf8;
-    border: 1px solid #e1efe9;
+    border-radius: 10px;
+    background: var(--mc-subtle, #f7f9f8);
+    border: 1px solid var(--mc-line, #e4ebe8);
 }
 
 .order-tracker__bar {
     width: 100%;
     height: 5px;
     border-radius: 999px;
-    background: #dfece6;
+    background: var(--mc-line, #e4ebe8);
     overflow: hidden;
 }
 
 .order-tracker__fill {
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
+    background: #0b6e5c;
     transition: width 0.3s ease;
 }
 
@@ -1446,12 +1504,12 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     font-size: 0.68rem;
     font-weight: 800;
     flex-shrink: 0;
-    background: #e2e8f0;
-    color: #64748b;
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4c5b61);
 }
 
 .order-step.is-done .order-step__dot {
-    background: #0f766e;
+    background: #0b6e5c;
     color: #ffffff;
 }
 
@@ -1464,16 +1522,16 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 .order-step__label {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--mc-ink-2, #4b5c62);
     line-height: 1.25;
 }
 
 .order-step.is-done .order-step__label {
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .order-step.is-current .order-step__label {
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     font-weight: 800;
 }
 
@@ -1489,27 +1547,28 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     line-height: 1.42;
 }
 
-.order-guidance i {
-    margin-top: 0.14rem;
-    flex-shrink: 0;
-}
-
 .order-guidance--amber {
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    color: #92400e;
+    background: var(--mc-warn-bg, #fefaf0);
+    border: 1px solid var(--mc-warn-border, #f3d79e);
+    color: var(--mc-warn-ink, #92400e);
 }
 
 .order-guidance--emerald {
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .order-guidance--sky {
     background: #f0f9ff;
     border: 1px solid #bae6fd;
     color: #075985;
+}
+
+:global(html.app-dark .order-guidance--sky) {
+    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.32);
+    color: #7dd3fc;
 }
 
 .order-card__badges {
@@ -1521,21 +1580,22 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 .order-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.26rem 0.65rem;
-    border-radius: 999px;
-    background: #f1f7f4;
-    color: #214038;
-    font-size: 0.79rem;
-    font-weight: 700;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    color: var(--mc-ink, #11181c);
+    font-size: 11.5px;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     flex-shrink: 0;
 }
 
 .order-pill--teal {
-    background: #dff4ee;
-    color: #0f766e;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .order-card__details {
@@ -1547,30 +1607,30 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
 .order-card__line {
     margin: 0;
     font-size: 0.88rem;
-    color: #334155;
+    color: var(--mc-ink, #11181c);
     line-height: 1.45;
 }
 
 .order-card__line span {
     font-weight: 800;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     display: inline-flex;
     align-items: center;
     gap: 0.28rem;
     margin-right: 0.22rem;
 }
 
-.order-card__line span i {
-    color: #0f766e;
-    font-size: 0.78rem;
+.order-card__line span svg {
+    color: var(--mc-brand, #0b6e5c);
+    flex-shrink: 0;
 }
 
 /* Dispensed Medicines Box */
 .order-dispensed-box {
     padding: 0.85rem 0.95rem;
     border-radius: 13px;
-    background: #eff9f5;
-    border: 1px solid #cce9de;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
     display: flex;
     flex-direction: column;
     gap: 0.58rem;
@@ -1589,17 +1649,17 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     gap: 0.36rem;
     font-size: 0.84rem;
     font-weight: 800;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .order-dispensed-box__count {
     font-size: 0.74rem;
     font-weight: 800;
-    color: #0f766e;
-    background: #ffffff;
+    color: var(--mc-brand, #0b6e5c);
+    background: var(--mc-surface, #ffffff);
     padding: 0.14rem 0.52rem;
     border-radius: 999px;
-    border: 1px solid #cde5db;
+    border: 1px solid var(--mc-brand-border, #bfe8db);
 }
 
 .order-med-chips {
@@ -1615,21 +1675,21 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     max-width: 100%;
     padding: 0.28rem 0.62rem;
     border-radius: 9px;
-    background: #ffffff;
-    border: 1px solid #cde5db;
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
     font-size: 0.81rem;
     font-weight: 700;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
     overflow-wrap: anywhere;
 }
 
-.order-med-chip i {
-    color: #0f766e;
-    font-size: 0.72rem;
+.order-med-chip svg {
+    color: var(--mc-brand, #0b6e5c);
+    flex-shrink: 0;
 }
 
 .order-med-chip small {
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     font-weight: 800;
 }
 
@@ -1637,10 +1697,10 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     margin: 0;
     padding: 0.52rem 0.72rem;
     border-radius: 9px;
-    background: #ffffff;
-    border-left: 3px solid #0f766e;
+    background: var(--mc-surface, #ffffff);
+    border-left: 3px solid var(--mc-brand, #0b6e5c);
     font-size: 0.85rem;
-    color: #1e293b;
+    color: var(--mc-ink, #11181c);
     line-height: 1.45;
 }
 
@@ -1651,9 +1711,9 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     gap: 0.5rem;
     flex-wrap: wrap;
     padding-top: 0.45rem;
-    border-top: 1px dashed #c4e0d5;
+    border-top: 1px dashed var(--mc-brand-border, #bfe8db);
     font-size: 0.9rem;
-    color: #13221e;
+    color: var(--mc-ink, #11181c);
 }
 
 .order-card__actions {
@@ -1662,26 +1722,27 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     justify-content: flex-end;
     gap: 0.5rem;
     padding-top: 0.45rem;
-    border-top: 1px dashed #dce8e2;
+    border-top: 1px dashed var(--mc-line, #e4ebe8);
 }
 
 .cancel-dialog-copy {
     margin: 0;
     font-size: 0.96rem;
     line-height: 1.55;
-    color: #334155;
+    color: var(--mc-ink, #11181c);
 }
 
 .cancel-dialog-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
-    gap: 0.55rem;
+    gap: 0.65rem;
     width: 100%;
 }
 
 @media (max-width: 900px) {
     .orders-grid,
-    .orders-grid--single {
+.orders-grid--single {
         grid-template-columns: minmax(0, 1fr);
     }
 }
@@ -1691,16 +1752,53 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
         font-size: 1.46rem;
     }
 
-    .medicine-segmented-switcher {
-        width: 100%;
-        display: flex;
-        flex-wrap: wrap;
+    .orders-toolbar {
+        padding: 0.75rem 0.9rem;
+        gap: 0.6rem;
     }
 
-    .segmented-tab {
-        flex: 1 0 auto;
-        padding: 0.45rem 0.65rem;
-        font-size: 0.84rem;
+    .orders-toolbar__main {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+    }
+
+    .subfilter-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .subfilter-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+    .subfilter-pill {
+        height: 30px;
+        padding: 0 11px;
+        font-size: 12.5px;
+    }
+
+    .orders-toolbar__family {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.45rem;
+        padding-top: 0.55rem;
+    }
+
+    .family-filter-chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .family-filter-chips::-webkit-scrollbar {
+        display: none;
     }
 
     .order-step__label {

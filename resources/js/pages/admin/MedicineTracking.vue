@@ -2985,13 +2985,10 @@ function submitBookingForm(): void {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.25rem;
-    border-radius: 8px;
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 72%,
-        var(--surface-card)
-    );
+    padding: 0.28rem;
+    border-radius: 999px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
 }
 
 .tracking-mode-tab {
@@ -3000,11 +2997,11 @@ function submitBookingForm(): void {
     justify-content: center;
     gap: 0.5rem;
     flex: 1 0 auto;
-    padding: 0.55rem 0.95rem;
+    padding: 0.55rem 1.05rem;
     border: 0;
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.86rem;
     font-weight: 700;
@@ -3014,13 +3011,13 @@ function submitBookingForm(): void {
 }
 
 .tracking-mode-tab:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .tracking-mode-tab.is-active {
-    background: var(--primary-color);
-    color: var(--primary-contrast-color);
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    box-shadow: 0 2px 10px -4px rgba(15, 23, 26, 0.25);
 }
 
 .tracking-mode-tab__badge {
@@ -3045,8 +3042,8 @@ function submitBookingForm(): void {
 }
 
 .tracking-mode-tab.is-active .tracking-mode-tab__badge {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+    background: color-mix(in srgb, var(--mc-pill-dark-ink, #ffffff) 22%, transparent);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 @media (max-width: 640px) {
@@ -3093,7 +3090,7 @@ function submitBookingForm(): void {
 
 .billing-card :deep(.p-inputnumber-input),
 .billing-card :deep(.p-select) {
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 /* Left Queue Pane */
@@ -3108,8 +3105,8 @@ function submitBookingForm(): void {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .queue-toolbar__top {
@@ -3138,29 +3135,10 @@ function submitBookingForm(): void {
     gap: 0.5rem;
 }
 
-.queue-search-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.queue-search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    z-index: 1;
-    pointer-events: none;
-}
-
 :deep(.queue-search-input) {
     padding-left: 2.35rem !important;
     width: 100%;
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 .queue-filter-pills {
@@ -3602,176 +3580,6 @@ function submitBookingForm(): void {
     color: var(--primary-color);
 }
 
-.rx-search-strip {
-    padding: 0.9rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 45%,
-        var(--surface-card)
-    );
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.rx-search-box {
-    position: relative;
-    width: 100%;
-}
-
-.rx-search-box__icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    pointer-events: none;
-    z-index: 2;
-}
-
-.rx-search-autocomplete :deep(.p-autocomplete-input) {
-    padding-left: 2.3rem !important;
-}
-
-.suggestion-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: 0.75rem;
-}
-
-.suggestion-row__label {
-    font-weight: 700;
-    font-size: 0.85rem;
-}
-
-.rx-item-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding: 1rem 1.25rem;
-    background: var(--surface-card);
-}
-
-.rx-item-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.85rem;
-    padding: 0.78rem 0.95rem;
-    border-radius: 12px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 35%,
-        var(--surface-card)
-    );
-    transition:
-        border-color 0.15s ease,
-        background-color 0.15s ease;
-}
-
-.rx-item-card:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 32%,
-        var(--surface-border)
-    );
-    background: var(--surface-card);
-}
-
-.rx-item-card__main {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-    flex: 1;
-}
-
-.rx-item-index {
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 9px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    font-size: 0.74rem;
-    font-weight: 800;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
-}
-
-.rx-item-details {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    min-width: 0;
-}
-
-.rx-item-name {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--text-color);
-    line-height: 1.3;
-    word-break: break-word;
-}
-
-.rx-meta-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.14rem 0.55rem;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-}
-
-.rx-meta-chip--potency {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 24%,
-        var(--surface-border)
-    );
-    color: var(--primary-color);
-}
-
-.rx-remove-btn {
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: 9px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-secondary-color);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.15s ease;
-}
-
-.rx-remove-btn:hover {
-    background: color-mix(in srgb, #ef4444 10%, var(--surface-card));
-    border-color: color-mix(in srgb, #ef4444 28%, transparent);
-    color: #dc2626;
-}
-
 .empty-medicines-state {
     display: flex;
     flex-direction: column;
@@ -3832,78 +3640,6 @@ function submitBookingForm(): void {
 
 .medicine-table tbody tr:hover {
     background: var(--surface-hover);
-}
-
-.med-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-}
-
-.med-index {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 999px;
-    background: var(--surface-ground);
-    color: var(--text-secondary-color);
-    font-size: 0.74rem;
-    font-weight: 700;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.med-name-text {
-    font-size: 0.9rem;
-    color: var(--text-color);
-}
-
-.med-tags {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-}
-
-.med-tag {
-    font-size: 0.72rem;
-    font-weight: 700;
-}
-
-.muted-dash {
-    color: var(--text-secondary-color);
-}
-
-/* Joined horizontal quantity stepper */
-.qty-stepper {
-    width: 7.25rem;
-}
-
-.qty-stepper :deep(.p-inputnumber) {
-    width: 100%;
-    display: flex;
-}
-
-.qty-stepper :deep(.p-inputnumber-input) {
-    width: 1%;
-    min-width: 0;
-    flex: 1 1 auto;
-    text-align: center;
-    font-weight: 700;
-    border-radius: 0 !important;
-    padding: 0.42rem 0.2rem;
-}
-
-.qty-stepper :deep(.p-inputnumber-decrement-button) {
-    flex: 0 0 2rem;
-    width: 2rem;
-    border-radius: 6px 0 0 6px !important;
-}
-
-.qty-stepper :deep(.p-inputnumber-increment-button) {
-    flex: 0 0 2rem;
-    width: 2rem;
-    border-radius: 0 6px 6px 0 !important;
 }
 
 /* History Tab */
@@ -4187,10 +3923,6 @@ function submitBookingForm(): void {
     }
 }
 
-.text-center {
-    text-align: center;
-}
-
 .text-right {
     text-align: right;
 }
@@ -4305,7 +4037,7 @@ function submitBookingForm(): void {
 
 @media (max-width: 768px) {
     .partial-balance-box__grid,
-    .payment-method-pills--compact {
+.payment-method-pills--compact {
         grid-template-columns: 1fr;
     }
 }

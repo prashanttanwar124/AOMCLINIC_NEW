@@ -292,7 +292,7 @@ function getPermissionSeverity(
                     field="name"
                     header="Role Name"
                     sortable
-                    style="width: 14rem; min-width: 14rem"
+                    style="width: 11rem; min-width: 11rem"
                 >
                     <template #body="{ data }">
                         <div class="role-name-cell">
@@ -328,7 +328,7 @@ function getPermissionSeverity(
 
                 <Column
                     header="Authorized Permissions"
-                    style="min-width: 20rem"
+                    style="min-width: 15rem"
                 >
                     <template #body="{ data }">
                         <div class="permissions-badge-group">
@@ -354,7 +354,7 @@ function getPermissionSeverity(
                     field="created_at"
                     header="Created Date"
                     sortable
-                    style="width: 11rem"
+                    style="width: 9rem"
                 >
                     <template #body="{ data }">
                         <span class="created-date-cell">
@@ -368,7 +368,7 @@ function getPermissionSeverity(
                     header="Actions"
                     class="text-right"
                     header-class="text-right"
-                    style="width: 8rem"
+                    style="width: 7.5rem"
                 >
                     <template #body="{ data }">
                         <div class="row-actions">
@@ -590,9 +590,31 @@ function getPermissionSeverity(
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .summary-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .summary-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .summary-card__icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+
+    .summary-card__value {
+        font-size: 1.2rem;
+    }
+
+    .summary-card__sub {
+        display: none;
     }
 }
 
@@ -600,43 +622,44 @@ function getPermissionSeverity(
     display: flex;
     align-items: flex-start;
     gap: 1rem;
-    padding: 1.15rem 1.25rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow);
+    padding: 1.25rem 1.35rem;
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow);
     text-align: left;
 }
 
 .summary-card__icon {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
 }
 
 .summary-card__icon--blue {
-    background: color-mix(in srgb, #3b82f6 14%, var(--surface-card));
-    color: #2563eb;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .summary-card__icon--rose {
-    background: color-mix(in srgb, #f43f5e 14%, var(--surface-card));
-    color: #e11d48;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
 }
 
 .summary-card__icon--green {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .summary-card__icon--amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .summary-card__content {
@@ -650,20 +673,20 @@ function getPermissionSeverity(
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .summary-card__value {
     font-size: 1.45rem;
     font-weight: 800;
-    color: var(--text-color);
+    color: var(--mc-ink);
     line-height: 1.2;
 }
 
 .summary-card__sub {
     font-size: 0.76rem;
     font-weight: 500;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 /* Workspace Header & Filter Bar */
@@ -672,9 +695,9 @@ function getPermissionSeverity(
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: color-mix(in srgb, var(--surface-50) 65%, var(--surface-card));
+    padding: 0.95rem 1.3rem;
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
     flex-wrap: wrap;
 }
 
@@ -688,20 +711,17 @@ function getPermissionSeverity(
     margin: 0;
     font-size: 0.98rem;
     font-weight: 800;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .workspace-count-pill {
     font-size: 0.74rem;
     font-weight: 700;
-    padding: 0.15rem 0.55rem;
+    padding: 0.18rem 0.65rem;
     border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
+    color: var(--mc-brand);
 }
 
 .filter-bar {
@@ -710,8 +730,8 @@ function getPermissionSeverity(
     justify-content: space-between;
     gap: 0.85rem;
     padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: transparent;
 }
 
 .filter-bar__search {
@@ -722,36 +742,6 @@ function getPermissionSeverity(
     align-items: center;
 }
 
-.filter-bar__search-icon {
-    position: absolute;
-    left: 0.85rem;
-    color: var(--text-secondary-color);
-    font-size: 0.88rem;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.filter-bar__search-input {
-    width: 100%;
-    padding-left: 2.35rem !important;
-    padding-right: 2.2rem !important;
-}
-
-.filter-bar__clear-input {
-    position: absolute;
-    right: 0.6rem;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary-color);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
 /* Cells */
 .role-name-cell {
     display: flex;
@@ -760,15 +750,11 @@ function getPermissionSeverity(
 }
 
 .role-icon-badge {
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 8px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 12%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 11px;
+    background: var(--mc-badge-lavender-bg, #f1ecfe);
+    color: var(--mc-badge-lavender-ink, #7c3aed);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -785,12 +771,12 @@ function getPermissionSeverity(
 .role-title {
     font-size: 0.92rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .role-meta-sub {
     font-size: 0.75rem;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .tag-xs {
@@ -809,19 +795,19 @@ function getPermissionSeverity(
     align-items: center;
     gap: 0.4rem;
     font-size: 0.84rem;
-    color: var(--text-color);
+    color: var(--mc-ink);
     font-weight: 500;
 }
 
 .created-date-cell i {
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     font-size: 0.8rem;
 }
 
 .text-muted-italic {
     font-size: 0.78rem;
     font-style: italic;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .text-right {
@@ -865,7 +851,7 @@ function getPermissionSeverity(
     align-items: center;
     gap: 0.35rem;
     font-size: 0.76rem;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .link-btn {
@@ -886,7 +872,7 @@ function getPermissionSeverity(
 .form-label {
     font-size: 0.82rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .required {
@@ -909,24 +895,20 @@ function getPermissionSeverity(
     display: flex;
     align-items: center;
     gap: 0.55rem;
-    padding: 0.65rem 0.85rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-50);
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--mc-radius-control, 12px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-subtle);
     font-size: 0.84rem;
     font-weight: 600;
-    color: var(--text-color);
+    color: var(--mc-ink);
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .perm-checkbox-tile.is-checked {
-    border-color: var(--primary-color);
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 8%,
-        var(--surface-card)
-    );
+    border-color: var(--mc-brand-border);
+    background: var(--mc-brand-soft);
 }
 
 .dialog-footer {
@@ -934,8 +916,6 @@ function getPermissionSeverity(
     align-items: center;
     justify-content: flex-end;
     gap: 0.65rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--surface-border);
 }
 
 .delete-confirm-body {
@@ -949,9 +929,9 @@ function getPermissionSeverity(
     align-items: flex-start;
     gap: 0.85rem;
     padding: 1rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, #f43f5e 8%, var(--surface-card));
-    border: 1px solid color-mix(in srgb, #f43f5e 25%, var(--surface-border));
+    border-radius: 14px;
+    background: var(--mc-danger-bg);
+    border: 1px solid var(--mc-danger-border);
 }
 
 .delete-confirm-alert i {
@@ -962,13 +942,13 @@ function getPermissionSeverity(
 
 .delete-confirm-alert strong {
     font-size: 0.92rem;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .delete-confirm-alert p {
     margin: 0.25rem 0 0;
     font-size: 0.82rem;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     line-height: 1.45;
 }
 </style>

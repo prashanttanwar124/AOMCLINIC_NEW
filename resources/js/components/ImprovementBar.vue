@@ -204,72 +204,61 @@ const clearValue = (): void => {
 .improvement-bar {
     display: flex;
     flex-direction: column;
-    gap: 0.72rem;
-    padding: 0.9rem 1rem;
-    border-radius: 14px;
-    border: 1.5px solid #d4e6de;
-    background: linear-gradient(180deg, #fafdfb 0%, #f3f9f6 100%);
-    transition: border-color 0.16s ease;
-}
-
-.improvement-bar--admin {
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    padding: 0.8rem 0.9rem;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
+    transition: border-color 0.15s ease;
 }
 
 .improvement-bar.is-invalid {
-    border-color: #dc2626;
+    border-color: var(--mc-danger-ink, #b91c1c);
 }
 
 .improvement-bar__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 10px;
     flex-wrap: wrap;
 }
 
 .improvement-bar__title-wrap {
     display: flex;
     flex-direction: column;
-    gap: 0.12rem;
+    gap: 2px;
     min-width: 0;
 }
 
 .improvement-bar__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
+    gap: 6px;
     flex-wrap: wrap;
-    font-size: 0.9rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mc-ink);
 }
 
-.improvement-bar--admin .improvement-bar__label {
-    color: var(--text-color);
-    font-size: 0.84rem;
-}
-
-.improvement-bar__label i {
-    color: #0f766e;
-    font-size: 0.88rem;
+.improvement-bar__label svg {
+    color: var(--mc-brand);
+    flex-shrink: 0;
 }
 
 .improvement-bar__req {
-    color: #dc2626;
-    font-weight: 800;
+    color: var(--mc-danger-ink);
+    font-weight: 700;
 }
 
 .improvement-bar__opt {
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 0.12rem 0.5rem;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 9px;
     border-radius: 999px;
-    background: #e6efeb;
-    color: #475569;
+    background: var(--mc-surface);
+    border: 1px solid var(--mc-line);
+    color: var(--mc-ink-2);
     white-space: nowrap;
     flex-shrink: 0;
     line-height: 1.2;
@@ -277,76 +266,74 @@ const clearValue = (): void => {
 
 .improvement-bar__sub {
     margin: 0;
-    font-size: 0.78rem;
-    color: #546b64;
-}
-
-.improvement-bar--admin .improvement-bar__sub {
-    color: var(--text-color-secondary);
+    font-size: 12px;
+    color: var(--mc-ink-3);
 }
 
 .improvement-bar__readout {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 6px;
     flex-shrink: 0;
 }
 
 .improvement-bar__badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.36rem;
-    padding: 0.24rem 0.68rem;
+    gap: 6px;
+    padding: 4px 10px;
     border-radius: 999px;
     border: 1px solid transparent;
-    font-size: 0.8rem;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     white-space: nowrap;
 }
 
 .improvement-bar__badge strong {
-    font-size: 0.9rem;
-    font-weight: 900;
+    font-size: 12.5px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
 .improvement-bar__clear {
-    width: 1.7rem;
-    height: 1.7rem;
+    width: 26px;
+    height: 26px;
     border-radius: 999px;
-    border: 1px solid #d4e6de;
-    background: #ffffff;
-    color: #64748b;
+    border: 1px solid var(--mc-line-strong);
+    background: var(--mc-surface);
+    color: var(--mc-ink-3);
     display: grid;
     place-items: center;
-    font-size: 0.68rem;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition:
+        border-color 0.14s ease,
+        color 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .improvement-bar__clear:hover {
-    border-color: #ef4444;
-    color: #dc2626;
-    background: #fef2f2;
+    border-color: var(--mc-danger-ink);
+    color: var(--mc-danger-ink);
+    background: var(--mc-danger-bg);
 }
 
 .improvement-bar__placeholder {
-    font-size: 0.76rem;
-    font-weight: 700;
-    color: #64748b;
-    padding: 0.24rem 0.65rem;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--mc-ink-3);
+    padding: 4px 10px;
     border-radius: 999px;
-    background: #ffffff;
-    border: 1px dashed #cbd5e1;
+    background: var(--mc-surface);
+    border: 1px dashed var(--mc-line-strong);
     white-space: nowrap;
     flex-shrink: 0;
-    line-height: 1.2;
+    line-height: 1.25;
 }
 
-/* Tactile Slider Shell */
+/* Slider Track */
 .improvement-bar__slider-shell {
     position: relative;
-    height: 1.75rem;
+    height: 26px;
     display: flex;
     align-items: center;
 }
@@ -355,16 +342,11 @@ const clearValue = (): void => {
     position: absolute;
     left: 0;
     right: 0;
-    height: 0.62rem;
+    height: 8px;
     border-radius: 999px;
-    background: #e2ece8;
+    background: var(--mc-line-strong, rgba(15, 23, 26, 0.12));
     overflow: hidden;
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
     pointer-events: none;
-}
-
-.improvement-bar--admin .improvement-bar__track {
-    background: color-mix(in srgb, var(--surface-border) 85%, transparent);
 }
 
 .improvement-bar__fill {
@@ -377,7 +359,7 @@ const clearValue = (): void => {
     position: relative;
     z-index: 2;
     width: 100%;
-    height: 1.75rem;
+    height: 26px;
     margin: 0;
     background: transparent;
     appearance: none;
@@ -390,20 +372,20 @@ const clearValue = (): void => {
 }
 
 .improvement-bar__range::-webkit-slider-runnable-track {
-    height: 0.62rem;
+    height: 8px;
     background: transparent;
 }
 
 .improvement-bar__range::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 1.45rem;
-    height: 1.45rem;
-    margin-top: -0.42rem;
+    width: 20px;
+    height: 20px;
+    margin-top: -6px;
     border-radius: 999px;
     background: #ffffff;
-    border: 3px solid var(--thumb-color, #0f766e);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+    border: 3px solid var(--thumb-color, #0b6e5c);
+    box-shadow: 0 2px 6px rgba(15, 23, 26, 0.22);
     transition:
         transform 0.12s ease,
         border-color 0.15s ease,
@@ -412,43 +394,40 @@ const clearValue = (): void => {
 
 .improvement-bar__range:hover::-webkit-slider-thumb,
 .improvement-bar__range:active::-webkit-slider-thumb {
-    transform: scale(1.1);
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+    transform: scale(1.08);
+    box-shadow: 0 3px 10px rgba(15, 23, 26, 0.26);
 }
 
 .improvement-bar__range:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.24);
+    box-shadow: 0 0 0 4px rgba(11, 110, 92, 0.22);
 }
 
 .improvement-bar__range::-moz-range-track {
-    height: 0.62rem;
+    height: 8px;
     background: transparent;
     border: none;
 }
 
 .improvement-bar__range::-moz-range-thumb {
-    width: 1.45rem;
-    height: 1.45rem;
+    width: 20px;
+    height: 20px;
     border-radius: 999px;
     background: #ffffff;
-    border: 3px solid var(--thumb-color, #0f766e);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+    border: 3px solid var(--thumb-color, #0b6e5c);
+    box-shadow: 0 2px 6px rgba(15, 23, 26, 0.22);
     transition: transform 0.12s ease;
 }
 
-.improvement-bar.is-unset .improvement-bar__range::-webkit-slider-thumb {
-    opacity: 0.72;
-}
-
+.improvement-bar.is-unset .improvement-bar__range::-webkit-slider-thumb,
 .improvement-bar.is-unset .improvement-bar__range::-moz-range-thumb {
     opacity: 0.72;
 }
 
-/* Quick-Tap Milestone Chips */
+/* Quick-Tap Milestone Presets */
 .improvement-bar__milestones {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.4rem;
+    gap: 6px;
     width: 100%;
 }
 
@@ -457,64 +436,59 @@ const clearValue = (): void => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.08rem;
+    gap: 1px;
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    padding: 0.45rem 0.25rem;
-    border-radius: 10px;
-    border: 1.5px solid #d6e6df;
-    background: #ffffff;
-    color: #334155;
+    padding: 8px 4px;
+    border-radius: var(--mc-radius-control, 12px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
+    color: var(--mc-ink);
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.14s ease;
-}
-
-.improvement-bar--admin .improvement-milestone {
-    border-color: var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-    border-radius: 8px;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .improvement-milestone strong {
-    font-size: 0.84rem;
-    font-weight: 800;
+    font-size: 12.5px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     line-height: 1.2;
 }
 
 .improvement-milestone small {
-    font-size: 0.67rem;
-    font-weight: 600;
-    color: #64748b;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--mc-ink-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
 }
 
-.improvement-milestone:hover {
-    border-color: #0f766e;
-    color: #0f766e;
+.improvement-milestone:hover:not(.is-active) {
+    border-color: var(--mc-brand);
+    color: var(--mc-brand);
 }
 
 .improvement-milestone.is-active {
-    border-color: #0f766e;
-    background: #0f766e;
-    color: #ffffff;
-    box-shadow: 0 4px 10px -6px rgba(15, 118, 110, 0.6);
+    border-color: var(--mc-pill-dark, #141c1f);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .improvement-milestone.is-active small {
-    color: rgba(255, 255, 255, 0.88);
+    color: color-mix(in srgb, var(--mc-pill-dark-ink, #ffffff) 78%, transparent);
 }
 
 @media (max-width: 520px) {
     .improvement-bar {
-        padding: 0.8rem 0.82rem;
+        padding: 12px;
     }
 
     .improvement-milestone small {
@@ -522,7 +496,7 @@ const clearValue = (): void => {
     }
 
     .improvement-milestone {
-        padding: 0.45rem 0.2rem;
+        padding: 8px 4px;
     }
 }
 </style>

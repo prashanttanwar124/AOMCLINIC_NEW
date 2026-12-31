@@ -710,13 +710,6 @@ async function submitSettlement(): Promise<void> {
     </Dialog>
 </template>
 
-<style>
-.collect-balance-dialog .p-dialog-footer {
-    border-top: 1px solid var(--surface-border);
-    padding: 0.9rem 1.25rem 1rem;
-}
-</style>
-
 <style scoped>
 .cb-body {
     display: flex;
@@ -730,10 +723,10 @@ async function submitSettlement(): Promise<void> {
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    padding: 0.75rem 0.95rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-50);
+    padding: 0.85rem 1.05rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
 }
 
 .cb-patient-bar__info {
@@ -746,11 +739,11 @@ async function submitSettlement(): Promise<void> {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.15rem;
-    height: 2.15rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 11px;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
     flex-shrink: 0;
 }
 
@@ -819,11 +812,11 @@ async function submitSettlement(): Promise<void> {
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-    padding: 0.65rem 0.85rem;
-    border-radius: 9px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
+    color: var(--mc-ink);
     text-align: left;
     font-family: inherit;
     cursor: pointer;
@@ -831,16 +824,12 @@ async function submitSettlement(): Promise<void> {
 }
 
 .cb-bill-row:hover {
-    border-color: var(--p-primary-400);
+    border-color: var(--mc-line-strong);
 }
 
 .cb-bill-row.is-selected {
-    border-color: var(--p-primary-500);
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 8%,
-        var(--surface-card)
-    );
+    border-color: var(--mc-brand);
+    background: var(--mc-brand-soft);
 }
 
 .cb-bill-row__top {
@@ -989,7 +978,7 @@ async function submitSettlement(): Promise<void> {
     padding: 0.16rem 0.55rem;
     border-radius: 999px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-50);
+    background: var(--mc-subtle);
     color: var(--text-color-secondary);
     font-family: inherit;
     font-size: 0.72rem;
@@ -1091,7 +1080,7 @@ async function submitSettlement(): Promise<void> {
     padding: 0.5rem 0.75rem;
     border-radius: 8px;
     border: 1px solid var(--surface-border);
-    background: var(--surface-50);
+    background: var(--mc-subtle);
 }
 
 .cb-tx-row__left strong {

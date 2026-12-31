@@ -98,13 +98,32 @@ defineProps<{
 </template>
 
 <style scoped>
+.staff-login :deep(.p-inputtext),
+.staff-login :deep(.p-password-input) {
+    min-height: 2.85rem;
+    border-radius: var(--mc-radius-control, 12px);
+}
+
+.staff-login :deep([data-test='login-button']) {
+    min-height: 3rem;
+    border-radius: 999px !important;
+    background: var(--mc-pill-dark, #141c1f) !important;
+    border-color: var(--mc-pill-dark, #141c1f) !important;
+    color: var(--mc-pill-dark-ink, #ffffff) !important;
+    font-weight: 600 !important;
+}
+
+.staff-login :deep([data-test='login-button']:hover:not(:disabled)) {
+    opacity: 0.9;
+}
+
 .staff-login__legal {
     margin: 1rem 0 0;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--surface-border);
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     font-size: 0.8rem;
     line-height: 1.5;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2, #4c5b61);
     text-align: center;
 }
 
@@ -113,10 +132,10 @@ defineProps<{
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--primary-color);
+    color: var(--mc-brand, #0b6e5c);
     font-family: inherit;
     font-size: inherit;
-    font-weight: 700;
+    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;

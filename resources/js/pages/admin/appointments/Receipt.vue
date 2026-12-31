@@ -328,17 +328,22 @@ function handleClose(): void {
 <style scoped>
 .receipt-print-page {
     min-height: 100vh;
-    background: #f1f5f9;
+    background: transparent;
+    color: #11181c;
 }
 
 .print-control-bar {
-    background: #1e293b;
-    color: #fff;
-    padding: 0.65rem 1.5rem;
+    background-color: #ffffff;
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: #11181c;
+    border-bottom: 1px solid rgba(15, 23, 26, 0.1);
+    padding: 0.75rem 1.5rem;
     position: sticky;
     top: 0;
     z-index: 100;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .print-control-bar__content {
@@ -352,6 +357,7 @@ function handleClose(): void {
 .print-control-bar__title {
     font-weight: 700;
     font-size: 0.98rem;
+    color: #11181c;
 }
 
 .print-control-bar__actions {
@@ -360,21 +366,23 @@ function handleClose(): void {
 }
 
 .receipt-outer-container {
-    background: #f1f5f9;
-    padding: 1.5rem 1rem 2.5rem;
+    background: transparent;
+    padding: 1.75rem 1rem 2.75rem;
     display: flex;
     justify-content: center;
 }
 
 .receipt-card {
     background: #fff;
-    color: #0f172a;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    color: #11181c;
+    border: 1px solid rgba(15, 23, 26, 0.08);
+    border-radius: 20px;
     width: 100%;
     max-width: 840px;
-    padding: 2rem 2.5rem;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.04);
+    padding: 2.2rem 2.5rem;
+    box-shadow:
+        0 2px 12px -4px rgba(15, 23, 26, 0.04),
+        0 16px 40px -20px rgba(15, 23, 26, 0.12);
 }
 
 .receipt-header {
@@ -412,7 +420,7 @@ function handleClose(): void {
     width: 3.25rem;
     height: 3.25rem;
     background: #f0fdfa;
-    color: #0d9488;
+    color: #0b6e5c;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -430,7 +438,7 @@ function handleClose(): void {
     margin: 0;
     font-size: 1.45rem;
     font-weight: 800;
-    color: #0f766e;
+    color: #0b6e5c;
     letter-spacing: -0.02em;
     line-height: 1.2;
 }
@@ -438,7 +446,7 @@ function handleClose(): void {
 .clinic-tagline {
     font-size: 0.68rem;
     font-weight: 700;
-    color: #0d9488;
+    color: #0b6e5c;
     letter-spacing: 0.14em;
     margin-top: 0.12rem;
     text-transform: uppercase;
@@ -468,7 +476,7 @@ function handleClose(): void {
 
 .doctor-qualifications {
     font-weight: 700;
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .clinic-address {
@@ -485,13 +493,13 @@ function handleClose(): void {
 }
 
 .receipt-badge {
-    border: 1px solid #0d9488;
-    background: #f0fdfa;
-    color: #0d9488;
+    border: 1px solid #bfe8db;
+    background: #e9f7f2;
+    color: #0b6e5c;
     font-weight: 700;
     font-size: 0.74rem;
-    padding: 0.35rem 0.75rem;
-    border-radius: 4px;
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
     letter-spacing: 0.03em;
 }
 
@@ -565,9 +573,9 @@ function handleClose(): void {
 }
 
 .amount-received-card {
-    background: #f0fdfa;
-    border: 1px solid #ccfbf1;
-    border-radius: 6px;
+    background: #e9f7f2;
+    border: 1px solid #bfe8db;
+    border-radius: 14px;
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
@@ -577,7 +585,7 @@ function handleClose(): void {
 .amount-label {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #0d9488;
+    color: #0b6e5c;
     letter-spacing: 0.05em;
 }
 
@@ -585,7 +593,7 @@ function handleClose(): void {
     margin: 0;
     font-size: 2.25rem;
     font-weight: 800;
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .amount-balance-breakdown {
@@ -615,7 +623,7 @@ function handleClose(): void {
 .amount-description {
     margin: 0;
     font-size: 0.84rem;
-    color: #0d9488;
+    color: #0b6e5c;
     line-height: 1.5;
 }
 
@@ -645,13 +653,17 @@ function handleClose(): void {
     }
 
     .receipt-print-page,
-    .receipt-outer-container {
+.receipt-outer-container {
         background: #fff !important;
         padding: 0 !important;
         min-height: auto !important;
     }
 
     .receipt-card {
+        background: #ffffff !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: none !important;
         padding: 0 !important;
         box-shadow: none !important;

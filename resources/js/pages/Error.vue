@@ -3,13 +3,13 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Compass,
-    HeartPulse,
     Home,
     LayoutDashboard,
     LogIn,
     PhoneCall,
 } from '@lucide/vue';
 import { computed, onMounted, ref, watch } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import ClinicConnectCredit from '@/components/ClinicConnectCredit.vue';
 import { home } from '@/routes';
 import {
@@ -132,9 +132,6 @@ watch(clinicLogoUrl, () => {
     <div class="error-page">
         <Head :title="pageTitle" />
 
-        <div class="error-ambient error-ambient--top" aria-hidden="true" />
-        <div class="error-ambient error-ambient--bottom" aria-hidden="true" />
-
         <main class="error-shell">
             <section class="error-card" aria-labelledby="error-heading">
                 <!-- Clinic Brand Header -->
@@ -149,13 +146,11 @@ watch(clinicLogoUrl, () => {
                             :class="{ 'is-wide': isWideLogo }"
                             @load="handleLogoLoad"
                         />
-                        <span
+                        <AppLogoIcon
                             v-else
                             class="error-brand__mark"
                             aria-hidden="true"
-                        >
-                            <HeartPulse :size="20" :stroke-width="1.75" />
-                        </span>
+                        />
 
                         <span
                             v-if="!clinicLogoUrl || !isWideLogo"
@@ -273,9 +268,9 @@ watch(clinicLogoUrl, () => {
     align-items: center;
     justify-content: center;
     padding: 2rem 1.25rem;
-    overflow: hidden;
-    background: linear-gradient(180deg, #fafaf7 0%, #eff6f2 100%);
-    color: #13221e;
+    overflow-x: clip;
+    background: transparent;
+    color: var(--mc-ink, #11181c);
     font-family:
         'Plus Jakarta Sans',
         system-ui,
@@ -285,67 +280,29 @@ watch(clinicLogoUrl, () => {
         sans-serif;
 }
 
-.error-ambient {
-    position: fixed;
-    border-radius: 999px;
-    pointer-events: none;
-    z-index: 0;
-}
-
-.error-ambient--top {
-    top: -12rem;
-    right: -10rem;
-    width: 32rem;
-    height: 32rem;
-    background: radial-gradient(
-        circle,
-        rgba(15, 118, 110, 0.11) 0%,
-        rgba(15, 118, 110, 0) 70%
-    );
-}
-
-.error-ambient--bottom {
-    bottom: -14rem;
-    left: -10rem;
-    width: 30rem;
-    height: 30rem;
-    background: radial-gradient(
-        circle,
-        rgba(20, 184, 166, 0.1) 0%,
-        rgba(20, 184, 166, 0) 70%
-    );
-}
-
 .error-shell {
     position: relative;
     z-index: 1;
-    width: min(100%, 33.5rem);
+    width: min(100%, 34rem);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.15rem;
+    gap: 1.25rem;
 }
 
 .error-card {
     position: relative;
     width: 100%;
     overflow: hidden;
-    background: #ffffff;
-    border: 1px solid #dce8e2;
-    border-radius: 22px;
-    padding: 1.85rem 2rem;
-    box-shadow: 0 20px 44px -18px rgba(15, 45, 38, 0.15);
+    background-color: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.94));
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border, rgba(15, 23, 26, 0.085));
+    border-radius: var(--mc-radius-card, 20px);
+    padding: 2rem 2.15rem;
+    box-shadow: var(--mc-glass-shadow, var(--card-shadow));
     display: flex;
     flex-direction: column;
-    gap: 1.45rem;
-}
-
-.error-card::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 4px;
-    background: linear-gradient(90deg, #0b5d56 0%, #0f766e 55%, #14b8a6 100%);
+    gap: 1.5rem;
 }
 
 /* Header Brand Row */
@@ -355,7 +312,7 @@ watch(clinicLogoUrl, () => {
     justify-content: space-between;
     gap: 0.85rem;
     padding-bottom: 1.1rem;
-    border-bottom: 1px solid #e6f0ec;
+    border-bottom: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
 }
 
 .error-brand {
@@ -367,19 +324,19 @@ watch(clinicLogoUrl, () => {
 }
 
 .error-brand__logo {
-    width: 2.65rem;
-    height: 2.65rem;
+    width: 2.6rem;
+    height: 2.6rem;
     padding: 0.2rem;
     border-radius: 11px;
     object-fit: contain;
-    border: 1px solid #dce8e2;
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     background: #ffffff;
     flex-shrink: 0;
 }
 
 .error-brand__logo.is-wide {
     width: auto;
-    height: 2.85rem;
+    height: 2.8rem;
     max-width: min(100%, 13rem);
     padding: 0;
     border: none;
@@ -388,15 +345,8 @@ watch(clinicLogoUrl, () => {
 }
 
 .error-brand__mark {
-    width: 2.55rem;
-    height: 2.55rem;
-    border-radius: 11px;
-    background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
-    color: #ffffff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 4px 10px rgba(15, 118, 110, 0.22);
+    width: 2.5rem;
+    height: 2.5rem;
     flex-shrink: 0;
 }
 
@@ -408,17 +358,17 @@ watch(clinicLogoUrl, () => {
 }
 
 .error-brand__name {
-    font-size: 1.08rem;
-    font-weight: 800;
-    color: #13221e;
+    font-size: 1.06rem;
+    font-weight: 700;
+    color: var(--mc-ink, #11181c);
     letter-spacing: -0.02em;
     line-height: 1.2;
 }
 
 .error-brand__tagline {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     line-height: 1.2;
 }
 
@@ -426,13 +376,12 @@ watch(clinicLogoUrl, () => {
     display: inline-flex;
     align-items: center;
     gap: 0.36rem;
-    padding: 0.34rem 0.75rem;
+    padding: 0.34rem 0.8rem;
     border-radius: 999px;
-    background: #eef7f3;
-    border: 1px solid #cce3d8;
-    color: #0f766e;
-    font-size: 0.78rem;
-    font-weight: 800;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
+    font-size: 0.76rem;
+    font-weight: 700;
     letter-spacing: 0.02em;
     flex-shrink: 0;
 }
@@ -443,7 +392,7 @@ watch(clinicLogoUrl, () => {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.65rem;
+    gap: 0.7rem;
     padding: 0.35rem 0;
 }
 
@@ -451,31 +400,30 @@ watch(clinicLogoUrl, () => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.45rem 1.4rem;
+    padding: 0.5rem 1.5rem;
     border-radius: 18px;
-    background: linear-gradient(135deg, #f2fbf8 0%, #e4f5ef 100%);
-    border: 1px solid #cae6dd;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
     margin-bottom: 0.2rem;
 }
 
 .error-code {
-    font-size: clamp(3.6rem, 10vw, 4.75rem);
+    font-family: var(--mc-font-display);
+    font-size: clamp(3.4rem, 10vw, 4.5rem);
     font-weight: 800;
     line-height: 1;
     letter-spacing: -0.045em;
     font-variant-numeric: tabular-nums;
-    background: linear-gradient(135deg, #0b5d56 0%, #0f766e 55%, #14b8a6 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 .error-title {
     margin: 0;
-    font-size: clamp(1.38rem, 3.8vw, 1.68rem);
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    color: #13221e;
+    font-family: var(--mc-font-display);
+    font-size: clamp(1.38rem, 3.8vw, 1.65rem);
+    font-weight: 700;
+    letter-spacing: -0.028em;
+    color: var(--mc-ink, #11181c);
     line-height: 1.22;
 }
 
@@ -483,21 +431,21 @@ watch(clinicLogoUrl, () => {
     margin: 0;
     max-width: 26rem;
     font-size: 0.94rem;
-    line-height: 1.58;
-    color: #46605a;
+    line-height: 1.6;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
 .error-path-chip {
-    margin-top: 0.3rem;
+    margin-top: 0.25rem;
     display: inline-flex;
     align-items: center;
     gap: 0.42rem;
-    padding: 0.34rem 0.78rem;
-    border-radius: 10px;
-    background: #f5f9f7;
-    border: 1px solid #dfebe6;
+    padding: 0.34rem 0.85rem;
+    border-radius: 999px;
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     font-size: 0.78rem;
-    color: #5c746e;
+    color: var(--mc-ink-3, #7b8a90);
     max-width: 100%;
 }
 
@@ -505,8 +453,8 @@ watch(clinicLogoUrl, () => {
     font-family:
         ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.78rem;
-    font-weight: 700;
-    color: #0f766e;
+    font-weight: 600;
+    color: var(--mc-brand, #0b6e5c);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -516,17 +464,17 @@ watch(clinicLogoUrl, () => {
 .error-actions {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.65rem;
 }
 
 .error-btn {
     width: 100%;
-    min-height: 3.15rem;
-    padding: 0.7rem 1.15rem;
-    border-radius: 12px;
+    min-height: 3.1rem;
+    padding: 0.7rem 1.25rem;
+    border-radius: 999px;
     font-family: inherit;
-    font-size: 0.98rem;
-    font-weight: 700;
+    font-size: 0.95rem;
+    font-weight: 600;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
@@ -537,33 +485,30 @@ watch(clinicLogoUrl, () => {
         background-color 0.16s ease,
         border-color 0.16s ease,
         transform 0.14s ease,
-        box-shadow 0.16s ease;
+        opacity 0.16s ease;
 }
 
 .error-btn--primary {
-    background: #0f766e;
-    border: 1px solid #0f766e;
-    color: #ffffff;
-    box-shadow: 0 8px 20px -8px rgba(15, 118, 110, 0.5);
+    background: var(--mc-pill-dark, #141c1f);
+    border: 1px solid var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .error-btn--primary:hover {
-    background: #115e59;
-    border-color: #115e59;
+    opacity: 0.9;
     transform: translateY(-1px);
 }
 
 .error-btn--secondary {
-    min-height: 2.95rem;
-    background: #f6fbf9;
-    border: 1px solid #cfe3dc;
-    color: #164e48;
-    font-size: 0.94rem;
+    min-height: 2.9rem;
+    background: var(--mc-surface, #ffffff);
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.13));
+    color: var(--mc-ink, #11181c);
+    font-size: 0.92rem;
 }
 
 .error-btn--secondary:hover {
-    background: #eaf6f2;
-    border-color: #9ed2c4;
+    background: var(--mc-subtle, #f5f7f6);
 }
 
 .error-back-link {
@@ -572,10 +517,10 @@ watch(clinicLogoUrl, () => {
     border: none;
     background: transparent;
     padding: 0.25rem 0.5rem;
-    color: #4f6b65;
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.88rem;
-    font-weight: 700;
+    font-size: 0.86rem;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
     gap: 0.36rem;
@@ -583,7 +528,7 @@ watch(clinicLogoUrl, () => {
 }
 
 .error-back-link:hover {
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
 }
 
 /* Reception Help Strip */
@@ -594,21 +539,21 @@ watch(clinicLogoUrl, () => {
     gap: 0.75rem;
     flex-wrap: wrap;
     padding-top: 1rem;
-    border-top: 1px solid #e6f0ec;
+    border-top: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     font-size: 0.84rem;
 }
 
 .error-help-bar__label {
-    color: #536c66;
-    font-weight: 600;
+    color: var(--mc-ink-2, #4c5b61);
+    font-weight: 500;
 }
 
 .error-help-bar__phone {
     display: inline-flex;
     align-items: center;
     gap: 0.38rem;
-    color: #0f766e;
-    font-weight: 700;
+    color: var(--mc-brand, #0b6e5c);
+    font-weight: 600;
     text-decoration: none;
 }
 
@@ -622,8 +567,7 @@ watch(clinicLogoUrl, () => {
 
 @media (max-width: 520px) {
     .error-card {
-        padding: 1.45rem 1.35rem;
-        border-radius: 18px;
+        padding: 1.5rem 1.35rem;
     }
 
     .error-brand-bar {

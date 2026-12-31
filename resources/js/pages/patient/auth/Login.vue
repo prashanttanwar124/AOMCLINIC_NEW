@@ -32,11 +32,6 @@ const identifier = ref(props.prefillIdentifier ?? '');
     <div class="care-login">
         <Head title="Sign In" />
 
-        <div class="care-login__badge">
-            <i class="pi pi-heart-fill"></i>
-            <span>Care Space</span>
-        </div>
-
         <Message v-if="status" severity="success" :closable="false">
             {{ status }}
         </Message>
@@ -129,52 +124,45 @@ const identifier = ref(props.prefillIdentifier ?? '');
     gap: 1.1rem;
 }
 
-.care-login__badge {
-    display: inline-flex;
-    align-items: center;
-    align-self: flex-start;
-    gap: 0.45rem;
-    padding: 0.4rem 0.85rem;
-    border-radius: 999px;
-    background: #eef7f3;
-    border: 1px solid #cce3d8;
-    color: #0f766e;
-    font-size: 0.9rem;
-    font-weight: 700;
-}
-
 .care-login :deep(.field label) {
-    font-size: 1rem;
-    font-weight: 700;
-    color: #13221e;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
 .care-login :deep(.p-inputtext),
 .care-login :deep(.p-password-input) {
-    min-height: 3.25rem;
-    font-size: 1.08rem;
-    border-radius: 12px;
+    min-height: 2.85rem;
+    font-size: 0.96rem;
+    border-radius: var(--mc-radius-control, 12px);
 }
 
 .care-login__submit {
-    min-height: 3.3rem;
-    border-radius: 12px !important;
-    font-size: 1.08rem !important;
-    font-weight: 700 !important;
+    min-height: 3rem;
+    border-radius: 999px !important;
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
+    background: var(--mc-pill-dark, #141c1f) !important;
+    border-color: var(--mc-pill-dark, #141c1f) !important;
+    color: var(--mc-pill-dark-ink, #ffffff) !important;
+}
+
+.care-login__submit:hover:not(:disabled) {
+    opacity: 0.9;
 }
 
 .care-login__forgot-link {
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-size: 0.84rem;
+    font-weight: 600;
 }
 
 .care-login__legal {
-    margin: 0.15rem 0 0;
-    padding-top: 0.75rem;
-    border-top: 1px solid #e7f0ec;
-    font-size: 0.86rem;
+    margin: 0.2rem 0 0;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
+    font-size: 0.8rem;
     line-height: 1.55;
-    color: #4b615a;
+    color: var(--mc-ink-2, #4c5b61);
     text-align: center;
 }
 
@@ -183,16 +171,16 @@ const identifier = ref(props.prefillIdentifier ?? '');
     padding: 0;
     border: 0;
     background: transparent;
-    color: #0f766e;
+    color: var(--mc-brand, #0b6e5c);
     font-family: inherit;
     font-size: inherit;
-    font-weight: 700;
+    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
 }
 
 .care-login__legal-link:hover {
-    color: #115e59;
+    color: var(--mc-brand-hover, #08594a);
 }
 </style>

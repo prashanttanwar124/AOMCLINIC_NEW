@@ -560,42 +560,63 @@ function submitSettings(): void {
 .clinic-settings-page {
     display: flex;
     flex-direction: column;
+    gap: 1.25rem;
 }
 
 .settings-grid {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+    gap: 1.25rem;
     align-items: start;
 }
 
 .settings-column {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.25rem;
+    min-width: 0;
 }
 
 .form-section-card {
-    padding: 1.5rem;
+    padding: 1.45rem 1.5rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
+    min-width: 0;
 }
 
 .card-title {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 700;
-    color: var(--text-color);
+    letter-spacing: -0.015em;
+    color: var(--mc-ink, var(--text-color));
+    line-height: 1.25;
 }
 
 .card-subtitle {
-    margin: 0.25rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary-color);
+    margin: 0.22rem 0 0;
+    font-size: 0.83rem;
+    color: var(--mc-ink-2, var(--text-secondary-color));
+    line-height: 1.42;
+}
+
+.card-subtitle code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.77rem;
+    padding: 0.08rem 0.36rem;
+    border-radius: 6px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
+    color: var(--mc-ink);
 }
 
 .form-container {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1.15rem;
 }
 
 .form-row {
@@ -605,35 +626,42 @@ function submitSettings(): void {
 
 .form-row-2-col {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.25rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem;
 }
 
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.42rem;
+    min-width: 0;
 }
 
 .field-label {
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: var(--text-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--mc-ink, var(--text-color));
 }
 
 .field-hint {
-    font-size: 0.78rem;
-    color: var(--text-secondary-color);
+    font-size: 0.77rem;
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    line-height: 1.4;
 }
 
 .logo-column {
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+    min-width: 0;
 }
 
-.logo-card {
-    position: static;
+@media (min-width: 1024px) {
+    .logo-column {
+        position: sticky;
+        top: 5.5rem;
+        align-self: start;
+    }
 }
 
 .sms-card-header {
@@ -650,29 +678,31 @@ function submitSettings(): void {
 }
 
 .sms-balance-value {
-    font-size: 1.85rem;
+    font-size: 1.9rem;
     font-weight: 700;
+    letter-spacing: -0.025em;
     line-height: 1.15;
-    color: var(--text-color);
+    color: var(--mc-ink, var(--text-color));
+    font-variant-numeric: tabular-nums;
 }
 
 .sms-balance-meta {
     margin: 0;
-    font-size: 0.84rem;
-    color: var(--text-secondary-color);
+    font-size: 0.83rem;
+    color: var(--mc-ink-2, var(--text-secondary-color));
 }
 
 .sms-balance-error {
     margin: 0;
-    font-size: 0.84rem;
-    color: var(--p-red-500, #ef4444);
+    font-size: 0.83rem;
+    color: var(--p-red-500, #dc2626);
 }
 
 .sms-card-actions {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    margin-top: 1rem;
+    margin-top: 1.1rem;
 }
 
 .sms-reminders-link {
@@ -689,20 +719,21 @@ function submitSettings(): void {
 .logo-preview-box {
     width: 100%;
     aspect-ratio: 16/9;
-    padding: 0.75rem;
-    border: 2px dashed var(--surface-border);
-    border-radius: 6px;
+    padding: 0.85rem;
+    border: 1.5px dashed var(--mc-line-strong, var(--surface-border));
+    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     overflow: hidden;
-    background: var(--surface-ground);
-    transition: border-color 0.2s ease;
+    background: var(--mc-subtle, var(--surface-ground));
+    transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .logo-preview-box:hover {
-    border-color: var(--primary-color);
+    border-color: var(--mc-brand, var(--primary-color));
+    background: color-mix(in srgb, var(--mc-brand) 4%, var(--mc-subtle));
 }
 
 .logo-preview-image {
@@ -715,22 +746,22 @@ function submitSettings(): void {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    padding: 1.5rem;
+    gap: 0.45rem;
+    color: var(--mc-ink-2, var(--text-secondary-color));
+    font-size: 0.84rem;
+    padding: 1.25rem;
     text-align: center;
 }
 
 .upload-icon {
-    font-size: 2rem;
-    color: var(--primary-color);
-    opacity: 0.75;
+    font-size: 1.9rem;
+    color: var(--mc-brand, var(--primary-color));
+    opacity: 0.8;
 }
 
 .upload-hint {
     font-size: 0.75rem;
-    opacity: 0.8;
+    color: var(--mc-ink-3, var(--text-secondary-color));
 }
 
 .hidden-file-input {
@@ -758,41 +789,49 @@ function submitSettings(): void {
     align-items: center;
     gap: 0.25rem;
     padding: 0.25rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    border-radius: 999px;
+    border: 1px solid var(--mc-line, var(--surface-border));
+    background: var(--mc-subtle, var(--surface-ground));
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.legal-tabs::-webkit-scrollbar {
+    display: none;
 }
 
 .legal-tab {
     display: inline-flex;
     align-items: center;
     gap: 0.42rem;
-    padding: 0.44rem 0.85rem;
+    padding: 0.42rem 0.9rem;
     border: 0;
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2, var(--text-secondary-color));
     font-family: inherit;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .legal-tab:hover {
-    color: var(--text-color);
+    color: var(--mc-ink, var(--text-color));
 }
 
 .legal-tab.is-active {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    box-shadow: 0 4px 12px -6px rgba(15, 23, 26, 0.35);
 }
 
 .legal-editor__actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.5rem;
     flex-wrap: wrap;
 }
 
@@ -805,50 +844,60 @@ function submitSettings(): void {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.42rem 0.8rem;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-    font-size: 0.84rem;
+    height: 36px;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line-strong, var(--surface-border));
+    background: var(--mc-input-bg, #ffffff);
+    color: var(--mc-ink, var(--text-color));
+    font-size: 0.82rem;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
     transition:
         border-color 0.15s ease,
-        color 0.15s ease;
+        color 0.15s ease,
+        background-color 0.15s ease;
 }
 
 .legal-preview-link:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
+    border-color: var(--mc-brand, var(--primary-color));
+    color: var(--mc-brand, var(--primary-color));
+}
+
+:global(html.app-dark .legal-preview-link) {
+    background: var(--mc-input-bg, rgba(11, 18, 22, 0.85));
+    border-color: var(--mc-input-border, rgba(237, 244, 242, 0.2));
 }
 
 .legal-textarea {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.84rem;
-    line-height: 1.55;
+    font-size: 0.83rem;
+    line-height: 1.6;
 }
 
 .legal-editor__footer {
-    margin-top: 0.85rem;
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--mc-line);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.85rem;
     flex-wrap: wrap;
 }
 
-@media (max-width: 991px) {
+@media (max-width: 1023px) {
     .settings-grid {
         grid-template-columns: 1fr;
-    }
-    .logo-card {
-        position: static;
     }
 }
 
 @media (max-width: 640px) {
+    .form-section-card {
+        padding: 1.15rem;
+    }
+
     .form-row-2-col {
         grid-template-columns: 1fr;
     }

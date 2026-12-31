@@ -890,18 +890,21 @@ function handleClose(): void {
 <style scoped>
 .cert-print-page {
     min-height: 100vh;
-    background: var(--surface-ground, #f1f5f9);
+    background: transparent;
 }
 
 /* Ultra-Compact Single-Row Sticky Control Toolbar */
 .print-toolbar {
-    background: var(--surface-card, #ffffff);
-    border-bottom: 1px solid var(--surface-border, #e2e8f0);
-    padding: 0.5rem 1.25rem;
+    background-color: #ffffff;
+    background-image: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid rgba(15, 23, 26, 0.1);
+    padding: 0.65rem 1.25rem;
     position: sticky;
     top: 0;
     z-index: 100;
-    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.05);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .print-toolbar__inner {
@@ -927,11 +930,11 @@ function handleClose(): void {
     gap: 0.35rem;
     font-size: 0.78rem;
     font-weight: 800;
-    padding: 0.32rem 0.65rem;
-    border-radius: 6px;
-    background: color-mix(in srgb, #0d9488 12%, transparent);
-    color: #0d9488;
-    border: 1px solid color-mix(in srgb, #0d9488 28%, transparent);
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    background: var(--mc-brand-soft, #e9f7f2);
+    color: var(--mc-brand, #0b6e5c);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
     white-space: nowrap;
 }
 
@@ -967,25 +970,25 @@ function handleClose(): void {
     gap: 0.3rem;
     font-size: 0.72rem;
     font-weight: 700;
-    padding: 0.32rem 0.55rem;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border, #cbd5e1);
-    background: var(--surface-ground, #f8fafc);
-    color: var(--text-color-secondary, #475569);
+    padding: 0.34rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.1));
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4c5b61);
     cursor: pointer;
     transition: all 0.15s ease;
     white-space: nowrap;
 }
 
 .section-pill:hover {
-    border-color: var(--primary-color, #0d9488);
-    color: var(--text-color, #0f172a);
+    border-color: var(--mc-brand, #0b6e5c);
+    color: var(--mc-ink, #11181c);
 }
 
 .section-pill.is-active {
-    background: color-mix(in srgb, #0d9488 12%, var(--surface-card, #ffffff));
-    border-color: #0d9488;
-    color: #0d9488;
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 /* Printable Sheet (Explicitly locked to light paper colors even in Dark Mode) */
@@ -998,13 +1001,15 @@ function handleClose(): void {
 .cert-card {
     position: relative;
     background: #ffffff;
-    color: #0f172a;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    color: #11181c;
+    border: 1px solid rgba(15, 23, 26, 0.08);
+    border-radius: 20px;
     width: 100%;
     max-width: 840px;
-    padding: 1.75rem 2.5rem 2.25rem;
-    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+    padding: 1.9rem 2.5rem 2.25rem;
+    box-shadow:
+        0 2px 12px -4px rgba(15, 23, 26, 0.04),
+        0 16px 40px -20px rgba(15, 23, 26, 0.12);
     overflow: hidden;
 }
 
@@ -1063,7 +1068,7 @@ function handleClose(): void {
     width: 3rem;
     height: 3rem;
     background: #f0fdfa;
-    color: #0d9488;
+    color: #0b6e5c;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1081,7 +1086,7 @@ function handleClose(): void {
     margin: 0;
     font-size: 1.35rem;
     font-weight: 800;
-    color: #0f766e;
+    color: #0b6e5c;
     letter-spacing: -0.02em;
     line-height: 1.15;
 }
@@ -1089,7 +1094,7 @@ function handleClose(): void {
 .clinic-tagline {
     font-size: 0.65rem;
     font-weight: 700;
-    color: #0d9488;
+    color: #0b6e5c;
     letter-spacing: 0.14em;
     margin-top: 0.1rem;
     text-transform: uppercase;
@@ -1116,7 +1121,7 @@ function handleClose(): void {
     margin: 0;
     font-size: 0.8rem;
     font-weight: 700;
-    color: #0f766e;
+    color: #0b6e5c;
 }
 
 .doctor-reg-line {
@@ -1214,7 +1219,7 @@ function handleClose(): void {
     font-weight: 800;
     letter-spacing: 0.08em;
     margin: 0;
-    color: #0f766e;
+    color: #0b6e5c;
     background: #f0fdfa;
     border: 1px solid #99f6e4;
     padding: 0.3rem 0.9rem;
@@ -1302,7 +1307,7 @@ function handleClose(): void {
     display: block;
     font-size: 0.65rem;
     font-weight: 700;
-    color: #0d9488;
+    color: #0b6e5c;
     letter-spacing: 0.05em;
     margin-bottom: 0.1rem;
 }
@@ -1332,13 +1337,13 @@ function handleClose(): void {
 }
 
 .period-metric-item--accent strong {
-    color: #0f766e;
+    color: #0b6e5c;
     font-size: 0.98rem;
 }
 
 .remarks-card {
     background: #f8fafc;
-    border-left: 3px solid #0d9488;
+    border-left: 3px solid #0b6e5c;
     padding: 0.65rem 0.95rem;
     border-radius: 0 6px 6px 0;
 }
@@ -1459,9 +1464,9 @@ function handleClose(): void {
 
 @media screen and (max-width: 600px) {
     .patient-details-table,
-    .stub-row,
-    .certificate-signatures,
-    .cert-doc-bar {
+.stub-row,
+.certificate-signatures,
+.cert-doc-bar {
         grid-template-columns: 1fr;
     }
 
@@ -1470,14 +1475,14 @@ function handleClose(): void {
     }
 
     .cert-header__top,
-    .cert-header__contact-bar {
+.cert-header__contact-bar {
         flex-direction: column;
         align-items: flex-start;
         gap: 0.4rem;
     }
 
     .cert-header__doctor,
-    .contact-bar__numbers {
+.contact-bar__numbers {
         align-items: flex-start;
         text-align: left;
     }
@@ -1498,7 +1503,7 @@ function handleClose(): void {
     }
 
     .cert-print-page,
-    .cert-outer-container {
+.cert-outer-container {
         background: #ffffff !important;
         padding: 0 !important;
         min-height: auto !important;
@@ -1506,6 +1511,10 @@ function handleClose(): void {
     }
 
     .cert-card {
+        background: #ffffff !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: none !important;
         padding: 0 !important;
         box-shadow: none !important;

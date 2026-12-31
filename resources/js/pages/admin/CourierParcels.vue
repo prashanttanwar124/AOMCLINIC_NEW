@@ -2189,7 +2189,7 @@ function formatCurrency(amount: string | number): string {
 .courier-workspace :deep(.p-inputtext),
 .courier-workspace :deep(.p-select),
 .courier-workspace :deep(.p-inputnumber-input) {
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 .header-action-group {
@@ -2217,21 +2217,57 @@ function formatCurrency(amount: string | number): string {
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
     .summary-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .summary-card {
+        padding: 0.85rem 0.9rem;
+        gap: 0.6rem;
+        border-radius: 16px;
+    }
+
+    .summary-card__icon {
+        width: 2.2rem;
+        height: 2.2rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+
+    .summary-card__value {
+        font-size: 1.2rem;
+    }
+
+    .summary-card__sub {
+        display: none;
+    }
+
+    .queue-filter-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .queue-filter-pills::-webkit-scrollbar {
+        display: none;
     }
 }
 
 .summary-card {
     display: flex;
     align-items: center;
-    gap: 0.9rem;
-    padding: 1.05rem 1.2rem;
-    background: var(--surface-card);
-    border: 1px solid var(--surface-border);
-    border-radius: 12px;
-    box-shadow: var(--card-shadow);
+    gap: 0.95rem;
+    padding: 1.2rem 1.3rem;
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    border-radius: var(--mc-radius-card, 20px);
+    box-shadow: var(--mc-glass-shadow);
     text-align: left;
     cursor: pointer;
     transition:
@@ -2242,49 +2278,44 @@ function formatCurrency(amount: string | number): string {
 }
 
 .summary-card:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 50%,
-        var(--surface-border)
-    );
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .summary-card.is-active {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px
-        color-mix(in srgb, var(--primary-color) 18%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-brand) 18%, transparent);
 }
 
 .summary-card__icon {
-    width: 2.85rem;
-    height: 2.85rem;
-    border-radius: 10px;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
 }
 
 .summary-card__icon--blue {
-    background: color-mix(in srgb, #3b82f6 14%, var(--surface-card));
-    color: #2563eb;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
 }
 
 .summary-card__icon--amber {
-    background: color-mix(in srgb, #f59e0b 14%, var(--surface-card));
-    color: #d97706;
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .summary-card__icon--green {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
 }
 
 .summary-card__icon--rose {
-    background: color-mix(in srgb, #f43f5e 14%, var(--surface-card));
-    color: #e11d48;
+    background: var(--mc-badge-rose-bg, #feeeed);
+    color: var(--mc-badge-rose-ink, #dc2626);
 }
 
 .summary-card__content {
@@ -2339,8 +2370,8 @@ function formatCurrency(amount: string | number): string {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .queue-toolbar__top {
@@ -2374,49 +2405,6 @@ function formatCurrency(amount: string | number): string {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-}
-
-.filter-bar__search {
-    position: relative;
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-}
-
-.filter-bar__search-icon {
-    position: absolute;
-    left: 0.85rem;
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    pointer-events: none;
-    z-index: 1;
-}
-
-.filter-bar__search-input {
-    width: 100%;
-    padding-left: 2.35rem !important;
-    padding-right: 2.2rem !important;
-}
-
-.filter-bar__clear-input {
-    position: absolute;
-    right: 0.55rem;
-    width: 1.55rem;
-    height: 1.55rem;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary-color);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.filter-bar__clear-input:hover {
-    background: var(--surface-hover);
-    color: var(--text-color);
 }
 
 .catalog-select-row {
@@ -2462,8 +2450,9 @@ function formatCurrency(amount: string | number): string {
 }
 
 .queue-filter-pill.is-active {
-    background: var(--primary-color);
-    border-color: var(--primary-color);
+    background: var(--mc-pill-dark, #141c1f);
+    border-color: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
     color: var(--primary-contrast-color);
 }
 
@@ -3142,7 +3131,7 @@ function formatCurrency(amount: string | number): string {
     }
 }
 
-/* Dialog Styles (Consistent with MedicalCertificates & standard admin dialogs) */
+/* Dialog Styles */
 .dialog-form {
     display: flex;
     flex-direction: column;
@@ -3158,7 +3147,7 @@ function formatCurrency(amount: string | number): string {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.38rem;
     min-width: 0;
 }
 
@@ -3237,8 +3226,8 @@ function formatCurrency(amount: string | number): string {
     );
     border: 1px solid
         color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
-    border-radius: 999px;
-    padding: 0.1rem 0.5rem;
+    border-radius: 6px;
+    padding: 0.1rem 0.48rem;
 }
 
 .dialog-grid-2 {
@@ -3354,85 +3343,49 @@ function formatCurrency(amount: string | number): string {
     width: 100%;
 }
 
-.parcel-clinical-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    margin-bottom: 0.35rem;
-}
-
-.rx-days-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #0369a1;
-    background: #e0f2fe;
-    border: 1px solid #bae6fd;
-    padding: 0.14rem 0.45rem;
-    border-radius: 6px;
-}
-
-.parcel-complaint-preview {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.73rem;
-    font-weight: 500;
-    color: #475569;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    padding: 0.14rem 0.45rem;
-    border-radius: 6px;
-    max-width: 220px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 .parcel-dependents-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
+    margin-top: 0.4rem;
     padding: 0.45rem 0.65rem;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 22%, var(--surface-border));
     border-radius: 8px;
 }
 
 .parcel-dep-label {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #1e40af;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
+    color: var(--text-secondary-color);
 }
 
 .parcel-dep-chip {
-    border: 1px solid #93c5fd;
-    background: #ffffff;
-    color: #1d4ed8;
-    font-size: 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.74rem;
     font-weight: 600;
-    padding: 0.18rem 0.5rem;
-    border-radius: 999px;
+    padding: 0.16rem 0.52rem;
+    border-radius: 6px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface-card);
+    color: var(--text-color);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        color 0.15s ease;
 }
 
 .parcel-dep-chip:hover {
-    background: #dbeafe;
-}
-
-.address-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    border-color: var(--primary-color);
+    color: var(--primary-color);
 }
 
 .address-auto-badge {
@@ -3441,10 +3394,15 @@ function formatCurrency(amount: string | number): string {
     gap: 0.25rem;
     font-size: 0.7rem;
     font-weight: 700;
-    color: #047857;
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    padding: 0.12rem 0.45rem;
-    border-radius: 999px;
+    color: var(--primary-color);
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 10%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
+    padding: 0.1rem 0.45rem;
+    border-radius: 6px;
 }
 </style>

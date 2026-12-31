@@ -17,8 +17,14 @@ withDefaults(defineProps<Props>(), {
 });
 
 const uid = useId();
-const gradId = `${uid}-grad`;
+const baseGradId = `${uid}-base`;
+const pearlId = `${uid}-pearl`;
+const mistId = `${uid}-mist`;
+const sheenId = `${uid}-sheen`;
+const pebbleClipId = `${uid}-clip`;
 const pulseMaskId = `${uid}-pulse`;
+const pebblePath =
+    'M 33.4 3.4 C 49.4 3.4 60.8 15.8 59.4 32.8 C 58.0 49.8 45.4 60.8 30.2 60.2 C 14.2 59.6 3.4 47.6 4.8 30.8 C 6.2 14.0 17.4 3.4 33.4 3.4 Z';
 </script>
 
 <template>
@@ -31,26 +37,52 @@ const pulseMaskId = `${uid}-pulse`;
     >
         <defs>
             <linearGradient
-                :id="gradId"
+                :id="baseGradId"
                 x1="6"
-                y1="6"
+                y1="58"
                 x2="58"
-                y2="58"
+                y2="6"
                 gradientUnits="userSpaceOnUse"
             >
-                <stop
-                    offset="0%"
-                    style="stop-color: var(--mc-logo-g1, #06483c)"
-                />
-                <stop
-                    offset="48%"
-                    style="stop-color: var(--mc-logo-g2, #0b6e5c)"
-                />
-                <stop
-                    offset="100%"
-                    style="stop-color: var(--mc-logo-g3, #24c8a8)"
-                />
+                <stop offset="0%" stop-color="#095c4d" />
+                <stop offset="42%" stop-color="#119982" />
+                <stop offset="78%" stop-color="#45d1ba" />
+                <stop offset="100%" stop-color="#8ad8ea" />
             </linearGradient>
+            <radialGradient
+                :id="pearlId"
+                cx="20"
+                cy="12"
+                r="28"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.62" />
+                <stop offset="100%" stop-color="#fef3c7" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient
+                :id="mistId"
+                cx="54"
+                cy="48"
+                r="26"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.42" />
+                <stop offset="100%" stop-color="#bae6fd" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient
+                :id="sheenId"
+                x1="12"
+                y1="4"
+                x2="48"
+                y2="34"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+            </linearGradient>
+            <clipPath :id="pebbleClipId">
+                <path :d="pebblePath" />
+            </clipPath>
             <mask
                 :id="pulseMaskId"
                 maskUnits="userSpaceOnUse"
@@ -67,14 +99,29 @@ const pulseMaskId = `${uid}-pulse`;
             </mask>
         </defs>
 
+        <g :clip-path="`url(#${pebbleClipId})`">
+            <rect width="64" height="64" :fill="`url(#${baseGradId})`" />
+            <rect width="64" height="64" :fill="`url(#${pearlId})`" />
+            <rect width="64" height="64" :fill="`url(#${mistId})`" />
+            <ellipse
+                cx="26"
+                cy="14"
+                rx="26"
+                ry="14"
+                transform="rotate(-14 26 14)"
+                :fill="`url(#${sheenId})`"
+            />
+        </g>
+
         <path
-            d="M 33.4 3.4 C 49.4 3.4 60.8 15.8 59.4 32.8 C 58.0 49.8 45.4 60.8 30.2 60.2 C 14.2 59.6 3.4 47.6 4.8 30.8 C 6.2 14.0 17.4 3.4 33.4 3.4 Z"
-            :fill="`url(#${gradId})`"
+            :d="pebblePath"
+            stroke="rgba(255,255,255,0.55)"
+            stroke-width="1.25"
         />
 
         <path
             d="M 29 13.5 H 35 A 4 4 0 0 1 39 17.5 V 22.4 A 2.6 2.6 0 0 0 41.6 25 H 46.5 A 4 4 0 0 1 50.5 29 V 35 A 4 4 0 0 1 46.5 39 H 41.6 A 2.6 2.6 0 0 0 39 41.6 V 46.5 A 4 4 0 0 1 35 50.5 H 29 A 4 4 0 0 1 25 46.5 V 41.6 A 2.6 2.6 0 0 0 22.4 39 H 17.5 A 4 4 0 0 1 13.5 35 V 29 A 4 4 0 0 1 17.5 25 H 22.4 A 2.6 2.6 0 0 0 25 22.4 V 17.5 A 4 4 0 0 1 29 13.5 Z"
-            fill="var(--mc-logo-cross, #FFFFFF)"
+            fill="#FFFFFF"
             :mask="`url(#${pulseMaskId})`"
         />
     </svg>

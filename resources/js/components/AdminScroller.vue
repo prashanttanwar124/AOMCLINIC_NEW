@@ -495,11 +495,7 @@ onBeforeUnmount(() => {
 .admin-scroller--vertical .admin-scroller__track:hover,
 .admin-scroller--vertical.is-dragging .admin-scroller__track {
     width: 7px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 8%,
-        transparent
-    );
+    background: var(--mc-scroll-track-hover, rgba(15, 23, 26, 0.035));
 }
 
 .admin-scroller--horizontal .admin-scroller__track {
@@ -516,26 +512,17 @@ onBeforeUnmount(() => {
 .admin-scroller--horizontal .admin-scroller__track:hover,
 .admin-scroller--horizontal.is-dragging .admin-scroller__track {
     height: 7px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 8%,
-        transparent
-    );
+    background: var(--mc-scroll-track-hover, rgba(15, 23, 26, 0.035));
 }
 
 .admin-scroller__thumb {
     position: absolute;
     border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--text-color-secondary, #64748b) 34%,
-        transparent
-    );
+    background: var(--mc-scroll-thumb, rgba(76, 91, 97, 0.24));
     cursor: grab;
     transition:
-        background 0.18s ease,
-        box-shadow 0.18s ease,
-        opacity 0.18s ease;
+        background-color 0.16s ease,
+        opacity 0.16s ease;
     will-change: transform;
 }
 
@@ -552,33 +539,13 @@ onBeforeUnmount(() => {
 }
 
 .admin-scroller:hover .admin-scroller__thumb {
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500, #0f766e) 55%,
-        var(--text-color-secondary, #64748b)
-    );
+    background: var(--mc-scroll-thumb-hover, rgba(11, 110, 92, 0.46));
 }
 
 .admin-scroller__track:hover .admin-scroller__thumb,
 .admin-scroller.is-scrolling .admin-scroller__thumb,
 .admin-scroller.is-dragging .admin-scroller__thumb {
-    background: linear-gradient(
-        180deg,
-        var(--p-primary-400, #14b8a6),
-        var(--p-primary-600, #0f766e)
-    );
-    box-shadow: 0 1px 4px
-        color-mix(in srgb, var(--p-primary-500, #0f766e) 28%, transparent);
-}
-
-.admin-scroller--horizontal .admin-scroller__track:hover .admin-scroller__thumb,
-.admin-scroller--horizontal.is-scrolling .admin-scroller__thumb,
-.admin-scroller--horizontal.is-dragging .admin-scroller__thumb {
-    background: linear-gradient(
-        90deg,
-        var(--p-primary-400, #14b8a6),
-        var(--p-primary-600, #0f766e)
-    );
+    background: var(--mc-scroll-thumb-active, rgba(11, 110, 92, 0.72));
 }
 
 .admin-scroller.is-dragging .admin-scroller__thumb {

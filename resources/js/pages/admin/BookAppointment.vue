@@ -1029,12 +1029,12 @@ const submit = (): void => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.85rem;
-    height: 1.85rem;
+    width: 1.95rem;
+    height: 1.95rem;
     flex-shrink: 0;
     border-radius: 9999px;
-    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
-    color: var(--p-primary-700);
+    background: var(--mc-badge-mint-bg, #e6f7f1);
+    color: var(--mc-badge-mint-ink, #0b6e5c);
     font-size: 0.82rem;
     font-weight: 800;
 }
@@ -1072,12 +1072,6 @@ const submit = (): void => {
     gap: 0.45rem;
 }
 
-.field-label {
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
 .book-tag {
     font-size: 0.7rem !important;
     padding: 0.15rem 0.45rem !important;
@@ -1085,15 +1079,10 @@ const submit = (): void => {
 
 /* Selected Patient Card */
 .patient-details-card {
-    padding: 0.9rem 1rem;
-    border-radius: 10px;
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 6%,
-        var(--surface-card)
-    );
-    border: 1px solid
-        color-mix(in srgb, var(--p-primary-500) 24%, var(--surface-border));
+    padding: 1rem 1.15rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    background: var(--mc-brand-soft);
+    border: 1px solid var(--mc-brand-border);
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
@@ -1219,30 +1208,25 @@ const submit = (): void => {
     flex-direction: column;
     align-items: center;
     gap: 0.2rem;
-    padding: 0.75rem 0.6rem;
-    border-radius: 10px;
-    border: 1.5px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
+    padding: 0.8rem 0.6rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
+    color: var(--mc-ink);
     font-family: inherit;
     cursor: pointer;
     transition: all 0.16s ease;
 }
 
 .date-card-btn:hover:not(:disabled) {
-    border-color: var(--p-primary-400);
+    border-color: var(--mc-line-strong);
     transform: translateY(-1px);
 }
 
 .date-card-btn--active {
-    border-color: var(--p-primary-500);
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 10%,
-        var(--surface-card)
-    );
-    box-shadow: 0 4px 12px -8px
-        color-mix(in srgb, var(--p-primary-500) 55%, transparent);
+    border-color: var(--mc-brand);
+    background: var(--mc-brand-soft);
+    box-shadow: 0 6px 18px -12px rgba(11, 110, 92, 0.35);
 }
 
 .date-card-btn--disabled {
@@ -1361,42 +1345,6 @@ const submit = (): void => {
 }
 
 /* Visit Type Toggle */
-.type-toggle-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.55rem;
-}
-
-.type-option-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.65rem 0.85rem;
-    border-radius: 10px;
-    border: 1.5px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-    font-family: inherit;
-    font-size: 0.86rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.16s ease;
-}
-
-.type-option-btn:hover {
-    border-color: var(--p-primary-400);
-}
-
-.type-option-btn--active {
-    border-color: var(--p-primary-500);
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 10%,
-        var(--surface-card)
-    );
-    color: var(--p-primary-700);
-}
 
 /* Token Grid */
 .token-grid {
@@ -1462,7 +1410,7 @@ const submit = (): void => {
 
 .ticket-hero {
     padding: 1.25rem 1.3rem;
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
+    background: linear-gradient(135deg, #0b6e5c 0%, #0b6e5c 55%, #0284c7 100%);
     color: #ffffff;
     display: flex;
     flex-direction: column;
@@ -1661,5 +1609,46 @@ const submit = (): void => {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.45rem;
     }
+}
+
+/* AOM Clinic preserved selectors */
+.field-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--mc-ink, var(--text-color));
+}
+
+.type-toggle-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.type-option-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--mc-input-border, var(--surface-border));
+    background: var(--mc-input-bg, var(--mc-surface));
+    color: var(--mc-ink-2, var(--text-color-secondary));
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.type-option-btn:hover {
+    border-color: var(--mc-input-border-hover, var(--mc-brand));
+    color: var(--mc-ink, var(--text-color));
+}
+
+.type-option-btn--active {
+    border-color: var(--mc-brand);
+    background: var(--mc-brand-soft);
+    color: var(--mc-brand);
 }
 </style>

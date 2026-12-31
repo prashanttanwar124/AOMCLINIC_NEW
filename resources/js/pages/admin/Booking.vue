@@ -647,7 +647,12 @@ if (echoIsConfigured()) {
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    padding: 0.85rem 1.1rem;
+    padding: 0.95rem 1.25rem;
+    border-radius: var(--mc-radius-card, 20px);
+    background-color: var(--mc-glass-bg);
+    background-image: var(--mc-glass-sheen);
+    border: 1px solid var(--mc-glass-border);
+    box-shadow: var(--mc-glass-shadow);
 }
 
 .desk-bar__left {
@@ -667,23 +672,23 @@ if (echoIsConfigured()) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--p-primary-500) 12%, transparent);
-    color: var(--p-primary-600);
-    font-size: 0.9rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 11px;
+    background: var(--mc-badge-sky-bg, #e8f4fd);
+    color: var(--mc-badge-sky-ink, #0284c7);
+    font-size: 0.92rem;
 }
 
 .desk-date-chip__icon--medicine {
-    background: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
-    color: var(--p-amber-700);
+    background: var(--mc-badge-amber-bg, #fef6df);
+    color: var(--mc-badge-amber-ink, #b45309);
 }
 
 .desk-date-chip__text {
     font-size: 0.96rem;
     font-weight: 700;
-    color: var(--text-color);
+    color: var(--mc-ink);
     white-space: nowrap;
 }
 
@@ -693,10 +698,10 @@ if (echoIsConfigured()) {
     flex-wrap: wrap;
     max-width: 100%;
     gap: 0.25rem;
-    padding: 0.22rem;
-    border-radius: 10px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    padding: 0.26rem;
+    border-radius: 999px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
 }
 
 .desk-session-tab {
@@ -704,11 +709,11 @@ if (echoIsConfigured()) {
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    padding: 0.42rem 0.8rem;
+    padding: 0.44rem 0.95rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 999px;
     background: transparent;
-    color: var(--text-color-secondary);
+    color: var(--mc-ink-2);
     font-family: inherit;
     font-size: 0.84rem;
     font-weight: 700;
@@ -718,13 +723,13 @@ if (echoIsConfigured()) {
 }
 
 .desk-session-tab:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .desk-session-tab.is-active {
-    background: var(--surface-card);
-    color: var(--p-primary-700);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    box-shadow: 0 2px 8px -4px rgba(15, 23, 26, 0.28);
 }
 
 .desk-session-tab__count {
@@ -733,16 +738,17 @@ if (echoIsConfigured()) {
     justify-content: center;
     min-width: 1.35rem;
     height: 1.35rem;
-    padding: 0 0.35rem;
+    padding: 0 0.38rem;
     border-radius: 9999px;
-    background: var(--surface-100);
+    background: var(--mc-surface);
+    color: var(--mc-ink-2);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
 }
 
 .desk-session-tab.is-active .desk-session-tab__count {
-    background: color-mix(in srgb, var(--p-primary-500) 14%, transparent);
-    color: var(--p-primary-700);
+    background: color-mix(in srgb, var(--mc-pill-dark-ink, #ffffff) 20%, transparent);
+    color: var(--mc-pill-dark-ink, #ffffff);
 }
 
 .desk-session-tab__count--alert {
@@ -766,10 +772,10 @@ if (echoIsConfigured()) {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.38rem 0.7rem;
-    border-radius: 8px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
 }
 
 .desk-kpi__dot {

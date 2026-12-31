@@ -12,7 +12,7 @@ test('returns a successful response with Open Graph preview tags', function () {
 
     $response = $this->get(route('home'));
 
-    $expectedOgImage = url('/og-image.png?v=2');
+    $expectedOgImage = url('/og-image.png?v=3');
 
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -30,7 +30,7 @@ test('returns a successful response with Open Graph preview tags', function () {
 });
 
 test('uses ClinicConnect metadata on staff login page', function () {
-    $expectedOgImage = url('/og-image.png?v=2');
+    $expectedOgImage = url('/og-image.png?v=3');
 
     $response = $this->get(route('login'));
 

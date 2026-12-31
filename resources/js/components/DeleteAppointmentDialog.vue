@@ -221,7 +221,7 @@ function submitDelete(): void {
 .delete-apt-form {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 1rem;
 }
 
 .delete-apt-copy {
@@ -236,13 +236,13 @@ function submitDelete(): void {
     display: flex;
     align-items: flex-start;
     gap: 0.45rem;
-    padding: 0.65rem 0.8rem;
-    border-radius: 9px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    padding: 0.75rem 0.9rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
     font-size: 0.78rem;
     line-height: 1.45;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .delete-apt-muted-note i {
@@ -261,13 +261,13 @@ function submitDelete(): void {
     display: flex;
     align-items: flex-start;
     gap: 0.65rem;
-    padding: 0.75rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid color-mix(in srgb, #ef4444 32%, var(--surface-border));
-    background: color-mix(in srgb, #ef4444 7%, var(--surface-card));
+    padding: 0.85rem 1rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-danger-border);
+    background: var(--mc-danger-bg);
     font-size: 0.8rem;
     line-height: 1.45;
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .delete-apt-pin-notice i {

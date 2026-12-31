@@ -4,7 +4,6 @@ import { echo, echoIsConfigured, useEchoPublic } from '@laravel/echo-vue';
 import {
     AlertCircle,
     ArrowRight,
-    ArrowUpRight,
     BellRing,
     Calendar,
     CalendarPlus,
@@ -30,10 +29,7 @@ import {
     UserRound,
     Users,
 } from '@lucide/vue';
-import type { LucideIcon } from '@lucide/vue';
-import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
-import Tag from 'primevue/tag';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     destroy as destroyTodoAction,
@@ -196,7 +192,6 @@ defineOptions({
     },
 });
 
-const canTeleportActions = ref(false);
 const currentIstTime = ref('');
 let isPageActive = true;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -251,9 +246,6 @@ if (echoIsConfigured()) {
 }
 
 onMounted(() => {
-    canTeleportActions.value = Boolean(
-        document.getElementById('admin-header-actions'),
-    );
     updateClock();
     clockInterval = setInterval(updateClock, 30000);
 });
@@ -280,6 +272,9 @@ onBeforeUnmount(() => {
     }
 });
 
+// =========================================================================
+// GREETING & SUMMARY METRICS
+// =========================================================================
 const greetingText = computed<string>(() => {
     const hour = Number(
         new Intl.DateTimeFormat('en-IN', {
@@ -290,14 +285,14 @@ const greetingText = computed<string>(() => {
     );
 
     if (hour < 12) {
-        return 'Good Morning';
+        return 'Good morning';
     }
 
     if (hour < 17) {
-        return 'Good Afternoon';
+        return 'Good afternoon';
     }
 
-    return 'Good Evening';
+    return 'Good evening';
 });
 
 const staffFirstName = computed<string>(() => {
@@ -305,20 +300,6 @@ const staffFirstName = computed<string>(() => {
 
     return first || 'Team';
 });
-
-function patientInitials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-
-    if (parts.length === 0) {
-        return 'PT';
-    }
-
-    if (parts.length === 1) {
-        return parts[0].slice(0, 2).toUpperCase();
-    }
-
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 const hasAnyPendingWork = computed<boolean>(
     () =>
@@ -331,238 +312,27 @@ const hasAnyPendingWork = computed<boolean>(
         props.pendingWork.lowStockMedicines.length > 0,
 );
 
-type SpotlightWork = {
-    eyebrow: string;
-    title: string;
-    meta: string;
-    badge: string;
-    ctaLabel: string;
-    href: string;
-    tone: 'teal' | 'violet' | 'amber' | 'emerald';
-};
+const pharmacyAndVitalsCount = computed<number>(
+    () =>
+        props.pendingWork.vitalsPending.length +
+        props.pendingWork.pharmacyQueue.length +
+        props.pendingWork.medicineRequests.length,
+);
 
-const upNextSpotlight = computed<SpotlightWork | null>(() => {
-    if (!props.staff.canManagePatients) {
-        return null;
+const attentionTotalCount = computed<number>(
+    () =>
+        props.pendingWork.courierParcels.length +
+        props.pendingWork.followUpsDueToday.length +
+        props.pendingWork.lowStockMedicines.length,
+);
+
+const heroSubtitle = computed<string>(() => {
+    if (hasAnyPendingWork.value) {
+        return `${props.activeSession} session active${currentIstTime.value ? ` · ${currentIstTime.value} IST` : ''} · keep the desk and checklist moving calmly.`;
     }
 
-    const nextWaiting =
-        props.pendingWork.consultationQueue.find((q) => !q.isOnHold) ??
-        props.pendingWork.consultationQueue[0];
-
-    if (nextWaiting) {
-        return {
-            eyebrow: nextWaiting.isOnHold
-                ? 'On Hold in Queue'
-                : 'Up Next at Desk',
-            title: nextWaiting.patientName,
-            meta: `Token #${nextWaiting.token} · ${nextWaiting.session}${nextWaiting.needsVitals ? ' · Vitals pending' : ''}`,
-            badge: nextWaiting.status,
-            ctaLabel: 'Open Desk',
-            href: booking().url,
-            tone: 'teal',
-        };
-    }
-
-    const nextPharmacy = props.pendingWork.pharmacyQueue[0];
-
-    if (nextPharmacy) {
-        return {
-            eyebrow: 'Ready at Pharmacy',
-            title: nextPharmacy.patientName,
-            meta: `${nextPharmacy.badge} · ${nextPharmacy.detail}`,
-            badge: 'Dispense',
-            ctaLabel: 'Open Tracking',
-            href: pharmacyItemHref(nextPharmacy),
-            tone: 'violet',
-        };
-    }
-
-    const nextRequest = props.pendingWork.medicineRequests[0];
-
-    if (nextRequest) {
-        return {
-            eyebrow: 'Medicine Request',
-            title: nextRequest.patientName,
-            meta: `${nextRequest.fulfillmentLabel} · Requested ${nextRequest.submittedLabel}`,
-            badge: nextRequest.isOverdue ? 'Priority' : 'Pending',
-            ctaLabel: 'Review Request',
-            href: booking({ query: { tab: 'medicines' } }).url,
-            tone: 'amber',
-        };
-    }
-
-    return null;
+    return `${props.activeSession} session active · all desks and queues are clear right now.`;
 });
-
-type WorkLaneCard = {
-    key: string;
-    title: string;
-    subtitle: string;
-    statusText: string;
-    hasPending: boolean;
-    href: string;
-    icon: LucideIcon;
-    tone: 'teal' | 'sky' | 'violet' | 'amber' | 'rose' | 'emerald';
-};
-
-const workLanes = computed<WorkLaneCard[]>(() => [
-    {
-        key: 'desk',
-        title: 'Booking Desk',
-        subtitle: 'Waiting & on-hold',
-        statusText:
-            props.pendingWork.consultationQueue.length > 0
-                ? 'In Queue'
-                : 'All Clear',
-        hasPending: props.pendingWork.consultationQueue.length > 0,
-        href: booking().url,
-        icon: MonitorCheck,
-        tone: 'teal',
-    },
-    {
-        key: 'vitals',
-        title: 'Vitals Tracking',
-        subtitle: 'Check-in vitals',
-        statusText:
-            props.pendingWork.vitalsPending.length > 0
-                ? 'Needs Vitals'
-                : 'All Clear',
-        hasPending: props.pendingWork.vitalsPending.length > 0,
-        href: vitalsTracking().url,
-        icon: HeartPulse,
-        tone: 'rose',
-    },
-    {
-        key: 'pharmacy',
-        title: 'Medicine Tracking',
-        subtitle: 'Counter dispensing',
-        statusText:
-            props.pendingWork.pharmacyQueue.length > 0
-                ? 'Ready Now'
-                : 'All Clear',
-        hasPending: props.pendingWork.pharmacyQueue.length > 0,
-        href: medicineTracking().url,
-        icon: PackageCheck,
-        tone: 'violet',
-    },
-    {
-        key: 'requests',
-        title: 'Med Requests',
-        subtitle: 'Doctor review',
-        statusText:
-            props.pendingWork.medicineRequests.length > 0
-                ? 'Needs Review'
-                : 'All Clear',
-        hasPending: props.pendingWork.medicineRequests.length > 0,
-        href: booking({ query: { tab: 'medicines' } }).url,
-        icon: PillBottle,
-        tone: 'amber',
-    },
-    {
-        key: 'parcels',
-        title: 'Courier Parcels',
-        subtitle: 'Pack & dispatch',
-        statusText:
-            props.pendingWork.courierParcels.length > 0
-                ? 'To Dispatch'
-                : 'All Clear',
-        hasPending: props.pendingWork.courierParcels.length > 0,
-        href: courierParcels().url,
-        icon: Truck,
-        tone: 'sky',
-    },
-    {
-        key: 'followups',
-        title: 'Follow-Ups',
-        subtitle: 'Reminders today',
-        statusText:
-            props.pendingWork.followUpsDueToday.length > 0
-                ? 'Due Today'
-                : 'All Clear',
-        hasPending: props.pendingWork.followUpsDueToday.length > 0,
-        href: followUpReminders().url,
-        icon: BellRing,
-        tone: 'emerald',
-    },
-]);
-
-const activeWorkTab = ref<WorkTab>('all');
-
-const hasQueueWork = computed(
-    () => props.pendingWork.consultationQueue.length > 0,
-);
-const hasVitalsWork = computed(
-    () => props.pendingWork.vitalsPending.length > 0,
-);
-const hasPharmacyWork = computed(
-    () =>
-        props.pendingWork.pharmacyQueue.length > 0 ||
-        props.pendingWork.medicineRequests.length > 0 ||
-        props.pendingWork.lowStockMedicines.length > 0,
-);
-const hasLogisticsWork = computed(
-    () =>
-        props.pendingWork.courierParcels.length > 0 ||
-        props.pendingWork.followUpsDueToday.length > 0,
-);
-
-const showQueueSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' || activeWorkTab.value === 'queue') &&
-        props.pendingWork.consultationQueue.length > 0,
-);
-
-const showVitalsSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' || activeWorkTab.value === 'vitals') &&
-        props.pendingWork.vitalsPending.length > 0,
-);
-
-const showPharmacySection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' || activeWorkTab.value === 'pharmacy') &&
-        props.pendingWork.pharmacyQueue.length > 0,
-);
-
-const showRequestsSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' || activeWorkTab.value === 'pharmacy') &&
-        props.pendingWork.medicineRequests.length > 0,
-);
-
-const showParcelsSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' ||
-            activeWorkTab.value === 'logistics') &&
-        props.pendingWork.courierParcels.length > 0,
-);
-
-const showFollowUpsSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' ||
-            activeWorkTab.value === 'logistics') &&
-        props.pendingWork.followUpsDueToday.length > 0,
-);
-
-const showLowStockSection = computed<boolean>(
-    () =>
-        (activeWorkTab.value === 'all' ||
-            activeWorkTab.value === 'pharmacy' ||
-            activeWorkTab.value === 'logistics') &&
-        props.pendingWork.lowStockMedicines.length > 0,
-);
-
-const activeTabHasItems = computed<boolean>(
-    () =>
-        showQueueSection.value ||
-        showVitalsSection.value ||
-        showPharmacySection.value ||
-        showRequestsSection.value ||
-        showParcelsSection.value ||
-        showFollowUpsSection.value ||
-        showLowStockSection.value,
-);
 
 function pharmacyItemHref(item: PharmacyWorkItem): string {
     if (item.kind === 'medicine_booking') {
@@ -573,6 +343,62 @@ function pharmacyItemHref(item: PharmacyWorkItem): string {
 
     return medicineTracking({ query: { selected: item.recordId } }).url;
 }
+
+// =========================================================================
+// WORKBOARD FILTERING
+// =========================================================================
+const activeWorkTab = ref<WorkTab>('all');
+
+const showQueueSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' || activeWorkTab.value === 'queue') &&
+        props.pendingWork.consultationQueue.length > 0,
+);
+const showVitalsSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' || activeWorkTab.value === 'vitals') &&
+        props.pendingWork.vitalsPending.length > 0,
+);
+const showPharmacySection = computed(
+    () =>
+        (activeWorkTab.value === 'all' || activeWorkTab.value === 'pharmacy') &&
+        props.pendingWork.pharmacyQueue.length > 0,
+);
+const showRequestsSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' || activeWorkTab.value === 'pharmacy') &&
+        props.pendingWork.medicineRequests.length > 0,
+);
+const showParcelsSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' ||
+            activeWorkTab.value === 'logistics') &&
+        props.pendingWork.courierParcels.length > 0,
+);
+const showFollowUpsSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' ||
+            activeWorkTab.value === 'logistics') &&
+        props.pendingWork.followUpsDueToday.length > 0,
+);
+const showLowStockSection = computed(
+    () =>
+        (activeWorkTab.value === 'all' ||
+            activeWorkTab.value === 'pharmacy' ||
+            activeWorkTab.value === 'logistics') &&
+        props.pendingWork.lowStockMedicines.length > 0,
+);
+
+const activeTabHasItems = computed(
+    () =>
+        showQueueSection.value ||
+        showVitalsSection.value ||
+        showPharmacySection.value ||
+        showRequestsSection.value ||
+        showParcelsSection.value ||
+        showFollowUpsSection.value ||
+        showLowStockSection.value,
+);
 
 // =========================================================================
 // PERSONAL & TEAM TO-DO CHECKLIST
@@ -701,118 +527,23 @@ const filteredTodos = computed<StaffTodoItem[]>(() => {
     return props.todos.filter((t) => !t.isCompleted);
 });
 
-const hasPendingTodos = computed<boolean>(() =>
+const hasPendingTodos = computed(() =>
     props.todos.some((t) => !t.isCompleted),
 );
-
-const hasTeamTodos = computed<boolean>(() =>
+const hasTeamTodos = computed(() =>
     props.todos.some((t) => !t.isCompleted && t.isShared),
 );
 </script>
 
 <template>
-    <div class="page-grid staff-dashboard-page">
+    <div class="staff-aurora">
         <Head title="Staff Workspace" />
 
-        <!-- Teleported Header Actions -->
-        <Teleport v-if="canTeleportActions" to="#admin-header-actions">
-            <div class="staff-header-actions">
-                <span class="staff-shift-pill">
-                    <span
-                        class="staff-shift-pill__dot"
-                        aria-hidden="true"
-                    ></span>
-                    <span>
-                        {{ props.activeSession }} · {{ props.shortDateLabel }}
-                    </span>
-                </span>
-                <template v-if="props.staff.canManagePatients">
-                    <Button
-                        type="button"
-                        label="Book Appointment"
-                        severity="secondary"
-                        outlined
-                        size="small"
-                        class="staff-action-btn"
-                        @click="router.visit(bookAppointmentRoute().url)"
-                    >
-                        <template #icon>
-                            <span class="staff-btn-icon" aria-hidden="true">
-                                <CalendarPlus
-                                    :size="15"
-                                    :stroke-width="1.65"
-                                />
-                            </span>
-                        </template>
-                    </Button>
-                    <Button
-                        type="button"
-                        label="Book Medicine"
-                        severity="secondary"
-                        outlined
-                        size="small"
-                        class="staff-action-btn"
-                        @click="router.visit(bookMedicineRoute().url)"
-                    >
-                        <template #icon>
-                            <span class="staff-btn-icon" aria-hidden="true">
-                                <PillBottle
-                                    :size="15"
-                                    :stroke-width="1.65"
-                                />
-                            </span>
-                        </template>
-                    </Button>
-                    <Button
-                        type="button"
-                        label="Booking Desk"
-                        severity="primary"
-                        size="small"
-                        class="staff-action-btn"
-                        @click="router.visit(booking().url)"
-                    >
-                        <template #icon>
-                            <span class="staff-btn-icon" aria-hidden="true">
-                                <MonitorCheck
-                                    :size="15"
-                                    :stroke-width="1.65"
-                                />
-                            </span>
-                        </template>
-                    </Button>
-                </template>
-            </div>
-        </Teleport>
-
-        <!-- Executive Shift Hero + Live "Up Next" Spotlight -->
+        <!-- Greeting Hero -->
         <section class="staff-hero">
-            <div class="staff-hero__left">
-                <div class="staff-hero__meta-row">
-                    <span class="staff-session-chip">
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <Sun
-                                v-if="props.activeSession === 'Morning'"
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                            <Moon
-                                v-else
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>{{ props.activeSession }} Session</span>
-                    </span>
-                    <span v-if="currentIstTime" class="staff-clock-pill">
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <Clock
-                                :size="12"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>{{ currentIstTime }} IST</span>
-                    </span>
-                    <span class="staff-date-text">{{ props.todayLabel }}</span>
+            <div class="staff-hero__copy">
+                <div class="staff-hero__eyebrow">
+                    <span>{{ props.todayLabel }}</span>
                     <span
                         v-for="role in props.staff.roles"
                         :key="role"
@@ -821,745 +552,539 @@ const hasTeamTodos = computed<boolean>(() =>
                         {{ role }}
                     </span>
                 </div>
-
-                <h2 class="staff-hero__title">
-                    {{ greetingText }}, {{ staffFirstName }}
-                </h2>
-                <p class="staff-hero__subtitle">
-                    <template v-if="hasAnyPendingWork || hasPendingTodos">
-                        Your live shift board is ready. Handle the next pending
-                        patient or order below and keep your checklist moving.
-                    </template>
-                    <template v-else>
-                        Everything is clear across the clinic right now — no
-                        pending queues or open shift to-dos.
-                    </template>
-                </p>
-
-                <div
-                    v-if="props.staff.canManagePatients"
-                    class="staff-shortcut-strip"
-                >
-                    <Link :href="patients().url" class="staff-shortcut-pill">
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <UserRound
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>Patients</span>
-                    </Link>
-                    <Link
-                        :href="medicalCertificates().url"
-                        class="staff-shortcut-pill"
-                    >
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <FileCheck2
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>Certificates</span>
-                    </Link>
-                    <Link
-                        :href="courierParcels().url"
-                        class="staff-shortcut-pill"
-                    >
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <Truck
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>Parcels</span>
-                    </Link>
-                    <Link :href="medicines().url" class="staff-shortcut-pill">
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <Pill
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <span>Inventory</span>
-                    </Link>
-                </div>
+                <h1 class="staff-hero__title">
+                    {{ greetingText }}, {{ staffFirstName }}!
+                </h1>
+                <p class="staff-hero__sub">{{ heroSubtitle }}</p>
             </div>
 
-            <!-- Live Spotlight Card -->
-            <div v-if="props.staff.canManagePatients" class="staff-hero__right">
+            <div
+                v-if="props.staff.canManagePatients"
+                class="staff-hero__actions"
+            >
                 <Link
-                    v-if="upNextSpotlight"
-                    :href="upNextSpotlight.href"
-                    class="staff-spotlight"
-                    :class="`is-${upNextSpotlight.tone}`"
+                    :href="bookAppointmentRoute().url"
+                    class="staff-pill-btn staff-pill-btn--ghost"
                 >
-                    <div class="staff-spotlight__top">
-                        <span class="staff-spotlight__eyebrow">
-                            <span class="staff-spotlight__pulse"></span>
-                            <span>{{ upNextSpotlight.eyebrow }}</span>
-                        </span>
-                        <span class="staff-spotlight__badge">
-                            {{ upNextSpotlight.badge }}
-                        </span>
-                    </div>
-                    <strong class="staff-spotlight__title">
-                        {{ upNextSpotlight.title }}
-                    </strong>
-                    <span class="staff-spotlight__meta">
-                        {{ upNextSpotlight.meta }}
-                    </span>
-                    <span class="staff-spotlight__cta">
-                        <span>{{ upNextSpotlight.ctaLabel }}</span>
-                        <span class="staff-inline-icon" aria-hidden="true">
-                            <ArrowRight
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                    </span>
+                    <CalendarPlus :size="15" :stroke-width="1.85" />
+                    <span>Book Appointment</span>
                 </Link>
-
-                <div v-else class="staff-spotlight is-clear">
-                    <span class="staff-spotlight__clear-icon" aria-hidden="true">
-                        <CheckCircle2
-                            :size="22"
-                            :stroke-width="1.65"
-                        />
-                    </span>
-                    <strong class="staff-spotlight__title">
-                        Queues All Clear
-                    </strong>
-                    <span class="staff-spotlight__meta">
-                        No patients waiting or ready orders pending right now.
-                    </span>
-                </div>
+                <Link
+                    :href="bookMedicineRoute().url"
+                    class="staff-pill-btn staff-pill-btn--ghost"
+                >
+                    <PillBottle :size="15" :stroke-width="1.85" />
+                    <span>Book Medicine</span>
+                </Link>
+                <Link
+                    :href="booking().url"
+                    class="staff-pill-btn staff-pill-btn--dark"
+                >
+                    <MonitorCheck :size="15" :stroke-width="1.85" />
+                    <span>Booking Desk</span>
+                </Link>
             </div>
         </section>
 
-        <!-- Department Status Dock (Matches Admin Dashboard Pulse Dock — Zero Numbers) -->
+        <!-- 3 Airy KPI Cards -->
         <section
             v-if="props.staff.canManagePatients"
-            class="staff-dock-grid"
-            aria-label="Clinic work areas"
+            class="staff-kpis"
+            aria-label="Shift snapshot"
         >
-            <Link
-                v-for="lane in workLanes"
-                :key="lane.key"
-                :href="lane.href"
-                class="staff-dock-card"
-                :class="[`is-${lane.tone}`, { 'is-active-work': lane.hasPending }]"
-            >
-                <span class="staff-dock-card__icon" aria-hidden="true">
-                    <component
-                        :is="lane.icon"
-                        :size="17"
-                        :stroke-width="1.65"
-                    />
-                </span>
-                <div class="staff-dock-card__copy">
-                    <div class="staff-dock-card__title-row">
-                        <strong>{{ lane.title }}</strong>
-                        <span
-                            class="staff-dock-card__arrow"
-                            aria-hidden="true"
-                        >
-                            <ArrowUpRight
-                                :size="14"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                    </div>
-                    <span
-                        class="staff-dock-card__status"
-                        :class="{ 'is-pending': lane.hasPending }"
-                    >
-                        <span class="staff-dock-card__dot"></span>
-                        <span>{{ lane.statusText }}</span>
+            <Link :href="booking().url" class="staff-kpi">
+                <div class="staff-kpi__head">
+                    <span class="staff-sq is-sky" aria-hidden="true">
+                        <MonitorCheck :size="17" :stroke-width="1.85" />
                     </span>
+                    <span class="staff-kpi__label">Consultation Queue</span>
                 </div>
+                <div class="staff-kpi__metric">
+                    <strong>
+                        {{
+                            String(
+                                props.pendingWork.consultationQueue.length,
+                            ).padStart(2, '0')
+                        }}
+                    </strong>
+                    <span>patients waiting</span>
+                </div>
+                <p class="staff-kpi__foot">
+                    {{ props.activeSession }} OPD · {{ props.shortDateLabel }}
+                </p>
+            </Link>
+
+            <Link :href="medicineTracking().url" class="staff-kpi">
+                <div class="staff-kpi__head">
+                    <span class="staff-sq is-mint" aria-hidden="true">
+                        <PackageCheck :size="17" :stroke-width="1.85" />
+                    </span>
+                    <span class="staff-kpi__label">Vitals &amp; Pharmacy</span>
+                </div>
+                <div class="staff-kpi__metric">
+                    <strong>
+                        {{ String(pharmacyAndVitalsCount).padStart(2, '0') }}
+                    </strong>
+                    <span>active handoffs</span>
+                </div>
+                <p class="staff-kpi__foot">
+                    {{ props.pendingWork.vitalsPending.length }} vitals ·
+                    {{ props.pendingWork.pharmacyQueue.length }} ready ·
+                    {{ props.pendingWork.medicineRequests.length }} requests
+                </p>
+            </Link>
+
+            <Link :href="followUpReminders().url" class="staff-kpi">
+                <div class="staff-kpi__head">
+                    <span class="staff-sq is-rose" aria-hidden="true">
+                        <BellRing :size="17" :stroke-width="1.85" />
+                    </span>
+                    <span class="staff-kpi__label">Parcels &amp; Alerts</span>
+                </div>
+                <div class="staff-kpi__metric">
+                    <strong>
+                        {{ String(attentionTotalCount).padStart(2, '0') }}
+                    </strong>
+                    <span>items due</span>
+                </div>
+                <p class="staff-kpi__foot">
+                    {{ props.pendingWork.courierParcels.length }} parcels ·
+                    {{ props.pendingWork.followUpsDueToday.length }} follow-ups ·
+                    {{ props.pendingWork.lowStockMedicines.length }} restock
+                </p>
             </Link>
         </section>
 
-        <!-- Main 2-Column Bento Workspace -->
-        <div
-            class="staff-workspace-grid"
-            :class="{ 'is-todos-only': !props.staff.canManagePatients }"
+        <!-- Quick Shortcuts Strip -->
+        <nav
+            v-if="props.staff.canManagePatients"
+            class="staff-shortcuts"
+            aria-label="Quick clinic shortcuts"
         >
-            <!-- Left Column: Live Pending Work Board -->
+            <Link :href="vitalsTracking().url" class="staff-shortcut">
+                <HeartPulse :size="14" :stroke-width="1.85" />
+                <span>Vitals</span>
+            </Link>
+            <Link :href="medicineTracking().url" class="staff-shortcut">
+                <PackageCheck :size="14" :stroke-width="1.85" />
+                <span>Medicine Tracking</span>
+            </Link>
+            <Link :href="courierParcels().url" class="staff-shortcut">
+                <Truck :size="14" :stroke-width="1.85" />
+                <span>Courier Parcels</span>
+            </Link>
+            <Link :href="followUpReminders().url" class="staff-shortcut">
+                <BellRing :size="14" :stroke-width="1.85" />
+                <span>Follow-Ups</span>
+            </Link>
+            <Link :href="patients().url" class="staff-shortcut">
+                <UserRound :size="14" :stroke-width="1.85" />
+                <span>Patients</span>
+            </Link>
+            <Link :href="medicalCertificates().url" class="staff-shortcut">
+                <FileCheck2 :size="14" :stroke-width="1.85" />
+                <span>Certificates</span>
+            </Link>
+            <Link :href="medicines().url" class="staff-shortcut">
+                <Pill :size="14" :stroke-width="1.85" />
+                <span>Inventory</span>
+            </Link>
+        </nav>
+
+        <!-- Main 2-Column Workspace -->
+        <div
+            class="staff-grid"
+            :class="{ 'is-single': !props.staff.canManagePatients }"
+        >
+            <!-- Left: Live Pending Workboard -->
             <section
                 v-if="props.staff.canManagePatients"
-                class="staff-panel staff-work-panel"
+                class="staff-card"
             >
-                <header class="staff-panel__header">
-                    <div class="staff-panel__title-group">
-                        <span class="staff-panel__icon" aria-hidden="true">
-                            <ClipboardList
-                                :size="18"
-                                :stroke-width="1.65"
-                            />
+                <header class="staff-card__head">
+                    <div class="staff-card__title-group">
+                        <span class="staff-sq is-lavender" aria-hidden="true">
+                            <ClipboardList :size="17" :stroke-width="1.85" />
                         </span>
                         <div>
-                            <h3>Pending Work</h3>
-                            <p>
-                                Actionable patients, prescriptions, and clinic
-                                tasks ready now
+                            <h2 class="staff-card__title">Pending Work</h2>
+                            <p class="staff-card__sub">
+                                Patients, prescriptions &amp; tasks ready now
                             </p>
                         </div>
                     </div>
 
-                    <div class="staff-filter-pills" role="tablist">
+                    <div class="staff-seg-pill" role="tablist">
                         <button
+                            v-for="tab in [
+                                { id: 'all', label: 'All' },
+                                { id: 'queue', label: 'Queue' },
+                                { id: 'vitals', label: 'Vitals' },
+                                { id: 'pharmacy', label: 'Pharmacy' },
+                                { id: 'logistics', label: 'Parcels' },
+                            ] as Array<{ id: WorkTab; label: string }>"
+                            :key="tab.id"
                             type="button"
                             role="tab"
-                            class="staff-pill"
-                            :class="{ 'is-active': activeWorkTab === 'all' }"
-                            :aria-selected="activeWorkTab === 'all'"
-                            @click="activeWorkTab = 'all'"
+                            :aria-selected="activeWorkTab === tab.id"
+                            class="staff-seg-pill__btn"
+                            :class="{ 'is-active': activeWorkTab === tab.id }"
+                            @click="activeWorkTab = tab.id"
                         >
-                            <span>All</span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            class="staff-pill"
-                            :class="{ 'is-active': activeWorkTab === 'queue' }"
-                            :aria-selected="activeWorkTab === 'queue'"
-                            @click="activeWorkTab = 'queue'"
-                        >
-                            <span>Queue</span>
-                            <span
-                                v-if="hasQueueWork"
-                                class="staff-pill__dot"
-                                aria-hidden="true"
-                            ></span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            class="staff-pill"
-                            :class="{ 'is-active': activeWorkTab === 'vitals' }"
-                            :aria-selected="activeWorkTab === 'vitals'"
-                            @click="activeWorkTab = 'vitals'"
-                        >
-                            <span>Vitals</span>
-                            <span
-                                v-if="hasVitalsWork"
-                                class="staff-pill__dot is-rose"
-                                aria-hidden="true"
-                            ></span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            class="staff-pill"
-                            :class="{
-                                'is-active': activeWorkTab === 'pharmacy',
-                            }"
-                            :aria-selected="activeWorkTab === 'pharmacy'"
-                            @click="activeWorkTab = 'pharmacy'"
-                        >
-                            <span>Pharmacy</span>
-                            <span
-                                v-if="hasPharmacyWork"
-                                class="staff-pill__dot is-violet"
-                                aria-hidden="true"
-                            ></span>
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            class="staff-pill"
-                            :class="{
-                                'is-active': activeWorkTab === 'logistics',
-                            }"
-                            :aria-selected="activeWorkTab === 'logistics'"
-                            @click="activeWorkTab = 'logistics'"
-                        >
-                            <span>Parcels & SMS</span>
-                            <span
-                                v-if="hasLogisticsWork"
-                                class="staff-pill__dot is-sky"
-                                aria-hidden="true"
-                            ></span>
+                            {{ tab.label }}
                         </button>
                     </div>
                 </header>
 
-                <div v-if="!activeTabHasItems" class="staff-clear-state">
-                    <span class="staff-clear-state__icon" aria-hidden="true">
-                        <CheckCircle2
-                            :size="28"
-                            :stroke-width="1.65"
-                        />
-                    </span>
+                <div v-if="!activeTabHasItems" class="staff-empty">
+                    <CheckCircle2 :size="24" :stroke-width="1.7" />
                     <strong>All caught up!</strong>
-                    <p>No pending work in this section right now.</p>
+                    <span>No pending work in this view right now.</span>
                 </div>
 
-                <div v-else class="staff-work-groups">
+                <div v-else class="staff-groups">
                     <!-- 1. Consultation Queue -->
-                    <div v-if="showQueueSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-teal"
-                                    aria-hidden="true"
-                                >
-                                    <MonitorCheck
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Consultation Queue</h4>
-                            </div>
-                            <Link :href="booking().url" class="work-group__link">
+                    <div v-if="showQueueSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Consultation Queue</h3>
+                            <Link :href="booking().url" class="staff-link">
                                 <span>Booking Desk</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="item in props.pendingWork
                                     .consultationQueue"
                                 :key="item.id"
-                                :href="booking().url"
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-token">#{{ item.token }}</span>
-                                <div class="work-row__body">
-                                    <strong>{{ item.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        {{ item.session }}
-                                        <template v-if="item.reason">
-                                            · {{ item.reason }}
-                                        </template>
-                                    </span>
+                                <div class="staff-item__head">
+                                    <strong>
+                                        Token #{{ item.token }} ·
+                                        {{ item.patientName }}
+                                    </strong>
+                                    <span>{{ item.session }}</span>
                                 </div>
-                                <div class="work-row__tags">
-                                    <Tag
-                                        v-if="item.needsVitals"
-                                        value="Needs Vitals"
-                                        severity="warn"
-                                        rounded
-                                        class="work-tag"
-                                    />
-                                    <Tag
-                                        :value="item.status"
-                                        :severity="
-                                            item.isOnHold ? 'danger' : 'info'
-                                        "
-                                        rounded
-                                        class="work-tag"
-                                    />
+                                <p v-if="item.reason" class="staff-item__inset">
+                                    {{ item.reason }}
+                                </p>
+                                <div class="staff-item__foot">
+                                    <div class="staff-pill-row">
+                                        <span
+                                            v-if="item.needsVitals"
+                                            class="staff-status is-amber"
+                                        >
+                                            Needs vitals
+                                        </span>
+                                        <span
+                                            class="staff-status"
+                                            :class="
+                                                item.isOnHold
+                                                    ? 'is-rose'
+                                                    : 'is-sky'
+                                            "
+                                        >
+                                            {{ item.status }}
+                                        </span>
+                                    </div>
+                                    <Link
+                                        :href="booking().url"
+                                        class="staff-outline-pill"
+                                    >
+                                        Open Desk
+                                    </Link>
                                 </div>
-                            </Link>
+                            </article>
                         </div>
-
                         <Link
                             v-if="props.pendingWork.hasMore.consultationQueue"
                             :href="booking().url"
-                            class="work-more-link"
+                            class="staff-more-link"
                         >
                             More patients waiting in Booking Desk →
                         </Link>
                     </div>
 
                     <!-- 2. Vitals Pending -->
-                    <div v-if="showVitalsSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-rose"
-                                    aria-hidden="true"
-                                >
-                                    <HeartPulse
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Vitals To Record</h4>
-                            </div>
+                    <div v-if="showVitalsSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Vitals to Record</h3>
                             <Link
                                 :href="vitalsTracking().url"
-                                class="work-group__link"
+                                class="staff-link"
                             >
                                 <span>Vitals Tracking</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="item in props.pendingWork.vitalsPending"
                                 :key="item.id"
-                                :href="
-                                    vitalsTracking({
-                                        query: { selected: item.id },
-                                    }).url
-                                "
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-token is-rose">
-                                    #{{ item.token }}
-                                </span>
-                                <div class="work-row__body">
-                                    <strong>{{ item.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        {{ item.session }} · {{ item.status }}
-                                    </span>
+                                <div class="staff-item__head">
+                                    <strong>
+                                        Token #{{ item.token }} ·
+                                        {{ item.patientName }}
+                                    </strong>
+                                    <span>{{ item.session }}</span>
                                 </div>
-                                <span class="work-cta-chip is-rose">
-                                    Record Vitals
-                                </span>
-                            </Link>
+                                <div class="staff-item__foot">
+                                    <span class="staff-status is-rose">
+                                        {{ item.status }}
+                                    </span>
+                                    <Link
+                                        :href="
+                                            vitalsTracking({
+                                                query: { selected: item.id },
+                                            }).url
+                                        "
+                                        class="staff-outline-pill"
+                                    >
+                                        Record Vitals
+                                    </Link>
+                                </div>
+                            </article>
                         </div>
-
-                        <Link
-                            v-if="props.pendingWork.hasMore.vitalsPending"
-                            :href="vitalsTracking().url"
-                            class="work-more-link"
-                        >
-                            View all pending vitals →
-                        </Link>
                     </div>
 
-                    <!-- 3. Pharmacy Dispensing Queue -->
-                    <div v-if="showPharmacySection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-violet"
-                                    aria-hidden="true"
-                                >
-                                    <PackageCheck
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Ready at Pharmacy Counter</h4>
-                            </div>
+                    <!-- 3. Pharmacy Queue -->
+                    <div v-if="showPharmacySection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Ready at Pharmacy Counter</h3>
                             <Link
                                 :href="medicineTracking().url"
-                                class="work-group__link"
+                                class="staff-link"
                             >
                                 <span>Medicine Tracking</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="item in props.pendingWork.pharmacyQueue"
                                 :key="item.key"
-                                :href="pharmacyItemHref(item)"
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-avatar is-violet">
-                                    {{ patientInitials(item.patientName) }}
-                                </span>
-                                <div class="work-row__body">
+                                <div class="staff-item__head">
                                     <strong>{{ item.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        {{ item.badge }} · {{ item.detail }}
-                                        <template v-if="item.daysPrescription">
-                                            · {{ item.daysPrescription }}d Rx
-                                        </template>
-                                    </span>
+                                    <span>{{ item.badge }}</span>
                                 </div>
-                                <span class="work-cta-chip is-violet">
-                                    Dispense
-                                </span>
-                            </Link>
+                                <p class="staff-item__inset">
+                                    {{ item.detail }}
+                                    <template v-if="item.daysPrescription">
+                                        · {{ item.daysPrescription }}-day Rx
+                                    </template>
+                                </p>
+                                <div class="staff-item__foot">
+                                    <span class="staff-status is-mint">
+                                        Ready to dispense
+                                    </span>
+                                    <Link
+                                        :href="pharmacyItemHref(item)"
+                                        class="staff-outline-pill"
+                                    >
+                                        Dispense
+                                    </Link>
+                                </div>
+                            </article>
                         </div>
-
-                        <Link
-                            v-if="props.pendingWork.hasMore.pharmacyQueue"
-                            :href="medicineTracking().url"
-                            class="work-more-link"
-                        >
-                            More ready prescriptions in Medicine Tracking →
-                        </Link>
                     </div>
 
-                    <!-- 4. Medicine Booking Requests -->
-                    <div v-if="showRequestsSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-amber"
-                                    aria-hidden="true"
-                                >
-                                    <PillBottle
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Medicine Requests to Prescribe</h4>
-                            </div>
+                    <!-- 4. Medicine Requests -->
+                    <div v-if="showRequestsSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Medicine Requests to Prescribe</h3>
                             <Link
                                 :href="
                                     booking({ query: { tab: 'medicines' } }).url
                                 "
-                                class="work-group__link"
+                                class="staff-link"
                             >
                                 <span>Medicine Queue</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="req in props.pendingWork
                                     .medicineRequests"
                                 :key="req.id"
-                                :href="
-                                    booking({ query: { tab: 'medicines' } }).url
-                                "
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-avatar is-amber">
-                                    {{ patientInitials(req.patientName) }}
-                                </span>
-                                <div class="work-row__body">
+                                <div class="staff-item__head">
                                     <strong>{{ req.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        {{ req.fulfillmentLabel }} · Requested
-                                        {{ req.submittedLabel }}
-                                        <template v-if="req.requestedDays">
-                                            · {{ req.requestedDays }}d
-                                        </template>
+                                    <span>{{ req.submittedLabel }}</span>
+                                </div>
+                                <p class="staff-item__inset">
+                                    {{ req.fulfillmentLabel }}
+                                    <template v-if="req.requestedDays">
+                                        · {{ req.requestedDays }} days requested
+                                    </template>
+                                </p>
+                                <div class="staff-item__foot">
+                                    <span
+                                        class="staff-status"
+                                        :class="
+                                            req.isOverdue
+                                                ? 'is-rose'
+                                                : 'is-lavender'
+                                        "
+                                    >
+                                        {{
+                                            req.isOverdue
+                                                ? 'Priority'
+                                                : 'Pending review'
+                                        }}
                                     </span>
+                                    <Link
+                                        :href="
+                                            booking({
+                                                query: { tab: 'medicines' },
+                                            }).url
+                                        "
+                                        class="staff-outline-pill"
+                                    >
+                                        Review
+                                    </Link>
                                 </div>
-                                <div class="work-row__tags">
-                                    <Tag
-                                        v-if="req.isOverdue"
-                                        value="Priority"
-                                        severity="danger"
-                                        rounded
-                                        class="work-tag"
-                                    />
-                                    <span class="work-cta-chip">Review</span>
-                                </div>
-                            </Link>
+                            </article>
                         </div>
                     </div>
 
                     <!-- 5. Courier Parcels -->
-                    <div v-if="showParcelsSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-sky"
-                                    aria-hidden="true"
-                                >
-                                    <Truck
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Courier Parcels To Pack & Dispatch</h4>
-                            </div>
+                    <div v-if="showParcelsSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Courier Parcels</h3>
                             <Link
                                 :href="courierParcels().url"
-                                class="work-group__link"
+                                class="staff-link"
                             >
-                                <span>Courier Parcels</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <span>Manage Parcels</span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="parcel in props.pendingWork
                                     .courierParcels"
                                 :key="parcel.id"
-                                :href="courierParcels().url"
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-avatar is-sky">
-                                    {{ patientInitials(parcel.patientName) }}
-                                </span>
-                                <div class="work-row__body">
+                                <div class="staff-item__head">
                                     <strong>{{ parcel.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        Parcel Date · {{ parcel.dateLabel }}
-                                    </span>
+                                    <span>{{ parcel.dateLabel }}</span>
                                 </div>
-                                <Tag
-                                    :value="parcel.statusLabel"
-                                    :severity="
-                                        parcel.status === 'packed'
-                                            ? 'info'
-                                            : 'warn'
-                                    "
-                                    rounded
-                                    class="work-tag"
-                                />
-                            </Link>
+                                <div class="staff-item__foot">
+                                    <span
+                                        class="staff-status"
+                                        :class="
+                                            parcel.status === 'packed'
+                                                ? 'is-sky'
+                                                : 'is-amber'
+                                        "
+                                    >
+                                        {{ parcel.statusLabel }}
+                                    </span>
+                                    <Link
+                                        :href="courierParcels().url"
+                                        class="staff-outline-pill"
+                                    >
+                                        Dispatch
+                                    </Link>
+                                </div>
+                            </article>
                         </div>
                     </div>
 
-                    <!-- 6. Follow-Up Reminders Due Today -->
-                    <div v-if="showFollowUpsSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-emerald"
-                                    aria-hidden="true"
-                                >
-                                    <BellRing
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Follow-Up Reminders Due Today</h4>
-                            </div>
+                    <!-- 6. Follow-Ups Due Today -->
+                    <div v-if="showFollowUpsSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Follow-Up Reminders Due Today</h3>
                             <Link
                                 :href="followUpReminders().url"
-                                class="work-group__link"
+                                class="staff-link"
                             >
                                 <span>Follow-Ups</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="work-list">
-                            <Link
+                        <div class="staff-item-list">
+                            <article
                                 v-for="item in props.pendingWork
                                     .followUpsDueToday"
                                 :key="item.key"
-                                :href="followUpReminders().url"
-                                class="work-row"
+                                class="staff-item"
                             >
-                                <span class="work-avatar is-emerald">
-                                    {{ patientInitials(item.patientName) }}
-                                </span>
-                                <div class="work-row__body">
+                                <div class="staff-item__head">
                                     <strong>{{ item.patientName }}</strong>
-                                    <span class="work-row__meta">
-                                        {{ item.sourceLabel }}
-                                        <template v-if="item.phone">
-                                            · {{ item.phone }}
-                                        </template>
-                                    </span>
+                                    <span>{{ item.sourceLabel }}</span>
                                 </div>
-                                <span class="work-cta-chip">Send SMS</span>
-                            </Link>
+                                <div class="staff-item__foot">
+                                    <span class="staff-status is-mint">
+                                        {{ item.phone || 'Reminder due' }}
+                                    </span>
+                                    <Link
+                                        :href="followUpReminders().url"
+                                        class="staff-outline-pill"
+                                    >
+                                        Send SMS
+                                    </Link>
+                                </div>
+                            </article>
                         </div>
                     </div>
 
-                    <!-- 7. Inventory Restock Needed -->
-                    <div v-if="showLowStockSection" class="work-group">
-                        <div class="work-group__header">
-                            <div class="work-group__title">
-                                <span
-                                    class="work-group__icon is-amber"
-                                    aria-hidden="true"
-                                >
-                                    <Pill
-                                        :size="15"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
-                                <h4>Inventory Restock Needed</h4>
-                            </div>
-                            <Link
-                                :href="medicines().url"
-                                class="work-group__link"
-                            >
+                    <!-- 7. Low Stock Medicines -->
+                    <div v-if="showLowStockSection" class="staff-group">
+                        <div class="staff-group__head">
+                            <h3>Inventory Restock Needed</h3>
+                            <Link :href="medicines().url" class="staff-link">
                                 <span>Inventory</span>
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <ArrowRight
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <ArrowRight :size="13" />
                             </Link>
                         </div>
 
-                        <div class="stock-chip-grid">
+                        <div class="staff-stock-grid">
                             <Link
                                 v-for="med in props.pendingWork
                                     .lowStockMedicines"
                                 :key="med.id"
                                 :href="medicines().url"
-                                class="stock-chip"
-                                :class="{ 'is-out': med.isOutOfStock }"
+                                class="staff-stock-chip"
                             >
-                                <div class="stock-chip__info">
+                                <div>
                                     <strong>{{ med.name }}</strong>
-                                    <span v-if="med.category || med.size">
+                                    <small v-if="med.category || med.size">
                                         {{
                                             [med.category, med.size]
                                                 .filter(Boolean)
                                                 .join(' · ')
                                         }}
-                                    </span>
+                                    </small>
                                 </div>
-                                <Tag
-                                    :value="
+                                <span
+                                    class="staff-status"
+                                    :class="
                                         med.isOutOfStock
-                                            ? 'Out of Stock'
-                                            : 'Low Stock'
+                                            ? 'is-rose'
+                                            : 'is-amber'
                                     "
-                                    :severity="
-                                        med.isOutOfStock ? 'danger' : 'warn'
-                                    "
-                                    rounded
-                                    class="work-tag"
-                                />
+                                >
+                                    {{
+                                        med.isOutOfStock
+                                            ? 'Out of stock'
+                                            : 'Low stock'
+                                    }}
+                                </span>
                             </Link>
                         </div>
                     </div>
@@ -1567,134 +1092,113 @@ const hasTeamTodos = computed<boolean>(() =>
             </section>
 
             <!-- Right Column: Tasks & To-Dos + Today's Clinic Hours -->
-            <div class="staff-side-column">
-                <aside class="staff-panel staff-todos-panel">
-                    <header
-                        class="staff-panel__header staff-panel__header--stack"
-                    >
-                        <div class="staff-panel__title-group">
-                            <span
-                                class="staff-panel__icon is-teal"
-                                aria-hidden="true"
-                            >
-                                <CheckSquare
-                                    :size="18"
-                                    :stroke-width="1.65"
-                                />
+            <div class="staff-side">
+                <aside class="staff-card">
+                    <header class="staff-card__head">
+                        <div class="staff-card__title-group">
+                            <span class="staff-sq is-mint" aria-hidden="true">
+                                <CheckSquare :size="17" :stroke-width="1.85" />
                             </span>
                             <div>
-                                <h3>Tasks & To-Dos</h3>
-                                <p>
-                                    Personal checklist & shared clinic reminders
+                                <h2 class="staff-card__title">
+                                    Tasks &amp; To-Dos
+                                </h2>
+                                <p class="staff-card__sub">
+                                    Personal &amp; team checklist
                                 </p>
                             </div>
                         </div>
 
-                        <div class="staff-filter-pills" role="tablist">
+                        <div class="staff-feed-toggle" role="tablist">
                             <button
                                 type="button"
                                 role="tab"
-                                class="staff-pill"
+                                :aria-selected="activeTodoTab === 'pending'"
+                                class="staff-feed-toggle__btn"
                                 :class="{
                                     'is-active': activeTodoTab === 'pending',
                                 }"
-                                :aria-selected="activeTodoTab === 'pending'"
                                 @click="activeTodoTab = 'pending'"
                             >
-                                <span>Open</span>
+                                Open
                                 <span
                                     v-if="hasPendingTodos"
-                                    class="staff-pill__dot"
-                                    aria-hidden="true"
-                                ></span>
+                                    class="staff-mini-dot"
+                                />
                             </button>
                             <button
                                 type="button"
                                 role="tab"
-                                class="staff-pill"
+                                :aria-selected="activeTodoTab === 'team'"
+                                class="staff-feed-toggle__btn"
                                 :class="{
                                     'is-active': activeTodoTab === 'team',
                                 }"
-                                :aria-selected="activeTodoTab === 'team'"
                                 @click="activeTodoTab = 'team'"
                             >
-                                <span>Team</span>
+                                Team
                                 <span
                                     v-if="hasTeamTodos"
-                                    class="staff-pill__dot is-sky"
-                                    aria-hidden="true"
-                                ></span>
+                                    class="staff-mini-dot is-sky"
+                                />
                             </button>
                             <button
                                 type="button"
                                 role="tab"
-                                class="staff-pill"
+                                :aria-selected="activeTodoTab === 'done'"
+                                class="staff-feed-toggle__btn"
                                 :class="{
                                     'is-active': activeTodoTab === 'done',
                                 }"
-                                :aria-selected="activeTodoTab === 'done'"
                                 @click="activeTodoTab = 'done'"
                             >
-                                <span>Done</span>
+                                Done
                             </button>
                         </div>
                     </header>
 
-                    <!-- Quick Add To-Do Form -->
-                    <form class="todo-composer" @submit.prevent="submitTodo">
-                        <div class="todo-composer__row">
+                    <!-- Quick Add Composer -->
+                    <form class="todo-form" @submit.prevent="submitTodo">
+                        <div class="todo-form__row">
                             <InputText
                                 v-model="todoForm.title"
                                 placeholder="What needs to be done?"
                                 maxlength="255"
-                                class="todo-composer__input"
+                                class="todo-input"
                                 :invalid="Boolean(todoForm.errors.title)"
                                 :disabled="todoForm.processing"
                                 fluid
                             />
-                            <Button
+                            <button
                                 type="submit"
-                                label="Add"
-                                severity="primary"
-                                size="small"
-                                class="staff-action-btn"
-                                :loading="todoForm.processing"
+                                class="staff-pill-btn staff-pill-btn--dark staff-pill-btn--sm"
                                 :disabled="
                                     !todoForm.title.trim() ||
                                     todoForm.processing
                                 "
                             >
-                                <template #icon>
-                                    <span
-                                        class="staff-btn-icon"
-                                        aria-hidden="true"
-                                    >
-                                        <Plus
-                                            :size="15"
-                                            :stroke-width="1.65"
-                                        />
-                                    </span>
-                                </template>
-                            </Button>
+                                <Plus :size="14" :stroke-width="2" />
+                                <span>Add</span>
+                            </button>
                         </div>
                         <InputError :message="todoForm.errors.title" />
 
                         <InputText
                             v-if="showNoteInput"
                             v-model="todoForm.notes"
-                            placeholder="Optional note (patient name, courier detail, etc.)..."
+                            placeholder="Optional note (patient name, detail, etc.)..."
                             maxlength="500"
-                            class="todo-composer__note-input"
+                            class="todo-input"
                             :disabled="todoForm.processing"
                             fluid
                         />
 
-                        <div class="todo-composer__options">
+                        <div class="todo-chips">
                             <button
                                 type="button"
-                                class="todo-opt-chip"
+                                class="todo-chip"
                                 :class="{
-                                    'is-urgent': todoForm.priority === 'high',
+                                    'is-rose': todoForm.priority === 'high',
                                 }"
                                 @click="
                                     todoForm.priority =
@@ -1703,15 +1207,7 @@ const hasTeamTodos = computed<boolean>(() =>
                                             : 'high'
                                 "
                             >
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <Flag
-                                        :size="12"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <Flag :size="11" />
                                 <span>
                                     {{
                                         todoForm.priority === 'high'
@@ -1720,30 +1216,16 @@ const hasTeamTodos = computed<boolean>(() =>
                                     }}
                                 </span>
                             </button>
-
                             <button
                                 type="button"
-                                class="todo-opt-chip"
-                                :class="{ 'is-team': todoForm.is_shared }"
+                                class="todo-chip"
+                                :class="{ 'is-sky': todoForm.is_shared }"
                                 @click="
                                     todoForm.is_shared = !todoForm.is_shared
                                 "
                             >
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <Users
-                                        v-if="todoForm.is_shared"
-                                        :size="12"
-                                        :stroke-width="1.65"
-                                    />
-                                    <Lock
-                                        v-else
-                                        :size="12"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <Users v-if="todoForm.is_shared" :size="11" />
+                                <Lock v-else :size="11" />
                                 <span>
                                     {{
                                         todoForm.is_shared
@@ -1752,12 +1234,11 @@ const hasTeamTodos = computed<boolean>(() =>
                                     }}
                                 </span>
                             </button>
-
                             <button
                                 type="button"
-                                class="todo-opt-chip"
+                                class="todo-chip"
                                 :class="{
-                                    'is-date': todoForm.due_date === props.today,
+                                    'is-mint': todoForm.due_date === props.today,
                                 }"
                                 @click="
                                     setDuePreset(
@@ -1767,23 +1248,14 @@ const hasTeamTodos = computed<boolean>(() =>
                                     )
                                 "
                             >
-                                <span
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <Calendar
-                                        :size="12"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                <Calendar :size="11" />
                                 <span>Today</span>
                             </button>
-
                             <button
                                 type="button"
-                                class="todo-opt-chip"
+                                class="todo-chip"
                                 :class="{
-                                    'is-date':
+                                    'is-mint':
                                         todoForm.due_date === tomorrowIso,
                                 }"
                                 @click="
@@ -1796,50 +1268,41 @@ const hasTeamTodos = computed<boolean>(() =>
                             >
                                 <span>Tomorrow</span>
                             </button>
-
                             <button
                                 type="button"
-                                class="todo-opt-chip"
-                                :class="{ 'is-active': showNoteInput }"
+                                class="todo-chip"
+                                :class="{ 'is-lavender': showNoteInput }"
                                 @click="showNoteInput = !showNoteInput"
                             >
-                                <span>{{
-                                    showNoteInput ? 'Hide Note' : '+ Note'
-                                }}</span>
+                                <span>
+                                    {{ showNoteInput ? 'Hide Note' : '+ Note' }}
+                                </span>
                             </button>
                         </div>
                     </form>
 
-                    <!-- To-Do Checklist Items -->
-                    <div v-if="filteredTodos.length === 0" class="todo-empty">
-                        <span class="todo-empty__icon" aria-hidden="true">
-                            <Sparkles
-                                v-if="activeTodoTab !== 'done'"
-                                :size="22"
-                                :stroke-width="1.65"
-                            />
-                            <CheckCircle2
-                                v-else
-                                :size="22"
-                                :stroke-width="1.65"
-                            />
-                        </span>
-                        <p v-if="activeTodoTab === 'done'">
+                    <!-- Checklist -->
+                    <div v-if="filteredTodos.length === 0" class="staff-empty">
+                        <Sparkles
+                            v-if="activeTodoTab !== 'done'"
+                            :size="20"
+                            :stroke-width="1.7"
+                        />
+                        <CheckCircle2 v-else :size="20" :stroke-width="1.7" />
+                        <span v-if="activeTodoTab === 'done'">
                             Completed tasks will appear here.
-                        </p>
-                        <p v-else-if="activeTodoTab === 'team'">
-                            No shared clinic team tasks right now. Toggle
-                            <strong>Clinic Team</strong> above to leave a note
-                            for teammates.
-                        </p>
+                        </span>
+                        <span v-else-if="activeTodoTab === 'team'">
+                            No shared clinic tasks right now.
+                        </span>
                         <template v-else>
-                            <p>Your checklist is clear. Quick-add a task:</p>
-                            <div class="todo-template-chips">
+                            <span>Quick-add a task:</span>
+                            <div class="todo-templates">
                                 <button
                                     v-for="tpl in quickTodoTemplates"
                                     :key="tpl"
                                     type="button"
-                                    class="todo-template-chip"
+                                    class="todo-template-btn"
                                     @click="applyTodoTemplate(tpl)"
                                 >
                                     + {{ tpl }}
@@ -1852,7 +1315,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         <li
                             v-for="todo in filteredTodos"
                             :key="todo.id"
-                            class="todo-item"
+                            class="todo-row"
                             :class="{
                                 'is-done': todo.isCompleted,
                                 'is-urgent':
@@ -1862,7 +1325,7 @@ const hasTeamTodos = computed<boolean>(() =>
                         >
                             <button
                                 type="button"
-                                class="todo-check-btn"
+                                class="todo-check"
                                 :class="{ 'is-checked': todo.isCompleted }"
                                 :disabled="busyTodoIds.includes(todo.id)"
                                 :aria-label="
@@ -1872,80 +1335,50 @@ const hasTeamTodos = computed<boolean>(() =>
                                 "
                                 @click="toggleTodo(todo)"
                             >
-                                <span
+                                <Check
                                     v-if="todo.isCompleted"
-                                    class="staff-inline-icon"
-                                    aria-hidden="true"
-                                >
-                                    <Check
-                                        :size="13"
-                                        :stroke-width="1.65"
-                                    />
-                                </span>
+                                    :size="12"
+                                    :stroke-width="2.6"
+                                />
                             </button>
 
-                            <div class="todo-item__body">
-                                <span class="todo-item__title">
+                            <div class="todo-row__body">
+                                <strong class="todo-row__title">
                                     {{ todo.title }}
-                                </span>
-
-                                <p v-if="todo.notes" class="todo-item__notes">
+                                </strong>
+                                <p v-if="todo.notes" class="todo-row__note">
                                     {{ todo.notes }}
                                 </p>
-
-                                <div class="todo-item__meta">
+                                <div class="todo-row__meta">
                                     <span
                                         v-if="
                                             !todo.isCompleted &&
                                             todo.priority === 'high'
                                         "
-                                        class="todo-meta-tag is-urgent"
+                                        class="staff-status is-rose"
                                     >
-                                        <span
-                                            class="staff-inline-icon"
-                                            aria-hidden="true"
-                                        >
-                                            <AlertCircle
-                                                :size="11"
-                                                :stroke-width="1.65"
-                                            />
-                                        </span>
+                                        <AlertCircle :size="10" />
                                         <span>Urgent</span>
                                     </span>
                                     <span
                                         v-if="todo.isShared"
-                                        class="todo-meta-tag is-team"
+                                        class="staff-status is-sky"
                                     >
-                                        <span
-                                            class="staff-inline-icon"
-                                            aria-hidden="true"
-                                        >
-                                            <Users
-                                                :size="11"
-                                                :stroke-width="1.65"
-                                            />
-                                        </span>
+                                        <Users :size="10" />
                                         <span>Team</span>
                                     </span>
                                     <span
                                         v-if="todo.dueDateLabel"
-                                        class="todo-meta-tag"
-                                        :class="{
-                                            'is-overdue': todo.isOverdue,
-                                            'is-today':
-                                                todo.isDueToday &&
-                                                !todo.isOverdue,
-                                        }"
+                                        class="staff-status"
+                                        :class="
+                                            todo.isOverdue
+                                                ? 'is-rose'
+                                                : todo.isDueToday
+                                                  ? 'is-amber'
+                                                  : 'is-mint'
+                                        "
                                     >
-                                        <span
-                                            class="staff-inline-icon"
-                                            aria-hidden="true"
-                                        >
-                                            <Clock
-                                                :size="11"
-                                                :stroke-width="1.65"
-                                            />
-                                        </span>
+                                        <Clock :size="10" />
                                         <span>
                                             {{
                                                 todo.isOverdue
@@ -1956,30 +1389,27 @@ const hasTeamTodos = computed<boolean>(() =>
                                             }}
                                         </span>
                                     </span>
-                                    <span
+                                    <small
                                         v-if="
                                             todo.isCompleted &&
                                             todo.completedByName
                                         "
-                                        class="todo-meta-caption"
+                                        class="todo-caption"
                                     >
                                         Done by {{ todo.completedByName }}
-                                        <template v-if="todo.completedAtLabel">
-                                            · {{ todo.completedAtLabel }}
-                                        </template>
-                                    </span>
-                                    <span
+                                    </small>
+                                    <small
                                         v-else-if="
                                             todo.isShared && !todo.isMine
                                         "
-                                        class="todo-meta-caption"
+                                        class="todo-caption"
                                     >
                                         By {{ todo.ownerName }}
-                                    </span>
+                                    </small>
                                 </div>
                             </div>
 
-                            <div class="todo-item__actions">
+                            <div class="todo-row__actions">
                                 <button
                                     v-if="!todo.isCompleted"
                                     type="button"
@@ -1988,11 +1418,6 @@ const hasTeamTodos = computed<boolean>(() =>
                                         'is-flagged': todo.priority === 'high',
                                     }"
                                     :disabled="busyTodoIds.includes(todo.id)"
-                                    :title="
-                                        todo.priority === 'high'
-                                            ? 'Remove urgent priority'
-                                            : 'Mark as urgent'
-                                    "
                                     :aria-label="
                                         todo.priority === 'high'
                                             ? 'Remove urgent priority'
@@ -2000,55 +1425,36 @@ const hasTeamTodos = computed<boolean>(() =>
                                     "
                                     @click="toggleTodoPriority(todo)"
                                 >
-                                    <span
-                                        class="staff-inline-icon"
-                                        aria-hidden="true"
-                                    >
-                                        <Flag
-                                            :size="13"
-                                            :stroke-width="1.65"
-                                        />
-                                    </span>
+                                    <Flag :size="13" />
                                 </button>
                                 <button
                                     type="button"
                                     class="todo-icon-btn is-danger"
                                     :disabled="busyTodoIds.includes(todo.id)"
-                                    title="Delete task"
                                     aria-label="Delete task"
                                     @click="deleteTodo(todo)"
                                 >
-                                    <span
-                                        class="staff-inline-icon"
-                                        aria-hidden="true"
-                                    >
-                                        <Trash2
-                                            :size="13"
-                                            :stroke-width="1.65"
-                                        />
-                                    </span>
+                                    <Trash2 :size="13" />
                                 </button>
                             </div>
                         </li>
                     </ul>
                 </aside>
 
-                <!-- Today's Clinic Shift Timings Card -->
-                <section class="staff-panel staff-hours-panel">
-                    <div class="staff-hours-header">
-                        <div class="staff-hours-header__title">
-                            <span
-                                class="staff-hours-header__icon"
-                                aria-hidden="true"
-                            >
-                                <Clock
-                                    :size="16"
-                                    :stroke-width="1.65"
-                                />
+                <!-- Today's Clinic Hours -->
+                <section class="staff-card">
+                    <header class="staff-card__head">
+                        <div class="staff-card__title-group">
+                            <span class="staff-sq is-amber" aria-hidden="true">
+                                <Clock :size="16" :stroke-width="1.85" />
                             </span>
                             <div>
-                                <h4>Today's Clinic Hours</h4>
-                                <p>{{ props.todayLabel }}</p>
+                                <h3 class="staff-card__title">
+                                    Today's Clinic Hours
+                                </h3>
+                                <p class="staff-card__sub">
+                                    {{ props.todayLabel }}
+                                </p>
                             </div>
                         </div>
                         <Link
@@ -2057,47 +1463,30 @@ const hasTeamTodos = computed<boolean>(() =>
                                 props.staff.canManageStaff
                             "
                             :href="bookingSettings().url"
-                            class="work-group__link"
+                            class="staff-link"
                         >
                             <span>Manage</span>
-                            <span class="staff-inline-icon" aria-hidden="true">
-                                <ArrowRight
-                                    :size="13"
-                                    :stroke-width="1.65"
-                                />
-                            </span>
+                            <ArrowRight :size="13" />
                         </Link>
-                    </div>
+                    </header>
 
-                    <div class="staff-hours-grid">
+                    <div class="hours-grid">
                         <div
-                            class="staff-hours-slot"
+                            class="hours-card"
                             :class="{
                                 'is-live':
                                     props.activeSession === 'Morning' &&
                                     !props.sessionTimings.morning.closed,
-                                'is-closed':
-                                    props.sessionTimings.morning.closed,
                             }"
                         >
-                            <div class="staff-hours-slot__top">
-                                <span
-                                    class="staff-hours-slot__label"
-                                >
-                                    <span
-                                        class="staff-inline-icon"
-                                        aria-hidden="true"
-                                    >
-                                        <Sun
-                                            :size="14"
-                                            :stroke-width="1.65"
-                                        />
-                                    </span>
+                            <div class="hours-card__top">
+                                <span class="hours-card__label">
+                                    <Sun :size="14" />
                                     <span>Morning</span>
                                 </span>
                                 <span
                                     v-if="props.sessionTimings.morning.closed"
-                                    class="staff-hours-pill is-closed"
+                                    class="staff-status is-rose"
                                 >
                                     Closed
                                 </span>
@@ -2105,12 +1494,12 @@ const hasTeamTodos = computed<boolean>(() =>
                                     v-else-if="
                                         props.activeSession === 'Morning'
                                     "
-                                    class="staff-hours-pill is-live"
+                                    class="staff-status is-mint"
                                 >
                                     Active
                                 </span>
                             </div>
-                            <strong class="staff-hours-slot__time">
+                            <strong>
                                 {{
                                     props.sessionTimings.morning.closed
                                         ? 'Session closed today'
@@ -2121,31 +1510,21 @@ const hasTeamTodos = computed<boolean>(() =>
                         </div>
 
                         <div
-                            class="staff-hours-slot"
+                            class="hours-card"
                             :class="{
                                 'is-live':
                                     props.activeSession === 'Evening' &&
                                     !props.sessionTimings.evening.closed,
-                                'is-closed':
-                                    props.sessionTimings.evening.closed,
                             }"
                         >
-                            <div class="staff-hours-slot__top">
-                                <span class="staff-hours-slot__label">
-                                    <span
-                                        class="staff-inline-icon"
-                                        aria-hidden="true"
-                                    >
-                                        <Moon
-                                            :size="14"
-                                            :stroke-width="1.65"
-                                        />
-                                    </span>
+                            <div class="hours-card__top">
+                                <span class="hours-card__label">
+                                    <Moon :size="14" />
                                     <span>Evening</span>
                                 </span>
                                 <span
                                     v-if="props.sessionTimings.evening.closed"
-                                    class="staff-hours-pill is-closed"
+                                    class="staff-status is-rose"
                                 >
                                     Closed
                                 </span>
@@ -2153,12 +1532,12 @@ const hasTeamTodos = computed<boolean>(() =>
                                     v-else-if="
                                         props.activeSession === 'Evening'
                                     "
-                                    class="staff-hours-pill is-live"
+                                    class="staff-status is-mint"
                                 >
                                     Active
                                 </span>
                             </div>
-                            <strong class="staff-hours-slot__time">
+                            <strong>
                                 {{
                                     props.sessionTimings.evening.closed
                                         ? 'Session closed today'
@@ -2175,1089 +1554,678 @@ const hasTeamTodos = computed<boolean>(() =>
 </template>
 
 <style scoped>
-.staff-dashboard-page {
+.staff-aurora {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 20px;
 }
 
-.staff-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    flex-wrap: wrap;
-}
-
-.staff-shift-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: 999px;
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 25%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-color);
-    white-space: nowrap;
-}
-
-.staff-shift-pill__dot {
-    width: 0.46rem;
-    height: 0.46rem;
-    border-radius: 999px;
-    background: #10b981;
-    box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 24%, transparent);
-}
-
-.staff-action-btn {
-    width: auto !important;
-    white-space: nowrap;
-}
-
-.staff-btn-icon,
-.staff-inline-icon {
+/* Pastel Squircles */
+.staff-sq {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    line-height: 1;
 }
 
-/* Executive Shift Hero */
+.staff-sq.is-sky {
+    background: #e8f4fd;
+    color: #0284c7;
+}
+.staff-sq.is-mint {
+    background: #e6f7f1;
+    color: #0b6e5c;
+}
+.staff-sq.is-rose {
+    background: #feeeed;
+    color: #dc2626;
+}
+.staff-sq.is-lavender {
+    background: #f1ecfe;
+    color: #7c3aed;
+}
+.staff-sq.is-amber {
+    background: #fef6df;
+    color: #b45309;
+}
+
+:global(html.app-dark .staff-sq.is-sky) {
+    background: rgba(2, 132, 199, 0.16);
+    color: #38bdf8;
+}
+:global(html.app-dark .staff-sq.is-mint) {
+    background: rgba(30, 196, 165, 0.16);
+    color: #2dd4bf;
+}
+:global(html.app-dark .staff-sq.is-rose) {
+    background: rgba(220, 38, 38, 0.16);
+    color: #f87171;
+}
+:global(html.app-dark .staff-sq.is-lavender) {
+    background: rgba(124, 58, 237, 0.18);
+    color: #a78bfa;
+}
+:global(html.app-dark .staff-sq.is-amber) {
+    background: rgba(217, 119, 6, 0.18);
+    color: #fbbf24;
+}
+
+/* Greeting Hero */
 .staff-hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);
-    gap: 1.25rem;
-    align-items: center;
-    padding: 1.4rem 1.55rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background:
-        radial-gradient(
-            circle at 96% 8%,
-            color-mix(in srgb, var(--primary-color) 12%, transparent) 0%,
-            transparent 48%
-        ),
-        linear-gradient(
-            135deg,
-            var(--surface-card) 0%,
-            color-mix(in srgb, var(--surface-ground) 38%, var(--surface-card))
-                100%
-        );
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 6px 2px 4px;
 }
 
-@media (max-width: 960px) {
-    .staff-hero {
-        grid-template-columns: 1fr;
-    }
-}
-
-.staff-hero__left {
+.staff-hero__copy {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
-    min-width: 0;
+    gap: 4px;
 }
 
-.staff-hero__meta-row {
+.staff-hero__eyebrow {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
     flex-wrap: wrap;
-}
-
-.staff-session-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 1.6rem;
-    padding: 0 0.65rem;
-    border-radius: 999px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 13%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    font-size: 0.72rem;
-    font-weight: 700;
-}
-
-.staff-clock-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    height: 1.55rem;
-    padding: 0 0.58rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: var(--text-color);
-    font-variant-numeric: tabular-nums;
-}
-
-.staff-date-text {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-secondary-color);
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
 .staff-role-pill {
-    display: inline-flex;
-    align-items: center;
-    height: 1.5rem;
-    padding: 0 0.58rem;
+    padding: 2px 9px;
     border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-    font-size: 0.7rem;
+    background: var(--mc-brand-soft, #e9f7f2);
+    border: 1px solid var(--mc-brand-border, #bfe8db);
+    color: var(--mc-brand, #0b6e5c);
+    font-size: 0.68rem;
     font-weight: 700;
-    color: var(--text-secondary-color);
+    text-transform: capitalize;
 }
 
 .staff-hero__title {
-    margin: 0.12rem 0 0;
-    font-size: 1.55rem;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    color: var(--text-color);
-    line-height: 1.2;
-}
-
-.staff-hero__subtitle {
     margin: 0;
-    font-size: 0.86rem;
-    line-height: 1.5;
-    color: var(--text-secondary-color);
-    max-width: 40rem;
+    font-size: clamp(1.9rem, 3.1vw, 2.45rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+    color: var(--mc-ink, #11181c);
 }
 
-.staff-shortcut-strip {
+.staff-hero__sub {
+    margin: 2px 0 0;
+    font-size: 0.92rem;
+    color: var(--mc-ink-2, #4c5b61);
+}
+
+.staff-hero__actions {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-top: 0.35rem;
 }
 
-.staff-shortcut-pill {
+.staff-pill-btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.83rem;
+    font-weight: 600;
+    text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    height: 1.95rem;
-    padding: 0 0.72rem;
-    border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-decoration: none;
+    gap: 7px;
+    white-space: nowrap;
+    cursor: pointer;
     transition:
-        border-color 0.15s ease,
-        color 0.15s ease,
+        background-color 0.15s ease,
         transform 0.15s ease;
 }
 
-.staff-shortcut-pill:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
-    transform: translateY(-1px);
+.staff-pill-btn--sm {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 0.8rem;
 }
 
-/* Live Up-Next Spotlight Card */
-.staff-spotlight {
+.staff-pill-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.staff-pill-btn--ghost {
+    background: var(--mc-surface-glass, rgba(255, 255, 255, 0.88));
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.12));
+    color: var(--mc-ink, #11181c);
+}
+
+.staff-pill-btn--dark {
+    background: var(--mc-pill-dark, #141c1f);
+    border: 1px solid transparent;
+    color: var(--mc-pill-dark-ink, #ffffff);
+}
+
+/* KPI Row */
+.staff-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.staff-kpi {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 1.05rem 1.15rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 28%, var(--surface-border));
-    background: var(--surface-card);
+    gap: 14px;
+    padding: 20px 22px;
+    border-radius: var(--mc-radius-card, 20px);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    box-shadow: var(
+        --mc-glass-shadow,
+        0 10px 36px -12px rgba(15, 23, 26, 0.09),
+        0 2px 10px -4px rgba(15, 23, 26, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.38)
+    );
     text-decoration: none;
-    color: var(--text-color);
-    box-shadow: 0 10px 24px -18px rgba(15, 23, 42, 0.25);
+    color: inherit;
     transition:
-        border-color 0.18s ease,
         transform 0.18s ease,
+        background-color 0.18s ease,
+        border-color 0.18s ease,
         box-shadow 0.18s ease;
 }
 
-.staff-spotlight:hover:not(.is-clear) {
-    border-color: var(--primary-color);
+.staff-kpi:hover {
     transform: translateY(-2px);
-    box-shadow: 0 14px 28px -18px rgba(15, 23, 42, 0.3);
+    background-color: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.68));
+    border-color: var(--mc-glass-border, rgba(255, 255, 255, 0.96));
+    box-shadow: var(--mc-glass-shadow-hover, var(--mc-glass-shadow));
 }
 
-.staff-spotlight.is-violet {
-    border-color: color-mix(in srgb, #7c3aed 32%, var(--surface-border));
-}
-
-.staff-spotlight.is-amber {
-    border-color: color-mix(in srgb, #d97706 32%, var(--surface-border));
-}
-
-.staff-spotlight.is-clear {
-    align-items: flex-start;
-    border-color: color-mix(in srgb, #10b981 30%, var(--surface-border));
-    background: color-mix(in srgb, #10b981 5%, var(--surface-card));
-}
-
-.staff-spotlight__clear-icon {
-    width: 2.15rem;
-    height: 2.15rem;
-    border-radius: 9px;
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
-    display: grid;
-    place-items: center;
-    margin-bottom: 0.15rem;
-}
-
-.staff-spotlight__top {
+.staff-kpi__head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    gap: 11px;
 }
 
-.staff-spotlight__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.38rem;
-    font-size: 0.7rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--primary-color);
+.staff-kpi__label {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--mc-ink, #11181c);
 }
 
-.staff-spotlight.is-violet .staff-spotlight__eyebrow {
-    color: #6d28d9;
+.staff-kpi__metric {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
 }
 
-.staff-spotlight.is-amber .staff-spotlight__eyebrow {
-    color: #b45309;
+.staff-kpi__metric strong {
+    font-size: clamp(2.05rem, 2.7vw, 2.45rem);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--mc-ink, #11181c);
+    font-variant-numeric: tabular-nums;
 }
 
-.staff-spotlight__pulse {
-    width: 0.42rem;
-    height: 0.42rem;
-    border-radius: 999px;
-    background: currentColor;
-    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
+.staff-kpi__metric span {
+    font-size: 0.86rem;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
-.staff-spotlight__badge {
-    padding: 0.16rem 0.52rem;
-    border-radius: 999px;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: var(--text-secondary-color);
+.staff-kpi__foot {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
-.staff-spotlight__title {
-    font-size: 1.05rem;
-    font-weight: 800;
-    color: var(--text-color);
-    line-height: 1.25;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.staff-spotlight__meta {
-    font-size: 0.77rem;
-    color: var(--text-secondary-color);
-    line-height: 1.35;
-}
-
-.staff-spotlight__cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-top: 0.35rem;
-    font-size: 0.78rem;
-    font-weight: 800;
-    color: var(--primary-color);
-}
-
-/* Department Status Dock */
-.staff-dock-grid {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.75rem;
-}
-
-@media (max-width: 1320px) {
-    .staff-dock-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 680px) {
-    .staff-dock-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-.staff-dock-card {
+/* Shortcuts */
+.staff-shortcuts {
     display: flex;
     align-items: center;
-    gap: 0.72rem;
-    padding: 0.8rem 0.9rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.staff-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    color: var(--mc-ink-2, #4c5b61);
+    font-size: 0.79rem;
+    font-weight: 600;
     text-decoration: none;
-    color: var(--text-color);
     transition:
-        border-color 0.16s ease,
-        box-shadow 0.16s ease,
-        transform 0.16s ease;
+        background-color 0.14s ease,
+        color 0.14s ease,
+        border-color 0.14s ease;
 }
 
-.staff-dock-card:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 45%,
-        var(--surface-border)
-    );
-    box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.22);
-    transform: translateY(-1px);
+.staff-shortcut:hover {
+    background-color: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.68));
+    color: var(--mc-brand, #0b6e5c);
+    border-color: var(--mc-brand-border, #bfe8db);
 }
 
-.staff-dock-card__icon {
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 9px;
+/* Main Grid */
+.staff-grid {
     display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.staff-dock-card.is-teal .staff-dock-card__icon {
-    background: color-mix(in srgb, #0d9488 12%, var(--surface-card));
-    color: #0d9488;
-}
-
-.staff-dock-card.is-rose .staff-dock-card__icon {
-    background: color-mix(in srgb, #e11d48 12%, var(--surface-card));
-    color: #e11d48;
-}
-
-.staff-dock-card.is-violet .staff-dock-card__icon {
-    background: color-mix(in srgb, #7c3aed 12%, var(--surface-card));
-    color: #7c3aed;
-}
-
-.staff-dock-card.is-amber .staff-dock-card__icon {
-    background: color-mix(in srgb, #d97706 13%, var(--surface-card));
-    color: #d97706;
-}
-
-.staff-dock-card.is-sky .staff-dock-card__icon {
-    background: color-mix(in srgb, #0284c7 12%, var(--surface-card));
-    color: #0284c7;
-}
-
-.staff-dock-card.is-emerald .staff-dock-card__icon {
-    background: color-mix(in srgb, #059669 12%, var(--surface-card));
-    color: #059669;
-}
-
-.staff-dock-card__copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.18rem;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.staff-dock-card__title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.25rem;
-}
-
-.staff-dock-card__title-row strong {
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: var(--text-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.staff-dock-card__arrow {
-    color: var(--text-secondary-color);
-    opacity: 0.55;
-    display: inline-flex;
-    transition:
-        opacity 0.15s ease,
-        transform 0.15s ease;
-}
-
-.staff-dock-card:hover .staff-dock-card__arrow {
-    opacity: 1;
-    color: var(--primary-color);
-    transform: translate(1px, -1px);
-}
-
-.staff-dock-card__status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    font-size: 0.71rem;
-    font-weight: 700;
-    color: #059669;
-}
-
-.staff-dock-card__dot {
-    width: 0.38rem;
-    height: 0.38rem;
-    border-radius: 999px;
-    background: #10b981;
-}
-
-.staff-dock-card__status.is-pending {
-    color: #b45309;
-}
-
-.staff-dock-card__status.is-pending .staff-dock-card__dot {
-    background: #f59e0b;
-}
-
-/* Main 2-Column Workspace */
-.staff-workspace-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(340px, 1fr);
-    gap: 1.2rem;
+    grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+    gap: 18px;
     align-items: start;
 }
 
-.staff-workspace-grid.is-todos-only {
-    grid-template-columns: minmax(0, 46rem);
+.staff-grid.is-single {
+    grid-template-columns: 1fr;
 }
 
-@media (max-width: 1080px) {
-    .staff-workspace-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.staff-side-column {
+.staff-side {
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    gap: 18px;
+    min-width: 0;
 }
 
-.staff-panel {
+.staff-card {
+    border-radius: var(--mc-radius-card, 20px);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.86));
+    background-color: var(--mc-glass-bg, rgba(255, 255, 255, 0.46));
+    background-image: var(--mc-glass-sheen);
+    box-shadow: var(
+        --mc-glass-shadow,
+        0 10px 36px -12px rgba(15, 23, 26, 0.09),
+        0 2px 10px -4px rgba(15, 23, 26, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.38)
+    );
+    padding: 20px 22px;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding: 1.25rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    gap: 16px;
+    min-width: 0;
 }
 
-.staff-panel__header {
+.staff-card__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
+    gap: 12px;
     flex-wrap: wrap;
 }
 
-.staff-panel__header--stack {
-    align-items: flex-start;
-}
-
-.staff-panel__title-group {
+.staff-card__title-group {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 11px;
+    min-width: 0;
 }
 
-.staff-panel__icon {
-    width: 2.35rem;
-    height: 2.35rem;
-    border-radius: 10px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.staff-panel__title-group h3 {
+.staff-card__title {
     margin: 0;
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: var(--text-color);
-    line-height: 1.25;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--mc-ink, #11181c);
 }
 
-.staff-panel__title-group p {
-    margin: 0.12rem 0 0;
-    font-size: 0.78rem;
-    color: var(--text-secondary-color);
+.staff-card__sub {
+    margin: 1px 0 0;
+    font-size: 0.76rem;
+    color: var(--mc-ink-3, #7b8a90);
 }
 
-.staff-filter-pills {
+/* Segmented Pills */
+.staff-seg-pill,
+.staff-feed-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.22rem;
-    padding: 0.22rem;
+    gap: 3px;
+    padding: 3px;
     border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    background: var(--mc-subtle, #f5f7f6);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.08));
     flex-wrap: wrap;
 }
 
-.staff-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
+.staff-seg-pill__btn,
+.staff-feed-toggle__btn {
+    height: 29px;
+    padding: 0 12px;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
-    padding: 0.34rem 0.72rem;
-    border-radius: 999px;
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.74rem;
-    font-weight: 700;
+    font-size: 0.76rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     cursor: pointer;
-    white-space: nowrap;
-    transition:
-        background-color 0.15s ease,
-        color 0.15s ease;
 }
 
-.staff-pill:hover {
-    color: var(--text-color);
+.staff-seg-pill__btn.is-active {
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink, #11181c);
+    box-shadow: 0 2px 8px -3px rgba(15, 23, 26, 0.12);
 }
 
-.staff-pill.is-active {
-    background: var(--surface-card);
-    color: var(--primary-color);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+.staff-feed-toggle__btn.is-active {
+    background: var(--mc-brand, #0b6e5c);
+    color: #ffffff;
 }
 
-.staff-pill__dot {
-    width: 0.38rem;
-    height: 0.38rem;
+.staff-mini-dot {
+    width: 6px;
+    height: 6px;
     border-radius: 999px;
-    background: #f59e0b;
+    background: currentColor;
+    opacity: 0.85;
 }
 
-.staff-pill__dot.is-rose {
-    background: #e11d48;
-}
-
-.staff-pill__dot.is-violet {
-    background: #7c3aed;
-}
-
-.staff-pill__dot.is-sky {
-    background: #0284c7;
-}
-
-/* Pending Work Groups */
-.staff-work-groups {
+/* Work Groups */
+.staff-groups {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 18px;
 }
 
-.work-group {
+.staff-group {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    padding: 0.9rem 1rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 45%,
-        var(--surface-card)
-    );
+    gap: 10px;
 }
 
-.work-group__header {
+.staff-group__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 10px;
+}
+
+.staff-group__head h3 {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--mc-ink-2, #4c5b61);
+}
+
+.staff-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--mc-brand, #0b6e5c);
+    text-decoration: none;
+}
+
+.staff-item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.staff-item {
+    padding: 14px 16px;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.72));
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.staff-item__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.staff-item__head strong {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
+}
+
+.staff-item__head span {
+    font-size: 0.72rem;
+    color: var(--mc-ink-3, #7b8a90);
+    white-space: nowrap;
+}
+
+.staff-item__inset {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.06));
+    font-size: 0.79rem;
+    line-height: 1.45;
+    color: var(--mc-ink-2, #4c5b61);
+}
+
+.staff-item__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     flex-wrap: wrap;
 }
 
-.work-group__title {
+.staff-pill-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 6px;
+    flex-wrap: wrap;
 }
 
-.work-group__icon {
-    width: 1.7rem;
-    height: 1.7rem;
-    border-radius: 7px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
+.staff-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.work-group__icon.is-teal {
-    background: color-mix(in srgb, #0d9488 14%, var(--surface-card));
-    color: #0d9488;
+.staff-status.is-mint {
+    background: #e6f7f1;
+    color: #0b6e5c;
 }
-
-.work-group__icon.is-rose {
-    background: color-mix(in srgb, #e11d48 14%, var(--surface-card));
-    color: #e11d48;
+.staff-status.is-amber {
+    background: #fef6df;
+    color: #b45309;
 }
-
-.work-group__icon.is-violet {
-    background: color-mix(in srgb, #7c3aed 14%, var(--surface-card));
+.staff-status.is-rose {
+    background: #feeeed;
+    color: #dc2626;
+}
+.staff-status.is-sky {
+    background: #e8f4fd;
+    color: #0284c7;
+}
+.staff-status.is-lavender {
+    background: #f1ecfe;
     color: #7c3aed;
 }
 
-.work-group__icon.is-amber {
-    background: color-mix(in srgb, #d97706 14%, var(--surface-card));
-    color: #d97706;
+:global(html.app-dark .staff-status.is-mint) {
+    background: rgba(30, 196, 165, 0.16);
+    color: #2dd4bf;
+}
+:global(html.app-dark .staff-status.is-amber) {
+    background: rgba(217, 119, 6, 0.2);
+    color: #fbbf24;
+}
+:global(html.app-dark .staff-status.is-rose) {
+    background: rgba(220, 38, 38, 0.2);
+    color: #f87171;
+}
+:global(html.app-dark .staff-status.is-sky) {
+    background: rgba(2, 132, 199, 0.2);
+    color: #38bdf8;
+}
+:global(html.app-dark .staff-status.is-lavender) {
+    background: rgba(124, 58, 237, 0.2);
+    color: #c4b5fd;
 }
 
-.work-group__icon.is-sky {
-    background: color-mix(in srgb, #0284c7 14%, var(--surface-card));
-    color: #0284c7;
-}
-
-.work-group__icon.is-emerald {
-    background: color-mix(in srgb, #059669 14%, var(--surface-card));
-    color: #059669;
-}
-
-.work-group__title h4 {
-    margin: 0;
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-.work-group__link {
+.staff-outline-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.28rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--primary-color);
-    text-decoration: none;
-}
-
-.work-group__link:hover {
-    text-decoration: underline;
-}
-
-.work-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.42rem;
-}
-
-.work-row {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.62rem 0.75rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    text-decoration: none;
-    color: var(--text-color);
-    transition:
-        border-color 0.15s ease,
-        background-color 0.15s ease,
-        transform 0.15s ease;
-}
-
-.work-row:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 42%,
-        var(--surface-border)
-    );
-    background: color-mix(in srgb, var(--primary-color) 3%, var(--surface-card));
-    transform: translateX(2px);
-}
-
-.work-token {
-    min-width: 2.55rem;
-    height: 1.85rem;
-    padding: 0 0.45rem;
-    border-radius: 8px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    font-weight: 800;
-    flex-shrink: 0;
-}
-
-.work-token.is-rose {
-    background: color-mix(in srgb, #e11d48 12%, var(--surface-card));
-    color: #be123c;
-}
-
-.work-avatar {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    font-size: 0.7rem;
-    font-weight: 800;
-    flex-shrink: 0;
-    background: var(--surface-ground);
-    color: var(--text-color);
-}
-
-.work-avatar.is-violet {
-    background: color-mix(in srgb, #7c3aed 12%, var(--surface-card));
-    color: #6d28d9;
-}
-
-.work-avatar.is-amber {
-    background: color-mix(in srgb, #d97706 13%, var(--surface-card));
-    color: #b45309;
-}
-
-.work-avatar.is-sky {
-    background: color-mix(in srgb, #0284c7 12%, var(--surface-card));
-    color: #0369a1;
-}
-
-.work-avatar.is-emerald {
-    background: color-mix(in srgb, #059669 12%, var(--surface-card));
-    color: #047857;
-}
-
-.work-row__body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.08rem;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.work-row__body strong {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--text-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.work-row__meta {
-    font-size: 0.74rem;
-    color: var(--text-secondary-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.work-row__tags {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-shrink: 0;
-}
-
-.work-tag {
-    font-size: 0.68rem !important;
-    font-weight: 700 !important;
-    padding: 0.18rem 0.5rem !important;
-}
-
-.work-cta-chip {
-    display: inline-flex;
-    align-items: center;
-    height: 1.75rem;
-    padding: 0 0.68rem;
+    height: 30px;
+    padding: 0 13px;
     border-radius: 999px;
-    border: 1px solid
-        color-mix(in srgb, var(--primary-color) 32%, var(--surface-border));
-    background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-card));
-    color: var(--primary-color);
-    font-size: 0.72rem;
-    font-weight: 700;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.work-cta-chip.is-violet {
-    border-color: color-mix(in srgb, #7c3aed 32%, var(--surface-border));
-    background: color-mix(in srgb, #7c3aed 9%, var(--surface-card));
-    color: #6d28d9;
-}
-
-.work-cta-chip.is-rose {
-    border-color: color-mix(in srgb, #e11d48 32%, var(--surface-border));
-    background: color-mix(in srgb, #e11d48 9%, var(--surface-card));
-    color: #be123c;
-}
-
-.work-more-link {
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.82));
+    background: var(--mc-glass-bg-strong, rgba(255, 255, 255, 0.74));
+    color: var(--mc-ink, #11181c);
     font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--primary-color);
+    font-weight: 600;
     text-decoration: none;
-    padding-top: 0.15rem;
+    white-space: nowrap;
 }
 
-.work-more-link:hover {
-    text-decoration: underline;
+.staff-outline-pill:hover {
+    background: var(--mc-subtle, #f5f7f6);
+    border-color: var(--mc-brand-border, #bfe8db);
 }
 
-.stock-chip-grid {
+.staff-more-link {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--mc-brand, #0b6e5c);
+    text-decoration: none;
+}
+
+.staff-stock-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.45rem;
+    gap: 8px;
 }
 
-@media (max-width: 640px) {
-    .stock-chip-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.stock-chip {
+.staff-stock-chip {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.58rem 0.72rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.06));
     text-decoration: none;
-    color: var(--text-color);
-    transition: border-color 0.15s ease;
+    color: inherit;
 }
 
-.stock-chip:hover {
-    border-color: var(--primary-color);
+.staff-stock-chip strong {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
-.stock-chip.is-out {
-    border-color: color-mix(in srgb, #ef4444 30%, var(--surface-border));
+.staff-stock-chip small {
+    font-size: 0.71rem;
+    color: var(--mc-ink-3, #7b8a90);
 }
 
-.stock-chip__info {
+/* To-Do Composer & List */
+.todo-form {
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    gap: 8px;
 }
 
-.stock-chip__info strong {
-    font-size: 0.8rem;
-    font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.stock-chip__info span {
-    font-size: 0.7rem;
-    color: var(--text-secondary-color);
-}
-
-.staff-clear-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    padding: 3.25rem 1.25rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px dashed var(--surface-border);
-    text-align: center;
-}
-
-.staff-clear-state__icon {
-    width: 3.2rem;
-    height: 3.2rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, #10b981 12%, var(--surface-card));
-    color: #059669;
-    display: grid;
-    place-items: center;
-    margin-bottom: 0.25rem;
-}
-
-.staff-clear-state strong {
-    font-size: 0.96rem;
-    color: var(--text-color);
-}
-
-.staff-clear-state p {
-    margin: 0;
-    font-size: 0.8rem;
-    color: var(--text-secondary-color);
-}
-
-/* Clinic To-Dos Panel */
-.todo-composer {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.85rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
-}
-
-.todo-composer__row {
+.todo-form__row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
 }
 
-.todo-composer__input {
-    font-size: 0.84rem;
+.todo-input {
+    border-radius: 12px !important;
+    font-size: 0.83rem !important;
 }
 
-.todo-composer__note-input {
-    font-size: 0.78rem;
-}
-
-.todo-composer__options {
+.todo-chips {
     display: flex;
-    align-items: center;
-    gap: 0.38rem;
     flex-wrap: wrap;
+    gap: 5px;
 }
 
-.todo-opt-chip {
+.todo-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.28rem;
-    height: 1.65rem;
-    padding: 0 0.58rem;
+    gap: 4px;
+    padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-secondary-color);
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.09));
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.7rem;
-    font-weight: 700;
+    font-size: 0.71rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
 }
 
-.todo-opt-chip:hover {
-    border-color: var(--primary-color);
-    color: var(--text-color);
-}
-
-.todo-opt-chip.is-urgent {
-    border-color: color-mix(in srgb, #ef4444 40%, var(--surface-border));
-    background: color-mix(in srgb, #ef4444 10%, var(--surface-card));
+.todo-chip.is-rose {
+    background: #feeeed;
+    border-color: rgba(220, 38, 38, 0.25);
     color: #dc2626;
 }
-
-.todo-opt-chip.is-team,
-.todo-opt-chip.is-date,
-.todo-opt-chip.is-active {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 42%,
-        var(--surface-border)
-    );
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 10%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
+.todo-chip.is-sky {
+    background: #e8f4fd;
+    border-color: rgba(2, 132, 199, 0.25);
+    color: #0284c7;
+}
+.todo-chip.is-mint {
+    background: #e6f7f1;
+    border-color: rgba(11, 110, 92, 0.25);
+    color: #0b6e5c;
+}
+.todo-chip.is-lavender {
+    background: #f1ecfe;
+    border-color: rgba(124, 58, 237, 0.25);
+    color: #7c3aed;
 }
 
-.todo-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 1.85rem 1rem;
-    border-radius: var(--content-border-radius, 12px);
-    border: 1px dashed var(--surface-border);
-    text-align: center;
-    color: var(--text-secondary-color);
-}
-
-.todo-empty__icon {
-    width: 2.6rem;
-    height: 2.6rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-card));
-    color: var(--primary-color);
-    display: grid;
-    place-items: center;
-}
-
-.todo-empty p {
-    margin: 0;
-    font-size: 0.8rem;
-    line-height: 1.45;
-    max-width: 19rem;
-}
-
-.todo-template-chips {
+.todo-templates {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.38rem;
-    margin-top: 0.25rem;
+    gap: 6px;
+    margin-top: 4px;
 }
 
-.todo-template-chip {
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--text-color);
-    padding: 0.28rem 0.6rem;
+.todo-template-btn {
+    padding: 5px 11px;
     border-radius: 999px;
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.1));
+    background: var(--mc-surface, #ffffff);
+    color: var(--mc-ink-2, #4c5b61);
     font-family: inherit;
-    font-size: 0.7rem;
-    font-weight: 600;
+    font-size: 0.72rem;
+    font-weight: 500;
     cursor: pointer;
-    transition:
-        border-color 0.15s ease,
-        color 0.15s ease;
-}
-
-.todo-template-chip:hover {
-    border-color: var(--primary-color);
-    color: var(--primary-color);
 }
 
 .todo-list {
@@ -3266,303 +2234,218 @@ const hasTeamTodos = computed<boolean>(() =>
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 8px;
 }
 
-.todo-item {
+.todo-row {
     display: flex;
     align-items: flex-start;
-    gap: 0.65rem;
-    padding: 0.72rem 0.78rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    transition:
-        border-color 0.15s ease,
-        background-color 0.15s ease;
+    gap: 10px;
+    padding: 12px 13px;
+    border-radius: 14px;
+    border: 1px solid var(--mc-glass-border, rgba(255, 255, 255, 0.72));
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
 }
 
-.todo-item:hover {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 32%,
-        var(--surface-border)
-    );
+.todo-row.is-urgent {
+    border-color: rgba(220, 38, 38, 0.24);
 }
 
-.todo-item.is-urgent {
-    border-left: 3px solid #ef4444;
+.todo-row.is-done {
+    opacity: 0.68;
 }
 
-.todo-item.is-done {
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 65%,
-        var(--surface-card)
-    );
-    opacity: 0.82;
-}
-
-.todo-check-btn {
-    width: 1.35rem;
-    height: 1.35rem;
-    margin-top: 0.08rem;
+.todo-check {
+    width: 20px;
+    height: 20px;
     border-radius: 999px;
-    border: 1.8px solid var(--surface-border);
-    background: var(--surface-card);
+    border: 1.8px solid var(--mc-line-strong, rgba(15, 23, 26, 0.22));
+    background: transparent;
     color: #ffffff;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-    transition: all 0.15s ease;
+    flex-shrink: 0;
+    margin-top: 1px;
 }
 
-.todo-check-btn:hover {
-    border-color: var(--primary-color);
+.todo-check.is-checked {
+    background: var(--mc-brand, #0b6e5c);
+    border-color: var(--mc-brand, #0b6e5c);
 }
 
-.todo-check-btn.is-checked {
-    border-color: #10b981;
-    background: #10b981;
-}
-
-.todo-item__body {
+.todo-row__body {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
-    flex: 1 1 auto;
+    gap: 5px;
 }
 
-.todo-item__title {
+.todo-row__title {
     font-size: 0.84rem;
     font-weight: 600;
-    color: var(--text-color);
-    line-height: 1.35;
-    word-break: break-word;
+    color: var(--mc-ink, #11181c);
 }
 
-.todo-item.is-done .todo-item__title {
+.todo-row.is-done .todo-row__title {
     text-decoration: line-through;
-    color: var(--text-secondary-color);
 }
 
-.todo-item__notes {
+.todo-row__note {
     margin: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--mc-subtle, #f5f7f6);
     font-size: 0.75rem;
-    color: var(--text-secondary-color);
-    line-height: 1.4;
-    word-break: break-word;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
-.todo-item__meta {
+.todo-row__meta {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 5px;
     flex-wrap: wrap;
 }
 
-.todo-meta-tag {
+.todo-caption {
+    font-size: 0.7rem;
+    color: var(--mc-ink-3, #7b8a90);
+}
+
+.todo-row__actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.22rem;
-    padding: 0.12rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-ground);
-    font-size: 0.66rem;
-    font-weight: 700;
-    color: var(--text-secondary-color);
-}
-
-.todo-meta-tag.is-urgent,
-.todo-meta-tag.is-overdue {
-    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
-    color: #dc2626;
-}
-
-.todo-meta-tag.is-team,
-.todo-meta-tag.is-today {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-}
-
-.todo-meta-caption {
-    font-size: 0.68rem;
-    color: var(--text-secondary-color);
-}
-
-.todo-item__actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.15rem;
+    gap: 2px;
     flex-shrink: 0;
 }
 
 .todo-icon-btn {
-    width: 1.7rem;
-    height: 1.7rem;
-    border-radius: 7px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
-    display: grid;
-    place-items: center;
+    color: var(--mc-ink-3, #7b8a90);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-    transition:
-        background-color 0.15s ease,
-        color 0.15s ease;
 }
 
 .todo-icon-btn:hover {
-    background: var(--surface-ground);
-    color: var(--text-color);
+    background: var(--mc-subtle, #f5f7f6);
+    color: var(--mc-ink, #11181c);
 }
 
 .todo-icon-btn.is-flagged {
     color: #dc2626;
-    background: color-mix(in srgb, #ef4444 10%, var(--surface-card));
 }
 
 .todo-icon-btn.is-danger:hover {
-    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
     color: #dc2626;
 }
 
-/* Today's Clinic Hours Card */
-.staff-hours-panel {
-    gap: 0.8rem;
-}
-
-.staff-hours-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-}
-
-.staff-hours-header__title {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    min-width: 0;
-}
-
-.staff-hours-header__icon {
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: 9px;
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 11%,
-        var(--surface-card)
-    );
-    color: var(--primary-color);
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
-
-.staff-hours-header h4 {
-    margin: 0;
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: var(--text-color);
-}
-
-.staff-hours-header p {
-    margin: 0.08rem 0 0;
-    font-size: 0.74rem;
-    color: var(--text-secondary-color);
-}
-
-.staff-hours-grid {
+/* Clinic Hours */
+.hours-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
+    gap: 10px;
 }
 
-.staff-hours-slot {
+.hours-card {
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.06));
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.75rem 0.85rem;
-    border-radius: 10px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    gap: 6px;
 }
 
-.staff-hours-slot.is-live {
-    border-color: color-mix(
-        in srgb,
-        var(--primary-color) 38%,
-        var(--surface-border)
-    );
-    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-card));
+.hours-card.is-live {
+    background: var(--mc-brand-soft, #e9f7f2);
+    border-color: var(--mc-brand-border, #bfe8db);
 }
 
-.staff-hours-slot.is-closed {
-    opacity: 0.72;
-}
-
-.staff-hours-slot__top {
+.hours-card__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.35rem;
+    gap: 6px;
 }
 
-.staff-hours-slot__label {
+.hours-card__label {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: var(--text-secondary-color);
+    gap: 5px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--mc-ink-2, #4c5b61);
 }
 
-.staff-hours-pill {
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    font-size: 0.65rem;
-    font-weight: 800;
+.hours-card strong {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--mc-ink, #11181c);
 }
 
-.staff-hours-pill.is-live {
-    background: color-mix(in srgb, #10b981 14%, var(--surface-card));
-    color: #059669;
-}
-
-.staff-hours-pill.is-closed {
-    background: color-mix(in srgb, #ef4444 12%, var(--surface-card));
-    color: #dc2626;
-}
-
-.staff-hours-slot__time {
+/* Empty State */
+.staff-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 26px 16px;
+    border-radius: 14px;
+    background: var(--mc-glass-bg-subtle, rgba(255, 255, 255, 0.42));
+    border: 1px solid var(--mc-line, rgba(15, 23, 26, 0.06));
+    color: var(--mc-ink-3, #7b8a90);
     font-size: 0.82rem;
-    font-weight: 700;
-    color: var(--text-color);
+    text-align: center;
+}
+
+.staff-empty strong {
+    color: var(--mc-ink, #11181c);
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+    .staff-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 780px) {
+    .staff-kpis,
+    .staff-stock-grid,
+    .hours-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 640px) {
-    .staff-hero {
-        padding: 1.1rem;
+    .staff-card,
+    .staff-kpi {
+        padding: 16px;
+        border-radius: 18px;
     }
 
-    .staff-hero__title {
-        font-size: 1.3rem;
+    .staff-hero__actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
     }
 
-    .staff-panel {
-        padding: 1rem;
-    }
-
-    .staff-hours-grid {
-        grid-template-columns: 1fr;
+    .staff-pill-btn {
+        flex: 0 1 auto;
+        height: 36px;
+        padding: 0 0.95rem;
+        font-size: 0.82rem;
+        justify-content: center;
     }
 }
 </style>

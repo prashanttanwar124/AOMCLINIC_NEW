@@ -424,7 +424,7 @@ async function submitNewPatient(): Promise<void> {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.38rem;
 }
 
 .field-label {
@@ -446,11 +446,11 @@ async function submitNewPatient(): Promise<void> {
 .patient-mode-switcher {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem;
-    padding: 0.25rem;
-    background: var(--surface-ground);
-    border: 1px solid var(--surface-border);
-    border-radius: 0.6rem;
+    gap: 0.3rem;
+    padding: 0.28rem;
+    background: var(--mc-subtle);
+    border: 1px solid var(--mc-line);
+    border-radius: 999px;
 }
 
 .patient-mode-switcher__btn {
@@ -458,11 +458,11 @@ async function submitNewPatient(): Promise<void> {
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    padding: 0.55rem 0.85rem;
-    border-radius: 0.45rem;
+    padding: 0.52rem 0.95rem;
+    border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
     font-size: 0.84rem;
     font-weight: 700;
     cursor: pointer;
@@ -471,27 +471,22 @@ async function submitNewPatient(): Promise<void> {
 }
 
 .patient-mode-switcher__btn:hover {
-    color: var(--text-color);
+    color: var(--mc-ink);
 }
 
 .patient-mode-switcher__btn.is-active {
-    background: var(--p-primary-500);
-    color: #ffffff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+    background: var(--mc-pill-dark, #141c1f);
+    color: var(--mc-pill-dark-ink, #ffffff);
+    box-shadow: 0 2px 8px -4px rgba(15, 23, 26, 0.25);
 }
 
 .dependent-parent-box {
     display: grid;
     gap: 0.5rem;
-    padding: 0.85rem 1rem;
-    border-radius: 0.65rem;
-    border: 1px solid
-        color-mix(in srgb, var(--p-primary-500) 28%, var(--surface-border));
-    background: color-mix(
-        in srgb,
-        var(--p-primary-500) 4%,
-        var(--surface-card)
-    );
+    padding: 0.95rem 1.1rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-brand-border);
+    background: var(--mc-brand-soft);
 }
 
 .dependent-parent-box__hint {
@@ -510,13 +505,13 @@ async function submitNewPatient(): Promise<void> {
     display: flex;
     align-items: flex-start;
     gap: 0.45rem;
-    padding: 0.65rem 0.8rem;
-    border-radius: 7px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-ground);
+    padding: 0.75rem 0.9rem;
+    border-radius: 14px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
     font-size: 0.78rem;
     line-height: 1.45;
-    color: var(--text-secondary-color);
+    color: var(--mc-ink-2);
 }
 
 .registration-legal-note i {
@@ -543,7 +538,7 @@ async function submitNewPatient(): Promise<void> {
 
 @media (max-width: 640px) {
     .booking-form-grid,
-    .patient-mode-switcher {
+.patient-mode-switcher {
         grid-template-columns: 1fr;
     }
 

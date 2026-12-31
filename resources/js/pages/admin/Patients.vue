@@ -2852,8 +2852,8 @@ function submitPatientForm(): void {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    border-bottom: 1px solid var(--surface-border);
-    background: var(--surface-card);
+    border-bottom: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .queue-toolbar__top {
@@ -2889,34 +2889,15 @@ function submitPatientForm(): void {
     gap: 0.5rem;
 }
 
-.patient-search-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.patient-search-icon {
-    position: absolute;
-    left: 0.85rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-secondary-color);
-    font-size: 0.85rem;
-    z-index: 1;
-    pointer-events: none;
-}
-
 :deep(.patient-search-input) {
     padding-left: 2.35rem !important;
     width: 100%;
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 .patient-directory-list {
     max-height: calc(100vh - 21rem);
-    background: var(--surface-card);
+    background: transparent;
 }
 
 .patient-directory-item {
@@ -2942,12 +2923,8 @@ function submitPatientForm(): void {
 }
 
 .patient-directory-item.is-selected {
-    background: color-mix(
-        in srgb,
-        var(--primary-color) 7%,
-        var(--surface-card)
-    );
-    border-left-color: var(--primary-color);
+    background: var(--mc-brand-soft);
+    border-left-color: var(--mc-brand);
 }
 
 .patient-directory-item__left {
@@ -3163,24 +3140,20 @@ function submitPatientForm(): void {
 .patient-info-tile {
     display: flex;
     align-items: flex-start;
-    gap: 0.7rem;
-    padding: 0.8rem 0.95rem;
-    border-radius: 8px;
-    border: 1px solid var(--surface-border);
-    background: color-mix(
-        in srgb,
-        var(--surface-ground) 55%,
-        var(--surface-card)
-    );
+    gap: 0.75rem;
+    padding: 0.9rem 1.05rem;
+    border-radius: var(--mc-radius-inner, 14px);
+    border: 1px solid var(--mc-line);
+    background: var(--mc-glass-bg-subtle);
 }
 
 .patient-info-tile__icon {
-    width: 1.9rem;
-    height: 1.9rem;
-    border-radius: 6px;
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    color: var(--primary-color);
+    width: 2.05rem;
+    height: 2.05rem;
+    border-radius: 10px;
+    border: 1px solid var(--mc-line);
+    background: var(--mc-surface);
+    color: var(--mc-brand);
     display: grid;
     place-items: center;
     font-size: 0.85rem;
@@ -3286,7 +3259,7 @@ function submitPatientForm(): void {
     }
 
     .patient-summary-card__top,
-    .patient-pagination-container {
+.patient-pagination-container {
         flex-direction: column;
         align-items: stretch;
     }
@@ -3454,9 +3427,7 @@ function submitPatientForm(): void {
         flex: 1 1 auto;
     }
 
-    .patient-list-toolbar .admin-search {
-        flex-wrap: wrap;
-    }
+    
 }
 
 .field {
@@ -3485,21 +3456,6 @@ function submitPatientForm(): void {
     display: flex;
     justify-content: flex-end;
     gap: 0.65rem;
-    margin-top: 0.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--surface-border);
-}
-
-.patient-list-toolbar .admin-search {
-    width: 100%;
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: nowrap;
-}
-
-.patient-list-toolbar .admin-search__input {
-    flex: 1;
-    width: auto;
 }
 
 .patient-family-empty {
@@ -3558,19 +3514,28 @@ function submitPatientForm(): void {
 
 .parent-details-card {
     padding: 1rem;
-    border-radius: var(--content-border-radius, 6px);
-    background: rgba(12, 110, 114, 0.05);
-    border: 1px solid rgba(12, 110, 114, 0.15);
+    border-radius: 10px;
+    background: color-mix(
+        in srgb,
+        var(--primary-color) 7%,
+        var(--surface-card)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--primary-color) 24%, var(--surface-border));
     margin-top: 1rem;
 }
 
 .parent-details-card--warn {
-    background: color-mix(in srgb, #f59e0b 8%, var(--surface-card));
-    border-color: color-mix(in srgb, #f59e0b 32%, var(--surface-border));
+    background: color-mix(in srgb, #f59e0b 9%, var(--surface-card));
+    border-color: color-mix(in srgb, #f59e0b 34%, var(--surface-border));
 }
 
 .parent-details-card--warn .parent-details-header {
     color: #b45309;
+}
+
+:global(html.app-dark .parent-details-card--warn .parent-details-header) {
+    color: #fbbf24;
 }
 
 .join-transfer-notice {
@@ -3604,8 +3569,16 @@ function submitPatientForm(): void {
     color: #92400e;
 }
 
+:global(html.app-dark .join-transfer-notice--warn) {
+    color: #fde68a;
+}
+
 .join-transfer-notice--warn i {
     color: #d97706;
+}
+
+:global(html.app-dark .join-transfer-notice--warn i) {
+    color: #fbbf24;
 }
 
 .parent-details-header {
@@ -3613,7 +3586,7 @@ function submitPatientForm(): void {
     align-items: center;
     gap: 0.5rem;
     font-weight: 700;
-    color: #0c6e72;
+    color: var(--primary-color);
     margin-bottom: 0.5rem;
     font-size: 0.95rem;
 }
@@ -3623,7 +3596,7 @@ function submitPatientForm(): void {
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
     gap: 0.5rem;
     font-size: 0.88rem;
-    color: #10242e;
+    color: var(--text-color);
 }
 
 .patient-join-dialog-actions {
@@ -3723,8 +3696,7 @@ function submitPatientForm(): void {
     color: var(--p-amber-700);
 }
 
-:global(.app-dark) .patient-filter-pill--balance:not(.is-active),
-:global(.dark) .patient-filter-pill--balance:not(.is-active) {
+:global(html.app-dark .patient-filter-pill--balance:not(.is-active)) {
     color: var(--p-amber-300);
 }
 
@@ -3772,8 +3744,7 @@ function submitPatientForm(): void {
     font-size: 0.66rem;
 }
 
-:global(.app-dark) .patient-due-pill,
-:global(.dark) .patient-due-pill {
+:global(html.app-dark .patient-due-pill) {
     color: var(--p-amber-300);
 }
 
@@ -3819,10 +3790,8 @@ function submitPatientForm(): void {
     color: var(--text-secondary-color);
 }
 
-:global(.app-dark) .patient-balance-banner__icon,
-:global(.dark) .patient-balance-banner__icon,
-:global(.app-dark) .patient-balance-banner__title,
-:global(.dark) .patient-balance-banner__title {
+:global(html.app-dark .patient-balance-banner__icon),
+:global(html.app-dark .patient-balance-banner__title) {
     color: var(--p-amber-300);
 }
 
@@ -4102,5 +4071,43 @@ function submitPatientForm(): void {
 .patient-danger-switch.p-toggleswitch-checked :deep(.p-toggleswitch-handle) {
     inset-inline-start: calc(2.35rem - 0.92rem - 0.2rem) !important;
     background: #ffffff !important;
+}
+
+/* AOM Clinic preserved selectors */
+.patient-list-toolbar .admin-search {
+    width: 100%;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+}
+
+.patient-list-toolbar .admin-search__input {
+    flex: 1;
+    width: auto;
+}
+
+.patient-search-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.patient-search-icon {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--mc-ink-3, var(--text-secondary-color));
+    font-size: 0.85rem;
+    z-index: 1;
+    pointer-events: none;
+}
+
+@media (max-width: 640px) {
+    .patient-list-toolbar .admin-search {
+        flex-wrap: wrap;
+    }
 }
 </style>
