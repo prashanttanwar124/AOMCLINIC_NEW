@@ -29,13 +29,13 @@ test('returns a successful response with Open Graph preview tags', function () {
         ->and(filesize($ogImagePath))->toBeLessThan(300 * 1024);
 });
 
-test('uses MeraClinic metadata on staff login page', function () {
+test('uses ClinicConnect metadata on staff login page', function () {
     $expectedOgImage = url('/og-image.png?v=2');
 
     $response = $this->get(route('login'));
 
     $response->assertOk()
-        ->assertSee('property="og:site_name" content="MeraClinic"', false)
-        ->assertSee('property="og:title" content="Staff Sign In · MeraClinic"', false)
+        ->assertSee('property="og:site_name" content="ClinicConnect"', false)
+        ->assertSee('property="og:title" content="Staff Sign In · ClinicConnect"', false)
         ->assertSee("property=\"og:image\" content=\"{$expectedOgImage}\"", false);
 });

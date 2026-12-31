@@ -21,7 +21,7 @@
         {{ Vite::fonts() }}
         @vite(['resources/css/app.scss', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>
-            <title>Live Queue Status - {{ config('app.name', 'MeraClinic') }}</title>
+            <title>Live Queue Status - {{ config('app.name', 'ClinicConnect') }}</title>
         </x-inertia::head>
     </head>
     <body>

@@ -15,18 +15,18 @@ withDefaults(
     <div
         class="cc-credit"
         :class="`cc-credit--${variant}`"
-        aria-label="Designed and built with care by MeraClinic"
+        aria-label="Designed and built with care by ClinicConnect"
     >
         <AppLogoIcon class="cc-credit__logo" aria-hidden="true" />
         <span class="cc-credit__text">
             Designed &amp; built with care by
             <a
-                href="https://meraclinic.app"
+                href="https://clinicconnect.in"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="cc-credit__brand"
             >
-                Mera<span>Clinic</span>
+                Clinic<span>Connect</span>
             </a>
         </span>
     </div>

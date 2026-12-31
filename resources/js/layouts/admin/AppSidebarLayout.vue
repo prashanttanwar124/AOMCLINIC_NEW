@@ -633,7 +633,7 @@ const closeMobileMenu = (): void => {
                         aria-hidden="true"
                     />
                     <span class="logo-text"
-                        >Mera<span class="logo-text-alt">Clinic</span></span
+                        >Clinic<span class="logo-text-alt">Connect</span></span
                     >
                 </Link>
             </div>
@@ -952,7 +952,7 @@ const closeMobileMenu = (): void => {
                         aria-hidden="true"
                     />
                     <span class="logo-text"
-                        >Mera<span class="logo-text-alt">Clinic</span></span
+                        >Clinic<span class="logo-text-alt">Connect</span></span
                     >
                 </Link>
 
