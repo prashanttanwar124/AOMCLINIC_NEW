@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 type Props = {
@@ -288,6 +289,20 @@ function handlePointerUp(): void {
     window.removeEventListener('pointercancel', handlePointerUp);
 }
 
+function scrollHorizontalBy(sign: -1 | 1): void {
+    const viewport = viewportRef.value;
+
+    if (!viewport) {
+        return;
+    }
+
+    const step = Math.max(140, Math.round(viewport.clientWidth * 0.68));
+    viewport.scrollBy({
+        left: sign * step,
+        behavior: 'smooth',
+    });
+}
+
 function scrollToTop(smooth = true): void {
     viewportRef.value?.scrollTo({
         top: 0,
@@ -377,8 +392,10 @@ onBeforeUnmount(() => {
                 'is-dragging': isDragging,
                 'is-always-visible': alwaysVisible,
                 'has-contain-overscroll': containOverscroll,
-                'has-start-fade': fadeEdges && showStartFade,
-                'has-end-fade': fadeEdges && showEndFade,
+                'has-start-fade':
+                    (direction === 'horizontal' || fadeEdges) && showStartFade,
+                'has-end-fade':
+                    (direction === 'horizontal' || fadeEdges) && showEndFade,
             },
         ]"
         :style="rootStyle"
@@ -398,19 +415,39 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
+        <button
+            v-if="direction === 'horizontal' && showStartFade"
+            type="button"
+            class="admin-scroller__nav admin-scroller__nav--start"
+            aria-label="Scroll left"
+            @click="scrollHorizontalBy(-1)"
+        >
+            <ChevronLeft :size="14" :stroke-width="2.1" aria-hidden="true" />
+        </button>
+
+        <button
+            v-if="direction === 'horizontal' && showEndFade"
+            type="button"
+            class="admin-scroller__nav admin-scroller__nav--end"
+            aria-label="Scroll right"
+            @click="scrollHorizontalBy(1)"
+        >
+            <ChevronRight :size="14" :stroke-width="2.1" aria-hidden="true" />
+        </button>
+
         <div
-            v-if="fadeEdges && isScrollable"
+            v-if="direction === 'vertical' && fadeEdges && isScrollable"
             class="admin-scroller__fade admin-scroller__fade--start"
             aria-hidden="true"
         />
         <div
-            v-if="fadeEdges && isScrollable"
+            v-if="direction === 'vertical' && fadeEdges && isScrollable"
             class="admin-scroller__fade admin-scroller__fade--end"
             aria-hidden="true"
         />
 
         <div
-            v-if="isScrollable"
+            v-if="direction === 'vertical' && isScrollable"
             ref="trackRef"
             class="admin-scroller__track"
             role="scrollbar"
@@ -481,8 +518,103 @@ onBeforeUnmount(() => {
     touch-action: pan-x pan-y;
 }
 
-.admin-scroller--horizontal.is-scrollable .admin-scroller__viewport {
-    padding-bottom: 9px;
+.admin-scroller--horizontal.has-start-fade:not(.has-end-fade)
+    .admin-scroller__viewport {
+    -webkit-mask-image: linear-gradient(
+        90deg,
+        transparent 0,
+        #000 28px,
+        #000 100%
+    );
+    mask-image: linear-gradient(
+        90deg,
+        transparent 0,
+        #000 28px,
+        #000 100%
+    );
+}
+
+.admin-scroller--horizontal.has-end-fade:not(.has-start-fade)
+    .admin-scroller__viewport {
+    -webkit-mask-image: linear-gradient(
+        90deg,
+        #000 0,
+        #000 calc(100% - 28px),
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        90deg,
+        #000 0,
+        #000 calc(100% - 28px),
+        transparent 100%
+    );
+}
+
+.admin-scroller--horizontal.has-start-fade.has-end-fade
+    .admin-scroller__viewport {
+    -webkit-mask-image: linear-gradient(
+        90deg,
+        transparent 0,
+        #000 28px,
+        #000 calc(100% - 28px),
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        90deg,
+        transparent 0,
+        #000 28px,
+        #000 calc(100% - 28px),
+        transparent 100%
+    );
+}
+
+/* Desktop floating horizontal arrow buttons (hidden on touch / phones) */
+.admin-scroller__nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--mc-line-strong, rgba(15, 23, 26, 0.14));
+    background: var(--mc-surface, var(--surface-card, #ffffff));
+    color: var(--mc-ink, var(--text-color, #11181c));
+    box-shadow: 0 3px 10px -2px rgba(15, 23, 26, 0.18);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease,
+        transform 0.15s ease;
+}
+
+.admin-scroller__nav--start {
+    left: 2px;
+}
+
+.admin-scroller__nav--end {
+    right: 2px;
+}
+
+.admin-scroller__nav:hover {
+    border-color: var(--mc-brand, var(--primary-color, #0b6e5c));
+    color: var(--mc-brand, var(--primary-color, #0b6e5c));
+    background: var(--mc-brand-soft, var(--surface-card, #e9f7f2));
+}
+
+.admin-scroller__nav:active {
+    transform: translateY(-50%) scale(0.94);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+    .admin-scroller__nav {
+        display: none;
+    }
 }
 
 .admin-scroller__content {
