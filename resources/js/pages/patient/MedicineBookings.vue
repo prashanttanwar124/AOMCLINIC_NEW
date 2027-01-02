@@ -11,13 +11,10 @@ import {
     Inbox,
     ListFilter,
     MapPin,
-    MessageSquare,
     Package,
-    Pill,
     Plus,
     RotateCcw,
     Send,
-    TrendingUp,
     Truck,
     Users,
     X,
@@ -27,8 +24,8 @@ import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import { useToast } from 'primevue/usetoast';
 import { computed, onUnmounted, ref } from 'vue';
+import AdminScroller from '@/components/AdminScroller.vue';
 import http, { pushToast } from '@/lib/http';
-import { getImprovementMeta } from '@/lib/improvement';
 import {
     destroy as destroyMedicineBooking,
     index as bookMedicine,
@@ -203,6 +200,15 @@ const memberHasActiveBooking = (patientId: number): boolean =>
 
 const memberInitial = (name: string): string =>
     name.trim().charAt(0).toUpperCase() || '?';
+
+const selectMemberFilter = (memberId: number | null, event?: Event): void => {
+    selectedMemberFilterId.value = memberId;
+    (event?.currentTarget as HTMLElement | null)?.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'nearest',
+        block: 'nearest',
+    });
+};
 
 const reorderFromPastBooking = (booking: MedicineBookingItem): void => {
     const days = booking.daysPrescription || booking.requestedDays || 15;
@@ -394,20 +400,6 @@ const progressPercent = (booking: MedicineBookingItem): number => {
 
     return 15;
 };
-
-const formatCurrency = (amount: string | number | null | undefined): string => {
-    const num = Number(amount ?? 0);
-
-    if (!Number.isFinite(num) || num <= 0) {
-        return '₹0';
-    }
-
-    return new Intl.NumberFormat('en-IN', {
-        style: 'currency',
-        currency: 'INR',
-        maximumFractionDigits: num % 1 === 0 ? 0 : 2,
-    }).format(num);
-};
 </script>
 
 <template>
@@ -494,14 +486,19 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                     <Users :size="13" aria-hidden="true" />
                     Member
                 </span>
-                <div class="family-filter-chips">
+                <AdminScroller
+                    direction="horizontal"
+                    thumb-size="sm"
+                    class="family-filter-scroller"
+                    content-class="family-filter-chips"
+                >
                     <button
                         type="button"
                         class="family-chip"
                         :class="{
                             'is-active': selectedMemberFilterId === null,
                         }"
-                        @click="selectedMemberFilterId = null"
+                        @click="selectMemberFilter(null, $event)"
                     >
                         <span>All Family</span>
                         <span class="family-chip__count">
@@ -517,7 +514,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         :class="{
                             'is-active': selectedMemberFilterId === member.id,
                         }"
-                        @click="selectedMemberFilterId = member.id"
+                        @click="selectMemberFilter(member.id, $event)"
                     >
                         <span class="family-chip__avatar">
                             {{ memberInitial(member.shortName) }}
@@ -532,7 +529,7 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                             {{ countBookingsForMember(member.id) }}
                         </span>
                     </button>
-                </div>
+                </AdminScroller>
             </div>
         </div>
 
@@ -712,24 +709,6 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                         {{ item.fulfillmentLabel }}
                     </span>
                     <span
-                        v-if="
-                            item.improvementPercentage !== null &&
-                            getImprovementMeta(item.improvementPercentage)
-                        "
-                        class="order-pill"
-                        :style="{
-                            background: getImprovementMeta(
-                                item.improvementPercentage,
-                            )?.bg,
-                            color: getImprovementMeta(
-                                item.improvementPercentage,
-                            )?.text,
-                        }"
-                    >
-                        <TrendingUp :size="12" aria-hidden="true" />
-                        {{ item.improvementPercentage }}% better
-                    </span>
-                    <span
                         v-if="item.daysPrescription || item.requestedDays"
                         class="order-pill"
                     >
@@ -746,101 +725,15 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
                     </span>
                 </div>
 
-                <!-- Delivery Address & New Complaints -->
-                <div
-                    v-if="item.deliveryAddress || item.complaints"
-                    class="order-card__details"
-                >
-                    <p v-if="item.deliveryAddress" class="order-card__line">
+                <!-- Courier Delivery Address -->
+                <div v-if="item.deliveryAddress" class="order-card__details">
+                    <p class="order-card__line">
                         <span
                             ><MapPin :size="12" aria-hidden="true" />
                             Address:</span
                         >
                         {{ item.deliveryAddress }}
                     </p>
-                    <p v-if="item.complaints" class="order-card__line">
-                        <span
-                            ><MessageSquare :size="12" aria-hidden="true" />
-                            Complaints:</span
-                        >
-                        {{ item.complaints }}
-                    </p>
-                </div>
-
-                <!-- Dispensed Medicines, Doctor Instructions & Billing -->
-                <div
-                    v-if="
-                        item.medicines.length > 0 ||
-                        item.medicationInstructions ||
-                        item.amount
-                    "
-                    class="order-dispensed-box"
-                >
-                    <div class="order-dispensed-box__header">
-                        <span class="order-dispensed-box__title">
-                            <CheckCircle2 :size="14" aria-hidden="true" />
-                            Dispensed Medicines
-                        </span>
-                        <span
-                            v-if="item.medicines.length > 0"
-                            class="order-dispensed-box__count"
-                        >
-                            {{ item.medicines.length }}
-                            {{
-                                item.medicines.length === 1
-                                    ? 'medicine'
-                                    : 'medicines'
-                            }}
-                        </span>
-                    </div>
-
-                    <div
-                        v-if="item.medicines.length > 0"
-                        class="order-med-chips"
-                    >
-                        <span
-                            v-for="med in item.medicines"
-                            :key="med.id"
-                            class="order-med-chip"
-                        >
-                            <Pill :size="12" aria-hidden="true" />
-                            {{ med.label }}
-                            <small v-if="med.quantity > 1">
-                                ×{{ med.quantity }}
-                            </small>
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="item.medicationInstructions"
-                        class="order-instruction-box"
-                    >
-                        <strong>Instructions:</strong>
-                        {{ item.medicationInstructions }}
-                    </p>
-
-                    <div v-if="item.amount" class="order-card__fee">
-                        <span>
-                            Total Fee:
-                            <b>{{ formatCurrency(item.amount) }}</b>
-                        </span>
-                        <span
-                            class="order-status-chip"
-                            :class="
-                                item.paymentStatus === 'paid'
-                                    ? 'is-brand'
-                                    : 'is-warn'
-                            "
-                        >
-                            {{
-                                item.paymentStatus === 'paid'
-                                    ? `Paid (${item.paymentType || 'Clinic'})`
-                                    : item.paymentStatus === 'partial'
-                                      ? `Paid ${formatCurrency(item.paidAmount ?? 0)} · ${formatCurrency(item.balanceDue ?? 0)} Due`
-                                      : `Balance Due (${formatCurrency(item.balanceDue ?? item.amount)})`
-                            }}
-                        </span>
-                    </div>
                 </div>
 
                 <!-- Card Actions Footer -->
@@ -922,6 +815,8 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     display: flex;
     flex-direction: column;
     gap: 1.05rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .medicine-orders-page :deep(.p-button:not(.w-full)) {
@@ -990,6 +885,8 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     display: flex;
     flex-direction: column;
     gap: 0.72rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .orders-toolbar__main {
@@ -1093,7 +990,9 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
     padding-top: 0.65rem;
     border-top: 1px solid var(--mc-line, #e4ebe8);
 }
@@ -1105,20 +1004,28 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     font-size: 0.8rem;
     font-weight: 800;
     color: var(--mc-ink-2, #4b5c62);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
-.family-filter-chips {
-    display: flex;
-    flex-wrap: wrap;
+.family-filter-scroller {
+    flex: 1 1 0%;
+    min-width: 0;
+    width: 100%;
+}
+
+.family-filter-scroller :deep(.family-filter-chips) {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
     gap: 0.4rem;
+    padding-right: 4px;
 }
 
 .family-chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: 100%;
-    overflow: hidden;
     height: 32px;
     padding: 0 10px;
     border-radius: 8px;
@@ -1625,97 +1532,6 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
     flex-shrink: 0;
 }
 
-/* Dispensed Medicines Box */
-.order-dispensed-box {
-    padding: 0.85rem 0.95rem;
-    border-radius: 13px;
-    background: var(--mc-brand-soft, #e9f7f2);
-    border: 1px solid var(--mc-brand-border, #bfe8db);
-    display: flex;
-    flex-direction: column;
-    gap: 0.58rem;
-}
-
-.order-dispensed-box__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-.order-dispensed-box__title {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.36rem;
-    font-size: 0.84rem;
-    font-weight: 800;
-    color: var(--mc-brand, #0b6e5c);
-}
-
-.order-dispensed-box__count {
-    font-size: 0.74rem;
-    font-weight: 800;
-    color: var(--mc-brand, #0b6e5c);
-    background: var(--mc-surface, #ffffff);
-    padding: 0.14rem 0.52rem;
-    border-radius: 999px;
-    border: 1px solid var(--mc-brand-border, #bfe8db);
-}
-
-.order-med-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.38rem;
-}
-
-.order-med-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    max-width: 100%;
-    padding: 0.28rem 0.62rem;
-    border-radius: 9px;
-    background: var(--mc-surface, #ffffff);
-    border: 1px solid var(--mc-brand-border, #bfe8db);
-    font-size: 0.81rem;
-    font-weight: 700;
-    color: var(--mc-ink, #11181c);
-    overflow-wrap: anywhere;
-}
-
-.order-med-chip svg {
-    color: var(--mc-brand, #0b6e5c);
-    flex-shrink: 0;
-}
-
-.order-med-chip small {
-    color: var(--mc-brand, #0b6e5c);
-    font-weight: 800;
-}
-
-.order-instruction-box {
-    margin: 0;
-    padding: 0.52rem 0.72rem;
-    border-radius: 9px;
-    background: var(--mc-surface, #ffffff);
-    border-left: 3px solid var(--mc-brand, #0b6e5c);
-    font-size: 0.85rem;
-    color: var(--mc-ink, #11181c);
-    line-height: 1.45;
-}
-
-.order-card__fee {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    padding-top: 0.45rem;
-    border-top: 1px dashed var(--mc-brand-border, #bfe8db);
-    font-size: 0.9rem;
-    color: var(--mc-ink, #11181c);
-}
-
 .order-card__actions {
     display: flex;
     align-items: center;
@@ -1786,19 +1602,6 @@ const formatCurrency = (amount: string | number | null | undefined): string => {
         align-items: stretch;
         gap: 0.45rem;
         padding-top: 0.55rem;
-    }
-
-    .family-filter-chips {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        max-width: 100%;
-        padding-bottom: 2px;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .family-filter-chips::-webkit-scrollbar {
-        display: none;
     }
 
     .order-step__label {

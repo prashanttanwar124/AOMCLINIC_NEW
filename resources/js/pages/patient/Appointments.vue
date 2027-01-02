@@ -29,6 +29,7 @@ import {
     destroy as destroyAppointment,
     update as updateAppointment,
 } from '@/actions/App/Http/Controllers/Patient/PatientAppointmentController';
+import AdminScroller from '@/components/AdminScroller.vue';
 import InputError from '@/components/InputError.vue';
 import QuickVisitReasons from '@/components/QuickVisitReasons.vue';
 import { isIstSessionCutoffPassed } from '@/lib/ist';
@@ -688,12 +689,24 @@ function parseShortDate(
                     <Users :size="13" aria-hidden="true" />
                     <span>Member</span>
                 </div>
-                <div class="family-filter-chips">
+                <AdminScroller
+                    direction="horizontal"
+                    thumb-size="sm"
+                    class="family-filter-scroller"
+                    content-class="family-filter-chips"
+                >
                     <button
                         type="button"
                         class="family-chip"
                         :class="{ 'is-active': selectedMemberId === null }"
-                        @click="selectedMemberId = null"
+                        @click="
+                            selectedMemberId = null;
+                            ($event.currentTarget as HTMLElement)?.scrollIntoView({
+                                behavior: 'smooth',
+                                inline: 'nearest',
+                                block: 'nearest',
+                            });
+                        "
                     >
                         <span
                             class="family-chip__avatar family-chip__avatar--all"
@@ -712,7 +725,14 @@ function parseShortDate(
                         type="button"
                         class="family-chip"
                         :class="{ 'is-active': selectedMemberId === member.id }"
-                        @click="selectedMemberId = member.id"
+                        @click="
+                            selectedMemberId = member.id;
+                            ($event.currentTarget as HTMLElement)?.scrollIntoView({
+                                behavior: 'smooth',
+                                inline: 'nearest',
+                                block: 'nearest',
+                            });
+                        "
                     >
                         <span class="family-chip__avatar">
                             {{ memberInitial(member.name) }}
@@ -727,7 +747,7 @@ function parseShortDate(
                             {{ countForMemberInActiveTab(member.id) }}
                         </span>
                     </button>
-                </div>
+                </AdminScroller>
             </div>
 
             <!-- Upcoming Tab: Hairline-Divided Rows -->
@@ -1564,7 +1584,9 @@ function parseShortDate(
     padding: 11px 20px;
     background: var(--mc-subtle, #f5f7f6);
     border-bottom: 1px solid color-mix(in srgb, var(--mc-line, rgba(15, 23, 26, 0.08)) 72%, transparent);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .family-filter-bar__label {
@@ -1577,15 +1599,21 @@ function parseShortDate(
     text-transform: uppercase;
     letter-spacing: 0.06em;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
-.family-filter-chips {
-    display: flex;
+.family-filter-scroller {
+    flex: 1 1 0%;
+    min-width: 0;
+    width: 100%;
+}
+
+.family-filter-scroller :deep(.family-filter-chips) {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: wrap;
-    flex: 1;
-    min-width: 0;
+    flex-wrap: nowrap;
+    padding-right: 4px;
 }
 
 .family-chip {
@@ -2700,18 +2728,6 @@ function parseShortDate(
         flex-direction: column;
         align-items: stretch;
         gap: 8px;
-    }
-
-    .family-filter-chips {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding-bottom: 2px;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .family-filter-chips::-webkit-scrollbar {
-        display: none;
     }
 
     .appt-row {

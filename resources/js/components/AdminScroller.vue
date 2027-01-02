@@ -158,6 +158,38 @@ function handleScroll(): void {
     scheduleUpdate();
 }
 
+function handleWheel(event: WheelEvent): void {
+    if (props.direction !== 'horizontal' || !isScrollable.value) {
+        return;
+    }
+
+    const viewport = viewportRef.value;
+
+    if (!viewport) {
+        return;
+    }
+
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+        return;
+    }
+
+    const maxScroll = viewport.scrollWidth - viewport.clientWidth;
+
+    if (maxScroll <= 0) {
+        return;
+    }
+
+    const nextLeft = Math.min(
+        maxScroll,
+        Math.max(0, viewport.scrollLeft + event.deltaY),
+    );
+
+    if (nextLeft !== viewport.scrollLeft) {
+        viewport.scrollLeft = nextLeft;
+        event.preventDefault();
+    }
+}
+
 function handleTrackPointerDown(event: PointerEvent): void {
     const viewport = viewportRef.value;
     const track = trackRef.value;
@@ -355,6 +387,7 @@ onBeforeUnmount(() => {
             ref="viewportRef"
             class="admin-scroller__viewport"
             @scroll.passive="handleScroll"
+            @wheel="handleWheel"
         >
             <div
                 ref="contentRef"
@@ -444,6 +477,8 @@ onBeforeUnmount(() => {
 .admin-scroller--horizontal .admin-scroller__viewport {
     overflow-x: auto;
     overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
 }
 
 .admin-scroller--horizontal.is-scrollable .admin-scroller__viewport {
